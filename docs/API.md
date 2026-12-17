@@ -1875,7 +1875,7 @@ Example FCM payload (`EV-04` `turn_called` in Arabic):
 
 - **Breaking changes:** Removing or renaming a Callable, removing or renaming a response/snapshot field, narrowing an input limit, changing a field's type, or changing an `errorCode` meaning for existing callers.
 - **Non-breaking changes (what clients must tolerate):** Adding new optional request fields, adding new response or Firestore document fields (clients must ignore unknown JSON keys), adding new enum values or new `details.errorCode` values (clients must map unknown error codes to a localized generic error fallback).
-- **Retirement policy:** Existing Callables evolve additively only. Any breaking replacement deploys under a new function name (`<name>V2`) running side-by-side with the old Callable for at least **30 days** — or until `min_supported_build_number` in `Firebase Remote Config` (`API-31`) blocks all older APK builds that still call the deprecated operation. Once zero supported builds depend on it, the old Callable is removed and recorded in `Removed operations`. Release mechanics belong in GIT_WORKFLOW.md (planned).
+- **Retirement policy:** Existing Callables evolve additively only. Any breaking replacement deploys under a new function name (`<name>V2`) running side-by-side with the old Callable for at least **30 days** — or until `min_supported_build_number` in `Firebase Remote Config` (`API-31`) blocks all older APK builds that still call the deprecated operation. Once zero supported builds depend on it, the old Callable is removed and recorded in `Removed operations`. Release mechanics belong in [GIT_WORKFLOW.md](GIT_WORKFLOW.md).
 
 ## Coverage
 
@@ -1908,8 +1908,8 @@ Requirements needing no interface:
 | TR-13 | Greenfield v1 launch with zero legacy data migration (`DATABASE.md (planned)`) |
 | TR-17 | On-device Flutter Android compatibility and responsive phone/tablet layout (`ARCHITECTURE.md`) |
 | TR-19 | On-device WCAG AA contrast, font scaling, and icon/label accessibility (`ARCHITECTURE.md`) |
-| TR-20 | Cloud infrastructure co-location, Artifact Registry cleanup, and billing governance (`ARCHITECTURE.md`, `GIT_WORKFLOW.md (planned)`) |
-| TR-21 | Release rollback workflow and local `Backup CLI` export/restore scripts (`GIT_WORKFLOW.md (planned)`) |
+| TR-20 | Cloud infrastructure co-location, Artifact Registry cleanup, and billing governance (`ARCHITECTURE.md`, [GIT_WORKFLOW.md](GIT_WORKFLOW.md)) |
+| TR-21 | Release rollback workflow and local `Backup CLI` export/restore scripts ([GIT_WORKFLOW.md](GIT_WORKFLOW.md)) |
 | TR-23 | Internal Cloud Monitoring and Crashlytics developer alerting (`ARCHITECTURE.md`) |
 
 ## Open questions
@@ -1923,7 +1923,7 @@ None — all v1 interface decisions are settled (rate limits finalized in [SECUR
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [DATABASE.md](DATABASE.md)
 - [SECURITY.md](SECURITY.md)
-- GIT_WORKFLOW.md (planned)
+- [GIT_WORKFLOW.md](GIT_WORKFLOW.md)
 
 ## Change log
 

@@ -56,9 +56,9 @@ DAWR is a bilingual (Arabic RTL / English LTR) virtual queue management mobile a
 
 ### Operations, rollback, and cost governance
 
-**TR-20 (agreed in interview): Cloud hosting must remain co-located in `europe-west3` and governed to $0/month.** All Firebase database and Cloud Functions deployments must be co-located in **`europe-west3` (Frankfurt)**, enforce an automated Google Cloud Artifact Registry cleanup policy retaining at most **3** recent container image versions, and configure Google Cloud Billing alerts at **$1** and **$5** per month. Design: ARCHITECTURE.md (planned), GIT_WORKFLOW.md (planned).
+**TR-20 (agreed in interview): Cloud hosting must remain co-located in `europe-west3` and governed to $0/month.** All Firebase database and Cloud Functions deployments must be co-located in **`europe-west3` (Frankfurt)**, enforce an automated Google Cloud Artifact Registry cleanup policy retaining at most **3** recent container image versions, and configure Google Cloud Billing alerts at **$1** and **$5** per month. Design: ARCHITECTURE.md (planned), [GIT_WORKFLOW.md](GIT_WORKFLOW.md).
 
-**TR-21 (agreed in interview): Backend releases must support rapid rollback and pre-release backup snapshots.** A faulty Cloud Functions or security-rules deployment must be reversible within **15 minutes** without data loss, and a manual database export must be captured prior to each release. Design: GIT_WORKFLOW.md (planned).
+**TR-21 (agreed in interview): Backend releases must support rapid rollback and pre-release backup snapshots.** A faulty Cloud Functions or security-rules deployment must be reversible within **15 minutes** without data loss, and a manual database export must be captured prior to each release. Design: [GIT_WORKFLOW.md](GIT_WORKFLOW.md).
 
 **TR-22 (agreed in interview): The client must enforce remote maintenance and minimum-version checks on startup.** On launch, the app must read a lightweight remote configuration flag so developers can display a localized maintenance notice or block a broken APK build without waiting on app store controls. Design: ARCHITECTURE.md (planned).
 
@@ -185,7 +185,7 @@ None — all technical questions for the v1 Android build are settled. (Future i
 - API.md (planned)
 - DATABASE.md (planned)
 - [SECURITY.md](SECURITY.md)
-- GIT_WORKFLOW.md (planned)
+- [GIT_WORKFLOW.md](GIT_WORKFLOW.md)
 
 ## Change log
 

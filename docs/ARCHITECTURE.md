@@ -480,7 +480,7 @@ Schema layouts, collection paths, field names, and indexes belong in `DATABASE.m
 
 ## Deployment view
 
-Detailed branching, CI/CD pipelines, and rollback procedures belong in `GIT_WORKFLOW.md (planned)`.
+Detailed branching, CI/CD pipelines, and rollback procedures belong in [GIT_WORKFLOW.md](GIT_WORKFLOW.md).
 
 | Environment | Purpose | What runs where | Deployed together as one unit |
 |---|---|---|---|
@@ -629,7 +629,7 @@ None — initial version 1.0.
 - API.md (planned)
 - DATABASE.md (planned)
 - [SECURITY.md](SECURITY.md)
-- GIT_WORKFLOW.md (planned)
+- [GIT_WORKFLOW.md](GIT_WORKFLOW.md)
 
 *(No `DOCKER.md` is planned: DAWR runs on serverless Firebase services and the local Firebase Emulator Suite without custom application containers.)*
 

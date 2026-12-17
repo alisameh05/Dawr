@@ -442,7 +442,7 @@ None — all v1 security decisions are settled; nothing blocks `G-01` or `G-02`.
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [API.md](API.md)
 - [DATABASE.md](DATABASE.md)
-- GIT_WORKFLOW.md (planned)
+- [GIT_WORKFLOW.md](GIT_WORKFLOW.md)
 
 *(No `DOCKER.md` is planned: DAWR runs on serverless Firebase services and the local Firebase Emulator Suite.)*
 

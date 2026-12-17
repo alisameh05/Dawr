@@ -1061,8 +1061,8 @@ Requirements needing no stored database schema:
 | `TR-16` | Static Privacy Policy on `Firebase Hosting` and Play Integrity `App Check` attestation ([ARCHITECTURE.md](ARCHITECTURE.md), [SECURITY.md](SECURITY.md)) |
 | `TR-17` | Flutter Android compatibility and responsive phone/tablet layout (`ARCHITECTURE.md`) |
 | `TR-19` | On-device WCAG AA contrast, font scaling, and accessible status indicators (`ARCHITECTURE.md`) |
-| `TR-20` | Region co-location, Artifact Registry cleanup policy, and GCP billing alerts (`ARCHITECTURE.md`, `GIT_WORKFLOW.md (planned)`) |
-| `TR-21` | Release rollback workflow and pre-release `Backup CLI` operational procedure (`GIT_WORKFLOW.md (planned)`, Backup and restore) |
+| `TR-20` | Region co-location, Artifact Registry cleanup policy, and GCP billing alerts (`ARCHITECTURE.md`, [GIT_WORKFLOW.md](GIT_WORKFLOW.md)) |
+| `TR-21` | Release rollback workflow and pre-release `Backup CLI` operational procedure ([GIT_WORKFLOW.md](GIT_WORKFLOW.md), Backup and restore) |
 | `TR-22` | Startup maintenance and minimum-version parameters stored in `Firebase Remote Config` (`Other stores`, `AD-09`) |
 | `TR-23` | Cloud Monitoring and Crashlytics developer alerting (`ARCHITECTURE.md`) |
 
@@ -1081,7 +1081,7 @@ None — initial version 1.0.
 - [ARCHITECTURE.md](ARCHITECTURE.md)
 - [API.md](API.md)
 - [SECURITY.md](SECURITY.md)
-- GIT_WORKFLOW.md (planned)
+- [GIT_WORKFLOW.md](GIT_WORKFLOW.md)
 
 *(No `DOCKER.md` is planned: DAWR runs on serverless Firebase services and the local Firebase Emulator Suite.)*
 
