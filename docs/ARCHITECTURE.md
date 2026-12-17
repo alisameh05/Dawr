@@ -628,7 +628,7 @@ None — initial version 1.0.
 - [TRD.md](TRD.md)
 - API.md (planned)
 - DATABASE.md (planned)
-- SECURITY.md (planned)
+- [SECURITY.md](SECURITY.md)
 - GIT_WORKFLOW.md (planned)
 
 *(No `DOCKER.md` is planned: DAWR runs on serverless Firebase services and the local Firebase Emulator Suite without custom application containers.)*

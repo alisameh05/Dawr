@@ -1,6 +1,6 @@
 # API: DAWR (دور)
 
-**Status:** Approved · **Version:** 1.0 · **Date:** 2026-12-17 · **Owner:** Engineering Lead (Ali) · **Source:** [PRD.md](PRD.md), [TRD.md](TRD.md) version 1.0, [ARCHITECTURE.md](ARCHITECTURE.md) version 1.0
+**Status:** Approved · **Version:** 1.2 · **Date:** 2026-12-17 · **Owner:** Engineering Lead (Ali) · **Source:** [PRD.md](PRD.md), [TRD.md](TRD.md) version 1.0, [ARCHITECTURE.md](ARCHITECTURE.md) version 1.0
 
 ## API summary
 
@@ -43,15 +43,15 @@ DAWR uses a **CQRS-lite** interface style (`AD-01`):
 - **Immutable role claim (`AD-05`):** `API-01` (`registerUser`) sets `{ "role": "customer" | "service_provider" }` in Firebase Auth Custom Claims. Immediately after `API-01` succeeds, `Mobile App` **must** call `currentUser.getIdToken(true)` to refresh the ID token before invoking role-gated operations or opening Firestore listeners.
 - **Instant Staff revocation (`AD-05`):** Organization membership, `Admin`/`Staff` sub-role, and `assignedQueueIds` are checked live in `Cloud Firestore` on every Provider Callable and `Access Rules` read—never cached in Auth Custom Claims.
 - **App Check rollout (`TR-16`, `AD-14`):** Callables run with `enforceAppCheck: false` (monitor mode) in Milestone 1 and `enforceAppCheck: true` in Milestone 2.
-- **Refused callers:** Missing/expired Auth tokens receive `unauthenticated`; failed App Check receives `app_check_failed` (`permission-denied`); wrong role or revoked Org/Queue access receives `forbidden_role` or `forbidden_org_access` (`permission-denied`). Security threat analysis and role-enforcement rules live in SECURITY.md (planned).
+- **Refused callers:** Missing/expired Auth tokens receive `unauthenticated`; failed App Check receives `app_check_failed` (`permission-denied`); wrong role or revoked Org/Queue access receives `forbidden_role` or `forbidden_org_access` (`permission-denied`). Security threat analysis and role-enforcement rules live in [SECURITY.md](SECURITY.md).
 
 | Caller | May call | Limits |
 |---|---|---|
 | **Unauthenticated client** | `API-31` (`fetchStartupConfig` via Remote Config) only | Remote Config fetch interval (15 min `prod`, 5 min `staging`) |
 | **Signed-in user (pre-role)** | `API-01`, `API-31` | Standard Firebase Auth quotas |
 | **Customer** (`role == "customer"`) | `API-02`, `API-03`, `API-15`, `API-16`, `API-17`, `API-18`, `API-22`, `API-23`, `API-24`, `API-28`, `API-31` | Rate limit on `API-15`, `API-16` (see `TR-15`); active Ticket limits and rejoin cooldown (see `R-08`, `R-10`) |
-| **Organization Staff** (`role == "service_provider"`, member role `staff`) | `API-02`, `API-03`, `API-09` *(pre-Org only)*, `API-19`, `API-20`, `API-21`, `API-22`, `API-24`, `API-25`, `API-27`, `API-29` *(Today, assigned Queues only)*, `API-31` | Assigned Queues only (`R-04`); rate limit on `API-09` (10 / 60s per `uid`); single Organization in v1 |
-| **Organization Admin** (`role == "service_provider"`, member role `admin`) | All Staff operations (across all Org Queues) plus `API-04` *(pre-Org only)*, `API-05`, `API-06`, `API-07`, `API-08`, `API-10`, `API-11`, `API-12`, `API-13`, `API-14`, `API-26`, `API-29` *(full ranges)*, `API-30` | Organization Queue and Staff caps (see `R-04`); single Organization in v1 |
+| **Organization Staff** (`role == "service_provider"`, member role `staff`) | `API-02`, `API-03`, `API-09` *(pre-Org only)*, `API-19`, `API-20`, `API-21`, `API-22`, `API-24`, `API-25`, `API-27`, `API-29` *(Today, assigned Queues only)*, `API-31` | Assigned Queues only (`R-04`); rate limit on `API-09` (5 / 60s per `uid`); verified email required for `API-09`; single Organization in v1 |
+| **Organization Admin** (`role == "service_provider"`, member role `admin`) | All Staff operations (across all Org Queues) plus `API-04` *(pre-Org only)*, `API-05`, `API-06`, `API-07`, `API-08`, `API-10`, `API-11`, `API-12`, `API-13`, `API-14`, `API-26`, `API-29` *(full ranges)*, `API-30` | Organization Queue and Staff caps (see `R-04`); verified email required for `API-04`; max 10 outbound invite emails / 24h per Org (`API-07`); single Organization in v1 |
 | **Cloud Tasks / Cloud Scheduler (IAM)** | `EV-01` (`Timer Worker`), `EV-02` (`Maintenance Scheduler`) | Google Cloud IAM service-account OIDC token only; public unauthenticated HTTP access denied |
 
 ## Errors
@@ -88,7 +88,8 @@ Example `HttpsError` payload (received via `FirebaseFunctionsException` on `API-
 | `service_unavailable` *(shared)* | `unavailable` | Transient backend or network unavailability | Yes (backoff once online) |
 | `rate_limited` | `resource-exhausted` | Per-`uid` fixed-window limit exceeded (`params.retryAfterSeconds`) (`TR-15`) | After `retryAfterSeconds` |
 | `role_immutable` | `failed-precondition` | Account already registered with a different role (`R-01`) | No |
-| `reauth_required` | `failed-precondition` | Firebase Auth `auth_time` is older than 300 seconds (`R-02`, `TR-12`) | After client re-authentication |
+| `reauth_required` | `failed-precondition` | Firebase Auth `auth_time` is older than 300 seconds (`R-02`, `TR-12`, `API-03`, `API-06`) | After client re-authentication |
+| `email_not_verified` | `failed-precondition` | Service Provider Email + Password account has not verified its email address (`API-04`, `API-09`, `SECURITY.md` `SC-01`) | After email verification & token refresh |
 | `org_must_be_deleted` | `failed-precondition` | Org Admin must delete their Organization before deleting their account (`TR-12`) | After `API-06` |
 | `already_in_organization` | `failed-precondition` | Service Provider already belongs to an Organization (single-Org v1 rule) | No |
 | `queues_not_closed` | `failed-precondition` | One or more target Queues are not `Closed` with zero active Tickets (`R-05`, `TR-12`) | After closing Queues |
@@ -119,14 +120,15 @@ Example `HttpsError` payload (received via `FirebaseFunctionsException` on `API-
 
 - **Repeated requests & idempotency (`TR-03`):**
   - *State-based idempotency:* `registerUser` (same role returns existing profile), `updateUserProfile`, `updateOrganization`, `updateQueueConfig`, `archiveQueue`, `revokeStaffInvite`, `joinQueue` (returns `already_in_queue` with `existingTicketId`), `cancelTicket`, `submitReview` (returns `review_already_submitted`), and targeted ticket transitions (`startServing`, `complete`, `skip`, `recall`) enforce current state inside atomic Firestore transactions.
-  - *Client `requestId` deduplication:* Non-idempotent creation and advance commands (`API-04`, `API-07`, `API-11`, `API-19`, `API-21` with `action: "callNext"`) require a client-generated UUID v4 `requestId`. The server stores `lastRequestId` on the created/mutated resource inside the same transaction; retrying with the same `requestId` after a dropped 4G response returns the original response payload without duplicating work.
+  - *Client `requestId` deduplication:* Non-idempotent creation and advance commands (`API-04`, `API-07`, `API-11`, `API-19`, `API-21` with `action: "callNext"`) require a client-generated UUID v4 `requestId`. The server records `{uid}_{requestId}` and the response snapshot in a dedicated idempotency record inside the same transaction (purged after 24 hours by `EV-02`); retrying with the same `requestId` after a dropped 4G response returns the original response payload without duplicating work.
   - *Client rule:* Generate one UUID v4 `requestId` per user tap and reuse it across automatic/manual retries of that same tap; generate a fresh `requestId` for a new user action.
 - **Concurrent changes (`TR-03`, `AD-01`):** Every mutation runs inside a single `Cloud Firestore` ACID transaction. `API-21` (`action: "callNext"`) atomically pops the earliest `Waiting` Ticket; all other ticket mutations target an explicit `ticketId` and reject with `invalid_ticket_state` if a competing action (e.g., Customer cancel vs. Staff `startServing`, or Auto-Skip vs. `startServing`) committed first. Both clients converge via live snapshots (see `NFR-02`).
-- **Rate limits (`TR-15`, `AD-08`):** Fixed 60-second windows keyed per authenticated `uid` in Firestore:
-  - `API-15` (`lookupQueue`): see `TR-15`
-  - `API-16` (`joinQueue`): see `TR-15`
-  - `API-09` (`redeemStaffInvite`): **10 attempts per 60 seconds** per `uid`
-  - Exceeding any limit throws `rate_limited` (`resource-exhausted`) with `details.params.retryAfterSeconds`. Clients must disable submit and display a countdown until `retryAfterSeconds` elapses.
+- **Rate limits (`TR-15`, `AD-08`, [SECURITY.md](SECURITY.md) `SC-11`):** Fixed windows keyed in Firestore (`DB-14`):
+  - `API-15` (`lookupQueue`): **10 attempts per 60 seconds** per `uid`
+  - `API-16` (`joinQueue`): **5 attempts per 60 seconds** per `uid`
+  - `API-09` (`redeemStaffInvite`): **5 attempts per 60 seconds** per `uid`
+  - `API-07` (`createStaffInvite` outbound email): **10 emails per 24 hours** per `orgId` (when exceeded, invite creation still succeeds and returns the shareable `inviteCode` with `emailSent: false` per `TR-08`)
+  - Exceeding `API-15`, `API-16`, or `API-09` throws `rate_limited` (`resource-exhausted`) with `details.params.retryAfterSeconds`. Clients must disable submit and display a countdown until `retryAfterSeconds` elapses.
 - **Timeouts:**
   - `Mobile App` Callable SDK timeouts: **15 seconds** default; **30 seconds** for `API-03` (`deleteAccount`) and `API-07` (`createStaffInvite`).
   - `Email Dispatcher` (`EXT-03`): **10 seconds** SMTP connection/send timeout; failure never rolls back `API-07` (`TR-08`).
@@ -280,7 +282,7 @@ Response:
 
 - **Returns:** `{ "deleted": true, "canceledTicketIds": string[] }`.
 - **Errors:** `reauth_required`, `org_must_be_deleted`, and the shared ones.
-- **Side effects:** Verifies `auth_time` is within 300 seconds. For Customers: atomically cancels all active `Waiting`/`Called` Tickets (updating `PublicQueueProjection` and `DailyQueueStats`, and checking `EV-03`), anonymizes retained historical Tickets and Reviews to `"Deleted User"` (`TR-12`), deletes private `UserAccount` and `fcmToken`, and deletes the `Firebase Auth` user (`AD-13`). For Staff: removes Organization membership before erasing `UserAccount` and Auth user. For Admins: rejects with `org_must_be_deleted` until `API-06` completes.
+- **Side effects:** Verifies `auth_time` is within 300 seconds. For Customers: atomically cancels all active `Waiting`/`Called` Tickets (updating `PublicQueueProjection` and `DailyQueueStats`, and checking `EV-03`), anonymizes retained historical Tickets to `"Deleted User"` (severing linkage to zero-PII Reviews without scanning `reviews`, per `TR-12`), deletes private `UserAccount` and `fcmToken`, and deletes the `Firebase Auth` user (`AD-13`). For Staff: removes Organization membership before erasing `UserAccount` and Auth user. For Admins: rejects with `org_must_be_deleted` until `API-06` completes.
 
 Request `data`:
 
@@ -313,8 +315,8 @@ Response:
 | `category` | data | string | yes | One of `"university_office"`, `"clinic"`, `"barbershop"`, `"service_center"`, `"other"` (`R-03`) |
 
 - **Returns:** `{ "organization": Organization }` ([Organization](#organization)).
-- **Errors:** `already_in_organization`, and the shared ones.
-- **Side effects:** Creates `Organization` and caller's `admin` membership in `Cloud Firestore` (`R-03`, `AD-05`); updates caller's `UserAccount.orgId` and `memberRole`. Organization goes live immediately.
+- **Errors:** `email_not_verified`, `already_in_organization`, and the shared ones.
+- **Side effects:** Verifies `request.auth.token.email_verified == true` (`SECURITY.md` `SC-01`). Creates `Organization` and caller's `admin` membership in `Cloud Firestore` (`R-03`, `AD-05`); updates caller's `UserAccount.orgId` and `memberRole`. Organization goes live immediately.
 
 Request `data`:
 
@@ -401,8 +403,8 @@ Response:
 | `confirmPhrase` | data | string | yes | Must equal `"DELETE"` |
 
 - **Returns:** `{ "deleted": true, "removedStaffCount": integer, "archivedQueueCount": integer }`.
-- **Errors:** `queues_not_closed`, and the shared ones.
-- **Side effects:** Verifies every Queue in the Organization is `Closed` or `Archived` with zero active Tickets. Atomically removes all Staff memberships, revokes pending invites, archives all active Queues (invalidating QR and Fallback Queue Codes per `TR-02`), clears `orgId`/`memberRole` on affected `UserAccount`s, and soft-deletes the Organization so historical Customer Tickets retain denormalized Org/Queue names (`R-20`, `TR-12`).
+- **Errors:** `reauth_required`, `queues_not_closed`, and the shared ones.
+- **Side effects:** Verifies `auth_time` is within 300 seconds (`SECURITY.md` `SC-03`) and every Queue in the Organization is `Closed` or `Archived` with zero active Tickets. Atomically removes all Staff memberships, revokes pending invites, archives all active Queues (invalidating QR and Fallback Queue Codes per `TR-02`), clears `orgId`/`memberRole` on affected `UserAccount`s, and soft-deletes the Organization so historical Customer Tickets retain denormalized Org/Queue names (`R-20`, `TR-12`).
 
 Request `data`:
 
@@ -438,7 +440,7 @@ Response:
 
 - **Returns:** `{ "invite": StaffInvite, "emailSent": boolean }` ([StaffInvite](#staffinvite)). `emailSent` is `false` when `email` is omitted/null or when `Gmail SMTP` fails or times out (`TR-08`).
 - **Errors:** `staff_cap_reached`, and the shared ones.
-- **Side effects:** Verifies Staff cap (`R-04`) including pending unredeemed invites; creates single-use 8-character `inviteCode` expiring per `R-04`. If `email` is provided, invokes `Email Dispatcher` inline (`AD-07`, 10s timeout) using `EXT-03`; SMTP errors are logged for `TR-23` and never roll back invite creation.
+- **Side effects:** Verifies Staff cap (`R-04`) including pending unredeemed invites; creates single-use 8-character `inviteCode` expiring per `R-04`. If `email` is provided and the Org's `DB-14` `inviteEmail` cap (10 emails / 24h per `SECURITY.md` `SC-11`) is not exceeded, invokes `Email Dispatcher` inline (`AD-07`, 10s timeout, HTML-escaping Org/Queue names and stripping CR/LF headers) using `EXT-03`; SMTP errors or cap exhaustion are logged for `TR-23` and never roll back invite creation (returning `emailSent: false`).
 
 Request `data`:
 
@@ -513,8 +515,8 @@ Response:
 | `inviteCode` | data | string | yes | 8-character invite code (case-insensitive, trimmed) |
 
 - **Returns:** `{ "organization": Organization, "assignedQueueIds": string[] }` ([Organization](#organization)).
-- **Errors:** `customer_cannot_redeem_invite`, `already_in_organization`, `invite_invalid_or_expired`, `staff_cap_reached`, `rate_limited`, and the shared ones.
-- **Side effects:** Checks and increments per-`uid` rate limit (10 / 60s). If caller is a `customer`, rejects with `customer_cannot_redeem_invite` (`R-01`). Atomically marks invite `redeemed`, creates `StaffMember` record with the invite's non-archived `assignedQueueIds`, and updates caller's `UserAccount`. Any valid `service_provider` with the code may redeem it regardless of optional `email`.
+- **Errors:** `customer_cannot_redeem_invite`, `email_not_verified`, `already_in_organization`, `invite_invalid_or_expired`, `staff_cap_reached`, `rate_limited`, and the shared ones.
+- **Side effects:** Checks and increments per-`uid` rate limit (5 / 60s). If caller is a `customer`, rejects with `customer_cannot_redeem_invite` (`R-01`). Verifies `request.auth.token.email_verified == true` (`SECURITY.md` `SC-01`). Atomically marks invite `redeemed`, creates `StaffMember` record with the invite's non-archived `assignedQueueIds`, and updates caller's `UserAccount`. Any valid verified `service_provider` with the code may redeem it regardless of optional `email`.
 
 Request `data`:
 
@@ -1912,15 +1914,15 @@ Requirements needing no interface:
 
 ## Open questions
 
-None — all v1 interface decisions are settled; nothing blocks the build. (The TRD baseline rate-limit assumption on `TR-15` carries forward unchanged from [TRD.md](TRD.md).)
+None — all v1 interface decisions are settled (rate limits finalized in [SECURITY.md](SECURITY.md)); nothing blocks the build.
 
 ## Related documents
 
 - [PRD.md](PRD.md)
 - [TRD.md](TRD.md)
 - [ARCHITECTURE.md](ARCHITECTURE.md)
-- DATABASE.md (planned)
-- SECURITY.md (planned)
+- [DATABASE.md](DATABASE.md)
+- [SECURITY.md](SECURITY.md)
 - GIT_WORKFLOW.md (planned)
 
 ## Change log
@@ -1928,3 +1930,5 @@ None — all v1 interface decisions are settled; nothing blocks the build. (The 
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-17 | Initial API specification created from PRD.md, TRD.md v1.0, and ARCHITECTURE.md v1.0 following three-round interface design interview |
+| 1.1 | 2026-12-17 | Clarified `requestId` deduplication uses a dedicated 24-hour idempotency record (`DB-15`) and `API-03` severs zero-PII Review linkage via Ticket anonymization; linked `DATABASE.md` |
+| 1.2 | 2026-12-17 | Aligned with `SECURITY.md` v1.0: added `email_not_verified` gate on `API-04`/`API-09`, `auth_time <= 300s` re-auth on `API-06`, settled rate limits (`5/60s` on `API-16`/`API-09`, `10/24h` per-Org email cap + escaping on `API-07`), and linked `SECURITY.md` |

@@ -10,7 +10,7 @@ DAWR is a bilingual (Arabic RTL / English LTR) virtual queue management mobile a
 
 ### Behaviour and state integrity
 
-**TR-01 (R-01, R-03, R-04, R-05): Account roles, Organization caps, Queue rules, and Staff assignments must be enforced server-side.** Modified clients must not be able to switch account roles, exceed Organization caps, operate unassigned Queues, or bypass Queue configuration validation. Design: SECURITY.md (planned).
+**TR-01 (R-01, R-03, R-04, R-05): Account roles, Organization caps, Queue rules, and Staff assignments must be enforced server-side.** Modified clients must not be able to switch account roles, exceed Organization caps, operate unassigned Queues, or bypass Queue configuration validation. Design: [SECURITY.md](SECURITY.md).
 
 **TR-02 (R-06, R-08): QR payload and Fallback Queue Code lookups must be validated server-side.** Regenerating a Queue's QR code or archiving a Queue must immediately reject the previous QR payload and Fallback Queue Code for new joins while leaving already-issued active Tickets unaffected. Design: API.md (planned).
 
@@ -34,17 +34,17 @@ DAWR is a bilingual (Arabic RTL / English LTR) virtual queue management mobile a
 
 **TR-11 (R-02, R-20, agreed in interview): Historical Tickets and expired invites must follow automated retention limits.** Ticket records (including optional Walk-in labels) must be retained for **12 months** and automatically purged afterward; expired or revoked Staff invites must be purged automatically after **30 days**. Design: DATABASE.md (planned).
 
-**TR-12 (R-02, agreed in interview): In-app account deletion must cancel active turns, enforce Organization closure, and erase PII automatically.** Deletion must require explicit re-confirmation, immediately transition a Customer's active `Waiting` or `Called` Tickets to `Canceled`, block an Organization Admin's deletion until all Queues are closed and the Organization is deleted (no Admin-transfer flow in v1), and trigger automated erasure of personal data completing within the R-02 erasure ceiling `(assumed: executes automatically upon confirmation)` while anonymizing retained Ticket and Review references to `"Deleted User"`. Design: SECURITY.md (planned), DATABASE.md (planned).
+**TR-12 (R-02, agreed in interview): In-app account deletion must cancel active turns, enforce Organization closure, and erase PII automatically.** Deletion must require explicit re-confirmation, immediately transition a Customer's active `Waiting` or `Called` Tickets to `Canceled`, block an Organization Admin's deletion until all Queues are closed and the Organization is deleted (no Admin-transfer flow in v1), and trigger automated erasure of personal data completing within the R-02 erasure ceiling `(assumed: executes automatically upon confirmation)` while anonymizing retained Ticket and Review references to `"Deleted User"`. Design: [SECURITY.md](SECURITY.md), DATABASE.md (planned).
 
 **TR-13 (agreed in interview): No legacy data migration is required for v1.** DAWR launches as a greenfield system with zero external datasets to import `(assumed)`. Design: DATABASE.md (planned).
 
 ### Security and privacy
 
-**TR-14 (R-12, R-21, Quality expectations: Privacy & App Store compliance): Personal contact data and private Reviews must be isolated server-side.** Authorization rules must prevent Staff, Admins, or other Customers from reading a Customer's email address, authentication provider ID, or push token, and must restrict Review reads exclusively to Organization Admins of the reviewed Organization. Design: SECURITY.md (planned).
+**TR-14 (R-12, R-21, Quality expectations: Privacy & App Store compliance): Personal contact data and private Reviews must be isolated server-side.** Authorization rules must prevent Staff, Admins, or other Customers from reading a Customer's email address, authentication provider ID, or push token, and must restrict Review reads exclusively to Organization Admins of the reviewed Organization. Design: [SECURITY.md](SECURITY.md).
 
-**TR-15 (agreed in interview): Queue discovery and join actions must be rate-limited server-side.** Fallback Queue Code lookups and Queue joins must enforce per-user/device rate limits `(assumed: baseline of 10 attempts per minute per user/device)` to prevent brute-force code guessing and queue spam. Design: SECURITY.md (planned).
+**TR-15 (agreed in interview): Queue discovery and join actions must be rate-limited server-side.** Fallback Queue Code lookups and Queue joins must enforce per-user/device rate limits `(assumed: baseline of 10 attempts per minute per user/device)` to prevent brute-force code guessing and queue spam. Design: [SECURITY.md](SECURITY.md).
 
-**TR-16 (Quality expectations: Privacy & App Store compliance, agreed in interview): Public privacy disclosure and client attestation must precede public v1 distribution.** A static Privacy Policy page must be hosted at no cost (Firebase Hosting or GitHub Pages) and linked from onboarding and Settings, and Firebase App Check must be enforced before Milestone 2 public APK distribution. Design: SECURITY.md (planned).
+**TR-16 (Quality expectations: Privacy & App Store compliance, agreed in interview): Public privacy disclosure and client attestation must precede public v1 distribution.** A static Privacy Policy page must be hosted at no cost (Firebase Hosting or GitHub Pages) and linked from onboarding and Settings, and Firebase App Check must be enforced before Milestone 2 public APK distribution. Design: [SECURITY.md](SECURITY.md).
 
 ### Compatibility and accessibility
 
@@ -129,14 +129,14 @@ DAWR is a bilingual (Arabic RTL / English LTR) virtual queue management mobile a
 
 | PRD source | TR / NFR | Detailed in | Verified by |
 |---|---|---|---|
-| R-01 (P0) *(iOS Sign in with Apple deferred)* | TR-01, TR-17 | SECURITY.md (planned), ARCHITECTURE.md (planned) | G-01 |
-| R-02 (P0) | TR-11, TR-12 | SECURITY.md (planned), DATABASE.md (planned) | G-01 |
+| R-01 (P0) *(iOS Sign in with Apple deferred)* | TR-01, TR-17 | [SECURITY.md](SECURITY.md), ARCHITECTURE.md (planned) | G-01 |
+| R-02 (P0) | TR-11, TR-12 | [SECURITY.md](SECURITY.md), DATABASE.md (planned) | G-01 |
 | R-03 (P0) | TR-01 | API.md (planned), DATABASE.md (planned) | G-01 |
-| R-04 (P0) | TR-01, TR-08, TR-11 | API.md (planned), SECURITY.md (planned) | G-01, G-02 |
+| R-04 (P0) | TR-01, TR-08, TR-11 | API.md (planned), [SECURITY.md](SECURITY.md) | G-01, G-02 |
 | R-05 (P0) | TR-01, TR-03 | API.md (planned), DATABASE.md (planned) | G-01 |
 | R-06 (P0) | TR-02 | API.md (planned), DATABASE.md (planned) | G-01 |
 | R-07 (P1) | TR-10 | ARCHITECTURE.md (planned) | G-02 |
-| R-08 (P0) | TR-02, TR-03, TR-15, NFR-03 | API.md (planned), SECURITY.md (planned) | G-01 |
+| R-08 (P0) | TR-02, TR-03, TR-15, NFR-03 | API.md (planned), [SECURITY.md](SECURITY.md) | G-01 |
 | R-09 (P0) | TR-06, NFR-02 | ARCHITECTURE.md (planned) | G-01 |
 | R-10 (P0) | TR-03 | API.md (planned), DATABASE.md (planned) | G-01 |
 | R-11 (P0) | TR-03, TR-11 | API.md (planned), DATABASE.md (planned) | G-01 |
@@ -149,7 +149,7 @@ DAWR is a bilingual (Arabic RTL / English LTR) virtual queue management mobile a
 | R-18 (P0) | TR-06, NFR-02 | ARCHITECTURE.md (planned) | G-01 |
 | R-19 (P1) | TR-10 | API.md (planned), DATABASE.md (planned) | G-02 |
 | R-20 (P1) | TR-10, TR-11 | DATABASE.md (planned) | G-02 |
-| R-21 (P1) | TR-10, TR-14 | SECURITY.md (planned), DATABASE.md (planned) | G-02 |
+| R-21 (P1) | TR-10, TR-14 | [SECURITY.md](SECURITY.md), DATABASE.md (planned) | G-02 |
 | R-22 (P0) | TR-18 | ARCHITECTURE.md (planned) | G-01 |
 | Goals: Validate early adoption | TR-20, TR-23 | ARCHITECTURE.md (planned) | G-01, G-02 |
 | Goals: Prove sustained real-world throughput | TR-03, NFR-01 | DATABASE.md (planned) | G-02 |
@@ -162,7 +162,7 @@ DAWR is a bilingual (Arabic RTL / English LTR) virtual queue management mobile a
 | Quality expectations: Languages & RTL | TR-18 | ARCHITECTURE.md (planned) | G-01 |
 | Quality expectations: Accessibility | TR-19 | ARCHITECTURE.md (planned) | G-01, G-02 |
 | Quality expectations: Speed & real-time responsiveness | NFR-02, NFR-03, NFR-04 | ARCHITECTURE.md (planned) | G-01 |
-| Quality expectations: Privacy & App Store compliance *(App Store deferred)* | TR-12, TR-14, TR-16 | SECURITY.md (planned) | G-01, G-02 |
+| Quality expectations: Privacy & App Store compliance *(App Store deferred)* | TR-12, TR-14, TR-16 | [SECURITY.md](SECURITY.md) | G-01, G-02 |
 
 ## Risks
 
@@ -184,7 +184,7 @@ None — all technical questions for the v1 Android build are settled. (Future i
 - ARCHITECTURE.md (planned)
 - API.md (planned)
 - DATABASE.md (planned)
-- SECURITY.md (planned)
+- [SECURITY.md](SECURITY.md)
 - GIT_WORKFLOW.md (planned)
 
 ## Change log
