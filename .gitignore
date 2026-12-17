@@ -1,2 +1,79 @@
+# Local Claude settings
 .claude/skills/
 .claude/settings.local.json
+
+# Local configuration and credentials (GW-06)
+.env*
+!.env.example
+.secret.local
+*service-account*.json
+*serviceAccount*.json
+*firebase-adminsdk*.json
+application_default_credentials.json
+*.key
+*.p12
+*.pfx
+
+# Android signing, packages and debug symbols
+*.jks
+*.keystore
+key.properties
+*.apk
+*.aab
+*.symbols
+*.map.json
+
+# Backup archives and local data
+backups/
+*.bak.enc
+backup-*.json*
+firestore-backup-*.json*
+
+# Firebase CLI and emulator state
+.firebase/
+.emulators/
+firebase-export-*/
+emulator-data/
+firebase-debug*.log
+*-debug.log
+*-debug.*.log
+
+# Flutter, Dart and Android build output
+.dart_tool/
+.packages
+.pub/
+.pub-cache/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+.gradle/
+.cxx/
+.externalNativeBuild/
+/app/android/local.properties
+/app/android/app/debug/
+/app/android/app/profile/
+/app/android/app/release/
+/app/android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java
+
+# Node.js and TypeScript (Functions and backup CLI)
+node_modules/
+/functions/lib/
+/scripts/backup/lib/
+dist/
+*.tsbuildinfo
+.eslintcache
+npm-debug.log*
+yarn-error.log*
+
+# Test reports and coverage
+coverage/
+.nyc_output/
+test-results/
+
+# Local IDE and OS files
+.idea/
+*.iml
+*.swp
+.DS_Store
+Thumbs.db
+Desktop.ini
