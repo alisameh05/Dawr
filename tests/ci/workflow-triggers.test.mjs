@@ -108,13 +108,16 @@ test('ci.yml configures lock-based caches and expected package commands', () => 
   assert.match(hostingBlock, /npm run test:emulator/);
 
   const backupBlock = getJobBlock(yaml, 'backup-cli-ci');
+  assert.match(backupBlock, /node-version:\s*"22"/);
   assert.match(backupBlock, /cache:\s*"npm"/);
   assert.match(backupBlock, /cache-dependency-path:\s*"scripts\/backup\/package-lock\.json"/);
+  assert.match(backupBlock, /java-version:\s*"21"/);
   assert.match(backupBlock, /npm ci/);
   assert.match(backupBlock, /npm run lint/);
   assert.match(backupBlock, /npm run build/);
   assert.match(backupBlock, /npm run typecheck/);
   assert.match(backupBlock, /npm run test:unit/);
+  assert.match(backupBlock, /npm run test:emulator/);
 });
 
 test('ci-gate always evaluates on PRs and depends on selector, safeguards, and all package jobs', () => {

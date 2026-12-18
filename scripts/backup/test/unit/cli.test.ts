@@ -3,9 +3,9 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CLI_VERSION, formatHelpText, parseCliArgs, runCli } from "../src";
+import { CLI_VERSION, formatHelpText, parseCliArgs, runCli } from "../../src";
 
-const BACKUP_ROOT = path.resolve(__dirname, "..");
+const BACKUP_ROOT = path.resolve(__dirname, "../..");
 const COMPILED_CLI = path.join(BACKUP_ROOT, "lib", "cli.js");
 const TSC_BIN = path.join(BACKUP_ROOT, "node_modules", "typescript", "bin", "tsc");
 
