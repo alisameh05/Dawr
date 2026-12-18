@@ -30,8 +30,11 @@ export {
   assertOutsideCheckout,
   buildArchiveFilename,
   discoverCheckoutRoots,
+  parseManagedArchiveFilename,
   resolveArchiveDestination,
+  resolveTargetBackupDir,
   writeEncryptedArchive,
+  type ManagedArchiveIdentity,
   type WriteEncryptedArchiveOptions,
 } from "./archive";
 export {
@@ -58,10 +61,8 @@ export {
   MAX_RETENTION_DAYS,
   MAX_RETENTION_MS,
   enforceSnapshotRetention,
-  parseManagedArchiveFilename,
   resolveRetentionDirectory,
   type EnforceRetentionOptions,
-  type ManagedArchiveIdentity,
   type RetentionDirectoryOptions,
   type RetentionResult,
 } from "./retention";

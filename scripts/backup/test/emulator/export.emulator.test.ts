@@ -19,6 +19,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   FIRESTORE_COLLECTIONS,
+  MAX_RETENTION_MS,
   buildArchiveFilename,
   createTargetFirestore,
   decodeDocumentData,
@@ -443,7 +444,7 @@ describe("Isolated Firestore Emulator encrypted export", () => {
       // Seed 1 expired (>30d) + 2 recent emulator archives, 1 staging archive, and 1 unrelated file.
       const oldExpired = path.join(
         emuDir,
-        buildArchiveFilename("emulator", new Date(Date.now() - 31 * 24 * 60 * 60 * 1000)),
+        buildArchiveFilename("emulator", new Date(Date.now() - MAX_RETENTION_MS - 60_000)),
       );
       const olderRecent = path.join(
         emuDir,

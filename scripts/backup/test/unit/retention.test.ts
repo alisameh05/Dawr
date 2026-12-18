@@ -26,6 +26,25 @@ const COMPILED_CLI = path.join(BACKUP_ROOT, "lib", "cli.js");
 const REPO_ROOT = path.resolve(__dirname, "../../../..");
 const TEST_PASSPHRASE = "test-retention-passphrase-24plus!";
 
+function invokeCompiledCli(
+  args: readonly string[],
+  cwd: string,
+): { status: number | null; stdout: string; stderr: string } {
+  const result = spawnSync(process.execPath, [COMPILED_CLI, ...args], {
+    cwd,
+    encoding: "utf8",
+    env: {
+      PATH: process.env["PATH"] ?? "",
+      SystemRoot: process.env["SystemRoot"] ?? "",
+    },
+  });
+  return {
+    status: result.status,
+    stdout: result.stdout ?? "",
+    stderr: result.stderr ?? "",
+  };
+}
+
 function createDisposableArchive(
   dir: string,
   target: "staging" | "prod" | "emulator",
@@ -199,6 +218,15 @@ describe("Managed snapshot retention and isolation", () => {
     expect(result.kept).toEqual([]);
     expect(result.deleted).toEqual([]);
     expect(existsSync(missingBase)).toBe(false);
+
+    expect(() =>
+      enforceSnapshotRetention({
+        target: "prod",
+        outDir: missingBase,
+        now: new Date("invalid"),
+        checkoutRoots: [REPO_ROOT],
+      }),
+    ).toThrow(/timestamp/i);
   });
 
   it("ignores malformed archive timestamps and symlinks", () => {
@@ -321,6 +349,26 @@ describe("Rotate on capture during export", () => {
       expect(summary.retention.deleted).toEqual([expired, oldestRecent]);
       expect(existsSync(unrelated)).toBe(true);
       expect(existsSync(prodExpired)).toBe(true);
+
+      // Explicit --out writes only that file without sweeping existing managed archives in the same dir.
+      const explicitOutFile = path.join(emuDir, "manual-pre-drill.bak.enc");
+      const explicitSummary = await exportEncryptedSnapshot({
+        target: "emulator",
+        projectId: "demo-dawr-backup",
+        outFile: explicitOutFile,
+        now,
+        checkoutRoots: [REPO_ROOT],
+        env: {
+          FIRESTORE_EMULATOR_HOST: "127.0.0.1:8080",
+        },
+        readPassphrase: async () => TEST_PASSPHRASE,
+        firestore: fakeFirestore as never,
+      });
+      expect(explicitSummary.archivePath).toBe(explicitOutFile);
+      expect(explicitSummary.retention.deleted).toEqual([]);
+      expect(existsSync(explicitOutFile)).toBe(true);
+      expect(existsSync(middleRecent)).toBe(true);
+      expect(existsSync(latestRecent)).toBe(true);
     } finally {
       rmSync(baseDir, { recursive: true, force: true });
     }
@@ -421,17 +469,9 @@ describe("CLI rotate subcommand (standalone expiry)", () => {
         new Date("2020-01-01T00:00:00.000Z"),
       );
 
-      const okRes = spawnSync(
-        process.execPath,
-        [COMPILED_CLI, "rotate", "--target", "prod", "--dir", workDir],
-        {
-          cwd: workDir,
-          encoding: "utf8",
-          env: {
-            PATH: process.env["PATH"] ?? "",
-            SystemRoot: process.env["SystemRoot"] ?? "",
-          },
-        },
+      const okRes = invokeCompiledCli(
+        ["rotate", "--target", "prod", "--dir", workDir],
+        workDir,
       );
       expect(okRes.status).toBe(0);
       expect(okRes.stderr).toBe("");
@@ -440,17 +480,9 @@ describe("CLI rotate subcommand (standalone expiry)", () => {
       expect(existsSync(stagingOld)).toBe(true);
 
       const insideCheckout = path.join(BACKUP_ROOT, "bad-backups");
-      const badRes = spawnSync(
-        process.execPath,
-        [COMPILED_CLI, "rotate", "--target", "prod", "--dir", insideCheckout],
-        {
-          cwd: BACKUP_ROOT,
-          encoding: "utf8",
-          env: {
-            PATH: process.env["PATH"] ?? "",
-            SystemRoot: process.env["SystemRoot"] ?? "",
-          },
-        },
+      const badRes = invokeCompiledCli(
+        ["rotate", "--target", "prod", "--dir", insideCheckout],
+        BACKUP_ROOT,
       );
       expect(badRes.status).not.toBe(0);
       expect(badRes.stderr).toMatch(/checkout|repository/i);

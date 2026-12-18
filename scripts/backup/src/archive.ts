@@ -100,6 +100,16 @@ export function assertOutsideCheckout(
   }
 }
 
+export interface ManagedArchiveIdentity {
+  readonly target: BackupTarget;
+  readonly capturedAt: Date;
+  readonly sequence: number;
+  readonly filename: string;
+}
+
+const MANAGED_ARCHIVE_PATTERN =
+  /^dawr-(staging|prod|emulator)-(\d{4})(\d{2})(\d{2})-(\d{2})(\d{2})(\d{2})-(\d{3})-(\d{2,})Z\.bak\.enc$/;
+
 function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
@@ -127,6 +137,65 @@ export function buildArchiveFilename(
 }
 
 /**
+ * Parses a managed snapshot filename produced by buildArchiveFilename.
+ * Returns null for unrelated files or invalid calendar timestamps.
+ */
+export function parseManagedArchiveFilename(
+  filename: string,
+): ManagedArchiveIdentity | null {
+  const match = MANAGED_ARCHIVE_PATTERN.exec(filename);
+  if (!match) {
+    return null;
+  }
+
+  const target = match[1] as BackupTarget;
+  const year = Number(match[2]);
+  const month = Number(match[3]);
+  const day = Number(match[4]);
+  const hour = Number(match[5]);
+  const minute = Number(match[6]);
+  const second = Number(match[7]);
+  const millisecond = Number(match[8]);
+  const sequence = Number(match[9]);
+
+  const capturedAt = new Date(
+    Date.UTC(year, month - 1, day, hour, minute, second, millisecond),
+  );
+  if (
+    Number.isNaN(capturedAt.getTime()) ||
+    capturedAt.getUTCFullYear() !== year ||
+    capturedAt.getUTCMonth() !== month - 1 ||
+    capturedAt.getUTCDate() !== day ||
+    capturedAt.getUTCHours() !== hour ||
+    capturedAt.getUTCMinutes() !== minute ||
+    capturedAt.getUTCSeconds() !== second ||
+    capturedAt.getUTCMilliseconds() !== millisecond
+  ) {
+    return null;
+  }
+
+  return {
+    target,
+    capturedAt,
+    sequence,
+    filename,
+  };
+}
+
+/**
+ * Resolves the managed per-environment backup directory (<baseDir>/<target>).
+ */
+export function resolveTargetBackupDir(
+  target: BackupTarget,
+  outDir?: string,
+): string {
+  const baseDir = outDir
+    ? path.resolve(outDir)
+    : path.join(os.homedir(), "dawr-backups");
+  return path.join(baseDir, target);
+}
+
+/**
  * Resolves and validates the outside-checkout archive destination path.
  */
 export function resolveArchiveDestination(options: ArchiveLocationOptions): string {
@@ -144,10 +213,7 @@ export function resolveArchiveDestination(options: ArchiveLocationOptions): stri
     return candidate;
   }
 
-  const baseDir = options.outDir
-    ? path.resolve(options.outDir)
-    : path.join(os.homedir(), "dawr-backups");
-  const targetDir = path.join(baseDir, options.target);
+  const targetDir = resolveTargetBackupDir(options.target, options.outDir);
   candidate = path.join(targetDir, buildArchiveFilename(options.target, now));
 
   let sequence = 1;

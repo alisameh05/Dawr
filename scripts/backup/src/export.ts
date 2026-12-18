@@ -134,12 +134,20 @@ export async function exportEncryptedSnapshot(
     const archiveContent = readFileSync(archivePath);
     const sha256 = sha256Hex(archiveContent);
 
-    const retention = enforceSnapshotRetention({
-      target: resolved.target,
-      dir: path.dirname(archivePath),
-      now,
-      checkoutRoots: options.checkoutRoots,
-    });
+    const retention: RetentionResult =
+      options.outFile !== undefined
+        ? {
+            target: resolved.target,
+            directory: path.dirname(archivePath),
+            kept: [],
+            deleted: [],
+          }
+        : enforceSnapshotRetention({
+            target: resolved.target,
+            outDir: options.outDir,
+            now,
+            checkoutRoots: options.checkoutRoots,
+          });
 
     const collectionCounts = {} as Record<FirestoreCollectionName, number>;
     let totalDocuments = 0;

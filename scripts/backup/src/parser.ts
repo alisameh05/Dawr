@@ -104,22 +104,23 @@ function splitFlagToken(raw: string): {
 
 function consumeOptionValue(
   args: readonly string[],
-  indexRef: { current: number },
+  index: number,
   inlineValue: string | undefined,
-): string | null {
+): { readonly value: string; readonly nextIndex: number } | null {
   if (inlineValue !== undefined) {
-    return inlineValue.length > 0 ? inlineValue : null;
+    return inlineValue.length > 0
+      ? { value: inlineValue, nextIndex: index }
+      : null;
   }
-  const next = args[indexRef.current + 1];
+  const next = args[index + 1];
   if (next === undefined || next.startsWith("-")) {
     return null;
   }
-  indexRef.current += 1;
-  return next;
+  return { value: next, nextIndex: index + 1 };
 }
 
 function parseNamedOptions(
-  subcommand: string,
+  subcommand: "export" | "rotate",
   args: readonly string[],
   allowedValueFlags: readonly string[],
 ):
@@ -132,10 +133,9 @@ function parseNamedOptions(
   const allowedSet = new Set(allowedValueFlags);
   const values: Record<string, string | undefined> = {};
   let target: BackupTarget | undefined;
-  const indexRef = { current: 0 };
 
-  for (; indexRef.current < args.length; indexRef.current += 1) {
-    const raw = args[indexRef.current]!;
+  for (let i = 0; i < args.length; i += 1) {
+    const raw = args[i]!;
     const { flag, inlineValue } = splitFlagToken(raw);
 
     const forbiddenMessage = checkForbiddenFlag(flag);
@@ -147,15 +147,16 @@ function parseNamedOptions(
       if (target !== undefined) {
         return { ok: false, message: 'Duplicate "--target" option.' };
       }
-      const value = consumeOptionValue(args, indexRef, inlineValue);
-      if (!value || !VALID_TARGETS.has(value)) {
+      const consumed = consumeOptionValue(args, i, inlineValue);
+      if (!consumed || !VALID_TARGETS.has(consumed.value)) {
         return {
           ok: false,
           message:
             'Invalid or missing "--target" value. Expected staging, prod, or emulator. Run "dawr-backup --help" for usage.',
         };
       }
-      target = value as BackupTarget;
+      i = consumed.nextIndex;
+      target = consumed.value as BackupTarget;
       continue;
     }
 
@@ -163,11 +164,12 @@ function parseNamedOptions(
       if (values[flag] !== undefined) {
         return { ok: false, message: `Duplicate "${flag}" option.` };
       }
-      const value = consumeOptionValue(args, indexRef, inlineValue);
-      if (!value) {
+      const consumed = consumeOptionValue(args, i, inlineValue);
+      if (!consumed) {
         return { ok: false, message: `Missing value for "${flag}".` };
       }
-      values[flag] = value;
+      i = consumed.nextIndex;
+      values[flag] = consumed.value;
       continue;
     }
 
@@ -317,52 +319,55 @@ export async function runCliAsync(
   io: CliIo,
 ): Promise<number> {
   const parsed = parseCliArgs(argv);
-  if (parsed.kind !== "export" && parsed.kind !== "rotate") {
-    return runCli(argv, io);
-  }
-
   const now = io.now ? io.now() : new Date();
 
   try {
-    if (parsed.kind === "rotate") {
-      const result = enforceSnapshotRetention({
-        target: parsed.target,
-        outDir: parsed.outDir,
-        dir: parsed.dir,
-        now,
-        checkoutRoots: io.checkoutRoots,
-      });
+    switch (parsed.kind) {
+      case "help":
+      case "version":
+      case "error":
+        return runCli(argv, io);
+      case "rotate": {
+        const result = enforceSnapshotRetention({
+          target: parsed.target,
+          outDir: parsed.outDir,
+          dir: parsed.dir,
+          now,
+          checkoutRoots: io.checkoutRoots,
+        });
 
-      io.writeOut(
-        `Rotated ${result.deleted.length} expired or excess ${result.target} snapshot(s) in ${result.directory}; ${result.kept.length} kept.\n`,
-      );
-      return 0;
+        io.writeOut(
+          `Rotated ${result.deleted.length} expired or excess ${result.target} snapshot(s) in ${result.directory}; ${result.kept.length} kept.\n`,
+        );
+        return 0;
+      }
+      case "export": {
+        const summary = await exportEncryptedSnapshot({
+          target: parsed.target,
+          projectId: parsed.projectId,
+          outDir: parsed.outDir,
+          outFile: parsed.outFile,
+          env: io.env,
+          now,
+          checkoutRoots: io.checkoutRoots,
+          readPassphrase: io.readPassphrase ?? (() => readHiddenPassphrase()),
+        });
+
+        const collectionCount = Object.keys(summary.collectionCounts).length;
+        const lines = [
+          `Exported ${summary.totalDocuments} document(s) across ${collectionCount} collections for ${summary.target} (${summary.projectId}).`,
+          `Archive: ${summary.archivePath}`,
+          `SHA-256: ${summary.sha256}`,
+        ];
+        if (summary.retention.deleted.length > 0) {
+          lines.push(
+            `Rotated ${summary.retention.deleted.length} expired or excess ${summary.target} snapshot(s); ${summary.retention.kept.length} kept.`,
+          );
+        }
+        io.writeOut(`${lines.join("\n")}\n`);
+        return 0;
+      }
     }
-
-    const summary = await exportEncryptedSnapshot({
-      target: parsed.target,
-      projectId: parsed.projectId,
-      outDir: parsed.outDir,
-      outFile: parsed.outFile,
-      env: io.env,
-      now,
-      checkoutRoots: io.checkoutRoots,
-      readPassphrase: io.readPassphrase ?? (() => readHiddenPassphrase()),
-    });
-
-    const collectionCount = Object.keys(summary.collectionCounts).length;
-    const lines = [
-      `Exported ${summary.totalDocuments} document(s) across ${collectionCount} collections for ${summary.target} (${summary.projectId}).`,
-      `Archive: ${summary.archivePath}`,
-      `SHA-256: ${summary.sha256}`,
-    ];
-    if (summary.retention.deleted.length > 0) {
-      lines.push(
-        `Rotated ${summary.retention.deleted.length} expired or excess ${summary.target} snapshot(s); ${summary.retention.kept.length} kept.`,
-      );
-    }
-    io.writeOut(`${lines.join("\n")}\n`);
-    return 0;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     io.writeErr(`Error: ${message}\n`);

@@ -12,8 +12,8 @@ Separately installable Node.js 22 LTS TypeScript Backup CLI (`backup-cli-ci`) fo
 ## Passphrase, Storage & Access Hygiene (`SC-09`)
 
 - **Separate Staging and Production Storage:** Archives are stored **outside the Git checkout** in separate per-environment subdirectories (writing inside the repository checkout is rejected):
-  - Staging (`dawr-staging`): `~/dawr-backups/staging/dawr-staging-<YYYYMMDD-HHMMSS-mmm-SSZ>.bak.enc`
-  - Production (`dawr-prod`): `~/dawr-backups/prod/dawr-prod-<YYYYMMDD-HHMMSS-mmm-SSZ>.bak.enc`
+  - Staging (`dawr-staging`): `~/dawr-backups/staging/dawr-staging-<YYYYMMDD-HHMMSS-mmm-SEQZ>.bak.enc`
+  - Production (`dawr-prod`): `~/dawr-backups/prod/dawr-prod-<YYYYMMDD-HHMMSS-mmm-SEQZ>.bak.enc`
 - **Separate High-Entropy Passphrases:** Generate and store two distinct random passphrases of **at least 24 random characters** — one for `dawr-staging` (`staging`) and one for `dawr-prod` (`prod`) — inside the two developers' password manager.
 - **Hidden Interactive Input Only:** Passphrases are entered via hidden interactive stdin prompts (`--passphrase` / `--password` CLI flags are rejected). Never place passphrases in shell arguments, shell history, `.env*` files, logs, or Git.
 - **Restricted Access for the Two Developers:** Keep backup directories and archives off cloud/public buckets (`TR-20`) and accessible strictly to the two DAWR developers:
@@ -22,7 +22,7 @@ Separately installable Node.js 22 LTS TypeScript Backup CLI (`backup-cli-ci`) fo
 
 ## Retention Policy & Operator Procedures (`SC-09`, `R-02`, `TR-21`, `NFR-08`)
 
-To honor the disclosed privacy window (`R-02` 24-hour live PII erasure and `SC-09` bounded 30-day disaster-recovery copies), each environment retains **at most 3 managed snapshots**, and any managed snapshot whose age reaches **30 days** (`>= 30 * 24h`) is permanently deleted. Rotation applies strictly to managed archives matching `dawr-<target>-<YYYYMMDD-HHMMSS-mmm-SSZ>.bak.enc` for the explicitly selected `--target`, leaving other environments and unrelated files untouched.
+To honor the disclosed privacy window (`R-02` 24-hour live PII erasure and `SC-09` bounded 30-day disaster-recovery copies), each environment retains **at most 3 managed snapshots**, and any managed snapshot whose age reaches **30 days** (`>= 30 * 24h`) is permanently deleted. Rotation applies strictly to managed archives matching `dawr-<target>-<YYYYMMDD-HHMMSS-mmm-SEQZ>.bak.enc` for the explicitly selected `--target`, leaving other environments and unrelated files untouched. (Explicit `--out <file>` exports write only that file and do not sweep other files in the parent directory.)
 
 ### 1. Capture & Automatic Rotation (`export`)
 
