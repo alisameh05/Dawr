@@ -178,7 +178,7 @@ const COLLECTION_SPECS: Record<CollectionId, CollectionSpec> = {
   },
   "DB-10": {
     name: "tickets",
-    access: "future-read",
+    access: "scoped-read",
     defaultDocId: TICKET_A_ID,
   },
   "DB-11": {
@@ -190,7 +190,7 @@ const COLLECTION_SPECS: Record<CollectionId, CollectionSpec> = {
   },
   "DB-12": {
     name: "dailyQueueStats",
-    access: "future-read",
+    access: "scoped-read",
     defaultDocId: `${QUEUE_A_ID}_${DATE_CAIRO}`,
   },
   "DB-13": {
@@ -686,8 +686,8 @@ export async function assertServerOnlyCollectionsDenied(
 }
 
 /**
- * Verifies default denial for collections that do not yet have explicit read grants
- * (DB-10, DB-12 until SPEC-1.2.5 adds their explicit rules).
+ * Verifies default denial for any collections without explicit read grants
+ * (all DB-01..DB-15 collections now have explicit scoped-read or server-only rules).
  */
 export async function assertDefaultDenyWithoutExplicitGrants(
   actors: readonly ActorHandle[],

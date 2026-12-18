@@ -12,8 +12,8 @@ rules_version = '2';
 //   SPEC-1.2.3 (list remains denied).
 // - Service Provider collections (DB-03..DB-05, DB-07, DB-13) enforce live
 //   role-claim, ownership, membership, and assignment read rules (SPEC-1.2.4).
-// - Remaining client-readable collections (DB-10, DB-12) remain closed until
-//   SPEC-1.2.5 adds their explicit role/tenancy rules.
+// - Tickets and Daily Queue Stats (DB-10, DB-12) enforce owner, active-Org Admin,
+//   assigned active-session Staff, and server-time Today-only rules (SPEC-1.2.5).
 service cloud.firestore {
   match /databases/{database}/documents {
     // Identity-only baseline helper (SC-05); kept distinct from role/tenancy helpers.
@@ -23,6 +23,10 @@ service cloud.firestore {
 
     function hasRole(role) {
       return isAuthenticated() && request.auth.token.get('role', '') == role;
+    }
+
+    function isCustomer() {
+      return hasRole('customer');
     }
 
     function isServiceProvider() {
@@ -41,9 +45,33 @@ service cloud.firestore {
         && exists(/databases/$(database)/documents/staffMembers/$(orgId + '_' + request.auth.uid));
     }
 
-    function isAssignedUnarchivedQueueStaff() {
-      return resource.data.archived == false
-        && request.auth.uid in resource.data.assignedStaffUids;
+    function queueExists(queueId) {
+      return queueId is string
+        && queueId.size() > 0
+        && exists(/databases/$(database)/documents/queues/$(queueId));
+    }
+
+    function queueData(queueId) {
+      return get(/databases/$(database)/documents/queues/$(queueId)).data;
+    }
+
+    function isAssignedUnarchivedQueue(queue) {
+      return queue.archived == false
+        && request.auth.uid in queue.assignedStaffUids;
+    }
+
+    function isAssignedStaffForQueue(orgId, queueId) {
+      return orgId is string
+        && queueExists(queueId)
+        && queueData(queueId).orgId == orgId
+        && isAssignedUnarchivedQueue(queueData(queueId));
+    }
+
+    function isAssignedStaffForActiveSession(orgId, queueId, sessionId) {
+      return sessionId is string
+        && isAssignedStaffForQueue(orgId, queueId)
+        && queueData(queueId).currentSessionId is string
+        && sessionId == queueData(queueId).currentSessionId;
     }
 
     // DB-01: User profiles (API-22, QR-01, SC-05).
@@ -99,9 +127,9 @@ service cloud.firestore {
     match /queues/{queueId} {
       allow get: if isServiceProvider()
         && resource != null
-        && (isAssignedUnarchivedQueueStaff() || isActiveOrgAdmin(resource.data.orgId));
+        && (isAssignedUnarchivedQueue(resource.data) || isActiveOrgAdmin(resource.data.orgId));
       allow list: if isServiceProvider()
-        && (isAssignedUnarchivedQueueStaff() || isActiveOrgAdmin(resource.data.orgId));
+        && (isAssignedUnarchivedQueue(resource.data) || isActiveOrgAdmin(resource.data.orgId));
       allow create, update, delete: if false;
     }
 
@@ -118,9 +146,29 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // DB-10: Tickets (read grant added in SPEC-1.2.5)
+    function isTicketOwner() {
+      return isCustomer()
+        && resource.data.customerUid is string
+        && resource.data.customerUid == request.auth.uid;
+    }
+
+    function canReadTicket() {
+      return isTicketOwner()
+        || (isServiceProvider()
+          && (
+            isActiveOrgAdmin(resource.data.orgId)
+            || isAssignedStaffForActiveSession(
+              resource.data.orgId,
+              resource.data.queueId,
+              resource.data.sessionId
+            )
+          ));
+    }
+
+    // DB-10: Tickets (SPEC-1.2.5, API-23, API-27, API-28, QR-21..QR-23, SC-04..SC-06, DR-20)
     match /tickets/{ticketId} {
-      allow get, list: if false;
+      allow get: if resource != null && canReadTicket();
+      allow list: if canReadTicket();
       allow create, update, delete: if false;
     }
 
@@ -129,9 +177,47 @@ service cloud.firestore {
       allow get, list, create, update, delete: if false;
     }
 
-    // DB-12: Pre-aggregated daily Queue statistics (read grant added in SPEC-1.2.5)
+    function hasCanonicalDailyStatsDocId(docId) {
+      return docId is string
+        && docId.size() > 11
+        && docId.matches('^.+_[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$');
+    }
+
+    function extractDailyStatsQueueId(docId) {
+      return docId[0 : docId.size() - 11];
+    }
+
+    function isQueueAdminOrAssignedStaff(queueId) {
+      return queueExists(queueId)
+        && (
+          isActiveOrgAdmin(queueData(queueId).orgId)
+          || isAssignedUnarchivedQueue(queueData(queueId))
+        );
+    }
+
+    // DB-12: Pre-aggregated daily Queue statistics (SPEC-1.2.5, API-29, QR-29..QR-31, SC-04..SC-05, DR-18, DR-20)
     match /dailyQueueStats/{docId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && (
+          (
+            resource != null
+            && (
+              isActiveOrgAdmin(resource.data.orgId)
+              || (
+                isAssignedStaffForQueue(resource.data.orgId, resource.data.queueId)
+                && resource.data.staffReadableUntil is timestamp
+                && request.time < resource.data.staffReadableUntil
+              )
+            )
+          )
+          || (
+            resource == null
+            && hasCanonicalDailyStatsDocId(docId)
+            && isQueueAdminOrAssignedStaff(extractDailyStatsQueueId(docId))
+          )
+        );
+      allow list: if isServiceProvider()
+        && isActiveOrgAdmin(resource.data.orgId);
       allow create, update, delete: if false;
     }
 
