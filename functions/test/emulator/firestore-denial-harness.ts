@@ -119,7 +119,7 @@ const AUTHENTICATED_ACTOR_SPECS: readonly AuthenticatedActorSpec[] = [
 
 interface CollectionSpec {
   readonly name: string;
-  readonly access: "server-only" | "future-read";
+  readonly access: "server-only" | "future-read" | "scoped-read";
   readonly defaultDocId: string;
   readonly ownDocId?: (uid: string) => string;
   readonly scopeField?: "uid" | "scopeId" | "orgId";
@@ -141,17 +141,17 @@ const COLLECTION_SPECS: Record<CollectionId, CollectionSpec> = {
   },
   "DB-03": {
     name: "organizations",
-    access: "future-read",
+    access: "scoped-read",
     defaultDocId: ORG_A_ID,
   },
   "DB-04": {
     name: "staffMembers",
-    access: "future-read",
+    access: "scoped-read",
     defaultDocId: `${ORG_A_ID}_${ASSIGNED_STAFF_UID}`,
   },
   "DB-05": {
     name: "staffInvites",
-    access: "future-read",
+    access: "scoped-read",
     defaultDocId: INVITE_A_ID,
   },
   "DB-06": {
@@ -162,7 +162,7 @@ const COLLECTION_SPECS: Record<CollectionId, CollectionSpec> = {
   },
   "DB-07": {
     name: "queues",
-    access: "future-read",
+    access: "scoped-read",
     defaultDocId: QUEUE_A_ID,
   },
   "DB-08": {
@@ -195,7 +195,7 @@ const COLLECTION_SPECS: Record<CollectionId, CollectionSpec> = {
   },
   "DB-13": {
     name: "reviews",
-    access: "future-read",
+    access: "scoped-read",
     defaultDocId: REVIEW_A_ID,
   },
   "DB-14": {
@@ -669,7 +669,7 @@ export async function assertServerOnlyCollectionsDenied(
 
 /**
  * Verifies default denial for collections that do not yet have explicit read grants
- * in SPEC-1.2.1 (DB-01, DB-03, DB-04, DB-05, DB-07, DB-09, DB-10, DB-12, DB-13).
+ * (DB-01, DB-09, DB-10, DB-12 until SPEC-1.2.3 and SPEC-1.2.5 add their rules).
  */
 export async function assertDefaultDenyWithoutExplicitGrants(
   actors: readonly ActorHandle[],

@@ -13,6 +13,35 @@ rules_version = '2';
 //   their explicit allow get / allow list rules.
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasRole(role) {
+      return isAuthenticated() && request.auth.token.get('role', '') == role;
+    }
+
+    function isServiceProvider() {
+      return hasRole('service_provider');
+    }
+
+    function isActiveOrgAdmin(orgId) {
+      return orgId is string
+        && exists(/databases/$(database)/documents/organizations/$(orgId))
+        && get(/databases/$(database)/documents/organizations/$(orgId)).data.deletedAt == null
+        && get(/databases/$(database)/documents/organizations/$(orgId)).data.adminUid == request.auth.uid;
+    }
+
+    function isOrgStaffMember(orgId) {
+      return orgId is string
+        && exists(/databases/$(database)/documents/staffMembers/$(orgId + '_' + request.auth.uid));
+    }
+
+    function isAssignedUnarchivedQueueStaff() {
+      return resource.data.archived == false
+        && request.auth.uid in resource.data.assignedStaffUids;
+    }
+
     // DB-01: User profiles (read grant added in SPEC-1.2.3)
     match /users/{uid} {
       allow get, list: if false;
@@ -24,21 +53,33 @@ service cloud.firestore {
       allow get, list, create, update, delete: if false;
     }
 
-    // DB-03: Organizations (read grant added in SPEC-1.2.4)
+    // DB-03: Organizations (SPEC-1.2.4, API-25, SC-04..SC-05, AD-05)
     match /organizations/{orgId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && resource != null
+        && resource.data.deletedAt == null
+        && (resource.data.adminUid == request.auth.uid || isOrgStaffMember(orgId));
+      allow list: if false;
       allow create, update, delete: if false;
     }
 
-    // DB-04: Staff memberships (read grant added in SPEC-1.2.4)
+    // DB-04: Staff memberships (SPEC-1.2.4, API-26, SC-04..SC-05, AD-05)
     match /staffMembers/{docId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && resource != null
+        && (resource.data.uid == request.auth.uid || isActiveOrgAdmin(resource.data.orgId));
+      allow list: if isServiceProvider()
+        && isActiveOrgAdmin(resource.data.orgId);
       allow create, update, delete: if false;
     }
 
-    // DB-05: Staff invitations (read grant added in SPEC-1.2.4)
+    // DB-05: Staff invitations (SPEC-1.2.4, API-26, SC-05..SC-06, AD-05)
     match /staffInvites/{inviteId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && resource != null
+        && isActiveOrgAdmin(resource.data.orgId);
+      allow list: if isServiceProvider()
+        && isActiveOrgAdmin(resource.data.orgId);
       allow create, update, delete: if false;
     }
 
@@ -47,9 +88,14 @@ service cloud.firestore {
       allow get, list, create, update, delete: if false;
     }
 
-    // DB-07: Queues (read grant added in SPEC-1.2.4)
+    // DB-07: Queues (SPEC-1.2.4, API-25, QR-13..QR-15, SC-04..SC-05, AD-05, DR-20)
+    // Evaluate the zero-lookup Staff predicate first so QR-15 needs zero extra lookups.
     match /queues/{queueId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && resource != null
+        && (isAssignedUnarchivedQueueStaff() || isActiveOrgAdmin(resource.data.orgId));
+      allow list: if isServiceProvider()
+        && (isAssignedUnarchivedQueueStaff() || isActiveOrgAdmin(resource.data.orgId));
       allow create, update, delete: if false;
     }
 
@@ -81,9 +127,13 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // DB-13: Private post-service Reviews (read grant added in SPEC-1.2.4)
+    // DB-13: Private post-service Reviews (SPEC-1.2.4, API-30, SC-05..SC-06, DR-20)
     match /reviews/{reviewId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && resource != null
+        && isActiveOrgAdmin(resource.data.orgId);
+      allow list: if isServiceProvider()
+        && isActiveOrgAdmin(resource.data.orgId);
       allow create, update, delete: if false;
     }
 
