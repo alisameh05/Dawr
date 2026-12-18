@@ -31,9 +31,12 @@ export {
   assertOutsideCheckout,
   buildArchiveFilename,
   discoverCheckoutRoots,
+  parseManagedArchiveFilename,
   readEncryptedArchive,
   resolveArchiveDestination,
+  resolveTargetBackupDir,
   writeEncryptedArchive,
+  type ManagedArchiveIdentity,
   type WriteEncryptedArchiveOptions,
 } from "./archive";
 export {
@@ -65,6 +68,16 @@ export {
   type RestoreFirestoreSummary,
   type RestoreSnapshotOptions,
 } from "./restore";
+export {
+  MAX_RETAINED_SNAPSHOTS,
+  MAX_RETENTION_DAYS,
+  MAX_RETENTION_MS,
+  enforceSnapshotRetention,
+  resolveRetentionDirectory,
+  type EnforceRetentionOptions,
+  type RetentionDirectoryOptions,
+  type RetentionResult,
+} from "./retention";
 export {
   decodeDocumentData,
   decodeFirestoreValue,
