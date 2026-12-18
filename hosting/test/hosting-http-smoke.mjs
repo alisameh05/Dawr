@@ -23,28 +23,31 @@ async function main() {
   const indexBody = await assertHostingHttpResponse({
     url: `${baseUrl}/`,
     requireSecurityHeaders: true,
-    forbidQrRobots: true,
+    robotsPolicy: 'forbid',
   });
 
   const privacyBody = await assertHostingHttpResponse({
     url: `${baseUrl}/privacy`,
     requireSecurityHeaders: true,
-    forbidQrRobots: true,
+    robotsPolicy: 'forbid',
     validatePrivacy: true,
   });
 
   const cssBody = await assertHostingCssHttpResponse({
     url: `${baseUrl}/styles.css`,
     requireSecurityHeaders: true,
+    robotsPolicy: 'forbid',
   });
 
-  const qrProbe = await fetch(`${baseUrl}/q/TEST99`, { redirect: 'manual' });
-  assertHostingResponseHeaders(qrProbe.headers, `HTTP response from ${baseUrl}/q/TEST99`, {
-    requireQrRobots: true,
-  });
+  for (const qrPath of ['/q', '/q/', '/q/TEST99']) {
+    const qrProbe = await fetch(`${baseUrl}${qrPath}`, { redirect: 'manual' });
+    assertHostingResponseHeaders(qrProbe.headers, `HTTP response from ${baseUrl}${qrPath}`, {
+      robotsPolicy: 'require',
+    });
+  }
 
   console.log(
-    `hosting-http-smoke passed: / (${indexBody.length}B), /privacy (${privacyBody.length}B), /styles.css (${cssBody.length}B), and /q/TEST99 headers (status=${qrProbe.status}) verified for project=${config.projectId}.`,
+    `hosting-http-smoke passed: / (${indexBody.length}B), /privacy (${privacyBody.length}B), /styles.css (${cssBody.length}B), and /q/* SC-15 headers verified for project=${config.projectId}.`,
   );
 }
 

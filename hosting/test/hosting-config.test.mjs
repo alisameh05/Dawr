@@ -9,6 +9,7 @@ import {
   PROJECT_MARKER,
   assertHostingCssHttpResponse,
   assertHostingHttpResponse,
+  assertHostingResponseHeaders,
   assertIsolatedHostingEmulatorEnv,
   assertLocalHostingProject,
   validateHostingConfig,
@@ -301,6 +302,28 @@ test('fails when privacy.html or styles.css is missing, lacks RTL/LTR, or omits 
       );
     },
   );
+
+  const slashHandlerHtml = VALID_PRIVACY_HTML.replace('</main>', '<svg/onload=alert(1)></svg></main>');
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/privacy.html': slashHandlerHtml }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /script-free/i,
+      );
+    },
+  );
+
+  const unquotedImgHtml = VALID_PRIVACY_HTML.replace('</main>', '<img src=https://evil.example/p.png></main>');
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/privacy.html': unquotedImgHtml }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /same-origin/i,
+      );
+    },
+  );
 });
 
 test('fails if static HTML contains script tags or lacks the visible marker inside <body>', () => {
@@ -446,6 +469,77 @@ test('fails when firebase.json is missing cleanUrls or any SC-15 global or /q/**
       );
     },
   );
+
+  // Accepts POSIX regex header rules as well as globs
+  withTempWorkspace(
+    makeHostingFiles({
+      'firebase.json': JSON.stringify({
+        hosting: {
+          public: 'hosting/public',
+          cleanUrls: true,
+          headers: [
+            { regex: '.*', headers: VALID_HOSTING_HEADERS[0].headers },
+            { regex: '^/q(/.*)?$', headers: VALID_HOSTING_HEADERS[1].headers },
+          ],
+        },
+        emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
+      }),
+    }),
+    (dir) => {
+      const ok = validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' });
+      assert.equal(ok.projectId, 'demo-dawr');
+    },
+  );
+
+  // Rejects route-specific header overrides that weaken /privacy and global X-Robots-Tag leaks
+  withTempWorkspace(
+    makeHostingFiles({
+      'firebase.json': JSON.stringify({
+        hosting: {
+          public: 'hosting/public',
+          cleanUrls: true,
+          headers: [
+            ...VALID_HOSTING_HEADERS,
+            {
+              source: '/privacy',
+              headers: [{ key: 'X-Frame-Options', value: 'SAMEORIGIN' }],
+            },
+          ],
+        },
+        emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
+      }),
+    }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /X-Frame-Options/i,
+      );
+    },
+  );
+
+  withTempWorkspace(
+    makeHostingFiles({
+      'firebase.json': JSON.stringify({
+        hosting: {
+          public: 'hosting/public',
+          cleanUrls: true,
+          headers: [
+            {
+              source: '/**',
+              headers: [...VALID_HOSTING_HEADERS[0].headers, ...VALID_HOSTING_HEADERS[1].headers],
+            },
+          ],
+        },
+        emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
+      }),
+    }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /X-Robots-Tag/i,
+      );
+    },
+  );
 });
 
 test('HTTP verifier enforces SC-15 global headers and rejects missing or weakened headers', async () => {
@@ -498,6 +592,36 @@ test('HTTP verifier enforces SC-15 global headers and rejects missing or weakene
         /Set-Cookie/i,
       );
     },
+  );
+
+  for (const [headerName, weakValue] of [
+    ['X-Frame-Options', 'SAMEORIGIN'],
+    ['Strict-Transport-Security', 'max-age=3600'],
+    ['Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'"],
+  ]) {
+    await withMockServer(
+      (_req, res) => {
+        res.writeHead(200, {
+          ...VALID_SC15_RESPONSE_HEADERS,
+          [headerName]: weakValue,
+        });
+        res.end(`<!doctype html><html><body><h1>${PROJECT_MARKER}</h1></body></html>`);
+      },
+      async (url) => {
+        await assert.rejects(
+          () => assertHostingHttpResponse({ url, requireSecurityHeaders: true }),
+          new RegExp(headerName, 'i'),
+        );
+      },
+    );
+  }
+
+  assert.throws(
+    () =>
+      assertHostingResponseHeaders(new Headers(VALID_SC15_RESPONSE_HEADERS), 'QR probe', {
+        robotsPolicy: 'require',
+      }),
+    /X-Robots-Tag/i,
   );
 });
 
@@ -560,7 +684,7 @@ test('HTTP verifier validates bilingual /privacy responses and rejects missing h
           assertHostingHttpResponse({
             url,
             requireSecurityHeaders: true,
-            forbidQrRobots: true,
+            robotsPolicy: 'forbid',
             validatePrivacy: true,
           }),
         /X-Robots-Tag/i,

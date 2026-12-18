@@ -90,10 +90,10 @@ function extractVisibleBodyText(html) {
  * Enforces static zero-script and SC-15 CSP-compatible HTML posture.
  */
 export function assertStaticHtmlPosture(html, sourceLabel) {
-  if (/<script\b/i.test(html) || /\son[a-z]+\s*=/i.test(html) || /javascript\s*:/i.test(html)) {
+  if (/<script\b/i.test(html) || /(?:^|[\s/])on[a-z]+\s*=/i.test(html) || /javascript\s*:/i.test(html)) {
     throw new Error(`${sourceLabel} must remain script-free (found script tag or inline handler).`);
   }
-  if (/<style\b/i.test(html) || /\sstyle\s*=/i.test(html)) {
+  if (/<style\b/i.test(html) || /(?:^|[\s/])style\s*=/i.test(html)) {
     throw new Error(
       `${sourceLabel} must not contain inline styles (<style> or style=) under style-src 'self'.`,
     );
@@ -107,7 +107,8 @@ export function assertStaticHtmlPosture(html, sourceLabel) {
     throw new Error(`${sourceLabel} must not use meta refresh redirects.`);
   }
 
-  const externalAssetPattern = /<(?:link|img)\b[^>]*(?:href|src)\s*=\s*["']\s*(?:https?:)?\/\//i;
+  const externalAssetPattern =
+    /<(?:link|img|source|video|audio)\b[^>]*\b(?:href|src)\s*=\s*(?:["']\s*)?(?:(?:https?:)?\/\/|data:|blob:)/i;
   if (externalAssetPattern.test(html)) {
     throw new Error(`${sourceLabel} must only load same-origin styles and images.`);
   }
@@ -155,16 +156,36 @@ function extractSectionTextByLangDir(html, lang, dir) {
   return matches.join(' ').trim();
 }
 
+function hasMatchingTag(html, tagName, attributePredicates) {
+  const tagPattern = new RegExp(`<${tagName}\\b([^>]*)>`, 'gi');
+  for (const match of html.matchAll(tagPattern)) {
+    const attrs = match[1];
+    if (attributePredicates.every((re) => re.test(attrs))) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Verifies /privacy HTML serves Arabic RTL and English LTR disclosures distinguishing 24h erasure vs 30d backups.
  */
 export function assertPrivacyPolicyHtml(html, sourceLabel) {
   assertScriptFreeProjectHtml(html, sourceLabel, PROJECT_MARKER);
 
-  if (!/<meta\b[^>]*name\s*=\s*["']viewport["'][^>]*width=device-width/i.test(html)) {
+  const hasViewport = hasMatchingTag(html, 'meta', [
+    /\bname\s*=\s*["']?viewport["']?/i,
+    /\bcontent\s*=\s*["'][^"']*width\s*=\s*device-width/i,
+  ]);
+  if (!hasViewport) {
     throw new Error(`${sourceLabel} must include a responsive viewport meta tag.`);
   }
-  if (!/<link\b[^>]*rel\s*=\s*["']stylesheet["'][^>]*href\s*=\s*["']\/?styles\.css["']/i.test(html)) {
+
+  const hasStylesheet = hasMatchingTag(html, 'link', [
+    /\brel\s*=\s*["']?stylesheet["']?/i,
+    /\bhref\s*=\s*["']?\/?styles\.css["']?/i,
+  ]);
+  if (!hasStylesheet) {
     throw new Error(`${sourceLabel} must reference the same-origin /styles.css stylesheet.`);
   }
 
@@ -246,29 +267,68 @@ function normalizeHeaderValue(value) {
 }
 
 /**
+ * Converts a Firebase Hosting source glob (e.g., "/**", "/q/**", "**") into a POSIX-path RegExp.
+ */
+function globToRegExp(globPattern) {
+  const normalized = globPattern.startsWith('/') ? globPattern : `/${globPattern}`;
+  const regexBody = normalized
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*/g, '__GLOBSTAR__')
+    .replace(/\*/g, '[^/]*')
+    .replace(/__GLOBSTAR__/g, '.*');
+  return new RegExp(`^${regexBody}$`, 'u');
+}
+
+/**
  * Matches a firebase.json header rule against a normalized POSIX route path (e.g., "/", "/privacy", "/q/TEST99").
  */
 function headerRuleMatchesPath(rule, posixPath) {
   if (typeof rule.source === 'string') {
     const src = rule.source.trim();
-    if (src === '/**' || src === '**') {
-      return true;
-    }
     if (src === '/q/**') {
       return posixPath === '/q' || posixPath.startsWith('/q/');
     }
-    return src === posixPath;
+    return globToRegExp(src).test(posixPath);
   }
   if (typeof rule.regex === 'string') {
-    const re = new RegExp(rule.regex.trim(), 'u');
-    const winPath = posixPath.replaceAll('/', '\\');
-    return re.test(posixPath) && re.test(winPath);
+    return new RegExp(rule.regex.trim(), 'u').test(posixPath);
   }
   return false;
 }
 
 /**
- * Validates firebase.json hosting.headers entries against SC-15 requirements.
+ * Verifies a header reader (Map or Headers) has exact normalized matches for every expected entry.
+ */
+function assertHeaderEntriesMatch(headerSource, expectedHeaders, contextLabel) {
+  for (const [key, expectedValue] of Object.entries(expectedHeaders)) {
+    const actual = headerSource.get(key);
+    if (!actual) {
+      throw new Error(`${contextLabel} is missing required header "${key}".`);
+    }
+    if (normalizeHeaderValue(actual) !== normalizeHeaderValue(expectedValue)) {
+      throw new Error(
+        `${contextLabel} header "${key}" must equal "${expectedValue}", got "${actual}".`,
+      );
+    }
+  }
+}
+
+/**
+ * Reads a required file inside hosting.public, rejecting missing paths and non-files.
+ */
+function readRequiredPublicFile(resolvedPublicDir, fileName, description) {
+  const filePath = join(resolvedPublicDir, fileName);
+  if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+    throw new Error(`Missing ${description} at ${filePath}.`);
+  }
+  return {
+    filePath,
+    content: readFileSync(filePath, 'utf8'),
+  };
+}
+
+/**
+ * Validates firebase.json hosting.headers entries against SC-15 requirements across public and /q/** routes.
  */
 export function assertHostingHeadersConfig(headersConfig) {
   if (!Array.isArray(headersConfig)) {
@@ -296,55 +356,44 @@ export function assertHostingHeadersConfig(headersConfig) {
     normalizedRules.push({ rule, headerMap });
   }
 
-  const globalPaths = ['/', '/privacy', '/styles.css', '/q/TEST99'];
-  const globalHeaders = new Map();
-  for (const entry of normalizedRules) {
-    if (globalPaths.every((p) => headerRuleMatchesPath(entry.rule, p))) {
-      for (const [k, v] of entry.headerMap.entries()) {
-        globalHeaders.set(k, v);
+  const resolveEffectiveHeaders = (routePath) => {
+    const merged = new Map();
+    for (const entry of normalizedRules) {
+      if (headerRuleMatchesPath(entry.rule, routePath)) {
+        for (const [k, v] of entry.headerMap.entries()) {
+          merged.set(k, v);
+        }
       }
     }
-  }
-  if (globalHeaders.size === 0) {
-    throw new Error('firebase.json hosting.headers is missing global "/**" SC-15 header rules.');
-  }
-  for (const [key, expectedValue] of Object.entries(REQUIRED_GLOBAL_HEADERS)) {
-    const actual = globalHeaders.get(key);
-    if (!actual) {
-      throw new Error(`firebase.json hosting.headers ("/**") is missing required header "${key}".`);
-    }
-    if (normalizeHeaderValue(actual) !== normalizeHeaderValue(expectedValue)) {
+    return merged;
+  };
+
+  for (const publicPath of ['/', '/privacy', '/styles.css', '/queue']) {
+    const effective = resolveEffectiveHeaders(publicPath);
+    assertHeaderEntriesMatch(
+      effective,
+      REQUIRED_GLOBAL_HEADERS,
+      `firebase.json hosting.headers for "${publicPath}"`,
+    );
+    if (effective.has('x-robots-tag')) {
       throw new Error(
-        `firebase.json hosting.headers ("/**") header "${key}" must be "${expectedValue}", got "${actual}".`,
+        `firebase.json hosting.headers must not apply QR-only X-Robots-Tag to "${publicPath}".`,
       );
     }
   }
 
-  const qrOnlyPaths = ['/q/', '/q/TEST99'];
-  const nonQrPaths = ['/', '/privacy', '/styles.css', '/queue'];
-  const qrHeaders = new Map();
-  for (const entry of normalizedRules) {
-    const matchesQr = qrOnlyPaths.every((p) => headerRuleMatchesPath(entry.rule, p));
-    const matchesNonQr = nonQrPaths.some((p) => headerRuleMatchesPath(entry.rule, p));
-    if (matchesQr && !matchesNonQr) {
-      for (const [k, v] of entry.headerMap.entries()) {
-        qrHeaders.set(k, v);
-      }
-    }
-  }
-  if (qrHeaders.size === 0) {
-    throw new Error('firebase.json hosting.headers is missing QR route "/q/**" X-Robots-Tag rule.');
-  }
-  for (const [key, expectedValue] of Object.entries(REQUIRED_QR_HEADERS)) {
-    const actual = qrHeaders.get(key);
-    if (!actual) {
-      throw new Error(`firebase.json hosting.headers ("/q/**") is missing required header "${key}".`);
-    }
-    if (normalizeHeaderValue(actual) !== normalizeHeaderValue(expectedValue)) {
-      throw new Error(
-        `firebase.json hosting.headers ("/q/**") header "${key}" must be "${expectedValue}", got "${actual}".`,
-      );
-    }
+  for (const qrPath of ['/q', '/q/', '/q/TEST99']) {
+    const effective = resolveEffectiveHeaders(qrPath);
+    assertHeaderEntriesMatch(
+      effective,
+      REQUIRED_GLOBAL_HEADERS,
+      `firebase.json hosting.headers for "${qrPath}"`,
+    );
+    assertHeaderEntriesMatch(
+      effective,
+      REQUIRED_QR_HEADERS,
+      `firebase.json hosting.headers for "${qrPath}"`,
+    );
   }
 }
 
@@ -386,26 +435,25 @@ export function validateHostingConfig({
     throw new Error(`Hosting public directory does not exist at ${resolvedPublicDir}.`);
   }
 
-  const indexPath = join(resolvedPublicDir, 'index.html');
-  if (!existsSync(indexPath) || !statSync(indexPath).isFile()) {
-    throw new Error(`Missing landing page at ${indexPath}.`);
-  }
-
-  const indexHtml = readFileSync(indexPath, 'utf8');
+  const { filePath: indexPath, content: indexHtml } = readRequiredPublicFile(
+    resolvedPublicDir,
+    'index.html',
+    'landing page',
+  );
   assertScriptFreeProjectHtml(indexHtml, 'hosting/public/index.html', marker);
 
-  const stylesPath = join(resolvedPublicDir, 'styles.css');
-  if (!existsSync(stylesPath) || !statSync(stylesPath).isFile()) {
-    throw new Error(`Missing stylesheet at ${stylesPath}.`);
-  }
-  const stylesCss = readFileSync(stylesPath, 'utf8');
+  const { filePath: stylesPath, content: stylesCss } = readRequiredPublicFile(
+    resolvedPublicDir,
+    'styles.css',
+    'stylesheet',
+  );
   assertSafeStaticCss(stylesCss, 'hosting/public/styles.css');
 
-  const privacyPath = join(resolvedPublicDir, 'privacy.html');
-  if (!existsSync(privacyPath) || !statSync(privacyPath).isFile()) {
-    throw new Error(`Missing bilingual privacy page at ${privacyPath}.`);
-  }
-  const privacyHtml = readFileSync(privacyPath, 'utf8');
+  const { filePath: privacyPath, content: privacyHtml } = readRequiredPublicFile(
+    resolvedPublicDir,
+    'privacy.html',
+    'bilingual privacy page',
+  );
   assertPrivacyPolicyHtml(privacyHtml, 'hosting/public/privacy.html');
 
   const hostingEmulator = firebaseJson?.emulators?.hosting;
@@ -447,39 +495,23 @@ export function validateHostingConfig({
 export function assertHostingResponseHeaders(
   headers,
   sourceLabel,
-  { requireQrRobots = false, forbidQrRobots = false } = {},
+  { robotsPolicy = 'ignore' } = {},
 ) {
   const setCookie = typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : [];
   if (setCookie.length > 0 || headers.get('set-cookie')) {
     throw new Error(`${sourceLabel} must not set cookies (found Set-Cookie header).`);
   }
 
-  for (const [key, expectedValue] of Object.entries(REQUIRED_GLOBAL_HEADERS)) {
-    const actual = headers.get(key);
-    if (!actual) {
-      throw new Error(`${sourceLabel} is missing required SC-15 header "${key}".`);
-    }
-    if (normalizeHeaderValue(actual) !== normalizeHeaderValue(expectedValue)) {
-      throw new Error(
-        `${sourceLabel} header "${key}" must equal "${expectedValue}", got "${actual}".`,
-      );
-    }
-  }
+  assertHeaderEntriesMatch(headers, REQUIRED_GLOBAL_HEADERS, sourceLabel);
 
-  if (requireQrRobots) {
-    for (const [key, expectedValue] of Object.entries(REQUIRED_QR_HEADERS)) {
-      const actual = headers.get(key);
-      if (!actual) {
-        throw new Error(`${sourceLabel} is missing required QR header "${key}".`);
-      }
-      if (normalizeHeaderValue(actual) !== normalizeHeaderValue(expectedValue)) {
-        throw new Error(
-          `${sourceLabel} header "${key}" must equal "${expectedValue}", got "${actual}".`,
-        );
-      }
+  if (robotsPolicy === 'require') {
+    assertHeaderEntriesMatch(headers, REQUIRED_QR_HEADERS, sourceLabel);
+  } else if (robotsPolicy === 'forbid') {
+    if (headers.get('x-robots-tag')) {
+      throw new Error(`${sourceLabel} must not set QR-only X-Robots-Tag header.`);
     }
-  } else if (forbidQrRobots && headers.get('x-robots-tag')) {
-    throw new Error(`${sourceLabel} must not set QR-only X-Robots-Tag header.`);
+  } else if (robotsPolicy !== 'ignore') {
+    throw new Error(`Unsupported robotsPolicy "${robotsPolicy}". Expected "ignore", "require", or "forbid".`);
   }
 }
 
@@ -491,9 +523,12 @@ async function fetchVerifiedHostingResource({
   expectedContentType,
   fetchImpl = fetch,
   requireSecurityHeaders = false,
-  requireQrRobots = false,
-  forbidQrRobots = false,
+  robotsPolicy = 'ignore',
 }) {
+  if (!requireSecurityHeaders && robotsPolicy !== 'ignore') {
+    throw new Error('robotsPolicy requires requireSecurityHeaders: true.');
+  }
+
   const response = await fetchImpl(url, { redirect: 'manual' });
   if (response.status !== 200) {
     throw new Error(`Expected HTTP 200 from ${url}, received HTTP ${response.status}.`);
@@ -505,10 +540,7 @@ async function fetchVerifiedHostingResource({
   }
 
   if (requireSecurityHeaders) {
-    assertHostingResponseHeaders(response.headers, `HTTP response from ${url}`, {
-      requireQrRobots,
-      forbidQrRobots,
-    });
+    assertHostingResponseHeaders(response.headers, `HTTP response from ${url}`, { robotsPolicy });
   }
 
   return {
@@ -525,8 +557,7 @@ export async function assertHostingHttpResponse({
   marker = PROJECT_MARKER,
   fetchImpl = fetch,
   requireSecurityHeaders = false,
-  requireQrRobots = false,
-  forbidQrRobots = false,
+  robotsPolicy = 'ignore',
   validatePrivacy = false,
 }) {
   const { body } = await fetchVerifiedHostingResource({
@@ -534,8 +565,7 @@ export async function assertHostingHttpResponse({
     expectedContentType: 'text/html',
     fetchImpl,
     requireSecurityHeaders,
-    requireQrRobots,
-    forbidQrRobots,
+    robotsPolicy,
   });
 
   if (validatePrivacy) {
@@ -553,12 +583,14 @@ export async function assertHostingCssHttpResponse({
   url,
   fetchImpl = fetch,
   requireSecurityHeaders = false,
+  robotsPolicy = 'ignore',
 }) {
   const { body } = await fetchVerifiedHostingResource({
     url,
     expectedContentType: 'text/css',
     fetchImpl,
     requireSecurityHeaders,
+    robotsPolicy,
   });
   assertSafeStaticCss(body, `HTTP response from ${url}`);
   return body;
