@@ -14,6 +14,7 @@
     "lint": "eslint src test",
     "build": "tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "pretest:unit": "npm run build",
     "test:unit": "vitest run test",
     "test": "npm run lint && npm run build && npm run typecheck && npm run test:unit"
   },

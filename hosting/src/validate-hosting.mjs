@@ -36,19 +36,51 @@ export function assertLocalHostingProject(projectId) {
 }
 
 /**
- * Verifies static HTML is script-free and carries the expected visible project marker.
+ * Parses a host:port endpoint string and verifies it targets a loopback address.
+ */
+function assertLoopbackEndpoint(rawValue, envName) {
+  const trimmed = rawValue.trim();
+  const lastColon = trimmed.lastIndexOf(':');
+  if (lastColon <= 0 || lastColon === trimmed.length - 1) {
+    throw new Error(`${envName} must be in host:port format (got "${rawValue}").`);
+  }
+  const host = trimmed.slice(0, lastColon);
+  const port = Number(trimmed.slice(lastColon + 1));
+  if (!LOOPBACK_HOSTS.has(host)) {
+    throw new Error(
+      `${envName} must target a local loopback host (127.0.0.1, localhost, or [::1]), got "${host}".`,
+    );
+  }
+  if (!Number.isInteger(port) || port <= 0 || port > 65535) {
+    throw new Error(`${envName} has invalid port in "${rawValue}".`);
+  }
+}
+
+/**
+ * Extracts visible text inside <body> after stripping HTML comments and tags.
+ */
+function extractVisibleBodyText(html) {
+  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, ' ');
+  const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(withoutComments);
+  const target = bodyMatch ? bodyMatch[1] : '';
+  return target.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * Verifies static HTML is script-free and carries the expected visible project marker in <body>.
  */
 export function assertScriptFreeProjectHtml(html, sourceLabel, marker = PROJECT_MARKER) {
   if (/<script\b/i.test(html) || /\son[a-z]+\s*=/i.test(html) || /javascript\s*:/i.test(html)) {
     throw new Error(`${sourceLabel} must remain script-free (found script tag or inline handler).`);
   }
-  if (!html.includes(marker)) {
-    throw new Error(`${sourceLabel} is missing the expected project-specific visible marker "${marker}".`);
+  const visibleBodyText = extractVisibleBodyText(html);
+  if (!visibleBodyText.includes(marker)) {
+    throw new Error(`${sourceLabel} is missing the expected visible marker "${marker}" inside <body>.`);
   }
 }
 
 /**
- * Resolves the Firebase project ID from emulator environment variables.
+ * Resolves and validates local Hosting emulator environment variables.
  */
 export function assertIsolatedHostingEmulatorEnv(env = process.env) {
   const hubHost = env.FIREBASE_EMULATOR_HUB?.trim();
@@ -57,6 +89,12 @@ export function assertIsolatedHostingEmulatorEnv(env = process.env) {
     throw new Error(
       'Hosting emulator environment is not active (missing FIREBASE_EMULATOR_HUB). Run via `firebase emulators:exec --only hosting`.',
     );
+  }
+  if (hubHost) {
+    assertLoopbackEndpoint(hubHost, 'FIREBASE_EMULATOR_HUB');
+  }
+  if (hostingHost) {
+    assertLoopbackEndpoint(hostingHost, 'FIREBASE_HOSTING_EMULATOR_HOST');
   }
 
   let projectId = env.GCLOUD_PROJECT ?? env.GOOGLE_CLOUD_PROJECT ?? env.DAWR_PROJECT_ID;
@@ -119,8 +157,18 @@ export function validateHostingConfig({
   assertScriptFreeProjectHtml(indexHtml, 'hosting/public/index.html', marker);
 
   const hostingEmulator = firebaseJson?.emulators?.hosting;
-  const emulatorHost = typeof hostingEmulator?.host === 'string' ? hostingEmulator.host.trim() : '127.0.0.1';
-  const emulatorPort = typeof hostingEmulator?.port === 'number' ? hostingEmulator.port : 5000;
+  if (hostingEmulator !== undefined && (typeof hostingEmulator !== 'object' || hostingEmulator === null || Array.isArray(hostingEmulator))) {
+    throw new Error('emulators.hosting in firebase.json must be an object.');
+  }
+  if (hostingEmulator?.host !== undefined && typeof hostingEmulator.host !== 'string') {
+    throw new Error('emulators.hosting.host in firebase.json must be a string.');
+  }
+  if (hostingEmulator?.port !== undefined && typeof hostingEmulator.port !== 'number') {
+    throw new Error('emulators.hosting.port in firebase.json must be a number.');
+  }
+
+  const emulatorHost = hostingEmulator?.host !== undefined ? hostingEmulator.host.trim() : '127.0.0.1';
+  const emulatorPort = hostingEmulator?.port !== undefined ? hostingEmulator.port : 5000;
 
   if (!LOOPBACK_HOSTS.has(emulatorHost)) {
     throw new Error(`emulators.hosting.host must be a loopback address, got "${emulatorHost}".`);

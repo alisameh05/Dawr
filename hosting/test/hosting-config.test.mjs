@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import {
   PROJECT_MARKER,
   assertHostingHttpResponse,
+  assertIsolatedHostingEmulatorEnv,
   assertLocalHostingProject,
   validateHostingConfig,
 } from '../src/validate-hosting.mjs';
@@ -15,10 +16,29 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..', '..');
 
+const BASE_FIREBASE_JSON = JSON.stringify({
+  hosting: { public: 'hosting/public' },
+  emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
+});
+
+const BASE_FIREBASERC = JSON.stringify({
+  projects: { staging: 'dawr-staging' },
+});
+
+function makeHostingFiles(overrides = {}) {
+  return {
+    'firebase.json': BASE_FIREBASE_JSON,
+    '.firebaserc': BASE_FIREBASERC,
+    'hosting/public/index.html': `<!doctype html><html><body><h1>${PROJECT_MARKER}</h1></body></html>`,
+    ...overrides,
+  };
+}
+
 function withTempWorkspace(files, fn) {
   const dir = mkdtempSync(join(tmpdir(), 'dawr-hosting-test-'));
   try {
     for (const [relPath, content] of Object.entries(files)) {
+      if (content === null) continue;
       const fullPath = join(dir, relPath);
       mkdirSync(dirname(fullPath), { recursive: true });
       writeFileSync(fullPath, content, 'utf8');
@@ -50,27 +70,40 @@ test('repository firebase.json, .firebaserc, and hosting/public/index.html pass 
 });
 
 test('refuses non-demo or live Firebase project IDs', () => {
-  assert.throws(
-    () => assertLocalHostingProject('dawr-prod'),
-    /demo-\*/,
-  );
-  assert.throws(
-    () => assertLocalHostingProject('dawr-staging'),
-    /demo-\*/,
-  );
-  assert.throws(
-    () => assertLocalHostingProject(''),
-    /demo-\*/,
-  );
+  assert.throws(() => assertLocalHostingProject('dawr-prod'), /demo-\*/);
+  assert.throws(() => assertLocalHostingProject('dawr-staging'), /demo-\*/);
+  assert.throws(() => assertLocalHostingProject(''), /demo-\*/);
 });
 
-test('fails on malformed firebase.json syntax in a disposable fixture', () => {
+test('rejects non-loopback emulator environment endpoints', () => {
+  assert.throws(
+    () =>
+      assertIsolatedHostingEmulatorEnv({
+        FIREBASE_EMULATOR_HUB: '0.0.0.0:4400',
+        GCLOUD_PROJECT: 'demo-dawr',
+      }),
+    /loopback/,
+  );
+
+  assert.throws(
+    () =>
+      assertIsolatedHostingEmulatorEnv({
+        FIREBASE_HOSTING_EMULATOR_HOST: 'example.com:5000',
+        GCLOUD_PROJECT: 'demo-dawr',
+      }),
+    /loopback/,
+  );
+
+  const valid = assertIsolatedHostingEmulatorEnv({
+    FIREBASE_EMULATOR_HUB: '127.0.0.1:4400',
+    GCLOUD_PROJECT: 'demo-dawr',
+  });
+  assert.equal(valid.projectId, 'demo-dawr');
+});
+
+test('fails on malformed firebase.json syntax or wrong-typed emulator port in a disposable fixture', () => {
   withTempWorkspace(
-    {
-      'firebase.json': '{ "hosting": { "public": "hosting/public", ',
-      '.firebaserc': '{"projects":{"staging":"dawr-staging"}}',
-      'hosting/public/index.html': `<!doctype html><html><body>${PROJECT_MARKER}</body></html>`,
-    },
+    makeHostingFiles({ 'firebase.json': '{ "hosting": { "public": "hosting/public", ' }),
     (dir) => {
       assert.throws(
         () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
@@ -78,17 +111,26 @@ test('fails on malformed firebase.json syntax in a disposable fixture', () => {
       );
     },
   );
+
+  withTempWorkspace(
+    makeHostingFiles({
+      'firebase.json': JSON.stringify({
+        hosting: { public: 'hosting/public' },
+        emulators: { hosting: { host: '127.0.0.1', port: '5000' } },
+      }),
+    }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /emulators\.hosting\.port.*must be a number/,
+      );
+    },
+  );
 });
 
 test('fails on missing hosting/public directory or missing index.html in a disposable fixture', () => {
   withTempWorkspace(
-    {
-      'firebase.json': JSON.stringify({
-        hosting: { public: 'hosting/public' },
-        emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
-      }),
-      '.firebaserc': JSON.stringify({ projects: { staging: 'dawr-staging' } }),
-    },
+    makeHostingFiles({ 'hosting/public/index.html': null }),
     (dir) => {
       assert.throws(
         () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
@@ -98,14 +140,7 @@ test('fails on missing hosting/public directory or missing index.html in a dispo
   );
 
   withTempWorkspace(
-    {
-      'firebase.json': JSON.stringify({
-        hosting: { public: 'hosting/public' },
-        emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
-      }),
-      '.firebaserc': JSON.stringify({ projects: { staging: 'dawr-staging' } }),
-      'hosting/public/.keep': '',
-    },
+    makeHostingFiles({ 'hosting/public/index.html': null, 'hosting/public/.keep': '' }),
     (dir) => {
       assert.throws(
         () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
@@ -115,16 +150,11 @@ test('fails on missing hosting/public directory or missing index.html in a dispo
   );
 });
 
-test('fails if static HTML contains script tags or lacks the project marker', () => {
+test('fails if static HTML contains script tags or lacks the visible marker inside <body>', () => {
   withTempWorkspace(
-    {
-      'firebase.json': JSON.stringify({
-        hosting: { public: 'hosting/public' },
-        emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
-      }),
-      '.firebaserc': JSON.stringify({ projects: { staging: 'dawr-staging' } }),
+    makeHostingFiles({
       'hosting/public/index.html': '<!doctype html><html><body><script>alert(1)</script>DAWR</body></html>',
-    },
+    }),
     (dir) => {
       assert.throws(
         () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
@@ -134,14 +164,9 @@ test('fails if static HTML contains script tags or lacks the project marker', ()
   );
 
   withTempWorkspace(
-    {
-      'firebase.json': JSON.stringify({
-        hosting: { public: 'hosting/public' },
-        emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
-      }),
-      '.firebaserc': JSON.stringify({ projects: { staging: 'dawr-staging' } }),
-      'hosting/public/index.html': '<!doctype html><html><body>Generic Placeholder</body></html>',
-    },
+    makeHostingFiles({
+      'hosting/public/index.html': '<!doctype html><html><head><title>DAWR</title></head><body><!-- DAWR -->Generic Placeholder</body></html>',
+    }),
     (dir) => {
       assert.throws(
         () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
@@ -176,7 +201,7 @@ test('HTTP verifier accepts a valid static response and rejects non-200, missing
   await withMockServer(
     (_req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-      res.end('<!doctype html><html><body>Wrong page</body></html>');
+      res.end('<!doctype html><html><head><title>DAWR</title></head><body>Wrong page</body></html>');
     },
     async (url) => {
       await assert.rejects(() => assertHostingHttpResponse({ url }), /visible marker/i);

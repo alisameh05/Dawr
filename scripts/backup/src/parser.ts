@@ -32,13 +32,6 @@ export function formatHelpText(): string {
  * Parses Backup CLI arguments without touching credentials, network, or disk.
  */
 export function parseCliArgs(argv: readonly string[]): CliCommand {
-  if (argv.length === 0) {
-    return {
-      kind: "error",
-      message: 'No arguments provided. Run "dawr-backup --help" to view supported options.',
-    };
-  }
-
   const [first, ...rest] = argv;
   if (first === undefined) {
     return {
