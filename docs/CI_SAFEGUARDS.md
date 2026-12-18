@@ -63,14 +63,16 @@ All local checks require only Git and Node.js 22+ (plus `gitleaks` on `PATH` or 
   - *Title error:* Update the PR title to `<type>(<scope>): <lowercase summary>` or `<type>: <lowercase summary>`, at most 72 characters, no trailing period, using allowed types (`feat`, `fix`, `docs`, `chore`, `refactor`, `test`, `ci`, `build`, `perf`, `revert`) and optional scopes (`app`, `functions`, `rules`, `hosting`, `backup`, `ci`, `docs`, `release`). Editing the PR title automatically re-triggers `pr-meta` via the `edited` event type.
   - *Source error on `main`:* PRs targeting `main` only accept `develop` or `hotfix/*` from the same repository (`head.repo.full_name === base.repo.full_name`). Retarget feature/fix/chore PRs to `develop`.
 
-## Integrating into `ci-gate` (`GW-05`)
+## Integration with `ci-gate` (`GW-05`)
 
-The later `ci-gate` aggregator job in `.github/workflows/ci.yml` should:
+[`scripts/ci/select-ci-jobs.mjs`](../scripts/ci/select-ci-jobs.mjs) and [`scripts/ci/evaluate-ci-gate.mjs`](../scripts/ci/evaluate-ci-gate.mjs) integrate these safeguards with the package CI matrix in [`.github/workflows/ci.yml`](../.github/workflows/ci.yml):
 
-1. Preserve `pr-meta`, `secret-scan`, and `forbidden-files` in `.github/workflows/ci.yml` with their original `pull_request`, `push`, and `workflow_dispatch` triggers (without adding path filters to those three jobs).
-2. Add `pr-meta`, `secret-scan`, and `forbidden-files` to `ci-gate.needs` alongside the path-filtered package CI jobs.
-3. Run `ci-gate` with `if: always() && github.event_name == 'pull_request'` and require all three safeguard results to equal `'success'`:
-   - `needs.pr-meta.result == 'success'`
-   - `needs.secret-scan.result == 'success'`
-   - `needs.forbidden-files.result == 'success'`
-   Unlike path-filtered package jobs, a `'skipped'`, `'failure'`, or `'cancelled'` result on any of these three checks must fail `ci-gate`.
+1. `pr-meta`, `secret-scan`, and `forbidden-files` preserve their original `pull_request`, `push`, and `workflow_dispatch` triggers without path filters.
+2. `select-jobs` computes path-filtered package selection on `develop` PRs and bypasses filters (full matrix) on `main` PRs, `hotfix/*` PRs, `main` pushes, and `workflow_dispatch`.
+3. `ci-gate` runs on every PR with `if: ${{ always() && github.event_name == 'pull_request' }}`, depends on `select-jobs`, all three safeguards, and all four package jobs (`app-ci`, `functions-emulator-ci`, `hosting-ci`, `backup-cli-ci`), and requires:
+   - `select-jobs == 'success'`
+   - `pr-meta == 'success'`, `secret-scan == 'success'`, `forbidden-files == 'success'`
+   - Every selected package job == `'success'` and every unselected package job == `'skipped'`
+   - Zero `'cancelled'`, `'failure'`, or missing results anywhere in the dependency graph.
+
+See the root [`README.md`](../README.md) for full local reproduction commands, setup versions, and troubleshooting.

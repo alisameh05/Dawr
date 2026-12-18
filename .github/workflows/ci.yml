@@ -123,3 +123,246 @@ jobs:
 
       - name: Check tracked files against forbidden patterns
         run: node scripts/ci/check-forbidden-files.mjs
+
+  select-jobs:
+    name: select-jobs
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      bypass_filters: ${{ steps.select.outputs.bypass_filters }}
+      reason: ${{ steps.select.outputs.reason }}
+      run_app: ${{ steps.select.outputs.run_app }}
+      run_functions: ${{ steps.select.outputs.run_functions }}
+      run_hosting: ${{ steps.select.outputs.run_hosting }}
+      run_backup: ${{ steps.select.outputs.run_backup }}
+    steps:
+      - name: Checkout repository for path selection
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run CI job selection tests
+        run: node --test tests/ci/ci-selection.test.mjs
+
+      - name: Compute path-aware CI job selection
+        id: select
+        run: node scripts/ci/select-ci-jobs.mjs
+
+  app-ci:
+    name: app-ci
+    needs:
+      - select-jobs
+    if: ${{ needs.select-jobs.result == 'success' && needs.select-jobs.outputs.run_app == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-cleanup: on-success
+
+      - name: Set up Flutter 3.x and Dart 3.x
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.47.5"
+          channel: "stable"
+          cache: true
+          cache-key: "flutter-:os:-:channel:-:version:-:arch:-:hash:"
+          pub-cache-key: "pub-:os:-:channel:-:version:-${{ hashFiles('app/pubspec.lock') }}"
+
+      - name: Resolve locked Flutter dependencies
+        run: flutter pub get --enforce-lockfile
+
+      - name: Check Dart formatting
+        run: dart format --output=none --set-exit-if-changed .
+
+      - name: Run Dart static analysis with fatal infos
+        run: dart analyze --fatal-infos
+
+      - name: Run Flutter unit and widget tests
+        run: flutter test
+
+      - name: Build Android debug APK
+        run: flutter build apk --debug
+
+  functions-emulator-ci:
+    name: functions-emulator-ci
+    needs:
+      - select-jobs
+    if: ${{ needs.select-jobs.result == 'success' && needs.select-jobs.outputs.run_functions == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: functions
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "functions/package-lock.json"
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "21"
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Lint package and AD-11 boundaries
+        run: npm run lint
+
+      - name: Build strict TypeScript
+        run: npm run build
+
+      - name: Typecheck source and tests
+        run: npm run typecheck
+
+      - name: Run Functions unit tests
+        run: npm run test:unit
+
+      - name: Run isolated Firebase Emulators smoke suite
+        run: npm run test:emulator
+
+  hosting-ci:
+    name: hosting-ci
+    needs:
+      - select-jobs
+    if: ${{ needs.select-jobs.result == 'success' && needs.select-jobs.outputs.run_hosting == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: hosting
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "hosting/package-lock.json"
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Validate Hosting configuration
+        run: npm run validate
+
+      - name: Run Hosting unit tests
+        run: npm run test:unit
+
+      - name: Run Hosting local HTTP emulator smoke test
+        run: npm run test:emulator
+
+  backup-cli-ci:
+    name: backup-cli-ci
+    needs:
+      - select-jobs
+    if: ${{ needs.select-jobs.result == 'success' && needs.select-jobs.outputs.run_backup == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        working-directory: scripts/backup
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: "scripts/backup/package-lock.json"
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Lint Backup CLI
+        run: npm run lint
+
+      - name: Build strict TypeScript
+        run: npm run build
+
+      - name: Typecheck source and tests
+        run: npm run typecheck
+
+      - name: Run Backup CLI tests
+        run: npm run test:unit
+
+  ci-gate:
+    name: ci-gate
+    needs:
+      - select-jobs
+      - pr-meta
+      - secret-scan
+      - forbidden-files
+      - app-ci
+      - functions-emulator-ci
+      - hosting-ci
+      - backup-cli-ci
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run ci-gate decision tests
+        run: node --test tests/ci/ci-gate.test.mjs
+
+      - name: Evaluate fail-closed PR gate
+        env:
+          SELECT_JOBS_RESULT: ${{ needs.select-jobs.result }}
+          BYPASS_FILTERS: ${{ needs.select-jobs.outputs.bypass_filters }}
+          SELECTION_REASON: ${{ needs.select-jobs.outputs.reason }}
+          RUN_APP: ${{ needs.select-jobs.outputs.run_app }}
+          RUN_FUNCTIONS: ${{ needs.select-jobs.outputs.run_functions }}
+          RUN_HOSTING: ${{ needs.select-jobs.outputs.run_hosting }}
+          RUN_BACKUP: ${{ needs.select-jobs.outputs.run_backup }}
+          RESULT_PR_META: ${{ needs.pr-meta.result }}
+          RESULT_SECRET_SCAN: ${{ needs.secret-scan.result }}
+          RESULT_FORBIDDEN_FILES: ${{ needs.forbidden-files.result }}
+          RESULT_APP_CI: ${{ needs.app-ci.result }}
+          RESULT_FUNCTIONS_CI: ${{ needs.functions-emulator-ci.result }}
+          RESULT_HOSTING_CI: ${{ needs.hosting-ci.result }}
+          RESULT_BACKUP_CI: ${{ needs.backup-cli-ci.result }}
+        run: node scripts/ci/evaluate-ci-gate.mjs
