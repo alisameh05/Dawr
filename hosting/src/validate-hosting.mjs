@@ -6,6 +6,19 @@ export const PROJECT_MARKER = 'DAWR';
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const LIVE_PROJECTS = new Set(['dawr-staging', 'dawr-prod']);
 
+export const REQUIRED_GLOBAL_HEADERS = Object.freeze({
+  'referrer-policy': 'no-referrer',
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'content-security-policy':
+    "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+});
+
+export const REQUIRED_QR_HEADERS = Object.freeze({
+  'x-robots-tag': 'noindex, nofollow, noarchive',
+});
+
 /**
  * Parses a JSON file and throws an actionable error naming the file on failure.
  */
@@ -57,25 +70,157 @@ function assertLoopbackEndpoint(rawValue, envName) {
 }
 
 /**
+ * Strips HTML comments and tags to return normalized visible text.
+ */
+function stripHtmlToText(html) {
+  return html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Extracts visible text inside <body> after stripping HTML comments and tags.
  */
 function extractVisibleBodyText(html) {
   const withoutComments = html.replace(/<!--[\s\S]*?-->/g, ' ');
   const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(withoutComments);
   const target = bodyMatch ? bodyMatch[1] : '';
-  return target.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return stripHtmlToText(target);
 }
 
 /**
- * Verifies static HTML is script-free and carries the expected visible project marker in <body>.
+ * Enforces static zero-script and SC-15 CSP-compatible HTML posture.
  */
-export function assertScriptFreeProjectHtml(html, sourceLabel, marker = PROJECT_MARKER) {
-  if (/<script\b/i.test(html) || /\son[a-z]+\s*=/i.test(html) || /javascript\s*:/i.test(html)) {
+export function assertStaticHtmlPosture(html, sourceLabel) {
+  if (/<script\b/i.test(html) || /(?:^|[\s/])on[a-z]+\s*=/i.test(html) || /javascript\s*:/i.test(html)) {
     throw new Error(`${sourceLabel} must remain script-free (found script tag or inline handler).`);
   }
+  if (/<style\b/i.test(html) || /(?:^|[\s/])style\s*=/i.test(html)) {
+    throw new Error(
+      `${sourceLabel} must not contain inline styles (<style> or style=) under style-src 'self'.`,
+    );
+  }
+  if (/<(base|form|iframe|frame|object|embed)\b/i.test(html)) {
+    throw new Error(
+      `${sourceLabel} must not contain base, form, iframe, or embedded object elements.`,
+    );
+  }
+  if (/http-equiv\s*=\s*["']?refresh/i.test(html)) {
+    throw new Error(`${sourceLabel} must not use meta refresh redirects.`);
+  }
+
+  const externalAssetPattern =
+    /<(?:link|img|source|video|audio)\b[^>]*\b(?:href|src)\s*=\s*(?:["']\s*)?(?:(?:https?:)?\/\/|data:|blob:)/i;
+  if (externalAssetPattern.test(html)) {
+    throw new Error(`${sourceLabel} must only load same-origin styles and images.`);
+  }
+}
+
+/**
+ * Verifies static HTML is script-free, CSP-safe, and carries the expected visible marker in <body>.
+ */
+export function assertScriptFreeProjectHtml(html, sourceLabel, marker = PROJECT_MARKER) {
+  assertStaticHtmlPosture(html, sourceLabel);
   const visibleBodyText = extractVisibleBodyText(html);
   if (!visibleBodyText.includes(marker)) {
     throw new Error(`${sourceLabel} is missing the expected visible marker "${marker}" inside <body>.`);
+  }
+}
+
+/**
+ * Verifies static CSS avoids external network fetches and script expressions.
+ */
+export function assertSafeStaticCss(cssText, sourceLabel) {
+  if (/@import\b/i.test(cssText) || /javascript\s*:/i.test(cssText) || /expression\s*\(/i.test(cssText)) {
+    throw new Error(`${sourceLabel} must not use @import, javascript:, or expression().`);
+  }
+  if (/url\(\s*["']?\s*(?:https?:)?\/\//i.test(cssText)) {
+    throw new Error(`${sourceLabel} must not reference external URLs.`);
+  }
+}
+
+/**
+ * Extracts text from a <section> matching the given lang and dir attributes.
+ */
+function extractSectionTextByLangDir(html, lang, dir) {
+  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, ' ');
+  const sectionPattern = /<section\b([^>]*)>([\s\S]*?)<\/section>/gi;
+  const langRegex = new RegExp(`\\blang\\s*=\\s*["']${lang}["']`, 'i');
+  const dirRegex = new RegExp(`\\bdir\\s*=\\s*["']${dir}["']`, 'i');
+
+  const matches = [];
+  for (const match of withoutComments.matchAll(sectionPattern)) {
+    const attrs = match[1];
+    if (langRegex.test(attrs) && dirRegex.test(attrs)) {
+      matches.push(stripHtmlToText(match[2]));
+    }
+  }
+  return matches.join(' ').trim();
+}
+
+function hasMatchingTag(html, tagName, attributePredicates) {
+  const tagPattern = new RegExp(`<${tagName}\\b([^>]*)>`, 'gi');
+  for (const match of html.matchAll(tagPattern)) {
+    const attrs = match[1];
+    if (attributePredicates.every((re) => re.test(attrs))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Verifies /privacy HTML serves Arabic RTL and English LTR disclosures distinguishing 24h erasure vs 30d backups.
+ */
+export function assertPrivacyPolicyHtml(html, sourceLabel) {
+  assertScriptFreeProjectHtml(html, sourceLabel, PROJECT_MARKER);
+
+  const hasViewport = hasMatchingTag(html, 'meta', [
+    /\bname\s*=\s*["']?viewport["']?/i,
+    /\bcontent\s*=\s*["'][^"']*width\s*=\s*device-width/i,
+  ]);
+  if (!hasViewport) {
+    throw new Error(`${sourceLabel} must include a responsive viewport meta tag.`);
+  }
+
+  const hasStylesheet = hasMatchingTag(html, 'link', [
+    /\brel\s*=\s*["']?stylesheet["']?/i,
+    /\bhref\s*=\s*["']?\/?styles\.css["']?/i,
+  ]);
+  if (!hasStylesheet) {
+    throw new Error(`${sourceLabel} must reference the same-origin /styles.css stylesheet.`);
+  }
+
+  const arabicText = extractSectionTextByLangDir(html, 'ar', 'rtl');
+  if (!arabicText || !/[\u0600-\u06FF]/.test(arabicText)) {
+    throw new Error(`${sourceLabel} is missing an Arabic RTL section (lang="ar" dir="rtl").`);
+  }
+  if (!/\b24\b/.test(arabicText) || !/ساعة/.test(arabicText) || !/(محو|حذف)/.test(arabicText)) {
+    throw new Error(
+      `${sourceLabel} Arabic RTL section must disclose live PII erasure within 24 hours.`,
+    );
+  }
+  if (!/\b30\b/.test(arabicText) || !/يوم/.test(arabicText) || !/مشفرة/.test(arabicText) || !/الكوارث/.test(arabicText)) {
+    throw new Error(
+      `${sourceLabel} Arabic RTL section must disclose restricted encrypted disaster recovery copies kept up to 30 days.`,
+    );
+  }
+
+  const englishText = extractSectionTextByLangDir(html, 'en', 'ltr');
+  if (!englishText) {
+    throw new Error(`${sourceLabel} is missing an English LTR section (lang="en" dir="ltr").`);
+  }
+  if (!/\b24\s*hours?\b/i.test(englishText) || !/(erased|erasure|deleted)/i.test(englishText)) {
+    throw new Error(
+      `${sourceLabel} English LTR section must disclose live PII erasure within 24 hours.`,
+    );
+  }
+  if (
+    !/\b30\s*days?\b/i.test(englishText) ||
+    !/encrypted/i.test(englishText) ||
+    !/(disaster\s+recovery|backup)/i.test(englishText)
+  ) {
+    throw new Error(
+      `${sourceLabel} English LTR section must disclose restricted encrypted disaster recovery copies kept up to 30 days.`,
+    );
   }
 }
 
@@ -115,7 +260,145 @@ export function assertIsolatedHostingEmulatorEnv(env = process.env) {
 }
 
 /**
- * Validates firebase.json, .firebaserc, Hosting public root, and placeholder HTML.
+ * Normalizes header values for case-insensitive / whitespace-tolerant SC-15 comparison.
+ */
+function normalizeHeaderValue(value) {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/**
+ * Converts a Firebase Hosting source glob (e.g., "/**", "/q/**", "**") into a POSIX-path RegExp.
+ */
+function globToRegExp(globPattern) {
+  const normalized = globPattern.startsWith('/') ? globPattern : `/${globPattern}`;
+  const regexBody = normalized
+    .replace(/[.+^${}()|[\]\\]/g, '\\$&')
+    .replace(/\*\*/g, '__GLOBSTAR__')
+    .replace(/\*/g, '[^/]*')
+    .replace(/__GLOBSTAR__/g, '.*');
+  return new RegExp(`^${regexBody}$`, 'u');
+}
+
+/**
+ * Matches a firebase.json header rule against a normalized POSIX route path (e.g., "/", "/privacy", "/q/TEST99").
+ */
+function headerRuleMatchesPath(rule, posixPath) {
+  if (typeof rule.source === 'string') {
+    const src = rule.source.trim();
+    if (src === '/q/**') {
+      return posixPath === '/q' || posixPath.startsWith('/q/');
+    }
+    return globToRegExp(src).test(posixPath);
+  }
+  if (typeof rule.regex === 'string') {
+    return new RegExp(rule.regex.trim(), 'u').test(posixPath);
+  }
+  return false;
+}
+
+/**
+ * Verifies a header reader (Map or Headers) has exact normalized matches for every expected entry.
+ */
+function assertHeaderEntriesMatch(headerSource, expectedHeaders, contextLabel) {
+  for (const [key, expectedValue] of Object.entries(expectedHeaders)) {
+    const actual = headerSource.get(key);
+    if (!actual) {
+      throw new Error(`${contextLabel} is missing required header "${key}".`);
+    }
+    if (normalizeHeaderValue(actual) !== normalizeHeaderValue(expectedValue)) {
+      throw new Error(
+        `${contextLabel} header "${key}" must equal "${expectedValue}", got "${actual}".`,
+      );
+    }
+  }
+}
+
+/**
+ * Reads a required file inside hosting.public, rejecting missing paths and non-files.
+ */
+function readRequiredPublicFile(resolvedPublicDir, fileName, description) {
+  const filePath = join(resolvedPublicDir, fileName);
+  if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+    throw new Error(`Missing ${description} at ${filePath}.`);
+  }
+  return {
+    filePath,
+    content: readFileSync(filePath, 'utf8'),
+  };
+}
+
+/**
+ * Validates firebase.json hosting.headers entries against SC-15 requirements across public and /q/** routes.
+ */
+export function assertHostingHeadersConfig(headersConfig) {
+  if (!Array.isArray(headersConfig)) {
+    throw new Error('firebase.json must define "hosting.headers" as an array enforcing SC-15 headers.');
+  }
+
+  const normalizedRules = [];
+  for (const rule of headersConfig) {
+    if (!rule || typeof rule !== 'object' || !Array.isArray(rule.headers)) {
+      throw new Error('Each entry in firebase.json "hosting.headers" must specify a pattern and array "headers".');
+    }
+    const hasSource = typeof rule.source === 'string' && rule.source.trim().length > 0;
+    const hasRegex = typeof rule.regex === 'string' && rule.regex.trim().length > 0;
+    if (hasSource === hasRegex) {
+      throw new Error('Each entry in firebase.json "hosting.headers" must specify either "source" or "regex".');
+    }
+
+    const headerMap = new Map();
+    for (const h of rule.headers) {
+      if (!h || typeof h.key !== 'string' || typeof h.value !== 'string') {
+        throw new Error(`Invalid header entry under hosting.headers pattern "${rule.source ?? rule.regex}".`);
+      }
+      headerMap.set(h.key.trim().toLowerCase(), h.value.trim());
+    }
+    normalizedRules.push({ rule, headerMap });
+  }
+
+  const resolveEffectiveHeaders = (routePath) => {
+    const merged = new Map();
+    for (const entry of normalizedRules) {
+      if (headerRuleMatchesPath(entry.rule, routePath)) {
+        for (const [k, v] of entry.headerMap.entries()) {
+          merged.set(k, v);
+        }
+      }
+    }
+    return merged;
+  };
+
+  for (const publicPath of ['/', '/privacy', '/styles.css', '/queue']) {
+    const effective = resolveEffectiveHeaders(publicPath);
+    assertHeaderEntriesMatch(
+      effective,
+      REQUIRED_GLOBAL_HEADERS,
+      `firebase.json hosting.headers for "${publicPath}"`,
+    );
+    if (effective.has('x-robots-tag')) {
+      throw new Error(
+        `firebase.json hosting.headers must not apply QR-only X-Robots-Tag to "${publicPath}".`,
+      );
+    }
+  }
+
+  for (const qrPath of ['/q', '/q/', '/q/TEST99']) {
+    const effective = resolveEffectiveHeaders(qrPath);
+    assertHeaderEntriesMatch(
+      effective,
+      REQUIRED_GLOBAL_HEADERS,
+      `firebase.json hosting.headers for "${qrPath}"`,
+    );
+    assertHeaderEntriesMatch(
+      effective,
+      REQUIRED_QR_HEADERS,
+      `firebase.json hosting.headers for "${qrPath}"`,
+    );
+  }
+}
+
+/**
+ * Validates firebase.json, .firebaserc, Hosting public root, SC-15 headers, and static HTML.
  */
 export function validateHostingConfig({
   repoRoot,
@@ -138,6 +421,10 @@ export function validateHostingConfig({
   if (typeof hostingPublic !== 'string' || hostingPublic.trim().length === 0) {
     throw new Error('firebase.json is missing a valid "hosting.public" path.');
   }
+  if (firebaseJson?.hosting?.cleanUrls !== true) {
+    throw new Error('firebase.json must set "hosting.cleanUrls" to true so /privacy resolves cleanly.');
+  }
+  assertHostingHeadersConfig(firebaseJson?.hosting?.headers);
 
   const resolvedPublicDir = resolve(resolvedRoot, hostingPublic);
   const rel = relative(resolvedRoot, resolvedPublicDir);
@@ -148,13 +435,26 @@ export function validateHostingConfig({
     throw new Error(`Hosting public directory does not exist at ${resolvedPublicDir}.`);
   }
 
-  const indexPath = join(resolvedPublicDir, 'index.html');
-  if (!existsSync(indexPath) || !statSync(indexPath).isFile()) {
-    throw new Error(`Missing landing page at ${indexPath}.`);
-  }
-
-  const indexHtml = readFileSync(indexPath, 'utf8');
+  const { filePath: indexPath, content: indexHtml } = readRequiredPublicFile(
+    resolvedPublicDir,
+    'index.html',
+    'landing page',
+  );
   assertScriptFreeProjectHtml(indexHtml, 'hosting/public/index.html', marker);
+
+  const { filePath: stylesPath, content: stylesCss } = readRequiredPublicFile(
+    resolvedPublicDir,
+    'styles.css',
+    'stylesheet',
+  );
+  assertSafeStaticCss(stylesCss, 'hosting/public/styles.css');
+
+  const { filePath: privacyPath, content: privacyHtml } = readRequiredPublicFile(
+    resolvedPublicDir,
+    'privacy.html',
+    'bilingual privacy page',
+  );
+  assertPrivacyPolicyHtml(privacyHtml, 'hosting/public/privacy.html');
 
   const hostingEmulator = firebaseJson?.emulators?.hosting;
   if (hostingEmulator !== undefined && (typeof hostingEmulator !== 'object' || hostingEmulator === null || Array.isArray(hostingEmulator))) {
@@ -182,31 +482,117 @@ export function validateHostingConfig({
     hostingPublicRelative: hostingPublic,
     resolvedPublicDir,
     indexPath,
+    privacyPath,
+    stylesPath,
     emulatorHost,
     emulatorPort,
   };
 }
 
 /**
- * Fetches the local Hosting landing page and verifies HTTP 200, HTML type, marker, and script-free body.
+ * Verifies SC-15 security headers and absence of cookies on an HTTP Response.
  */
-export async function assertHostingHttpResponse({
+export function assertHostingResponseHeaders(
+  headers,
+  sourceLabel,
+  { robotsPolicy = 'ignore' } = {},
+) {
+  const setCookie = typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : [];
+  if (setCookie.length > 0 || headers.get('set-cookie')) {
+    throw new Error(`${sourceLabel} must not set cookies (found Set-Cookie header).`);
+  }
+
+  assertHeaderEntriesMatch(headers, REQUIRED_GLOBAL_HEADERS, sourceLabel);
+
+  if (robotsPolicy === 'require') {
+    assertHeaderEntriesMatch(headers, REQUIRED_QR_HEADERS, sourceLabel);
+  } else if (robotsPolicy === 'forbid') {
+    if (headers.get('x-robots-tag')) {
+      throw new Error(`${sourceLabel} must not set QR-only X-Robots-Tag header.`);
+    }
+  } else if (robotsPolicy !== 'ignore') {
+    throw new Error(`Unsupported robotsPolicy "${robotsPolicy}". Expected "ignore", "require", or "forbid".`);
+  }
+}
+
+/**
+ * Fetches a local Hosting URL and verifies HTTP 200, expected Content-Type prefix, and optional SC-15 headers.
+ */
+async function fetchVerifiedHostingResource({
   url,
-  marker = PROJECT_MARKER,
+  expectedContentType,
   fetchImpl = fetch,
+  requireSecurityHeaders = false,
+  robotsPolicy = 'ignore',
 }) {
-  const response = await fetchImpl(url);
+  if (!requireSecurityHeaders && robotsPolicy !== 'ignore') {
+    throw new Error('robotsPolicy requires requireSecurityHeaders: true.');
+  }
+
+  const response = await fetchImpl(url, { redirect: 'manual' });
   if (response.status !== 200) {
     throw new Error(`Expected HTTP 200 from ${url}, received HTTP ${response.status}.`);
   }
 
   const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().includes('text/html')) {
-    throw new Error(`Expected text/html Content-Type from ${url}, received "${contentType}".`);
+  if (!contentType.toLowerCase().includes(expectedContentType)) {
+    throw new Error(`Expected ${expectedContentType} Content-Type from ${url}, received "${contentType}".`);
   }
 
-  const body = await response.text();
-  assertScriptFreeProjectHtml(body, `HTTP response from ${url}`, marker);
+  if (requireSecurityHeaders) {
+    assertHostingResponseHeaders(response.headers, `HTTP response from ${url}`, { robotsPolicy });
+  }
+
+  return {
+    headers: response.headers,
+    body: await response.text(),
+  };
+}
+
+/**
+ * Fetches a local Hosting route and verifies HTTP 200, HTML type, SC-15 headers, marker, and script-free body.
+ */
+export async function assertHostingHttpResponse({
+  url,
+  marker = PROJECT_MARKER,
+  fetchImpl = fetch,
+  requireSecurityHeaders = false,
+  robotsPolicy = 'ignore',
+  validatePrivacy = false,
+}) {
+  const { body } = await fetchVerifiedHostingResource({
+    url,
+    expectedContentType: 'text/html',
+    fetchImpl,
+    requireSecurityHeaders,
+    robotsPolicy,
+  });
+
+  if (validatePrivacy) {
+    assertPrivacyPolicyHtml(body, `HTTP response from ${url}`);
+  } else {
+    assertScriptFreeProjectHtml(body, `HTTP response from ${url}`, marker);
+  }
+  return body;
+}
+
+/**
+ * Fetches a local Hosting CSS asset and verifies HTTP 200, text/css type, SC-15 headers, and static CSS safety.
+ */
+export async function assertHostingCssHttpResponse({
+  url,
+  fetchImpl = fetch,
+  requireSecurityHeaders = false,
+  robotsPolicy = 'ignore',
+}) {
+  const { body } = await fetchVerifiedHostingResource({
+    url,
+    expectedContentType: 'text/css',
+    fetchImpl,
+    requireSecurityHeaders,
+    robotsPolicy,
+  });
+  assertSafeStaticCss(body, `HTTP response from ${url}`);
   return body;
 }
 
