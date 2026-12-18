@@ -4,6 +4,7 @@ import {
   assertFails,
   assertSucceeds,
   initializeTestEnvironment,
+  type RulesTestContext,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -51,6 +52,36 @@ const FORBIDDEN_PII_FIELDS = [
   "fallbackCode",
   "inviteCode",
 ] as const;
+
+interface AuthenticatedCaller {
+  readonly uid: string;
+  readonly context: RulesTestContext;
+}
+
+function requireUnauthenticatedActor(actors: readonly ActorHandle[]): ActorHandle {
+  const unauthenticated = actors[0];
+  expect(unauthenticated?.key).toBe("unauthenticated");
+  if (!unauthenticated) {
+    throw new Error("Missing unauthenticated actor.");
+  }
+  return unauthenticated;
+}
+
+function buildAuthenticatedCallers(
+  actors: readonly ActorHandle[],
+  testEnv: RulesTestEnvironment,
+  extraUids: readonly string[],
+): readonly AuthenticatedCaller[] {
+  return [
+    ...actors.flatMap((actor) =>
+      actor.uid === null ? [] : [{ uid: actor.uid, context: actor.context }],
+    ),
+    ...extraUids.map((uid) => ({
+      uid,
+      context: testEnv.authenticatedContext(uid),
+    })),
+  ];
+}
 
 describe("DB-01 profile and DB-09 public projection Access Rules (SPEC-1.2.3)", () => {
   let emulatorEnv: IsolatedEmulatorEnv;
@@ -109,11 +140,7 @@ describe("DB-01 profile and DB-09 public projection Access Rules (SPEC-1.2.3)", 
   });
 
   it("allows DB-01 self-get for authenticated identities without a role prerequisite and denies other profiles, unauthenticated reads, and all list queries (API-22, SC-05, SC-06)", async () => {
-    const unauthenticated = actors[0];
-    expect(unauthenticated?.key).toBe("unauthenticated");
-    if (!unauthenticated) {
-      throw new Error("Missing unauthenticated actor.");
-    }
+    const unauthenticated = requireUnauthenticatedActor(actors);
 
     const unauthDb = unauthenticated.context.firestore();
     for (const target of AUTHENTICATED_ACTOR_SPECS) {
@@ -122,20 +149,7 @@ describe("DB-01 profile and DB-09 public projection Access Rules (SPEC-1.2.3)", 
     await assertFails(unauthDb.collection("users").get());
     await assertFails(unauthDb.collection("users").limit(1).get());
 
-    const preRoleIdentity = {
-      label: "Pre-role authenticated identity",
-      uid: PRE_ROLE_UID,
-      context: testEnv.authenticatedContext(PRE_ROLE_UID),
-    };
-
-    const identityCallers = [
-      ...actors.flatMap((actor) =>
-        actor.uid === null
-          ? []
-          : [{ label: actor.label, uid: actor.uid, context: actor.context }],
-      ),
-      preRoleIdentity,
-    ];
+    const identityCallers = buildAuthenticatedCallers(actors, testEnv, [PRE_ROLE_UID]);
 
     for (const caller of identityCallers) {
       const db = caller.context.firestore();
@@ -181,11 +195,7 @@ describe("DB-01 profile and DB-09 public projection Access Rules (SPEC-1.2.3)", 
   });
 
   it("allows authenticated get on known zero-PII DB-09 projections without extra lookups and rejects anonymous reads, private account access, and all list enumeration including filtered queries (API-24, SC-05, SC-06)", async () => {
-    const unauthenticated = actors[0];
-    expect(unauthenticated?.key).toBe("unauthenticated");
-    if (!unauthenticated) {
-      throw new Error("Missing unauthenticated actor.");
-    }
+    const unauthenticated = requireUnauthenticatedActor(actors);
 
     const unauthDb = unauthenticated.context.firestore();
     await assertFails(unauthDb.doc(`publicQueueProjections/${QUEUE_A_ID}`).get());
@@ -198,25 +208,12 @@ describe("DB-01 profile and DB-09 public projection Access Rules (SPEC-1.2.3)", 
         .get(),
     );
 
-    const identityCallers = [
-      ...actors.flatMap((actor) =>
-        actor.uid === null
-          ? []
-          : [{ label: actor.label, uid: actor.uid, context: actor.context }],
-      ),
-      {
-        label: "Pre-role authenticated identity",
-        uid: PRE_ROLE_UID,
-        context: testEnv.authenticatedContext(PRE_ROLE_UID),
-      },
-      // Has no role claim AND no users/organizations/staffMembers document, proving
-      // DB-09 get requires zero extra document lookups.
-      {
-        label: "Pre-role identity without profile doc",
-        uid: PRE_ROLE_NO_DOC_UID,
-        context: testEnv.authenticatedContext(PRE_ROLE_NO_DOC_UID),
-      },
-    ];
+    // Include PRE_ROLE_NO_DOC_UID (no role claim and no users/organizations/staffMembers
+    // document) to prove DB-09 get requires zero extra document lookups.
+    const identityCallers = buildAuthenticatedCallers(actors, testEnv, [
+      PRE_ROLE_UID,
+      PRE_ROLE_NO_DOC_UID,
+    ]);
 
     for (const caller of identityCallers) {
       const db = caller.context.firestore();
