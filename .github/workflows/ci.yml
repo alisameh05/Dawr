@@ -1,0 +1,125 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+      - develop
+      - main
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+  push:
+    branches:
+      - develop
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: "${{ github.workflow }}-${{ github.ref }}"
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions: {}
+
+jobs:
+  pr-meta:
+    name: pr-meta
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Validate Conventional Commit PR title
+        uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            docs
+            chore
+            refactor
+            test
+            ci
+            build
+            perf
+            revert
+          scopes: |
+            app
+            functions
+            rules
+            hosting
+            backup
+            ci
+            docs
+            release
+          requireScope: false
+          subjectPattern: "^(?![A-Z]).*[^.]$"
+          subjectPatternError: |
+            The PR title summary "{subject}" must start with a lowercase letter or digit and must not end with a period.
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run pr-meta validation tests
+        run: node --test tests/ci/pr-meta.test.mjs
+
+      - name: Enforce GW-04 title length and main branch source rules
+        run: node scripts/ci/check-pr-meta.mjs
+
+  secret-scan:
+    name: secret-scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout repository with full history
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+
+      - name: Scan commits and history with Gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Verify Gitleaks synthetic fixture detection and cleanup
+        env:
+          REQUIRE_GITLEAKS: "1"
+        run: node --test tests/ci/secret-scan.test.mjs
+
+  forbidden-files:
+    name: forbidden-files
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Run .gitignore and forbidden-files fixture tests
+        run: node --test tests/ci/gitignore.test.mjs tests/ci/forbidden-files.test.mjs
+
+      - name: Check tracked files against forbidden patterns
+        run: node scripts/ci/check-forbidden-files.mjs

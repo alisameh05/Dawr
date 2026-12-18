@@ -8,6 +8,7 @@
 .secret.local
 *service-account*.json
 *serviceAccount*.json
+*service_account*.json
 *firebase-adminsdk*.json
 application_default_credentials.json
 *.key
@@ -25,8 +26,14 @@ key.properties
 
 # Backup archives and local data
 backups/
+/backup/
 *.bak.enc
+*.backup.enc
+backup.json*
 backup-*.json*
+*-backup.json*
+*-backup-*.json*
+*.backup.json*
 firestore-backup-*.json*
 
 # Firebase CLI and emulator state
@@ -36,6 +43,7 @@ firebase-export-*/
 emulator-data/
 firebase-debug*.log
 *-debug.log
+*-debug.log*
 *-debug.*.log
 
 # Flutter, Dart and Android build output
