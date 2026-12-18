@@ -5,6 +5,7 @@ export interface HiddenPromptOptions {
   readonly writePrompt?: ((text: string) => void) | undefined;
   readonly promptLabel?: string | undefined;
   readonly confirm?: boolean | undefined;
+  readonly validateLength?: boolean | undefined;
 }
 
 type RawStream = NodeJS.ReadStream & {
@@ -181,10 +182,16 @@ export async function readHiddenPassphrase(
     options.promptLabel ??
     `Enter encryption passphrase (min ${MIN_PASSPHRASE_LENGTH} chars): `;
 
+  const shouldValidateLength = options.validateLength !== false;
+
   if (stdin.isTTY) {
     const ttyState: TtyReadState = { trailingCr: false };
     const first = await readLineHiddenTty(stdin, writePrompt, label, ttyState);
-    validatePassphrase(first);
+    if (shouldValidateLength) {
+      validatePassphrase(first);
+    } else if (first.length === 0) {
+      throw new Error("Decryption passphrase must not be empty.");
+    }
 
     if (options.confirm !== false) {
       const second = await readLineHiddenTty(
@@ -202,6 +209,10 @@ export async function readHiddenPassphrase(
   }
 
   const secret = await readLineFromStream(stdin);
-  validatePassphrase(secret);
+  if (shouldValidateLength) {
+    validatePassphrase(secret);
+  } else if (secret.length === 0) {
+    throw new Error("Decryption passphrase must not be empty.");
+  }
   return secret;
 }

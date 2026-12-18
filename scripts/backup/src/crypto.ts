@@ -1,5 +1,9 @@
 import crypto from "node:crypto";
-import { FIRESTORE_COLLECTIONS, type SnapshotPayload } from "./collections";
+import {
+  FIRESTORE_COLLECTIONS,
+  type BackupTarget,
+  type SnapshotPayload,
+} from "./collections";
 
 export const ENVELOPE_VERSION = 1 as const;
 export const ENVELOPE_ALGORITHM = "scrypt-aes-256-gcm" as const;
@@ -206,39 +210,113 @@ export function encryptSnapshotJson(
   }
 }
 
-function assertValidSnapshotPayload(parsed: unknown): SnapshotPayload {
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+const VALID_SNAPSHOT_ENVIRONMENTS = new Set<BackupTarget>([
+  "staging",
+  "prod",
+  "emulator",
+]);
+const EXPECTED_COLLECTION_SET = new Set<string>(FIRESTORE_COLLECTIONS);
+const MAX_FIRESTORE_DOC_ID_BYTES = 1500;
+
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) {
+    return false;
+  }
+  const proto = Object.getPrototypeOf(value) as object | null;
+  return proto === Object.prototype || proto === null;
+}
+
+function assertValidFirestoreDocId(
+  id: unknown,
+  collectionName: string,
+  index: number,
+): string {
+  if (typeof id !== "string" || id.length === 0) {
+    throw new Error(
+      `Invalid decrypted snapshot: document #${index} in "${collectionName}" is missing a valid string ID.`,
+    );
+  }
+  if (id === "." || id === ".." || id.includes("/")) {
+    throw new Error(
+      `Invalid decrypted snapshot: document #${index} in "${collectionName}" has an illegal Firestore document ID.`,
+    );
+  }
+  if (Buffer.byteLength(id, "utf8") > MAX_FIRESTORE_DOC_ID_BYTES) {
+    throw new Error(
+      `Invalid decrypted snapshot: document #${index} in "${collectionName}" exceeds Firestore document ID byte limit.`,
+    );
+  }
+  return id;
+}
+
+/**
+ * Validates decrypted snapshot metadata, collection names, and document envelopes.
+ */
+export function assertValidSnapshotPayload(parsed: unknown): SnapshotPayload {
+  if (!isPlainRecord(parsed)) {
     throw new Error("Invalid decrypted snapshot payload.");
   }
-  const record = parsed as Record<string, unknown>;
+  const environment = parsed["environment"];
+  const projectId = parsed["projectId"];
+  const exportedAt = parsed["exportedAt"];
   if (
-    record["schemaVersion"] !== 1 ||
-    typeof record["environment"] !== "string" ||
-    typeof record["projectId"] !== "string" ||
-    typeof record["exportedAt"] !== "string"
+    parsed["schemaVersion"] !== 1 ||
+    typeof environment !== "string" ||
+    !VALID_SNAPSHOT_ENVIRONMENTS.has(environment as BackupTarget) ||
+    typeof projectId !== "string" ||
+    projectId.trim().length === 0 ||
+    typeof exportedAt !== "string" ||
+    exportedAt.trim().length === 0 ||
+    Number.isNaN(Date.parse(exportedAt))
   ) {
     throw new Error("Invalid decrypted snapshot payload metadata.");
   }
 
-  const collections = record["collections"];
-  if (
-    collections === null ||
-    typeof collections !== "object" ||
-    Array.isArray(collections)
-  ) {
+  const collections = parsed["collections"];
+  if (!isPlainRecord(collections)) {
     throw new Error("Invalid decrypted snapshot collections map.");
   }
 
-  const collectionsRecord = collections as Record<string, unknown>;
-  for (const collectionName of FIRESTORE_COLLECTIONS) {
-    if (!Array.isArray(collectionsRecord[collectionName])) {
+  for (const key of Object.keys(collections)) {
+    if (!EXPECTED_COLLECTION_SET.has(key)) {
       throw new Error(
-        `Invalid decrypted snapshot: missing collection array "${collectionName}".`,
+        `Invalid decrypted snapshot: unexpected collection "${key}".`,
       );
     }
   }
 
-  return parsed as SnapshotPayload;
+  for (const collectionName of FIRESTORE_COLLECTIONS) {
+    const docs = collections[collectionName];
+    if (!Array.isArray(docs)) {
+      throw new Error(
+        `Invalid decrypted snapshot: missing collection array "${collectionName}".`,
+      );
+    }
+    const seenIds = new Set<string>();
+    for (let index = 0; index < docs.length; index += 1) {
+      const entry = docs[index];
+      if (!isPlainRecord(entry)) {
+        throw new Error(
+          `Invalid decrypted snapshot: document #${index} in "${collectionName}" must be an object.`,
+        );
+      }
+      const docId = assertValidFirestoreDocId(entry["id"], collectionName, index);
+      if (seenIds.has(docId)) {
+        throw new Error(
+          `Invalid decrypted snapshot: duplicate document ID "${docId}" in "${collectionName}".`,
+        );
+      }
+      seenIds.add(docId);
+
+      if (!isPlainRecord(entry["data"])) {
+        throw new Error(
+          `Invalid decrypted snapshot: document "${docId}" in "${collectionName}" must contain a plain data object.`,
+        );
+      }
+    }
+  }
+
+  return parsed as unknown as SnapshotPayload;
 }
 
 /**
@@ -250,7 +328,12 @@ export function decryptSnapshotJson(
 ): SnapshotPayload {
   const plaintext = decryptSnapshotBytes(rawEnvelope, passphrase);
   try {
-    const parsed: unknown = JSON.parse(plaintext.toString("utf8"));
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(plaintext.toString("utf8"));
+    } catch {
+      throw new Error("Invalid decrypted snapshot: payload is not valid JSON.");
+    }
     return assertValidSnapshotPayload(parsed);
   } finally {
     plaintext.fill(0);

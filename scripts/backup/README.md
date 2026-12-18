@@ -1,6 +1,6 @@
 # DAWR Backup CLI (`scripts/backup/`)
 
-Separately installable Node.js 22 LTS TypeScript Backup CLI (`backup-cli-ci`) for DAWR (`دور`). Exports all 15 Cloud Firestore collections (`DB-01`–`DB-15`) into timestamped `scrypt` + `AES-256-GCM` encrypted JSON archives without exposing plaintext records or passphrases (`AD-10`, `SC-09`, `TR-20`, `TR-21`, `NFR-08`).
+Separately installable Node.js 22 LTS TypeScript Backup CLI (`backup-cli-ci`) for DAWR (`دور`). Exports all 15 Cloud Firestore collections (`DB-01`–`DB-15`) into timestamped `scrypt` + `AES-256-GCM` encrypted JSON archives and verifies archives before restoring documents in bounded 400-document batches without exposing plaintext records or passphrases (`AD-10`, `SC-09`, `TR-20`, `TR-21`, `NFR-08`).
 
 ## Prerequisites
 
@@ -51,8 +51,10 @@ node lib/cli.js --help
 node lib/cli.js --version
 node lib/cli.js export --target staging
 node lib/cli.js export --target prod
+node lib/cli.js restore --target staging --in ~/dawr-backups/staging/<archive>.bak.enc
 ```
 
-- Passing an unsupported argument or omitting `--target` on `export` exits non-zero with actionable guidance without reading live data or writing files.
+- Passing an unsupported argument or omitting `--target` on `export` or `restore` (or `--in` on `restore`) exits non-zero with actionable guidance without reading live data or writing files.
+- `restore` validates the envelope, authenticates the AES-256-GCM tag, and decodes every document across all 15 collections in memory before committing writes in batches of at most 400 documents, leaving Firebase Auth accounts and claims untouched.
 - Live targets (`staging` -> `dawr-staging`, `prod` -> `dawr-prod`) refuse to run if `FIRESTORE_EMULATOR_HOST` is set.
 - `emulator` target requires loopback `FIRESTORE_EMULATOR_HOST`, a `demo-*` project ID, and zero cloud credentials.

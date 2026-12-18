@@ -1,6 +1,7 @@
 import type { BackupTarget } from "./collections";
 import { exportEncryptedSnapshot } from "./export";
 import { readHiddenPassphrase } from "./prompt";
+import { restoreEncryptedSnapshot } from "./restore";
 
 export const CLI_VERSION = "0.1.0";
 
@@ -13,6 +14,12 @@ export type CliCommand =
       readonly projectId?: string | undefined;
       readonly outDir?: string | undefined;
       readonly outFile?: string | undefined;
+    }
+  | {
+      readonly kind: "restore";
+      readonly target: BackupTarget;
+      readonly inFile: string;
+      readonly projectId?: string | undefined;
     }
   | { readonly kind: "error"; readonly message: string };
 
@@ -48,12 +55,18 @@ export function formatHelpText(): string {
     "  dawr-backup --help | -h       Show this help message and exit",
     "  dawr-backup --version | -v    Show CLI version and exit",
     "  dawr-backup export --target <staging|prod|emulator> [options]",
+    "  dawr-backup restore --target <staging|prod|emulator> --in <file> [options]",
     "",
     "Export options:",
     "  --target <env>     Explicit environment target: staging, prod, or emulator",
     "  --project <id>     Expected project ID (must be demo-* for emulator)",
     "  --out-dir <dir>    Directory outside the Git checkout (default: ~/dawr-backups)",
     "  --out <file>       Explicit archive path outside the Git checkout",
+    "",
+    "Restore options:",
+    "  --target <env>     Explicit environment target: staging, prod, or emulator",
+    "  --in <file>        Path to the encrypted backup archive to validate and restore",
+    "  --project <id>     Expected project ID (must be demo-* for emulator)",
     "",
     "Security notes:",
     "  Live targets use short-lived ADC (gcloud auth application-default login).",
@@ -66,13 +79,24 @@ function isForbiddenSecretFlag(flag: string): boolean {
   return FORBIDDEN_SECRET_FLAGS.has(flag) || /^-p.+/i.test(flag);
 }
 
-function parseExportArgs(args: readonly string[]): CliCommand {
+type ParsedSubcommandOptions<TFlag extends string> =
+  | {
+      readonly ok: true;
+      readonly target: BackupTarget;
+      readonly values: Record<TFlag, string | undefined>;
+    }
+  | { readonly ok: false; readonly message: string };
+
+function parseTargetSubcommandArgs<TFlag extends string>(
+  subcommand: string,
+  args: readonly string[],
+  allowedFlags: readonly TFlag[],
+): ParsedSubcommandOptions<TFlag> {
   let target: BackupTarget | undefined;
-  const stringOptions: Record<"--project" | "--out-dir" | "--out", string | undefined> = {
-    "--project": undefined,
-    "--out-dir": undefined,
-    "--out": undefined,
-  };
+  const allowedFlagSet = new Set<string>(allowedFlags);
+  const values = Object.fromEntries(
+    allowedFlags.map((flag) => [flag, undefined]),
+  ) as Record<TFlag, string | undefined>;
 
   for (let i = 0; i < args.length; i += 1) {
     const raw = args[i]!;
@@ -82,7 +106,7 @@ function parseExportArgs(args: readonly string[]): CliCommand {
 
     if (isForbiddenSecretFlag(flag)) {
       return {
-        kind: "error",
+        ok: false,
         message:
           'Flag "-p"/passphrase option is prohibited: passphrases must be entered via hidden interactive prompt, never in CLI arguments. Run "dawr-backup --help" for usage.',
       };
@@ -90,9 +114,8 @@ function parseExportArgs(args: readonly string[]): CliCommand {
 
     if (FORBIDDEN_KEY_FLAGS.has(flag)) {
       return {
-        kind: "error",
-        message:
-          `Flag "${flag}" is prohibited: static service-account keys are banned. Authenticate live targets with short-lived ADC. Run "dawr-backup --help" for usage.`,
+        ok: false,
+        message: `Flag "${flag}" is prohibited: static service-account keys are banned. Authenticate live targets with short-lived ADC. Run "dawr-backup --help" for usage.`,
       };
     }
 
@@ -110,12 +133,12 @@ function parseExportArgs(args: readonly string[]): CliCommand {
 
     if (flag === "--target") {
       if (target !== undefined) {
-        return { kind: "error", message: 'Duplicate "--target" option.' };
+        return { ok: false, message: 'Duplicate "--target" option.' };
       }
       const value = consumeValue();
       if (!value || !VALID_TARGETS.has(value)) {
         return {
-          kind: "error",
+          ok: false,
           message:
             'Invalid or missing "--target" value. Expected staging, prod, or emulator. Run "dawr-backup --help" for usage.',
         };
@@ -124,35 +147,48 @@ function parseExportArgs(args: readonly string[]): CliCommand {
       continue;
     }
 
-    if (flag === "--project" || flag === "--out-dir" || flag === "--out") {
-      if (stringOptions[flag] !== undefined) {
-        return { kind: "error", message: `Duplicate "${flag}" option.` };
+    if (allowedFlagSet.has(flag)) {
+      const typedFlag = flag as TFlag;
+      if (values[typedFlag] !== undefined) {
+        return { ok: false, message: `Duplicate "${flag}" option.` };
       }
       const value = consumeValue();
       if (!value) {
-        return { kind: "error", message: `Missing value for "${flag}".` };
+        return { ok: false, message: `Missing value for "${flag}".` };
       }
-      stringOptions[flag] = value;
+      values[typedFlag] = value;
       continue;
     }
 
     return {
-      kind: "error",
-      message: `Unsupported export option "${flag}". Run "dawr-backup --help" to view supported options.`,
+      ok: false,
+      message: `Unsupported ${subcommand} option "${flag}". Run "dawr-backup --help" to view supported options.`,
     };
   }
 
   if (target === undefined) {
     return {
-      kind: "error",
-      message:
-        'Missing required "--target <staging|prod|emulator>" for "export". Run "dawr-backup --help" to view supported options.',
+      ok: false,
+      message: `Missing required "--target <staging|prod|emulator>" for "${subcommand}". Run "dawr-backup --help" to view supported options.`,
     };
   }
 
-  const projectId = stringOptions["--project"];
-  const outDir = stringOptions["--out-dir"];
-  const outFile = stringOptions["--out"];
+  return { ok: true, target, values };
+}
+
+function parseExportArgs(args: readonly string[]): CliCommand {
+  const parsed = parseTargetSubcommandArgs("export", args, [
+    "--project",
+    "--out-dir",
+    "--out",
+  ]);
+  if (!parsed.ok) {
+    return { kind: "error", message: parsed.message };
+  }
+
+  const projectId = parsed.values["--project"];
+  const outDir = parsed.values["--out-dir"];
+  const outFile = parsed.values["--out"];
 
   if (outDir !== undefined && outFile !== undefined) {
     return {
@@ -164,10 +200,38 @@ function parseExportArgs(args: readonly string[]): CliCommand {
 
   return {
     kind: "export",
-    target,
+    target: parsed.target,
     ...(projectId !== undefined ? { projectId } : {}),
     ...(outDir !== undefined ? { outDir } : {}),
     ...(outFile !== undefined ? { outFile } : {}),
+  };
+}
+
+function parseRestoreArgs(args: readonly string[]): CliCommand {
+  const parsed = parseTargetSubcommandArgs("restore", args, [
+    "--project",
+    "--in",
+  ]);
+  if (!parsed.ok) {
+    return { kind: "error", message: parsed.message };
+  }
+
+  const projectId = parsed.values["--project"];
+  const inFile = parsed.values["--in"];
+
+  if (inFile === undefined) {
+    return {
+      kind: "error",
+      message:
+        'Missing required "--in <file>" for "restore". Run "dawr-backup --help" to view supported options.',
+    };
+  }
+
+  return {
+    kind: "restore",
+    target: parsed.target,
+    inFile,
+    ...(projectId !== undefined ? { projectId } : {}),
   };
 }
 
@@ -186,6 +250,10 @@ export function parseCliArgs(argv: readonly string[]): CliCommand {
 
   if (first === "export") {
     return parseExportArgs(rest);
+  }
+
+  if (first === "restore") {
+    return parseRestoreArgs(rest);
   }
 
   if (rest.length > 0) {
@@ -226,6 +294,11 @@ export function runCli(argv: readonly string[], io: CliIo): number {
         'Error: "export" is asynchronous; invoke runCliAsync or the compiled CLI binary.\n',
       );
       return 2;
+    case "restore":
+      io.writeErr(
+        'Error: "restore" is asynchronous; invoke runCliAsync or the compiled CLI binary.\n',
+      );
+      return 2;
     case "error":
       io.writeErr(`Error: ${parsed.message}\n`);
       return 2;
@@ -233,33 +306,59 @@ export function runCli(argv: readonly string[], io: CliIo): number {
 }
 
 /**
- * Executes any Backup CLI command (including encrypted Firestore export) asynchronously.
+ * Executes any Backup CLI command (including encrypted export and verified restore) asynchronously.
  */
 export async function runCliAsync(
   argv: readonly string[],
   io: CliIo,
 ): Promise<number> {
   const parsed = parseCliArgs(argv);
-  if (parsed.kind !== "export") {
+  if (parsed.kind !== "export" && parsed.kind !== "restore") {
     return runCli(argv, io);
   }
 
   try {
-    const summary = await exportEncryptedSnapshot({
+    if (parsed.kind === "export") {
+      const summary = await exportEncryptedSnapshot({
+        target: parsed.target,
+        projectId: parsed.projectId,
+        outDir: parsed.outDir,
+        outFile: parsed.outFile,
+        env: io.env,
+        readPassphrase: io.readPassphrase ?? (() => readHiddenPassphrase()),
+      });
+
+      const collectionCount = Object.keys(summary.collectionCounts).length;
+      io.writeOut(
+        [
+          `Exported ${summary.totalDocuments} document(s) across ${collectionCount} collections for ${summary.target} (${summary.projectId}).`,
+          `Archive: ${summary.archivePath}`,
+          `SHA-256: ${summary.sha256}`,
+        ].join("\n") + "\n",
+      );
+      return 0;
+    }
+
+    const summary = await restoreEncryptedSnapshot({
       target: parsed.target,
+      inFile: parsed.inFile,
       projectId: parsed.projectId,
-      outDir: parsed.outDir,
-      outFile: parsed.outFile,
       env: io.env,
-      readPassphrase: io.readPassphrase ?? (() => readHiddenPassphrase()),
+      readPassphrase:
+        io.readPassphrase ??
+        (() =>
+          readHiddenPassphrase({
+            confirm: false,
+            validateLength: false,
+            promptLabel: "Enter decryption passphrase: ",
+          })),
     });
 
     const collectionCount = Object.keys(summary.collectionCounts).length;
     io.writeOut(
       [
-        `Exported ${summary.totalDocuments} document(s) across ${collectionCount} collections for ${summary.target} (${summary.projectId}).`,
+        `Restored ${summary.totalDocuments} document(s) across ${collectionCount} collections in ${summary.batchCount} batch(es) to ${summary.target} (${summary.projectId}).`,
         `Archive: ${summary.archivePath}`,
-        `SHA-256: ${summary.sha256}`,
       ].join("\n") + "\n",
     );
     return 0;
