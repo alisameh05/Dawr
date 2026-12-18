@@ -134,6 +134,59 @@ function queryActiveSessionTickets(
     .get();
 }
 
+function queryCustomerTicketHistoryPage(
+  ctx: RulesTestContext,
+  customerUid: string,
+  cursor?: unknown,
+) {
+  const baseQuery = ctx
+    .firestore()
+    .collection("tickets")
+    .where("customerUid", "==", customerUid)
+    .where("status", "in", [
+      "completed",
+      "completed_auto_closed",
+      "missed",
+      "canceled",
+    ])
+    .orderBy("finalizedAt", "desc");
+  return (cursor ? baseQuery.startAfter(cursor) : baseQuery).limit(2).get();
+}
+
+function queryDailyStatsAllQueues(
+  ctx: RulesTestContext,
+  orgId: string,
+  startDateCairo: string,
+  endDateCairo: string,
+) {
+  return ctx
+    .firestore()
+    .collection("dailyQueueStats")
+    .where("orgId", "==", orgId)
+    .where("dateCairo", ">=", startDateCairo)
+    .where("dateCairo", "<=", endDateCairo)
+    .orderBy("dateCairo", "asc")
+    .get();
+}
+
+function queryDailyStatsForQueue(
+  ctx: RulesTestContext,
+  orgId: string,
+  queueId: string,
+  startDateCairo: string,
+  endDateCairo: string,
+) {
+  return ctx
+    .firestore()
+    .collection("dailyQueueStats")
+    .where("orgId", "==", orgId)
+    .where("queueId", "==", queueId)
+    .where("dateCairo", ">=", startDateCairo)
+    .where("dateCairo", "<=", endDateCairo)
+    .orderBy("dateCairo", "asc")
+    .get();
+}
+
 interface ActorSet {
   readonly unauthenticated: RulesTestContext;
   readonly customerA: RulesTestContext;
@@ -695,18 +748,7 @@ describe("DB-10 Tickets and DB-12 Daily Queue Stats Access Rules (SPEC-1.2.5)", 
 
       // API-28 / QR-22: cursor-paginated finalized History sorted descending by finalizedAt
       const historyPage1 = await assertSucceeds(
-        custADb
-          .collection("tickets")
-          .where("customerUid", "==", CUSTOMER_A_UID)
-          .where("status", "in", [
-            "completed",
-            "completed_auto_closed",
-            "missed",
-            "canceled",
-          ])
-          .orderBy("finalizedAt", "desc")
-          .limit(2)
-          .get(),
+        queryCustomerTicketHistoryPage(actors.customerA, CUSTOMER_A_UID),
       );
       expect(historyPage1.docs.map((doc) => doc.id)).toEqual([
         TKT_CUST_A_HIST_ARCHIVED_QUEUE,
@@ -716,19 +758,11 @@ describe("DB-10 Tickets and DB-12 Daily Queue Stats Access Rules (SPEC-1.2.5)", 
       const lastDocPage1 = historyPage1.docs[historyPage1.docs.length - 1];
       expect(lastDocPage1).toBeDefined();
       const historyPage2 = await assertSucceeds(
-        custADb
-          .collection("tickets")
-          .where("customerUid", "==", CUSTOMER_A_UID)
-          .where("status", "in", [
-            "completed",
-            "completed_auto_closed",
-            "missed",
-            "canceled",
-          ])
-          .orderBy("finalizedAt", "desc")
-          .startAfter(lastDocPage1)
-          .limit(2)
-          .get(),
+        queryCustomerTicketHistoryPage(
+          actors.customerA,
+          CUSTOMER_A_UID,
+          lastDocPage1,
+        ),
       );
       expect(historyPage2.docs.map((doc) => doc.id)).toEqual([
         TKT_CUST_A_HIST_AUTOCLOSED,
@@ -1102,13 +1136,12 @@ describe("DB-10 Tickets and DB-12 Daily Queue Stats Access Rules (SPEC-1.2.5)", 
 
       // QR-30: Admin All-Queues query over dateCairo range
       const qr30 = await assertSucceeds(
-        adminADb
-          .collection("dailyQueueStats")
-          .where("orgId", "==", ORG_A_ID)
-          .where("dateCairo", ">=", CAIRO_SPRING_DST_DATE)
-          .where("dateCairo", "<=", CAIRO_TODAY_DATE)
-          .orderBy("dateCairo", "asc")
-          .get(),
+        queryDailyStatsAllQueues(
+          actors.adminA,
+          ORG_A_ID,
+          CAIRO_SPRING_DST_DATE,
+          CAIRO_TODAY_DATE,
+        ),
       );
       expect(qr30.docs.map((doc) => doc.id)).toEqual([
         `${QUEUE_A_ASSIGNED_ID}_${CAIRO_SPRING_DST_DATE}`,
@@ -1121,14 +1154,13 @@ describe("DB-10 Tickets and DB-12 Daily Queue Stats Access Rules (SPEC-1.2.5)", 
 
       // QR-31: Admin single-Queue query over dateCairo range (including archived Queue)
       const qr31 = await assertSucceeds(
-        adminADb
-          .collection("dailyQueueStats")
-          .where("orgId", "==", ORG_A_ID)
-          .where("queueId", "==", QUEUE_A_ARCHIVED_ID)
-          .where("dateCairo", ">=", CAIRO_WINTER_HIST_DATE)
-          .where("dateCairo", "<=", CAIRO_TODAY_DATE)
-          .orderBy("dateCairo", "asc")
-          .get(),
+        queryDailyStatsForQueue(
+          actors.adminA,
+          ORG_A_ID,
+          QUEUE_A_ARCHIVED_ID,
+          CAIRO_WINTER_HIST_DATE,
+          CAIRO_TODAY_DATE,
+        ),
       );
       expect(qr31.docs.map((doc) => doc.id)).toEqual([
         `${QUEUE_A_ARCHIVED_ID}_${CAIRO_WINTER_HIST_DATE}`,
@@ -1137,23 +1169,21 @@ describe("DB-10 Tickets and DB-12 Daily Queue Stats Access Rules (SPEC-1.2.5)", 
       // Staff MUST be denied all DB-12 list queries (unfiltered, QR-30, QR-31)
       await assertFails(staffDb.collection("dailyQueueStats").get());
       await assertFails(
-        staffDb
-          .collection("dailyQueueStats")
-          .where("orgId", "==", ORG_A_ID)
-          .where("dateCairo", ">=", CAIRO_TODAY_DATE)
-          .where("dateCairo", "<=", CAIRO_TODAY_DATE)
-          .orderBy("dateCairo", "asc")
-          .get(),
+        queryDailyStatsAllQueues(
+          actors.assignedStaff,
+          ORG_A_ID,
+          CAIRO_TODAY_DATE,
+          CAIRO_TODAY_DATE,
+        ),
       );
       await assertFails(
-        staffDb
-          .collection("dailyQueueStats")
-          .where("orgId", "==", ORG_A_ID)
-          .where("queueId", "==", QUEUE_A_ASSIGNED_ID)
-          .where("dateCairo", ">=", CAIRO_TODAY_DATE)
-          .where("dateCairo", "<=", CAIRO_TODAY_DATE)
-          .orderBy("dateCairo", "asc")
-          .get(),
+        queryDailyStatsForQueue(
+          actors.assignedStaff,
+          ORG_A_ID,
+          QUEUE_A_ASSIGNED_ID,
+          CAIRO_TODAY_DATE,
+          CAIRO_TODAY_DATE,
+        ),
       );
 
       // Cross-Org, unfiltered Admin queries, and non-Admin actors denied
@@ -1167,13 +1197,12 @@ describe("DB-10 Tickets and DB-12 Daily Queue Stats Access Rules (SPEC-1.2.5)", 
           .get(),
       );
       await assertFails(
-        adminBDb
-          .collection("dailyQueueStats")
-          .where("orgId", "==", ORG_A_ID)
-          .where("dateCairo", ">=", CAIRO_TODAY_DATE)
-          .where("dateCairo", "<=", CAIRO_TODAY_DATE)
-          .orderBy("dateCairo", "asc")
-          .get(),
+        queryDailyStatsAllQueues(
+          actors.adminB,
+          ORG_A_ID,
+          CAIRO_TODAY_DATE,
+          CAIRO_TODAY_DATE,
+        ),
       );
 
       // Soft-deleting Org A immediately revokes Admin A DB-12 get and list
@@ -1188,13 +1217,12 @@ describe("DB-10 Tickets and DB-12 Daily Queue Stats Access Rules (SPEC-1.2.5)", 
           .get(),
       );
       await assertFails(
-        adminADb
-          .collection("dailyQueueStats")
-          .where("orgId", "==", ORG_A_ID)
-          .where("dateCairo", ">=", CAIRO_TODAY_DATE)
-          .where("dateCairo", "<=", CAIRO_TODAY_DATE)
-          .orderBy("dateCairo", "asc")
-          .get(),
+        queryDailyStatsAllQueues(
+          actors.adminA,
+          ORG_A_ID,
+          CAIRO_TODAY_DATE,
+          CAIRO_TODAY_DATE,
+        ),
       );
     });
 
@@ -1279,49 +1307,26 @@ describe("DB-10 Tickets and DB-12 Daily Queue Stats Access Rules (SPEC-1.2.5)", 
       );
 
       // Unassigned Queue, archived Queue, wrong Org, unassigned Staff, Customer (forged), pre-role, unauthenticated denied
-      await assertFails(
-        staffDb
-          .doc(`dailyQueueStats/${QUEUE_A_UNASSIGNED_ID}_${CAIRO_TODAY_DATE}`)
-          .get(),
-      );
-      await assertFails(
-        staffDb
-          .doc(`dailyQueueStats/${QUEUE_A_ARCHIVED_ID}_${CAIRO_WINTER_HIST_DATE}`)
-          .get(),
-      );
-      await assertFails(
-        staffDb.doc(`dailyQueueStats/${QUEUE_B_ID}_${CAIRO_TODAY_DATE}`).get(),
-      );
-      await assertFails(
-        actors.unassignedStaff
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_A_ASSIGNED_ID}_${CAIRO_TODAY_DATE}`)
-          .get(),
-      );
-      await assertFails(
-        actors.customerA
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_B_ID}_${CAIRO_TODAY_DATE}`)
-          .get(),
-      );
-      await assertFails(
-        actors.customerB
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_A_ASSIGNED_ID}_${CAIRO_TODAY_DATE}`)
-          .get(),
-      );
-      await assertFails(
-        actors.preRoleCaller
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_A_ASSIGNED_ID}_${CAIRO_TODAY_DATE}`)
-          .get(),
-      );
-      await assertFails(
-        actors.unauthenticated
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_A_ASSIGNED_ID}_${CAIRO_TODAY_DATE}`)
-          .get(),
-      );
+      const deniedExistingStatsReads: ReadonlyArray<
+        readonly [RulesTestContext, string]
+      > = [
+        [actors.assignedStaff, `${QUEUE_A_UNASSIGNED_ID}_${CAIRO_TODAY_DATE}`],
+        [
+          actors.assignedStaff,
+          `${QUEUE_A_ARCHIVED_ID}_${CAIRO_WINTER_HIST_DATE}`,
+        ],
+        [actors.assignedStaff, `${QUEUE_B_ID}_${CAIRO_TODAY_DATE}`],
+        [actors.unassignedStaff, `${QUEUE_A_ASSIGNED_ID}_${CAIRO_TODAY_DATE}`],
+        [actors.customerA, `${QUEUE_B_ID}_${CAIRO_TODAY_DATE}`],
+        [actors.customerB, `${QUEUE_A_ASSIGNED_ID}_${CAIRO_TODAY_DATE}`],
+        [actors.preRoleCaller, `${QUEUE_A_ASSIGNED_ID}_${CAIRO_TODAY_DATE}`],
+        [actors.unauthenticated, `${QUEUE_A_ASSIGNED_ID}_${CAIRO_TODAY_DATE}`],
+      ];
+      for (const [actorCtx, docId] of deniedExistingStatsReads) {
+        await assertFails(
+          actorCtx.firestore().doc(`dailyQueueStats/${docId}`).get(),
+        );
+      }
 
       // Revoking assignment immediately denies Today DB-12 get for unchanged Staff identity
       await testEnv.withSecurityRulesDisabled(async (ctx) => {
@@ -1379,55 +1384,24 @@ describe("DB-10 Tickets and DB-12 Daily Queue Stats Access Rules (SPEC-1.2.5)", 
       expect(staffAutoIdEmpty.exists).toBe(false);
 
       // Unauthorized actors & wrong Queues denied on missing Daily Stats
-      await assertFails(
-        staffDb
-          .doc(`dailyQueueStats/${QUEUE_A_UNASSIGNED_ID}_${emptyDate}`)
-          .get(),
-      );
-      await assertFails(
-        staffDb
-          .doc(`dailyQueueStats/${QUEUE_A_ARCHIVED_ID}_${emptyDate}`)
-          .get(),
-      );
-      await assertFails(
-        adminADb.doc(`dailyQueueStats/${QUEUE_B_ID}_${emptyDate}`).get(),
-      );
-      await assertFails(
-        actors.unassignedStaff
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_A_ASSIGNED_ID}_${emptyDate}`)
-          .get(),
-      );
-      await assertFails(
-        actors.adminB
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_A_ASSIGNED_ID}_${emptyDate}`)
-          .get(),
-      );
-      await assertFails(
-        actors.customerA
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_B_ID}_${emptyDate}`)
-          .get(),
-      );
-      await assertFails(
-        actors.customerB
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_A_ASSIGNED_ID}_${emptyDate}`)
-          .get(),
-      );
-      await assertFails(
-        actors.preRoleCaller
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_A_ASSIGNED_ID}_${emptyDate}`)
-          .get(),
-      );
-      await assertFails(
-        actors.unauthenticated
-          .firestore()
-          .doc(`dailyQueueStats/${QUEUE_A_ASSIGNED_ID}_${emptyDate}`)
-          .get(),
-      );
+      const deniedMissingStatsReads: ReadonlyArray<
+        readonly [RulesTestContext, string]
+      > = [
+        [actors.assignedStaff, `${QUEUE_A_UNASSIGNED_ID}_${emptyDate}`],
+        [actors.assignedStaff, `${QUEUE_A_ARCHIVED_ID}_${emptyDate}`],
+        [actors.adminA, `${QUEUE_B_ID}_${emptyDate}`],
+        [actors.unassignedStaff, `${QUEUE_A_ASSIGNED_ID}_${emptyDate}`],
+        [actors.adminB, `${QUEUE_A_ASSIGNED_ID}_${emptyDate}`],
+        [actors.customerA, `${QUEUE_B_ID}_${emptyDate}`],
+        [actors.customerB, `${QUEUE_A_ASSIGNED_ID}_${emptyDate}`],
+        [actors.preRoleCaller, `${QUEUE_A_ASSIGNED_ID}_${emptyDate}`],
+        [actors.unauthenticated, `${QUEUE_A_ASSIGNED_ID}_${emptyDate}`],
+      ];
+      for (const [actorCtx, docId] of deniedMissingStatsReads) {
+        await assertFails(
+          actorCtx.firestore().doc(`dailyQueueStats/${docId}`).get(),
+        );
+      }
 
       // Non-existent Queue and malformed / non-canonical document IDs denied even for Admin/Staff
       for (const badDocId of [

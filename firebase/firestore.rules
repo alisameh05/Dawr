@@ -60,18 +60,18 @@ service cloud.firestore {
         && request.auth.uid in queue.assignedStaffUids;
     }
 
-    function isAssignedUnarchivedQueueStaff() {
-      return isAssignedUnarchivedQueue(resource.data);
+    function isAssignedStaffForQueue(orgId, queueId) {
+      return orgId is string
+        && queueExists(queueId)
+        && queueData(queueId).orgId == orgId
+        && isAssignedUnarchivedQueue(queueData(queueId));
     }
 
     function isAssignedStaffForActiveSession(orgId, queueId, sessionId) {
-      return orgId is string
-        && sessionId is string
-        && queueExists(queueId)
-        && queueData(queueId).orgId == orgId
+      return sessionId is string
+        && isAssignedStaffForQueue(orgId, queueId)
         && queueData(queueId).currentSessionId is string
-        && sessionId == queueData(queueId).currentSessionId
-        && isAssignedUnarchivedQueue(queueData(queueId));
+        && sessionId == queueData(queueId).currentSessionId;
     }
 
     // DB-01: User profiles (API-22, QR-01, SC-05).
@@ -127,9 +127,9 @@ service cloud.firestore {
     match /queues/{queueId} {
       allow get: if isServiceProvider()
         && resource != null
-        && (isAssignedUnarchivedQueueStaff() || isActiveOrgAdmin(resource.data.orgId));
+        && (isAssignedUnarchivedQueue(resource.data) || isActiveOrgAdmin(resource.data.orgId));
       allow list: if isServiceProvider()
-        && (isAssignedUnarchivedQueueStaff() || isActiveOrgAdmin(resource.data.orgId));
+        && (isAssignedUnarchivedQueue(resource.data) || isActiveOrgAdmin(resource.data.orgId));
       allow create, update, delete: if false;
     }
 
@@ -175,13 +175,6 @@ service cloud.firestore {
     // DB-11: Server-only self-cancel rejoin cooldowns (DR-20)
     match /rejoinCooldowns/{cooldownId} {
       allow get, list, create, update, delete: if false;
-    }
-
-    function isAssignedStaffForQueue(orgId, queueId) {
-      return orgId is string
-        && queueExists(queueId)
-        && queueData(queueId).orgId == orgId
-        && isAssignedUnarchivedQueue(queueData(queueId));
     }
 
     function hasCanonicalDailyStatsDocId(docId) {
