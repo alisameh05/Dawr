@@ -24,27 +24,27 @@ export const COLLECTION_IDS = [
 
 export type CollectionId = (typeof COLLECTION_IDS)[number];
 
-const ORG_A_ID = "org_a_1122334455667788";
-const ORG_B_ID = "org_b_1122334455667788";
-const QUEUE_A_ID = "que_a_1122334455667788";
-const QUEUE_B_ID = "que_b_1122334455667788";
-const SESSION_A_ID = "ses_20261218_01";
+export const ORG_A_ID = "org_a_1122334455667788";
+export const ORG_B_ID = "org_b_1122334455667788";
+export const QUEUE_A_ID = "que_a_1122334455667788";
+export const QUEUE_B_ID = "que_b_1122334455667788";
+export const SESSION_A_ID = "ses_20261218_01";
 const DATE_CAIRO = "2026-12-18";
 const FALLBACK_CODE_A = "K7M4P9";
 const INVITE_CODE_A = "W4K9R2NP";
 const INVITE_A_ID = "inv_a_1122334455667788";
-const TICKET_A_ID = "tkt_a_1122334455667788";
+export const TICKET_A_ID = "tkt_a_1122334455667788";
 const REVIEW_A_ID = "rev_a_1122334455667788";
 const REQUEST_ID = "550e8400-e29b-41d4-a716-446655440001";
 
-const CUSTOMER_A_UID = "usr_customer_a";
-const CUSTOMER_B_UID = "usr_customer_b";
-const ASSIGNED_STAFF_UID = "usr_staff_assigned";
-const UNASSIGNED_STAFF_UID = "usr_staff_unassigned";
-const ADMIN_A_UID = "usr_admin_a";
-const ADMIN_B_UID = "usr_admin_b";
+export const CUSTOMER_A_UID = "usr_customer_a";
+export const CUSTOMER_B_UID = "usr_customer_b";
+export const ASSIGNED_STAFF_UID = "usr_staff_assigned";
+export const UNASSIGNED_STAFF_UID = "usr_staff_unassigned";
+export const ADMIN_A_UID = "usr_admin_a";
+export const ADMIN_B_UID = "usr_admin_b";
 
-interface AuthenticatedActorSpec {
+export interface AuthenticatedActorSpec {
   readonly key:
     | "customerA"
     | "customerB"
@@ -60,7 +60,7 @@ interface AuthenticatedActorSpec {
   readonly queues: readonly string[];
 }
 
-const AUTHENTICATED_ACTOR_SPECS: readonly AuthenticatedActorSpec[] = [
+export const AUTHENTICATED_ACTOR_SPECS: readonly AuthenticatedActorSpec[] = [
   {
     key: "customerA",
     label: "Customer A",
@@ -119,7 +119,7 @@ const AUTHENTICATED_ACTOR_SPECS: readonly AuthenticatedActorSpec[] = [
 
 interface CollectionSpec {
   readonly name: string;
-  readonly access: "server-only" | "future-read" | "scoped-read";
+  readonly access: "server-only" | "scoped-read" | "future-read";
   readonly defaultDocId: string;
   readonly ownDocId?: (uid: string) => string;
   readonly scopeField?: "uid" | "scopeId" | "orgId";
@@ -128,7 +128,7 @@ interface CollectionSpec {
 const COLLECTION_SPECS: Record<CollectionId, CollectionSpec> = {
   "DB-01": {
     name: "users",
-    access: "future-read",
+    access: "scoped-read",
     defaultDocId: CUSTOMER_A_UID,
     ownDocId: (uid) => uid,
   },
@@ -173,7 +173,7 @@ const COLLECTION_SPECS: Record<CollectionId, CollectionSpec> = {
   },
   "DB-09": {
     name: "publicQueueProjections",
-    access: "future-read",
+    access: "scoped-read",
     defaultDocId: QUEUE_A_ID,
   },
   "DB-10": {
@@ -472,6 +472,24 @@ export async function seedSyntheticFirestoreData(
       updatedAt: now,
     });
 
+    await db.doc(`publicQueueProjections/${QUEUE_B_ID}`).set({
+      queueId: QUEUE_B_ID,
+      orgId: ORG_B_ID,
+      orgNameAr: "مركز القاهرة التجريبي",
+      orgNameEn: "Cairo Synthetic Center",
+      queueNameAr: "شباك ب",
+      queueNameEn: "Window B",
+      status: "closed",
+      sessionId: null,
+      effectiveAvgServiceMinutes: 5,
+      capacityCap: 50,
+      countedSessionTickets: 0,
+      waitingTicketIds: [],
+      nowServingNumber: null,
+      activeTicketStatus: null,
+      updatedAt: now,
+    });
+
     // DB-10: Ticket owned by Customer A in Org A / Queue A
     await db.doc(`tickets/${TICKET_A_ID}`).set({
       ticketId: TICKET_A_ID,
@@ -669,7 +687,7 @@ export async function assertServerOnlyCollectionsDenied(
 
 /**
  * Verifies default denial for collections that do not yet have explicit read grants
- * (DB-01, DB-09, DB-10, DB-12 until SPEC-1.2.3 and SPEC-1.2.5 add their rules).
+ * (DB-10, DB-12 until SPEC-1.2.5 adds their explicit rules).
  */
 export async function assertDefaultDenyWithoutExplicitGrants(
   actors: readonly ActorHandle[],

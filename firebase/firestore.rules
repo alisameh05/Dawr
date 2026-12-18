@@ -8,12 +8,15 @@ rules_version = '2';
 //   all mutations execute server-side through the Command API and workers.
 // - Server-only collections (DB-02, DB-06, DB-08, DB-11, DB-14, DB-15) permanently
 //   deny all client get and list access.
+// - Identity-only collections (DB-01, DB-09) allow single-document get per
+//   SPEC-1.2.3 (list remains denied).
 // - Service Provider collections (DB-03..DB-05, DB-07, DB-13) enforce live
 //   role-claim, ownership, membership, and assignment read rules (SPEC-1.2.4).
-// - Remaining client read surfaces (DB-01, DB-09 in SPEC-1.2.3; DB-10, DB-12 in
-//   SPEC-1.2.5) stay closed until their respective tickets add explicit grants.
+// - Remaining client-readable collections (DB-10, DB-12) remain closed until
+//   SPEC-1.2.5 adds their explicit role/tenancy rules.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // Identity-only baseline helper (SC-05); kept distinct from role/tenancy helpers.
     function isAuthenticated() {
       return request.auth != null;
     }
@@ -43,9 +46,11 @@ service cloud.firestore {
         && request.auth.uid in resource.data.assignedStaffUids;
     }
 
-    // DB-01: User profiles (read grant added in SPEC-1.2.3)
+    // DB-01: User profiles (API-22, QR-01, SC-05).
+    // Self-get for any authenticated identity without a role prerequisite.
     match /users/{uid} {
-      allow get, list: if false;
+      allow get: if isAuthenticated() && request.auth.uid == uid;
+      allow list: if false;
       allow create, update, delete: if false;
     }
 
@@ -105,9 +110,11 @@ service cloud.firestore {
       allow get, list, create, update, delete: if false;
     }
 
-    // DB-09: Zero-PII public Queue projections (read grant added in SPEC-1.2.3)
+    // DB-09: Zero-PII public Queue projections (API-24, QR-19, AD-04, SC-05, SC-06).
+    // Authenticated get on a known projection without extra lookups; deny enumeration.
     match /publicQueueProjections/{queueId} {
-      allow get, list: if false;
+      allow get: if isAuthenticated();
+      allow list: if false;
       allow create, update, delete: if false;
     }
 
