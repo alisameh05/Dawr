@@ -7,7 +7,6 @@ import {
   type RulesTestContext,
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { Timestamp } from "firebase/firestore";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { assertIsolatedEmulatorEnv, type IsolatedEmulatorEnv } from "./guard";
 
@@ -32,13 +31,13 @@ const ADMIN_A_UID = "usr_prov_admin_a";
 const ADMIN_B_UID = "usr_prov_admin_b";
 const PRE_ROLE_UID = "usr_prov_prerole";
 
-const T0 = Timestamp.fromDate(new Date("2026-12-18T08:00:00Z"));
-const T1 = Timestamp.fromDate(new Date("2026-12-18T09:00:00Z"));
-const T2 = Timestamp.fromDate(new Date("2026-12-18T10:00:00Z"));
-const T3 = Timestamp.fromDate(new Date("2026-12-18T11:00:00Z"));
-const T4 = Timestamp.fromDate(new Date("2026-12-18T12:00:00Z"));
-const INVITE_EXPIRY = Timestamp.fromDate(new Date("2026-12-25T08:00:00Z"));
-const INVITE_PURGE = Timestamp.fromDate(new Date("2027-01-24T08:00:00Z"));
+const T0 = new Date("2026-12-18T08:00:00Z");
+const T1 = new Date("2026-12-18T09:00:00Z");
+const T2 = new Date("2026-12-18T10:00:00Z");
+const T3 = new Date("2026-12-18T11:00:00Z");
+const T4 = new Date("2026-12-18T12:00:00Z");
+const INVITE_EXPIRY = new Date("2026-12-25T08:00:00Z");
+const INVITE_PURGE = new Date("2027-01-24T08:00:00Z");
 
 const INVITE_A_PENDING_1 = "inv_prov_a_pending1";
 const INVITE_A_PENDING_2 = "inv_prov_a_pending2";
@@ -58,7 +57,7 @@ interface ActorSet {
   readonly unassignedStaff: RulesTestContext;
   readonly adminA: RulesTestContext;
   readonly adminB: RulesTestContext;
-  readonly preRoleProviderUid: RulesTestContext;
+  readonly preRoleProvider: RulesTestContext;
 }
 
 function createActors(testEnv: RulesTestEnvironment): ActorSet {
@@ -78,8 +77,95 @@ function createActors(testEnv: RulesTestEnvironment): ActorSet {
     adminB: testEnv.authenticatedContext(ADMIN_B_UID, {
       role: "service_provider",
     }),
-    preRoleProviderUid: testEnv.authenticatedContext(PRE_ROLE_UID, {}),
+    preRoleProvider: testEnv.authenticatedContext(PRE_ROLE_UID, {}),
   };
+}
+
+function nonAdminActorsForOrgA(actors: ActorSet): readonly RulesTestContext[] {
+  return [
+    actors.assignedStaff,
+    actors.unassignedStaff,
+    actors.customerA,
+    actors.customerB,
+    actors.preRoleProvider,
+    actors.unauthenticated,
+  ];
+}
+
+function buildQueueFixture(overrides: {
+  readonly queueId: string;
+  readonly orgId: string;
+  readonly nameAr: string;
+  readonly nameEn: string;
+  readonly prefix: string;
+  readonly fallbackCode: string;
+  readonly status: "open" | "closed";
+  readonly archived: boolean;
+  readonly capacityCap: number | null;
+  readonly currentSessionId: string | null;
+  readonly assignedStaffUids: readonly string[];
+  readonly timestamp: Date;
+}): Record<string, unknown> {
+  return {
+    queueId: overrides.queueId,
+    orgId: overrides.orgId,
+    nameAr: overrides.nameAr,
+    nameEn: overrides.nameEn,
+    prefix: overrides.prefix,
+    fallbackCode: overrides.fallbackCode,
+    qrUrl: `https://dawr-staging.web.app/q/${overrides.fallbackCode}`,
+    status: overrides.status,
+    archived: overrides.archived,
+    defaultServiceMinutes: 5,
+    alertThreshold: 2,
+    graceTimerMinutes: 3,
+    capacityCap: overrides.capacityCap,
+    effectiveAvgServiceMinutes: 5,
+    currentSessionId: overrides.currentSessionId,
+    assignedStaffUids: [...overrides.assignedStaffUids],
+    rollingValidServiceSeconds: [],
+    lastSequenceNumber: 0,
+    countedSessionTickets: 0,
+    activeTicketId: null,
+    activeTicketNumber: null,
+    activeTicketStatus: null,
+    createdAt: overrides.timestamp,
+    updatedAt: overrides.timestamp,
+  };
+}
+
+function queryPendingInvites(ctx: RulesTestContext, orgId: string) {
+  return ctx
+    .firestore()
+    .collection("staffInvites")
+    .where("orgId", "==", orgId)
+    .where("status", "==", "pending")
+    .orderBy("createdAt", "desc")
+    .get();
+}
+
+function queryAssignedQueues(
+  ctx: RulesTestContext,
+  orgId: string,
+  staffUid: string,
+) {
+  return ctx
+    .firestore()
+    .collection("queues")
+    .where("orgId", "==", orgId)
+    .where("archived", "==", false)
+    .where("assignedStaffUids", "array-contains", staffUid)
+    .orderBy("createdAt", "asc")
+    .get();
+}
+
+async function softDeleteOrgA(
+  testEnv: RulesTestEnvironment,
+  deletedAt: Date,
+): Promise<void> {
+  await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await ctx.firestore().doc(`organizations/${ORG_A_ID}`).update({ deletedAt });
+  });
 }
 
 async function seedProviderFixtures(testEnv: RulesTestEnvironment): Promise<void> {
@@ -207,167 +293,95 @@ async function seedProviderFixtures(testEnv: RulesTestEnvironment): Promise<void
 
     // DB-07: Queues across Org A (assigned, unassigned, archived, customer-forged), Org B,
     // and an isolated zero-lookup fixture with no DB-03/DB-04 parent records.
-    await db.doc(`queues/${QUEUE_A_ASSIGNED_ID}`).set({
-      queueId: QUEUE_A_ASSIGNED_ID,
-      orgId: ORG_A_ID,
-      nameAr: "شباك أ",
-      nameEn: "Window A",
-      prefix: "A",
-      fallbackCode: "K7M4P9",
-      qrUrl: "https://dawr-staging.web.app/q/K7M4P9",
-      status: "open",
-      archived: false,
-      defaultServiceMinutes: 5,
-      alertThreshold: 2,
-      graceTimerMinutes: 3,
-      capacityCap: 100,
-      effectiveAvgServiceMinutes: 5,
-      currentSessionId: "ses_20261218_01",
-      assignedStaffUids: [ASSIGNED_STAFF_UID],
-      rollingValidServiceSeconds: [],
-      lastSequenceNumber: 0,
-      countedSessionTickets: 0,
-      activeTicketId: null,
-      activeTicketNumber: null,
-      activeTicketStatus: null,
-      createdAt: T0,
-      updatedAt: T0,
-    });
-
-    await db.doc(`queues/${QUEUE_A_UNASSIGNED_ID}`).set({
-      queueId: QUEUE_A_UNASSIGNED_ID,
-      orgId: ORG_A_ID,
-      nameAr: "شباك ب",
-      nameEn: "Window B",
-      prefix: "B",
-      fallbackCode: "M8N5Q3",
-      qrUrl: "https://dawr-staging.web.app/q/M8N5Q3",
-      status: "closed",
-      archived: false,
-      defaultServiceMinutes: 5,
-      alertThreshold: 2,
-      graceTimerMinutes: 3,
-      capacityCap: null,
-      effectiveAvgServiceMinutes: 5,
-      currentSessionId: null,
-      assignedStaffUids: [PEER_STAFF_UID],
-      rollingValidServiceSeconds: [],
-      lastSequenceNumber: 0,
-      countedSessionTickets: 0,
-      activeTicketId: null,
-      activeTicketNumber: null,
-      activeTicketStatus: null,
-      createdAt: T1,
-      updatedAt: T1,
-    });
-
-    await db.doc(`queues/${QUEUE_A_ARCHIVED_ID}`).set({
-      queueId: QUEUE_A_ARCHIVED_ID,
-      orgId: ORG_A_ID,
-      nameAr: "شباك مؤرشف",
-      nameEn: "Archived Window",
-      prefix: "Z",
-      fallbackCode: "Z2R7W4",
-      qrUrl: "https://dawr-staging.web.app/q/Z2R7W4",
-      status: "closed",
-      archived: true,
-      defaultServiceMinutes: 5,
-      alertThreshold: 2,
-      graceTimerMinutes: 3,
-      capacityCap: null,
-      effectiveAvgServiceMinutes: 5,
-      currentSessionId: null,
-      assignedStaffUids: [ASSIGNED_STAFF_UID],
-      rollingValidServiceSeconds: [],
-      lastSequenceNumber: 0,
-      countedSessionTickets: 0,
-      activeTicketId: null,
-      activeTicketNumber: null,
-      activeTicketStatus: null,
-      createdAt: T2,
-      updatedAt: T2,
-    });
-
-    await db.doc(`queues/${QUEUE_A_CUSTOMER_FORGED_ID}`).set({
-      queueId: QUEUE_A_CUSTOMER_FORGED_ID,
-      orgId: ORG_A_ID,
-      nameAr: "شباك عميل",
-      nameEn: "Forged Customer Queue",
-      prefix: "C",
-      fallbackCode: "C3P9X5",
-      qrUrl: "https://dawr-staging.web.app/q/C3P9X5",
-      status: "closed",
-      archived: false,
-      defaultServiceMinutes: 5,
-      alertThreshold: 2,
-      graceTimerMinutes: 3,
-      capacityCap: null,
-      effectiveAvgServiceMinutes: 5,
-      currentSessionId: null,
-      assignedStaffUids: [CUSTOMER_A_UID],
-      rollingValidServiceSeconds: [],
-      lastSequenceNumber: 0,
-      countedSessionTickets: 0,
-      activeTicketId: null,
-      activeTicketNumber: null,
-      activeTicketStatus: null,
-      createdAt: T3,
-      updatedAt: T3,
-    });
-
-    await db.doc(`queues/${QUEUE_B_ID}`).set({
-      queueId: QUEUE_B_ID,
-      orgId: ORG_B_ID,
-      nameAr: "شباك القاهرة",
-      nameEn: "Cairo Window",
-      prefix: "C",
-      fallbackCode: "P4L8K2",
-      qrUrl: "https://dawr-staging.web.app/q/P4L8K2",
-      status: "open",
-      archived: false,
-      defaultServiceMinutes: 5,
-      alertThreshold: 2,
-      graceTimerMinutes: 3,
-      capacityCap: 50,
-      effectiveAvgServiceMinutes: 5,
-      currentSessionId: "ses_20261218_02",
-      assignedStaffUids: [],
-      rollingValidServiceSeconds: [],
-      lastSequenceNumber: 0,
-      countedSessionTickets: 0,
-      activeTicketId: null,
-      activeTicketNumber: null,
-      activeTicketStatus: null,
-      createdAt: T0,
-      updatedAt: T0,
-    });
-
-    await db.doc(`queues/${QUEUE_ZERO_LOOKUP_ID}`).set({
-      queueId: QUEUE_ZERO_LOOKUP_ID,
-      orgId: ORG_ZERO_LOOKUP_ID,
-      nameAr: "شباك بدون قراءة إضافية",
-      nameEn: "Zero Lookup Queue",
-      prefix: "L",
-      fallbackCode: "L6W3N8",
-      qrUrl: "https://dawr-staging.web.app/q/L6W3N8",
-      status: "open",
-      archived: false,
-      defaultServiceMinutes: 5,
-      alertThreshold: 2,
-      graceTimerMinutes: 3,
-      capacityCap: null,
-      effectiveAvgServiceMinutes: 5,
-      currentSessionId: "ses_20261218_03",
-      assignedStaffUids: [ASSIGNED_STAFF_UID],
-      rollingValidServiceSeconds: [],
-      lastSequenceNumber: 0,
-      countedSessionTickets: 0,
-      activeTicketId: null,
-      activeTicketNumber: null,
-      activeTicketStatus: null,
-      createdAt: T0,
-      updatedAt: T0,
-    });
+    const queueFixtures = [
+      buildQueueFixture({
+        queueId: QUEUE_A_ASSIGNED_ID,
+        orgId: ORG_A_ID,
+        nameAr: "شباك أ",
+        nameEn: "Window A",
+        prefix: "A",
+        fallbackCode: "K7M4P9",
+        status: "open",
+        archived: false,
+        capacityCap: 100,
+        currentSessionId: "ses_20261218_01",
+        assignedStaffUids: [ASSIGNED_STAFF_UID],
+        timestamp: T0,
+      }),
+      buildQueueFixture({
+        queueId: QUEUE_A_UNASSIGNED_ID,
+        orgId: ORG_A_ID,
+        nameAr: "شباك ب",
+        nameEn: "Window B",
+        prefix: "B",
+        fallbackCode: "M8N5Q3",
+        status: "closed",
+        archived: false,
+        capacityCap: null,
+        currentSessionId: null,
+        assignedStaffUids: [PEER_STAFF_UID],
+        timestamp: T1,
+      }),
+      buildQueueFixture({
+        queueId: QUEUE_A_ARCHIVED_ID,
+        orgId: ORG_A_ID,
+        nameAr: "شباك مؤرشف",
+        nameEn: "Archived Window",
+        prefix: "Z",
+        fallbackCode: "Z2R7W4",
+        status: "closed",
+        archived: true,
+        capacityCap: null,
+        currentSessionId: null,
+        assignedStaffUids: [ASSIGNED_STAFF_UID],
+        timestamp: T2,
+      }),
+      buildQueueFixture({
+        queueId: QUEUE_A_CUSTOMER_FORGED_ID,
+        orgId: ORG_A_ID,
+        nameAr: "شباك عميل",
+        nameEn: "Forged Customer Queue",
+        prefix: "C",
+        fallbackCode: "C3P9X5",
+        status: "closed",
+        archived: false,
+        capacityCap: null,
+        currentSessionId: null,
+        assignedStaffUids: [CUSTOMER_A_UID],
+        timestamp: T3,
+      }),
+      buildQueueFixture({
+        queueId: QUEUE_B_ID,
+        orgId: ORG_B_ID,
+        nameAr: "شباك القاهرة",
+        nameEn: "Cairo Window",
+        prefix: "C",
+        fallbackCode: "P4L8K2",
+        status: "open",
+        archived: false,
+        capacityCap: 50,
+        currentSessionId: "ses_20261218_02",
+        assignedStaffUids: [],
+        timestamp: T0,
+      }),
+      buildQueueFixture({
+        queueId: QUEUE_ZERO_LOOKUP_ID,
+        orgId: ORG_ZERO_LOOKUP_ID,
+        nameAr: "شباك بدون قراءة إضافية",
+        nameEn: "Zero Lookup Queue",
+        prefix: "L",
+        fallbackCode: "L6W3N8",
+        status: "open",
+        archived: false,
+        capacityCap: null,
+        currentSessionId: "ses_20261218_03",
+        assignedStaffUids: [ASSIGNED_STAFF_UID],
+        timestamp: T0,
+      }),
+    ];
+    for (const fixture of queueFixtures) {
+      await db.doc(`queues/${fixture["queueId"] as string}`).set(fixture);
+    }
 
     // DB-13: Private post-service Reviews across Org A Queues/ratings and Org B
     await db.doc(`reviews/${REVIEW_A_Q1_R5}`).set({
@@ -472,7 +486,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
         actors.customerB.firestore().doc(`organizations/${ORG_A_ID}`).get(),
       );
       await assertFails(
-        actors.preRoleProviderUid.firestore().doc(`organizations/${ORG_A_ID}`).get(),
+        actors.preRoleProvider.firestore().doc(`organizations/${ORG_A_ID}`).get(),
       );
       await assertFails(
         actors.unauthenticated.firestore().doc(`organizations/${ORG_A_ID}`).get(),
@@ -498,12 +512,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
       );
 
       // Soft-deleted Organization immediately denies both Admin and Staff get
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await ctx.firestore().doc(`organizations/${ORG_A_ID}`).update({
-          deletedAt: T2,
-        });
-      });
-
+      await softDeleteOrgA(testEnv, T2);
       await assertFails(
         actors.adminA.firestore().doc(`organizations/${ORG_A_ID}`).get(),
       );
@@ -616,12 +625,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
       );
 
       // Soft-deleted Organization immediately revokes Admin A's DB-04 get and list
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await ctx.firestore().doc(`organizations/${ORG_A_ID}`).update({
-          deletedAt: T2,
-        });
-      });
-
+      await softDeleteOrgA(testEnv, T2);
       await assertFails(
         actors.adminA
           .firestore()
@@ -646,13 +650,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
         actors.adminA.firestore().doc(`staffInvites/${INVITE_A_PENDING_1}`).get(),
       );
       const pendingInvitesSnap = await assertSucceeds(
-        actors.adminA
-          .firestore()
-          .collection("staffInvites")
-          .where("orgId", "==", ORG_A_ID)
-          .where("status", "==", "pending")
-          .orderBy("createdAt", "desc")
-          .get(),
+        queryPendingInvites(actors.adminA, ORG_A_ID),
       );
       expect(pendingInvitesSnap.docs.map((doc) => doc.id)).toEqual([
         INVITE_A_PENDING_2,
@@ -667,56 +665,21 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
       await assertFails(
         actors.adminB.firestore().doc(`staffInvites/${INVITE_A_PENDING_1}`).get(),
       );
-      await assertFails(
-        actors.adminB
-          .firestore()
-          .collection("staffInvites")
-          .where("orgId", "==", ORG_A_ID)
-          .where("status", "==", "pending")
-          .orderBy("createdAt", "desc")
-          .get(),
-      );
+      await assertFails(queryPendingInvites(actors.adminB, ORG_A_ID));
 
-      for (const nonAdminActor of [
-        actors.assignedStaff,
-        actors.unassignedStaff,
-        actors.customerA,
-        actors.customerB,
-        actors.preRoleProviderUid,
-        actors.unauthenticated,
-      ]) {
+      for (const nonAdminActor of nonAdminActorsForOrgA(actors)) {
         await assertFails(
           nonAdminActor.firestore().doc(`staffInvites/${INVITE_A_PENDING_1}`).get(),
         );
-        await assertFails(
-          nonAdminActor
-            .firestore()
-            .collection("staffInvites")
-            .where("orgId", "==", ORG_A_ID)
-            .where("status", "==", "pending")
-            .orderBy("createdAt", "desc")
-            .get(),
-        );
+        await assertFails(queryPendingInvites(nonAdminActor, ORG_A_ID));
       }
 
       // Soft-deleted Organization denies Admin A access to DB-05
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await ctx.firestore().doc(`organizations/${ORG_A_ID}`).update({
-          deletedAt: T3,
-        });
-      });
+      await softDeleteOrgA(testEnv, T3);
       await assertFails(
         actors.adminA.firestore().doc(`staffInvites/${INVITE_A_PENDING_1}`).get(),
       );
-      await assertFails(
-        actors.adminA
-          .firestore()
-          .collection("staffInvites")
-          .where("orgId", "==", ORG_A_ID)
-          .where("status", "==", "pending")
-          .orderBy("createdAt", "desc")
-          .get(),
-      );
+      await assertFails(queryPendingInvites(actors.adminA, ORG_A_ID));
     });
 
     it("restricts DB-13 private Reviews to the active Organization Admin across get and all four API-30 query variants", async () => {
@@ -831,14 +794,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
       );
 
       // Staff, Customers, pre-role, and unauthenticated denied for get and all query variants
-      for (const nonAdminActor of [
-        actors.assignedStaff,
-        actors.unassignedStaff,
-        actors.customerA,
-        actors.customerB,
-        actors.preRoleProviderUid,
-        actors.unauthenticated,
-      ]) {
+      for (const nonAdminActor of nonAdminActorsForOrgA(actors)) {
         await assertFails(
           nonAdminActor.firestore().doc(`reviews/${REVIEW_A_Q1_R5}`).get(),
         );
@@ -862,11 +818,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
       }
 
       // Soft-deleted Organization revokes Admin A's DB-13 get and list
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await ctx.firestore().doc(`organizations/${ORG_A_ID}`).update({
-          deletedAt: T3,
-        });
-      });
+      await softDeleteOrgA(testEnv, T3);
       await assertFails(
         actors.adminA.firestore().doc(`reviews/${REVIEW_A_Q1_R5}`).get(),
       );
@@ -940,11 +892,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
       );
 
       // Soft-deleted Organization denies Admin A reads
-      await testEnv.withSecurityRulesDisabled(async (ctx) => {
-        await ctx.firestore().doc(`organizations/${ORG_A_ID}`).update({
-          deletedAt: T4,
-        });
-      });
+      await softDeleteOrgA(testEnv, T4);
       await assertFails(
         actors.adminA.firestore().doc(`queues/${QUEUE_A_ASSIGNED_ID}`).get(),
       );
@@ -975,14 +923,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
 
       // QR-15: Staff query with orgId, archived == false, assignedStaffUids array-contains uid
       const qr15 = await assertSucceeds(
-        actors.assignedStaff
-          .firestore()
-          .collection("queues")
-          .where("orgId", "==", ORG_A_ID)
-          .where("archived", "==", false)
-          .where("assignedStaffUids", "array-contains", ASSIGNED_STAFF_UID)
-          .orderBy("createdAt", "asc")
-          .get(),
+        queryAssignedQueues(actors.assignedStaff, ORG_A_ID, ASSIGNED_STAFF_UID),
       );
       expect(qr15.docs.map((doc) => doc.id)).toEqual([QUEUE_A_ASSIGNED_ID]);
 
@@ -992,14 +933,11 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
         actors.assignedStaff.firestore().doc(`queues/${QUEUE_ZERO_LOOKUP_ID}`).get(),
       );
       const qr15ZeroLookup = await assertSucceeds(
-        actors.assignedStaff
-          .firestore()
-          .collection("queues")
-          .where("orgId", "==", ORG_ZERO_LOOKUP_ID)
-          .where("archived", "==", false)
-          .where("assignedStaffUids", "array-contains", ASSIGNED_STAFF_UID)
-          .orderBy("createdAt", "asc")
-          .get(),
+        queryAssignedQueues(
+          actors.assignedStaff,
+          ORG_ZERO_LOOKUP_ID,
+          ASSIGNED_STAFF_UID,
+        ),
       );
       expect(qr15ZeroLookup.docs.map((doc) => doc.id)).toEqual([
         QUEUE_ZERO_LOOKUP_ID,
@@ -1043,14 +981,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
           .get(),
       );
       await assertFails(
-        actors.assignedStaff
-          .firestore()
-          .collection("queues")
-          .where("orgId", "==", ORG_A_ID)
-          .where("archived", "==", false)
-          .where("assignedStaffUids", "array-contains", PEER_STAFF_UID)
-          .orderBy("createdAt", "asc")
-          .get(),
+        queryAssignedQueues(actors.assignedStaff, ORG_A_ID, PEER_STAFF_UID),
       );
 
       // Unassigned Staff, Customers (even with forged UID in assignedStaffUids), pre-role, and unauthenticated denied
@@ -1067,20 +998,13 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
           .get(),
       );
       await assertFails(
-        actors.customerA
-          .firestore()
-          .collection("queues")
-          .where("orgId", "==", ORG_A_ID)
-          .where("archived", "==", false)
-          .where("assignedStaffUids", "array-contains", CUSTOMER_A_UID)
-          .orderBy("createdAt", "asc")
-          .get(),
+        queryAssignedQueues(actors.customerA, ORG_A_ID, CUSTOMER_A_UID),
       );
       await assertFails(
         actors.customerB.firestore().doc(`queues/${QUEUE_A_ASSIGNED_ID}`).get(),
       );
       await assertFails(
-        actors.preRoleProviderUid
+        actors.preRoleProvider
           .firestore()
           .doc(`queues/${QUEUE_A_ASSIGNED_ID}`)
           .get(),
@@ -1102,13 +1026,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
       );
       await assertSucceeds(staffDb.doc(`queues/${QUEUE_A_ASSIGNED_ID}`).get());
       const beforeRemoval = await assertSucceeds(
-        staffDb
-          .collection("queues")
-          .where("orgId", "==", ORG_A_ID)
-          .where("archived", "==", false)
-          .where("assignedStaffUids", "array-contains", ASSIGNED_STAFF_UID)
-          .orderBy("createdAt", "asc")
-          .get(),
+        queryAssignedQueues(actors.assignedStaff, ORG_A_ID, ASSIGNED_STAFF_UID),
       );
       expect(beforeRemoval.docs.map((doc) => doc.id)).toEqual([QUEUE_A_ASSIGNED_ID]);
 
@@ -1130,13 +1048,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
       );
       await assertFails(staffDb.doc(`queues/${QUEUE_A_ASSIGNED_ID}`).get());
       const afterAssignmentRemoval = await assertSucceeds(
-        staffDb
-          .collection("queues")
-          .where("orgId", "==", ORG_A_ID)
-          .where("archived", "==", false)
-          .where("assignedStaffUids", "array-contains", ASSIGNED_STAFF_UID)
-          .orderBy("createdAt", "asc")
-          .get(),
+        queryAssignedQueues(actors.assignedStaff, ORG_A_ID, ASSIGNED_STAFF_UID),
       );
       expect(afterAssignmentRemoval.empty).toBe(true);
 
@@ -1218,14 +1130,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
           .get(),
       );
       await assertFails(adminDb.doc(`staffInvites/${INVITE_A_PENDING_1}`).get());
-      await assertFails(
-        adminDb
-          .collection("staffInvites")
-          .where("orgId", "==", ORG_A_ID)
-          .where("status", "==", "pending")
-          .orderBy("createdAt", "desc")
-          .get(),
-      );
+      await assertFails(queryPendingInvites(actors.adminA, ORG_A_ID));
       await assertFails(adminDb.doc(`queues/${QUEUE_A_ASSIGNED_ID}`).get());
       await assertFails(
         adminDb
@@ -1250,13 +1155,7 @@ describe("Service Provider Firestore Access Rules (SPEC-1.2.4)", () => {
       );
       await assertFails(staffDb.doc(`queues/${QUEUE_A_ASSIGNED_ID}`).get());
       const afterOrgDeleteQr15 = await assertSucceeds(
-        staffDb
-          .collection("queues")
-          .where("orgId", "==", ORG_A_ID)
-          .where("archived", "==", false)
-          .where("assignedStaffUids", "array-contains", ASSIGNED_STAFF_UID)
-          .orderBy("createdAt", "asc")
-          .get(),
+        queryAssignedQueues(actors.assignedStaff, ORG_A_ID, ASSIGNED_STAFF_UID),
       );
       expect(afterOrgDeleteQr15.empty).toBe(true);
     });
