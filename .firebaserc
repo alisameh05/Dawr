@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "staging": "dawr-staging",
+    "prod": "dawr-prod"
+  }
+}

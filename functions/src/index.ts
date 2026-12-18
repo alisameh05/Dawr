@@ -1,0 +1,6 @@
+import { setGlobalOptions } from "firebase-functions/v2";
+import { DAWR_REGION } from "./shared";
+
+setGlobalOptions({ region: DAWR_REGION });
+
+export { health } from "./commands/health";
