@@ -74,16 +74,27 @@ function invokeBackupCli(
   };
 }
 
+async function commitBatchOperations(
+  firestore: Firestore,
+  itemCount: number,
+  applyOp: (batch: FirebaseFirestore.WriteBatch, index: number) => void,
+): Promise<void> {
+  for (let offset = 0; offset < itemCount; offset += 400) {
+    const batch = firestore.batch();
+    const limit = Math.min(offset + 400, itemCount);
+    for (let i = offset; i < limit; i += 1) {
+      applyOp(batch, i);
+    }
+    await batch.commit();
+  }
+}
+
 async function clearDisposableFixture(firestore: Firestore): Promise<void> {
   for (const collectionName of FIRESTORE_COLLECTIONS) {
     const existing = await firestore.collection(collectionName).get();
-    for (let offset = 0; offset < existing.docs.length; offset += 400) {
-      const batch = firestore.batch();
-      for (const doc of existing.docs.slice(offset, offset + 400)) {
-        batch.delete(doc.ref);
-      }
-      await batch.commit();
-    }
+    await commitBatchOperations(firestore, existing.docs.length, (batch, index) => {
+      batch.delete(existing.docs[index]!.ref);
+    });
   }
 }
 
@@ -106,16 +117,13 @@ async function seedDocumentsInBatches(
     }
   }
 
-  for (let offset = 0; offset < writes.length; offset += 400) {
-    const batch = firestore.batch();
-    for (const entry of writes.slice(offset, offset + 400)) {
-      batch.set(
-        firestore.collection(entry.collectionName).doc(entry.id),
-        entry.data,
-      );
-    }
-    await batch.commit();
-  }
+  await commitBatchOperations(firestore, writes.length, (batch, index) => {
+    const entry = writes[index]!;
+    batch.set(
+      firestore.collection(entry.collectionName).doc(entry.id),
+      entry.data,
+    );
+  });
 }
 
 function buildLargeSeedData(

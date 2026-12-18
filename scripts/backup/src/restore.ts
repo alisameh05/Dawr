@@ -7,7 +7,11 @@ import {
   type FirestoreCollectionName,
   type SnapshotPayload,
 } from "./collections";
-import { assertValidSnapshotPayload, decryptSnapshotJson } from "./crypto";
+import {
+  assertValidSnapshotPayload,
+  decryptSnapshotJson,
+  validateDecryptionPassphrase,
+} from "./crypto";
 import { decodeDocumentData } from "./serializer";
 import { createTargetFirestore, resolveTargetConfig } from "./target";
 
@@ -123,14 +127,9 @@ export async function restoreEncryptedSnapshot(
 
   const envelope = readEncryptedArchive(options.inFile);
   const passphrase = await options.readPassphrase();
-  if (typeof passphrase !== "string" || passphrase.length === 0) {
-    throw new Error("Decryption passphrase must not be empty.");
-  }
+  validateDecryptionPassphrase(passphrase);
 
   const snapshot = decryptSnapshotJson(envelope, passphrase);
-  // Decode every document before creating a Firestore client or committing any batch.
-  prepareRestoreDocuments(snapshot);
-
   const client = createTargetFirestore(resolved);
   try {
     const restored = await restoreFirestoreSnapshot(client.firestore, snapshot);

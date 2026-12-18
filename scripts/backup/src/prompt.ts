@@ -1,4 +1,8 @@
-import { MIN_PASSPHRASE_LENGTH, validatePassphrase } from "./crypto";
+import {
+  MIN_PASSPHRASE_LENGTH,
+  validateDecryptionPassphrase,
+  validatePassphrase,
+} from "./crypto";
 
 export interface HiddenPromptOptions {
   readonly stdin?: NodeJS.ReadStream | undefined;
@@ -169,6 +173,17 @@ function readLineFromStream(stdin: NodeJS.ReadStream): Promise<string> {
   });
 }
 
+function applyPassphraseValidation(
+  secret: string,
+  shouldValidateLength: boolean,
+): void {
+  if (shouldValidateLength) {
+    validatePassphrase(secret);
+  } else {
+    validateDecryptionPassphrase(secret);
+  }
+}
+
 /**
  * Reads an encryption passphrase via hidden interactive input without echoing secrets.
  */
@@ -187,11 +202,7 @@ export async function readHiddenPassphrase(
   if (stdin.isTTY) {
     const ttyState: TtyReadState = { trailingCr: false };
     const first = await readLineHiddenTty(stdin, writePrompt, label, ttyState);
-    if (shouldValidateLength) {
-      validatePassphrase(first);
-    } else if (first.length === 0) {
-      throw new Error("Decryption passphrase must not be empty.");
-    }
+    applyPassphraseValidation(first, shouldValidateLength);
 
     if (options.confirm !== false) {
       const second = await readLineHiddenTty(
@@ -209,10 +220,6 @@ export async function readHiddenPassphrase(
   }
 
   const secret = await readLineFromStream(stdin);
-  if (shouldValidateLength) {
-    validatePassphrase(secret);
-  } else if (secret.length === 0) {
-    throw new Error("Decryption passphrase must not be empty.");
-  }
+  applyPassphraseValidation(secret, shouldValidateLength);
   return secret;
 }

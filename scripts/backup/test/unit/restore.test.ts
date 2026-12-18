@@ -286,6 +286,29 @@ describe("Bounded-batch restore validation and Timestamp precision", () => {
     );
     expect(() => decryptSnapshotJson(dupEnvelope, passphrase)).toThrow(/duplicate/i);
 
+    const codeDupCollections = emptyCollections();
+    codeDupCollections.inviteCodes.push(
+      { id: "SECRETINV", data: { inviteCode: "SECRETINV" } },
+      { id: "SECRETINV", data: { inviteCode: "SECRETINV" } },
+    );
+    const codeDupEnvelope = encryptSnapshotJson(
+      {
+        schemaVersion: 1,
+        environment: "emulator",
+        projectId: "demo-dawr-backup",
+        exportedAt: "2026-12-18T10:00:00.000Z",
+        collections: codeDupCollections,
+      },
+      passphrase,
+    );
+    try {
+      decryptSnapshotJson(codeDupEnvelope, passphrase);
+      expect.unreachable("Expected duplicate inviteCodes document ID to throw.");
+    } catch (err) {
+      expect((err as Error).message).toMatch(/duplicate/i);
+      expect((err as Error).message).not.toContain("SECRETINV");
+    }
+
     const slashCollections = emptyCollections();
     slashCollections.users.push({ id: "bad/id", data: {} });
     const slashEnvelope = encryptSnapshotJson(

@@ -4,6 +4,7 @@ import {
   type BackupTarget,
   type SnapshotPayload,
 } from "./collections";
+import { isPlainObject } from "./serializer";
 
 export const ENVELOPE_VERSION = 1 as const;
 export const ENVELOPE_ALGORITHM = "scrypt-aes-256-gcm" as const;
@@ -48,6 +49,15 @@ export function validatePassphrase(passphrase: string): void {
     throw new Error(
       `Encryption passphrase must be at least ${MIN_PASSPHRASE_LENGTH} characters long.`,
     );
+  }
+}
+
+/**
+ * Validates that a decryption passphrase is a non-empty string without echoing it.
+ */
+export function validateDecryptionPassphrase(passphrase: string): void {
+  if (typeof passphrase !== "string" || passphrase.length === 0) {
+    throw new Error("Decryption passphrase must not be empty.");
   }
 }
 
@@ -173,9 +183,7 @@ export function decryptSnapshotBytes(
   passphrase: string,
 ): Buffer {
   const { salt, iv, tag, ciphertext } = decodeEncryptedEnvelope(rawEnvelope);
-  if (typeof passphrase !== "string" || passphrase.length === 0) {
-    throw new Error("Decryption passphrase must not be empty.");
-  }
+  validateDecryptionPassphrase(passphrase);
 
   const key = deriveEncryptionKey(passphrase, salt);
 
@@ -218,14 +226,6 @@ const VALID_SNAPSHOT_ENVIRONMENTS = new Set<BackupTarget>([
 const EXPECTED_COLLECTION_SET = new Set<string>(FIRESTORE_COLLECTIONS);
 const MAX_FIRESTORE_DOC_ID_BYTES = 1500;
 
-function isPlainRecord(value: unknown): value is Record<string, unknown> {
-  if (value === null || typeof value !== "object" || Array.isArray(value)) {
-    return false;
-  }
-  const proto = Object.getPrototypeOf(value) as object | null;
-  return proto === Object.prototype || proto === null;
-}
-
 function assertValidFirestoreDocId(
   id: unknown,
   collectionName: string,
@@ -253,7 +253,7 @@ function assertValidFirestoreDocId(
  * Validates decrypted snapshot metadata, collection names, and document envelopes.
  */
 export function assertValidSnapshotPayload(parsed: unknown): SnapshotPayload {
-  if (!isPlainRecord(parsed)) {
+  if (!isPlainObject(parsed)) {
     throw new Error("Invalid decrypted snapshot payload.");
   }
   const environment = parsed["environment"];
@@ -273,7 +273,7 @@ export function assertValidSnapshotPayload(parsed: unknown): SnapshotPayload {
   }
 
   const collections = parsed["collections"];
-  if (!isPlainRecord(collections)) {
+  if (!isPlainObject(collections)) {
     throw new Error("Invalid decrypted snapshot collections map.");
   }
 
@@ -295,7 +295,7 @@ export function assertValidSnapshotPayload(parsed: unknown): SnapshotPayload {
     const seenIds = new Set<string>();
     for (let index = 0; index < docs.length; index += 1) {
       const entry = docs[index];
-      if (!isPlainRecord(entry)) {
+      if (!isPlainObject(entry)) {
         throw new Error(
           `Invalid decrypted snapshot: document #${index} in "${collectionName}" must be an object.`,
         );
@@ -303,14 +303,14 @@ export function assertValidSnapshotPayload(parsed: unknown): SnapshotPayload {
       const docId = assertValidFirestoreDocId(entry["id"], collectionName, index);
       if (seenIds.has(docId)) {
         throw new Error(
-          `Invalid decrypted snapshot: duplicate document ID "${docId}" in "${collectionName}".`,
+          `Invalid decrypted snapshot: duplicate document ID at index #${index} in "${collectionName}".`,
         );
       }
       seenIds.add(docId);
 
-      if (!isPlainRecord(entry["data"])) {
+      if (!isPlainObject(entry["data"])) {
         throw new Error(
-          `Invalid decrypted snapshot: document "${docId}" in "${collectionName}" must contain a plain data object.`,
+          `Invalid decrypted snapshot: document #${index} in "${collectionName}" must contain a plain data object.`,
         );
       }
     }
