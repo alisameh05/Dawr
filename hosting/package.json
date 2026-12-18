@@ -1,0 +1,20 @@
+{
+  "name": "dawr-hosting",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DAWR (دور) static Firebase Hosting placeholder and local emulator verification suite",
+  "type": "module",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "validate": "node src/validate-hosting.mjs",
+    "test:unit": "node --test test/hosting-config.test.mjs",
+    "test:emulator:inner": "node test/hosting-http-smoke.mjs",
+    "test:emulator": "firebase emulators:exec --config ../firebase.json --project demo-dawr --only hosting \"npm run test:emulator:inner\"",
+    "test": "npm run validate && npm run test:unit && npm run test:emulator"
+  },
+  "devDependencies": {
+    "firebase-tools": "15.40.0"
+  }
+}

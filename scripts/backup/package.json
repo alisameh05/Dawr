@@ -1,0 +1,29 @@
+{
+  "name": "dawr-backup-cli",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DAWR (دور) encrypted Firestore Backup CLI scaffold",
+  "engines": {
+    "node": "22"
+  },
+  "main": "lib/index.js",
+  "bin": {
+    "dawr-backup": "lib/cli.js"
+  },
+  "scripts": {
+    "lint": "eslint src test",
+    "build": "tsc",
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "pretest:unit": "npm run build",
+    "test:unit": "vitest run test",
+    "test": "npm run lint && npm run build && npm run typecheck && npm run test:unit"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.15.0",
+    "eslint": "^10.17.0",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.76.0",
+    "vitest": "^5.1.2"
+  }
+}
