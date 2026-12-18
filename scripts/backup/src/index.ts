@@ -1,8 +1,68 @@
 export {
+  FIRESTORE_COLLECTIONS,
+  type BackupTarget,
+  type EncodedFirestoreValue,
+  type FirestoreCollectionName,
+  type SerializedDocument,
+  type SnapshotPayload,
+} from "./collections";
+export {
+  AES_GCM_IV_LENGTH,
+  AES_GCM_TAG_LENGTH,
+  ENVELOPE_ALGORITHM,
+  ENVELOPE_VERSION,
+  MIN_PASSPHRASE_LENGTH,
+  SALT_LENGTH,
+  SCRYPT_KEY_LENGTH,
+  SCRYPT_N,
+  SCRYPT_P,
+  SCRYPT_R,
+  decryptSnapshotBytes,
+  decryptSnapshotJson,
+  encryptSnapshotBytes,
+  encryptSnapshotJson,
+  parseEncryptedEnvelope,
+  sha256Hex,
+  validatePassphrase,
+  type EncryptedSnapshotEnvelope,
+} from "./crypto";
+export {
+  assertOutsideCheckout,
+  buildArchiveFilename,
+  discoverCheckoutRoots,
+  resolveArchiveDestination,
+  writeEncryptedArchive,
+  type WriteEncryptedArchiveOptions,
+} from "./archive";
+export {
+  captureFirestoreSnapshot,
+  exportEncryptedSnapshot,
+  type ExportSnapshotOptions,
+  type ExportSnapshotSummary,
+} from "./export";
+export {
   CLI_VERSION,
   formatHelpText,
   parseCliArgs,
   runCli,
+  runCliAsync,
   type CliCommand,
   type CliIo,
 } from "./parser";
+export {
+  readHiddenPassphrase,
+  type HiddenPromptOptions,
+} from "./prompt";
+export {
+  decodeDocumentData,
+  decodeFirestoreValue,
+  encodeDocumentData,
+  encodeFirestoreValue,
+} from "./serializer";
+export {
+  assertNoStaticServiceAccountKey,
+  createTargetFirestore,
+  resolveTargetConfig,
+  type ResolveTargetOptions,
+  type ResolvedTarget,
+} from "./target";

@@ -3,9 +3,9 @@ import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { CLI_VERSION, formatHelpText, parseCliArgs, runCli } from "../src";
+import { CLI_VERSION, formatHelpText, parseCliArgs, runCli } from "../../src";
 
-const BACKUP_ROOT = path.resolve(__dirname, "..");
+const BACKUP_ROOT = path.resolve(__dirname, "../..");
 const COMPILED_CLI = path.join(BACKUP_ROOT, "lib", "cli.js");
 const TSC_BIN = path.join(BACKUP_ROOT, "node_modules", "typescript", "bin", "tsc");
 
@@ -53,11 +53,11 @@ describe("Backup CLI argument parser and pure runner", () => {
       expect(badFlag.message).toContain("--help");
     }
 
-    const unimplementedCmd = parseCliArgs(["export"]);
-    expect(unimplementedCmd.kind).toBe("error");
-    if (unimplementedCmd.kind === "error") {
-      expect(unimplementedCmd.message).toContain("export");
-      expect(unimplementedCmd.message).toContain("--help");
+    const missingTargetCmd = parseCliArgs(["export"]);
+    expect(missingTargetCmd.kind).toBe("error");
+    if (missingTargetCmd.kind === "error") {
+      expect(missingTargetCmd.message).toContain("export");
+      expect(missingTargetCmd.message).toContain("--help");
     }
   });
 

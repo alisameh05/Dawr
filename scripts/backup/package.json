@@ -15,15 +15,22 @@
     "build": "tsc",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "pretest:unit": "npm run build",
-    "test:unit": "vitest run test",
-    "test": "npm run lint && npm run build && npm run typecheck && npm run test:unit"
+    "test:unit": "vitest run test/unit",
+    "pretest:emulator": "npm run build",
+    "test:emulator:inner": "vitest run test/emulator",
+    "test:emulator": "firebase emulators:exec --config ../../firebase.json --project demo-dawr-backup --only firestore \"npm run test:emulator:inner\"",
+    "test": "npm run lint && npm run build && npm run typecheck && npm run test:unit && npm run test:emulator"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@types/node": "^22.15.0",
     "eslint": "^10.17.0",
+    "firebase-tools": "^15.40.0",
     "typescript": "^6.0.3",
     "typescript-eslint": "^8.76.0",
     "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "firebase-admin": "^14.7.0"
   }
 }
