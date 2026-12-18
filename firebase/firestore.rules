@@ -1,8 +1,103 @@
 rules_version = '2';
 
-// Closed-by-default scaffold until SPEC-1.2 implements read-only Access Rules.
+// DAWR (دور) Cloud Firestore Access Rules.
+//
+// SPEC-1.2.1 baseline (SC-04..SC-06, DR-20, AD-01):
+// - Default deny for every unmatched path and nested subcollection.
+// - Zero direct client writes (`create`, `update`, `delete`) across DB-01..DB-15;
+//   all mutations execute server-side through the Command API and workers.
+// - Server-only collections (DB-02, DB-06, DB-08, DB-11, DB-14, DB-15) permanently
+//   deny all client get and list access.
+// - Collections with scoped client read surfaces (DB-01, DB-03..DB-05, DB-07,
+//   DB-09, DB-10, DB-12, DB-13) remain closed until SPEC-1.2.3..SPEC-1.2.5 add
+//   their explicit allow get / allow list rules.
 service cloud.firestore {
   match /databases/{database}/documents {
+    // DB-01: User profiles (read grant added in SPEC-1.2.3)
+    match /users/{uid} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // DB-02: Server-only private FCM push tokens (SC-06, DR-20)
+    match /userPrivate/{uid} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    // DB-03: Organizations (read grant added in SPEC-1.2.4)
+    match /organizations/{orgId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // DB-04: Staff memberships (read grant added in SPEC-1.2.4)
+    match /staffMembers/{docId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // DB-05: Staff invitations (read grant added in SPEC-1.2.4)
+    match /staffInvites/{inviteId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // DB-06: Server-only Staff invite lookup codes (DR-20)
+    match /inviteCodes/{inviteCode} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    // DB-07: Queues (read grant added in SPEC-1.2.4)
+    match /queues/{queueId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // DB-08: Server-only Queue fallback lookup codes (DR-20)
+    match /queueCodes/{fallbackCode} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    // DB-09: Zero-PII public Queue projections (read grant added in SPEC-1.2.3)
+    match /publicQueueProjections/{queueId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // DB-10: Tickets (read grant added in SPEC-1.2.5)
+    match /tickets/{ticketId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // DB-11: Server-only self-cancel rejoin cooldowns (DR-20)
+    match /rejoinCooldowns/{cooldownId} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    // DB-12: Pre-aggregated daily Queue statistics (read grant added in SPEC-1.2.5)
+    match /dailyQueueStats/{docId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // DB-13: Private post-service Reviews (read grant added in SPEC-1.2.4)
+    match /reviews/{reviewId} {
+      allow get, list: if false;
+      allow create, update, delete: if false;
+    }
+
+    // DB-14: Server-only rate-limit counters (DR-20)
+    match /rateLimits/{key} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    // DB-15: Server-only idempotency response snapshots (DR-20)
+    match /idempotencyKeys/{key} {
+      allow get, list, create, update, delete: if false;
+    }
+
+    // Catch-all default deny for unmatched top-level and nested paths (SC-05).
     match /{document=**} {
       allow read, write: if false;
     }
