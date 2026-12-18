@@ -118,6 +118,22 @@ test('develop PR selects backend and hosting for shared Firebase config, all fou
     },
     { runApp: true, runFunctions: false, runHosting: false, runBackup: true },
   );
+
+  const nodeVersion = selectJobs({
+    eventName: 'pull_request',
+    baseRef: 'develop',
+    headRef: 'chore/22-node-lts',
+    changedFiles: ['.nvmrc'],
+  });
+  assert.deepEqual(
+    {
+      runApp: nodeVersion.runApp,
+      runFunctions: nodeVersion.runFunctions,
+      runHosting: nodeVersion.runHosting,
+      runBackup: nodeVersion.runBackup,
+    },
+    { runApp: false, runFunctions: true, runHosting: true, runBackup: true },
+  );
 });
 
 test('develop PR with documentation-only changes skips all four package jobs while keeping safeguards/gate active', () => {
@@ -247,15 +263,17 @@ test('getChangedFilesFromGit detects changed and renamed-out files in a disposab
     runGit(dir, ['commit', '-q', '-m', 'chore: base']);
     const baseSha = runGit(dir, ['rev-parse', 'HEAD']);
 
-    // Rename a file from app/ to docs/ so --no-renames reports both sides.
+    // Rename a file from app/ to docs/ and include a non-ASCII Arabic path so core.quotePath=false and --no-renames are verified.
     runGit(dir, ['mv', 'app/lib/main.dart', 'docs/moved.dart']);
+    writeFileSync(join(dir, 'app', 'lib', 'دور.dart'), 'const String label = "دور";\n', 'utf8');
     writeFileSync(join(dir, 'docs', 'notes.md'), '# Notes\n', 'utf8');
     runGit(dir, ['add', '.']);
-    runGit(dir, ['commit', '-q', '-m', 'docs: move file']);
+    runGit(dir, ['commit', '-q', '-m', 'docs: move file and add bilingual asset']);
     const headSha = runGit(dir, ['rev-parse', 'HEAD']);
 
     const changed = getChangedFilesFromGit({ repoDir: dir, baseSha, headSha });
     assert.ok(changed.includes('app/lib/main.dart'));
+    assert.ok(changed.includes('app/lib/دور.dart'));
     assert.ok(changed.includes('docs/moved.dart'));
     assert.ok(changed.includes('docs/notes.md'));
   } finally {

@@ -50,15 +50,15 @@ function normalizeChangedPath(rawPath) {
     .replace(/^\.\//, '');
 }
 
-function makeDecision({ bypassFilters, reason, runApp, runFunctions, runHosting, runBackup, matchedRules }) {
+function makeBypassDecision(reason) {
   return {
-    bypassFilters,
+    bypassFilters: true,
     reason,
-    runApp,
-    runFunctions,
-    runHosting,
-    runBackup,
-    matchedRules,
+    runApp: true,
+    runFunctions: true,
+    runHosting: true,
+    runBackup: true,
+    matchedRules: [`bypass:${reason}`],
   };
 }
 
@@ -67,31 +67,15 @@ function makeDecision({ bypassFilters, reason, runApp, runFunctions, runHosting,
  */
 export function selectJobs({ eventName, baseRef = '', headRef = '', ref = '', changedFiles = [] }) {
   if (eventName === 'workflow_dispatch') {
-    return makeDecision({
-      bypassFilters: true,
-      reason: 'workflow_dispatch',
-      runApp: true,
-      runFunctions: true,
-      runHosting: true,
-      runBackup: true,
-      matchedRules: ['bypass:workflow_dispatch'],
-    });
+    return makeBypassDecision('workflow_dispatch');
   }
 
   if (eventName === 'push') {
     if (ref === 'refs/heads/main' || baseRef === 'main') {
-      return makeDecision({
-        bypassFilters: true,
-        reason: 'main_push',
-        runApp: true,
-        runFunctions: true,
-        runHosting: true,
-        runBackup: true,
-        matchedRules: ['bypass:main_push'],
-      });
+      return makeBypassDecision('main_push');
     }
     if (ref === 'refs/heads/develop' || baseRef === 'develop') {
-      return makeDecision({
+      return {
         bypassFilters: false,
         reason: 'develop_push_safeguards_only',
         runApp: false,
@@ -99,22 +83,14 @@ export function selectJobs({ eventName, baseRef = '', headRef = '', ref = '', ch
         runHosting: false,
         runBackup: false,
         matchedRules: [],
-      });
+      };
     }
     throw new Error(`Unsupported push ref "${ref || baseRef}" for CI job selection.`);
   }
 
   if (eventName === 'pull_request') {
     if (baseRef === 'main') {
-      return makeDecision({
-        bypassFilters: true,
-        reason: 'main_pr',
-        runApp: true,
-        runFunctions: true,
-        runHosting: true,
-        runBackup: true,
-        matchedRules: ['bypass:main_pr'],
-      });
+      return makeBypassDecision('main_pr');
     }
 
     if (baseRef !== 'develop') {
@@ -122,15 +98,7 @@ export function selectJobs({ eventName, baseRef = '', headRef = '', ref = '', ch
     }
 
     if (typeof headRef === 'string' && headRef.startsWith('hotfix/')) {
-      return makeDecision({
-        bypassFilters: true,
-        reason: 'hotfix_pr',
-        runApp: true,
-        runFunctions: true,
-        runHosting: true,
-        runBackup: true,
-        matchedRules: ['bypass:hotfix_pr'],
-      });
+      return makeBypassDecision('hotfix_pr');
     }
 
     const flags = {
@@ -154,12 +122,12 @@ export function selectJobs({ eventName, baseRef = '', headRef = '', ref = '', ch
       }
     }
 
-    return makeDecision({
+    return {
       bypassFilters: false,
       reason: 'develop_pr_path_filter',
       ...flags,
       matchedRules: [...matchedRules],
-    });
+    };
   }
 
   throw new Error(`Unsupported event "${eventName ?? ''}" for CI job selection.`);
@@ -175,7 +143,7 @@ export function getChangedFilesFromGit({ repoDir, baseSha, headSha }) {
 
   const output = execFileSync(
     'git',
-    ['diff', '--name-only', '--no-renames', `${baseSha}...${headSha}`],
+    ['-c', 'core.quotePath=false', 'diff', '--name-only', '--no-renames', `${baseSha}...${headSha}`],
     {
       cwd: repoDir,
       encoding: 'utf8',

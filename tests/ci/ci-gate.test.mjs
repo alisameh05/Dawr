@@ -114,13 +114,11 @@ test('fails on failed analyzer or any failed selected package check', () => {
   assert.equal(failedApp.ok, false);
   assert.ok(failedApp.errors.some((e) => e.includes('app-ci')));
 
-  for (const [key, jobId] of [
-    ['functionsCi', 'functions-emulator-ci'],
-    ['hostingCi', 'hosting-ci'],
-    ['backupCi', 'backup-cli-ci'],
+  for (const [key, selectedKey, jobId] of [
+    ['functionsCi', 'runFunctions', 'functions-emulator-ci'],
+    ['hostingCi', 'runHosting', 'hosting-ci'],
+    ['backupCi', 'runBackup', 'backup-cli-ci'],
   ]) {
-    const selectedKey =
-      key === 'functionsCi' ? 'runFunctions' : key === 'hostingCi' ? 'runHosting' : 'runBackup';
     const res = evaluateCiGate(
       makePassingGateInput({
         selected: { [selectedKey]: 'true' },
