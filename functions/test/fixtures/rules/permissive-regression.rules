@@ -1,0 +1,16 @@
+rules_version = '2';
+
+// Disposable permissive rules fixture used only by tests to prove the SPEC-1.2.1
+// emulator suite fails on an unexpected grant (SC-05, SC-06, DR-20).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /userPrivate/{uid} {
+      allow get: if request.auth != null && request.auth.uid == uid;
+      allow list, create, update, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
