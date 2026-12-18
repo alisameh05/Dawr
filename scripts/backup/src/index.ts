@@ -54,6 +54,18 @@ export {
   type HiddenPromptOptions,
 } from "./prompt";
 export {
+  MAX_RETAINED_SNAPSHOTS,
+  MAX_RETENTION_DAYS,
+  MAX_RETENTION_MS,
+  enforceSnapshotRetention,
+  parseManagedArchiveFilename,
+  resolveRetentionDirectory,
+  type EnforceRetentionOptions,
+  type ManagedArchiveIdentity,
+  type RetentionDirectoryOptions,
+  type RetentionResult,
+} from "./retention";
+export {
   decodeDocumentData,
   decodeFirestoreValue,
   encodeDocumentData,

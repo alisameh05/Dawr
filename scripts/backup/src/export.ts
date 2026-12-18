@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import path from "node:path";
 import type { Firestore } from "firebase-admin/firestore";
 import {
   resolveArchiveDestination,
@@ -17,6 +18,10 @@ import {
   sha256Hex,
   validatePassphrase,
 } from "./crypto";
+import {
+  enforceSnapshotRetention,
+  type RetentionResult,
+} from "./retention";
 import { encodeDocumentData } from "./serializer";
 import { createTargetFirestore, resolveTargetConfig } from "./target";
 
@@ -30,6 +35,7 @@ export interface ExportSnapshotOptions {
   readonly now?: Date | undefined;
   readonly checkoutRoots?: readonly string[] | undefined;
   readonly readPassphrase: () => Promise<string>;
+  readonly firestore?: Firestore | undefined;
 }
 
 export interface ExportSnapshotSummary {
@@ -40,6 +46,7 @@ export interface ExportSnapshotSummary {
   readonly sha256: string;
   readonly totalDocuments: number;
   readonly collectionCounts: Record<FirestoreCollectionName, number>;
+  readonly retention: RetentionResult;
 }
 
 function compareIds(a: SerializedDocument, b: SerializedDocument): number {
@@ -108,7 +115,9 @@ export async function exportEncryptedSnapshot(
   const passphrase = await options.readPassphrase();
   validatePassphrase(passphrase);
 
-  const client = createTargetFirestore(resolved);
+  const client = options.firestore
+    ? { firestore: options.firestore, cleanup: async () => undefined }
+    : createTargetFirestore(resolved);
   try {
     const snapshot = await captureFirestoreSnapshot(
       client.firestore,
@@ -124,6 +133,13 @@ export async function exportEncryptedSnapshot(
 
     const archiveContent = readFileSync(archivePath);
     const sha256 = sha256Hex(archiveContent);
+
+    const retention = enforceSnapshotRetention({
+      target: resolved.target,
+      dir: path.dirname(archivePath),
+      now,
+      checkoutRoots: options.checkoutRoots,
+    });
 
     const collectionCounts = {} as Record<FirestoreCollectionName, number>;
     let totalDocuments = 0;
@@ -141,6 +157,7 @@ export async function exportEncryptedSnapshot(
       sha256,
       totalDocuments,
       collectionCounts,
+      retention,
     };
   } finally {
     await client.cleanup();

@@ -1,10 +1,12 @@
 import { spawnSync } from "node:child_process";
 import {
   existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   statSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -17,6 +19,7 @@ import {
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   FIRESTORE_COLLECTIONS,
+  buildArchiveFilename,
   createTargetFirestore,
   decodeDocumentData,
   decryptSnapshotJson,
@@ -427,5 +430,71 @@ describe("Isolated Firestore Emulator encrypted export", () => {
     expect(res.status).not.toBe(0);
     expect(res.stderr).toMatch(/checkout|repository/i);
     expect(existsSync(insideCheckout)).toBe(false);
+  });
+
+  it("rotates excess and expired emulator snapshots on capture without touching other environments or unrelated files", () => {
+    const isolatedOutDir = mkdtempSync(path.join(tmpdir(), "dawr-emulator-rotate-"));
+    try {
+      const emuDir = path.join(isolatedOutDir, "emulator");
+      const stagingDir = path.join(isolatedOutDir, "staging");
+      mkdirSync(emuDir);
+      mkdirSync(stagingDir);
+
+      // Seed 1 expired (>30d) + 2 recent emulator archives, 1 staging archive, and 1 unrelated file.
+      const oldExpired = path.join(
+        emuDir,
+        buildArchiveFilename("emulator", new Date(Date.now() - 31 * 24 * 60 * 60 * 1000)),
+      );
+      const olderRecent = path.join(
+        emuDir,
+        buildArchiveFilename("emulator", new Date(Date.now() - 5 * 24 * 60 * 60 * 1000)),
+      );
+      const newerRecent = path.join(
+        emuDir,
+        buildArchiveFilename("emulator", new Date(Date.now() - 2 * 24 * 60 * 60 * 1000)),
+      );
+      const stagingPreserved = path.join(
+        stagingDir,
+        buildArchiveFilename("staging", new Date(Date.now() - 45 * 24 * 60 * 60 * 1000)),
+      );
+      const unrelated = path.join(emuDir, "notes.txt");
+
+      for (const file of [oldExpired, olderRecent, newerRecent, stagingPreserved]) {
+        writeFileSync(file, "{}", "utf8");
+      }
+      writeFileSync(unrelated, "preserve me", "utf8");
+
+      // Two captures bring total recent emulator archives to 4 -> oldestRecent is rotated out too.
+      const first = invokeExportCli(
+        ["export", "--target", "emulator", "--project", TEST_PROJECT_ID, "--out-dir", isolatedOutDir],
+        TEST_PASSPHRASE,
+      );
+      expect(first.status).toBe(0);
+      expect(existsSync(oldExpired)).toBe(false);
+      expect(existsSync(olderRecent)).toBe(true);
+      expect(existsSync(newerRecent)).toBe(true);
+
+      const second = invokeExportCli(
+        ["export", "--target", "emulator", "--project", TEST_PROJECT_ID, "--out-dir", isolatedOutDir],
+        TEST_PASSPHRASE,
+      );
+      expect(second.status).toBe(0);
+      expect(second.stdout).toContain("Rotated 1");
+      expect(existsSync(olderRecent)).toBe(false);
+      expect(existsSync(newerRecent)).toBe(true);
+      expect(existsSync(stagingPreserved)).toBe(true);
+      expect(existsSync(unrelated)).toBe(true);
+
+      // Standalone rotate exits 0 with 3 kept and 0 deleted.
+      const rotateRes = invokeExportCli(
+        ["rotate", "--target", "emulator", "--out-dir", isolatedOutDir],
+        "",
+      );
+      expect(rotateRes.status).toBe(0);
+      expect(rotateRes.stdout).toContain("Rotated 0");
+      expect(rotateRes.stdout).toContain("3 kept");
+    } finally {
+      rmSync(isolatedOutDir, { recursive: true, force: true });
+    }
   });
 });
