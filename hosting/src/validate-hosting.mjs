@@ -19,6 +19,9 @@ export const REQUIRED_QR_HEADERS = Object.freeze({
   'x-robots-tag': 'noindex, nofollow, noarchive',
 });
 
+export const APPROVED_INSTALL_URL = 'https://github.com/alisameh05/Dawr/releases/latest';
+export const QR_FALLBACK_DESTINATION = '/q/index.html';
+
 /**
  * Parses a JSON file and throws an actionable error naming the file on failure.
  */
@@ -168,11 +171,9 @@ function hasMatchingTag(html, tagName, attributePredicates) {
 }
 
 /**
- * Verifies /privacy HTML serves Arabic RTL and English LTR disclosures distinguishing 24h erasure vs 30d backups.
+ * Verifies responsive viewport meta tag and same-origin /styles.css link.
  */
-export function assertPrivacyPolicyHtml(html, sourceLabel) {
-  assertScriptFreeProjectHtml(html, sourceLabel, PROJECT_MARKER);
-
+function assertViewportAndStylesheet(html, sourceLabel) {
   const hasViewport = hasMatchingTag(html, 'meta', [
     /\bname\s*=\s*["']?viewport["']?/i,
     /\bcontent\s*=\s*["'][^"']*width\s*=\s*device-width/i,
@@ -188,6 +189,14 @@ export function assertPrivacyPolicyHtml(html, sourceLabel) {
   if (!hasStylesheet) {
     throw new Error(`${sourceLabel} must reference the same-origin /styles.css stylesheet.`);
   }
+}
+
+/**
+ * Verifies /privacy HTML serves Arabic RTL and English LTR disclosures distinguishing 24h erasure vs 30d backups.
+ */
+export function assertPrivacyPolicyHtml(html, sourceLabel) {
+  assertScriptFreeProjectHtml(html, sourceLabel, PROJECT_MARKER);
+  assertViewportAndStylesheet(html, sourceLabel);
 
   const arabicText = extractSectionTextByLangDir(html, 'ar', 'rtl');
   if (!arabicText || !/[\u0600-\u06FF]/.test(arabicText)) {
@@ -220,6 +229,98 @@ export function assertPrivacyPolicyHtml(html, sourceLabel) {
   ) {
     throw new Error(
       `${sourceLabel} English LTR section must disclose restricted encrypted disaster recovery copies kept up to 30 days.`,
+    );
+  }
+}
+
+/**
+ * Extracts href attribute values from all <a> tags outside HTML comments.
+ */
+function extractAnchorHrefs(html) {
+  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, ' ');
+  const hrefs = [];
+  for (const match of withoutComments.matchAll(/<a\b([^>]*)>/gi)) {
+    const attrs = match[1];
+    const hrefMatch = /\bhref\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/i.exec(attrs);
+    if (hrefMatch) {
+      hrefs.push((hrefMatch[1] ?? hrefMatch[2] ?? hrefMatch[3] ?? '').trim());
+    }
+  }
+  return hrefs;
+}
+
+/**
+ * Verifies /q/* HTML serves static bilingual RTL/LTR app guidance and links to the approved install destination without forwarding codes.
+ */
+export function assertQrFallbackHtml(html, sourceLabel, { forbiddenCode } = {}) {
+  assertScriptFreeProjectHtml(html, sourceLabel, PROJECT_MARKER);
+  assertViewportAndStylesheet(html, sourceLabel);
+
+  if (forbiddenCode) {
+    const normalizedCode = String(forbiddenCode).trim().toLowerCase();
+    if (normalizedCode && html.toLowerCase().includes(normalizedCode)) {
+      throw new Error(
+        `${sourceLabel} must not disclose or forward the scanned code "${forbiddenCode}".`,
+      );
+    }
+  }
+
+  const arabicText = extractSectionTextByLangDir(html, 'ar', 'rtl');
+  if (!arabicText || !/[\u0600-\u06FF]/.test(arabicText)) {
+    throw new Error(`${sourceLabel} is missing an Arabic RTL section (lang="ar" dir="rtl").`);
+  }
+  if (!/(امسح|مسح)/.test(arabicText) || !/QR/i.test(arabicText) || !/دور/.test(arabicText)) {
+    throw new Error(
+      `${sourceLabel} Arabic RTL section must instruct visitors to scan the QR code inside Dawr.`,
+    );
+  }
+  if (!/(?:\b6\b|ستة)/.test(arabicText) || !/(أحرف|حرف)/.test(arabicText) || !/(الرمز|رمز)/.test(arabicText)) {
+    throw new Error(
+      `${sourceLabel} Arabic RTL section must explain entering the 6-character fallback code inside Dawr.`,
+    );
+  }
+
+  const englishText = extractSectionTextByLangDir(html, 'en', 'ltr');
+  if (!englishText) {
+    throw new Error(`${sourceLabel} is missing an English LTR section (lang="en" dir="ltr").`);
+  }
+  if (!/\bscan\b/i.test(englishText) || !/\bqr\b/i.test(englishText) || !/\bdawr\b/i.test(englishText)) {
+    throw new Error(
+      `${sourceLabel} English LTR section must instruct visitors to scan the QR code inside Dawr.`,
+    );
+  }
+  if (
+    !/\b(?:6|six)[-\s]+character\b/i.test(englishText) ||
+    !/\bfallback\s+code\b/i.test(englishText)
+  ) {
+    throw new Error(
+      `${sourceLabel} English LTR section must explain entering the six-character fallback code inside Dawr.`,
+    );
+  }
+
+  const hrefs = extractAnchorHrefs(html);
+  let hasApprovedInstallLink = false;
+  for (const href of hrefs) {
+    if (href === APPROVED_INSTALL_URL) {
+      hasApprovedInstallLink = true;
+      continue;
+    }
+    if (href.startsWith('#') || (href.startsWith('/') && !href.startsWith('//'))) {
+      if (href.includes('?') || href === '/q' || href.startsWith('/q/')) {
+        throw new Error(
+          `${sourceLabel} contains disallowed QR or query link destination "${href}".`,
+        );
+      }
+      continue;
+    }
+    throw new Error(
+      `${sourceLabel} contains unapproved link destination "${href}"; only ${APPROVED_INSTALL_URL} or safe same-origin links are allowed.`,
+    );
+  }
+
+  if (!hasApprovedInstallLink) {
+    throw new Error(
+      `${sourceLabel} must link directly to the approved installation destination "${APPROVED_INSTALL_URL}".`,
     );
   }
 }
@@ -382,7 +483,7 @@ export function assertHostingHeadersConfig(headersConfig) {
     }
   }
 
-  for (const qrPath of ['/q', '/q/', '/q/TEST99']) {
+  for (const qrPath of ['/q', '/q/', '/q/TEST99', '/q/K7M4P9', '/q/index.html']) {
     const effective = resolveEffectiveHeaders(qrPath);
     assertHeaderEntriesMatch(
       effective,
@@ -394,6 +495,46 @@ export function assertHostingHeadersConfig(headersConfig) {
       REQUIRED_QR_HEADERS,
       `firebase.json hosting.headers for "${qrPath}"`,
     );
+  }
+}
+
+/**
+ * Validates firebase.json hosting.rewrites routes /q and /q/* to the static QR fallback page under /q/.
+ */
+export function assertHostingRewritesConfig(rewritesConfig) {
+  if (!Array.isArray(rewritesConfig) || rewritesConfig.length === 0) {
+    throw new Error(
+      'firebase.json must define "hosting.rewrites" routing /q and /q/* to /q/index.html.',
+    );
+  }
+
+  const resolveDestination = (routePath) => {
+    for (const rule of rewritesConfig) {
+      if (!rule || typeof rule !== 'object' || typeof rule.destination !== 'string') {
+        continue;
+      }
+      const hasSource = typeof rule.source === 'string' && rule.source.trim().length > 0;
+      const hasRegex = typeof rule.regex === 'string' && rule.regex.trim().length > 0;
+      if (hasSource === hasRegex) {
+        continue;
+      }
+      const matched = hasSource
+        ? globToRegExp(rule.source.trim()).test(routePath)
+        : new RegExp(rule.regex.trim(), 'u').test(routePath);
+      if (matched) {
+        return rule.destination.trim();
+      }
+    }
+    return null;
+  };
+
+  for (const qrPath of ['/q', '/q/', '/q/K7M4P9', '/q/N8T3Q6']) {
+    const destination = resolveDestination(qrPath);
+    if (destination !== QR_FALLBACK_DESTINATION) {
+      throw new Error(
+        `firebase.json hosting.rewrites must route "${qrPath}" to "${QR_FALLBACK_DESTINATION}", got "${destination ?? 'none'}".`,
+      );
+    }
   }
 }
 
@@ -425,6 +566,7 @@ export function validateHostingConfig({
     throw new Error('firebase.json must set "hosting.cleanUrls" to true so /privacy resolves cleanly.');
   }
   assertHostingHeadersConfig(firebaseJson?.hosting?.headers);
+  assertHostingRewritesConfig(firebaseJson?.hosting?.rewrites);
 
   const resolvedPublicDir = resolve(resolvedRoot, hostingPublic);
   const rel = relative(resolvedRoot, resolvedPublicDir);
@@ -456,6 +598,13 @@ export function validateHostingConfig({
   );
   assertPrivacyPolicyHtml(privacyHtml, 'hosting/public/privacy.html');
 
+  const { filePath: qrFallbackPath, content: qrFallbackHtml } = readRequiredPublicFile(
+    resolvedPublicDir,
+    'q/index.html',
+    'bilingual QR fallback page',
+  );
+  assertQrFallbackHtml(qrFallbackHtml, 'hosting/public/q/index.html');
+
   const hostingEmulator = firebaseJson?.emulators?.hosting;
   if (hostingEmulator !== undefined && (typeof hostingEmulator !== 'object' || hostingEmulator === null || Array.isArray(hostingEmulator))) {
     throw new Error('emulators.hosting in firebase.json must be an object.');
@@ -483,6 +632,7 @@ export function validateHostingConfig({
     resolvedPublicDir,
     indexPath,
     privacyPath,
+    qrFallbackPath,
     stylesPath,
     emulatorHost,
     emulatorPort,
@@ -559,7 +709,13 @@ export async function assertHostingHttpResponse({
   requireSecurityHeaders = false,
   robotsPolicy = 'ignore',
   validatePrivacy = false,
+  validateQr = false,
+  forbiddenCode = undefined,
 }) {
+  if (validatePrivacy && validateQr) {
+    throw new Error('validatePrivacy and validateQr cannot both be enabled on the same route.');
+  }
+
   const { body } = await fetchVerifiedHostingResource({
     url,
     expectedContentType: 'text/html',
@@ -570,6 +726,8 @@ export async function assertHostingHttpResponse({
 
   if (validatePrivacy) {
     assertPrivacyPolicyHtml(body, `HTTP response from ${url}`);
+  } else if (validateQr) {
+    assertQrFallbackHtml(body, `HTTP response from ${url}`, { forbiddenCode });
   } else {
     assertScriptFreeProjectHtml(body, `HTTP response from ${url}`, marker);
   }

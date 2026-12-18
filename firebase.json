@@ -28,6 +28,16 @@
       "**/.*",
       "**/node_modules/**"
     ],
+    "rewrites": [
+      {
+        "source": "/q",
+        "destination": "/q/index.html"
+      },
+      {
+        "source": "/q/**",
+        "destination": "/q/index.html"
+      }
+    ],
     "headers": [
       {
         "regex": ".*",
