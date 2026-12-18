@@ -7,6 +7,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   PROJECT_MARKER,
+  assertHostingCssHttpResponse,
   assertHostingHttpResponse,
   assertIsolatedHostingEmulatorEnv,
   assertLocalHostingProject,
@@ -16,8 +17,33 @@ import {
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const repoRoot = resolve(__dirname, '..', '..');
 
+const VALID_HOSTING_HEADERS = [
+  {
+    source: '/**',
+    headers: [
+      { key: 'Referrer-Policy', value: 'no-referrer' },
+      { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
+      { key: 'X-Content-Type-Options', value: 'nosniff' },
+      { key: 'X-Frame-Options', value: 'DENY' },
+      {
+        key: 'Content-Security-Policy',
+        value:
+          "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+      },
+    ],
+  },
+  {
+    source: '/q/**',
+    headers: [{ key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' }],
+  },
+];
+
 const BASE_FIREBASE_JSON = JSON.stringify({
-  hosting: { public: 'hosting/public' },
+  hosting: {
+    public: 'hosting/public',
+    cleanUrls: true,
+    headers: VALID_HOSTING_HEADERS,
+  },
   emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
 });
 
@@ -25,11 +51,42 @@ const BASE_FIREBASERC = JSON.stringify({
   projects: { staging: 'dawr-staging' },
 });
 
+const VALID_PRIVACY_HTML = `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>DAWR Privacy Policy</title>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <main>
+      <h1>DAWR (دور)</h1>
+      <section id="ar" lang="ar" dir="rtl">
+        <h2>سياسة الخصوصية</h2>
+        <p>يتم محو البيانات الشخصية من الأنظمة الحية خلال 24 ساعة من تأكيد الحذف.</p>
+        <p>تُحفظ نسخ التعافي من الكوارث المشفرة والمقيدة لمدة تصل إلى 30 يوماً فقط.</p>
+      </section>
+      <section id="en" lang="en" dir="ltr">
+        <h2>Privacy Policy</h2>
+        <p>Personal data in live systems is permanently erased within 24 hours of deletion confirmation.</p>
+        <p>Restricted encrypted disaster recovery copies are kept for up to 30 days.</p>
+      </section>
+    </main>
+  </body>
+</html>`;
+
+const VALID_STYLES_CSS = `:root { color-scheme: light; }
+body { margin: 0; font-family: system-ui, sans-serif; }
+`;
+
 function makeHostingFiles(overrides = {}) {
   return {
     'firebase.json': BASE_FIREBASE_JSON,
     '.firebaserc': BASE_FIREBASERC,
     'hosting/public/index.html': `<!doctype html><html><body><h1>${PROJECT_MARKER}</h1></body></html>`,
+    'hosting/public/privacy.html': VALID_PRIVACY_HTML,
+    'hosting/public/styles.css': VALID_STYLES_CSS,
     ...overrides,
   };
 }
@@ -115,7 +172,11 @@ test('fails on malformed firebase.json syntax or wrong-typed emulator port in a 
   withTempWorkspace(
     makeHostingFiles({
       'firebase.json': JSON.stringify({
-        hosting: { public: 'hosting/public' },
+        hosting: {
+          public: 'hosting/public',
+          cleanUrls: true,
+          headers: VALID_HOSTING_HEADERS,
+        },
         emulators: { hosting: { host: '127.0.0.1', port: '5000' } },
       }),
     }),
@@ -130,7 +191,11 @@ test('fails on malformed firebase.json syntax or wrong-typed emulator port in a 
 
 test('fails on missing hosting/public directory or missing index.html in a disposable fixture', () => {
   withTempWorkspace(
-    makeHostingFiles({ 'hosting/public/index.html': null }),
+    makeHostingFiles({
+      'hosting/public/index.html': null,
+      'hosting/public/privacy.html': null,
+      'hosting/public/styles.css': null,
+    }),
     (dir) => {
       assert.throws(
         () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
@@ -145,6 +210,94 @@ test('fails on missing hosting/public directory or missing index.html in a dispo
       assert.throws(
         () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
         /Missing landing page/,
+      );
+    },
+  );
+});
+
+test('fails when privacy.html or styles.css is missing, lacks RTL/LTR, or omits 24h/30d disclosures', () => {
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/privacy.html': null }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /privacy\.html/i,
+      );
+    },
+  );
+
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/styles.css': null }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /styles\.css/i,
+      );
+    },
+  );
+
+  const missingRtl = VALID_PRIVACY_HTML.replace('dir="rtl"', 'dir="ltr"');
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/privacy.html': missingRtl }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /rtl/i,
+      );
+    },
+  );
+
+  const missingArabicBackupWindow = VALID_PRIVACY_HTML.replace('30 يوماً', 'فترة محدودة');
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/privacy.html': missingArabicBackupWindow }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /30/,
+      );
+    },
+  );
+
+  const missingEnglishErasureWindow = VALID_PRIVACY_HTML.replace('24 hours', 'a short period');
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/privacy.html': missingEnglishErasureWindow }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /24/,
+      );
+    },
+  );
+
+  const inlineStyleHtml = VALID_PRIVACY_HTML.replace('<body>', '<body style="color:red">');
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/privacy.html': inlineStyleHtml }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /inline style|style-src/i,
+      );
+    },
+  );
+
+  const formHtml = VALID_PRIVACY_HTML.replace('</main>', '<form action="/x"></form></main>');
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/privacy.html': formHtml }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /form|base|iframe/i,
+      );
+    },
+  );
+
+  const scriptedPrivacy = VALID_PRIVACY_HTML.replace('</body>', '<script>alert(1)</script></body>');
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/privacy.html': scriptedPrivacy }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /script-free/i,
       );
     },
   );
@@ -215,6 +368,247 @@ test('HTTP verifier accepts a valid static response and rejects non-200, missing
     },
     async (url) => {
       await assert.rejects(() => assertHostingHttpResponse({ url }), /script-free/i);
+    },
+  );
+});
+
+const VALID_SC15_RESPONSE_HEADERS = {
+  'Content-Type': 'text/html; charset=utf-8',
+  'Referrer-Policy': 'no-referrer',
+  'Strict-Transport-Security': 'max-age=31536000; includeSubDomains',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Content-Security-Policy':
+    "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+};
+
+test('fails when firebase.json is missing cleanUrls or any SC-15 global or /q/** header', () => {
+  withTempWorkspace(
+    makeHostingFiles({
+      'firebase.json': JSON.stringify({
+        hosting: { public: 'hosting/public', headers: VALID_HOSTING_HEADERS },
+        emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
+      }),
+    }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /cleanUrls/i,
+      );
+    },
+  );
+
+  const requiredGlobalKeys = [
+    'Referrer-Policy',
+    'Strict-Transport-Security',
+    'X-Content-Type-Options',
+    'X-Frame-Options',
+    'Content-Security-Policy',
+  ];
+
+  for (const omittedKey of requiredGlobalKeys) {
+    const filteredGlobal = VALID_HOSTING_HEADERS[0].headers.filter((h) => h.key !== omittedKey);
+    withTempWorkspace(
+      makeHostingFiles({
+        'firebase.json': JSON.stringify({
+          hosting: {
+            public: 'hosting/public',
+            cleanUrls: true,
+            headers: [{ source: '/**', headers: filteredGlobal }, VALID_HOSTING_HEADERS[1]],
+          },
+          emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
+        }),
+      }),
+      (dir) => {
+        assert.throws(
+          () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+          new RegExp(omittedKey, 'i'),
+        );
+      },
+    );
+  }
+
+  withTempWorkspace(
+    makeHostingFiles({
+      'firebase.json': JSON.stringify({
+        hosting: {
+          public: 'hosting/public',
+          cleanUrls: true,
+          headers: [VALID_HOSTING_HEADERS[0]],
+        },
+        emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
+      }),
+    }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /X-Robots-Tag/i,
+      );
+    },
+  );
+});
+
+test('HTTP verifier enforces SC-15 global headers and rejects missing or weakened headers', async () => {
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, VALID_SC15_RESPONSE_HEADERS);
+      res.end(`<!doctype html><html><body><h1>${PROJECT_MARKER}</h1></body></html>`);
+    },
+    async (url) => {
+      const body = await assertHostingHttpResponse({ url, requireSecurityHeaders: true });
+      assert.ok(body.includes(PROJECT_MARKER));
+    },
+  );
+
+  for (const missingHeader of [
+    'Referrer-Policy',
+    'Strict-Transport-Security',
+    'X-Content-Type-Options',
+    'X-Frame-Options',
+    'Content-Security-Policy',
+  ]) {
+    const partialHeaders = { ...VALID_SC15_RESPONSE_HEADERS };
+    delete partialHeaders[missingHeader];
+
+    await withMockServer(
+      (_req, res) => {
+        res.writeHead(200, partialHeaders);
+        res.end(`<!doctype html><html><body><h1>${PROJECT_MARKER}</h1></body></html>`);
+      },
+      async (url) => {
+        await assert.rejects(
+          () => assertHostingHttpResponse({ url, requireSecurityHeaders: true }),
+          new RegExp(missingHeader, 'i'),
+        );
+      },
+    );
+  }
+
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, {
+        ...VALID_SC15_RESPONSE_HEADERS,
+        'Set-Cookie': 'session=abc; Path=/',
+      });
+      res.end(`<!doctype html><html><body><h1>${PROJECT_MARKER}</h1></body></html>`);
+    },
+    async (url) => {
+      await assert.rejects(
+        () => assertHostingHttpResponse({ url, requireSecurityHeaders: true }),
+        /Set-Cookie/i,
+      );
+    },
+  );
+});
+
+test('HTTP verifier validates bilingual /privacy responses and rejects missing headers or scripts', async () => {
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, VALID_SC15_RESPONSE_HEADERS);
+      res.end(VALID_PRIVACY_HTML);
+    },
+    async (url) => {
+      const body = await assertHostingHttpResponse({
+        url,
+        requireSecurityHeaders: true,
+        validatePrivacy: true,
+      });
+      assert.ok(body.includes('dir="rtl"'));
+      assert.ok(body.includes('dir="ltr"'));
+    },
+  );
+
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, VALID_SC15_RESPONSE_HEADERS);
+      res.end(VALID_PRIVACY_HTML.replace('</body>', '<script>alert(1)</script></body>'));
+    },
+    async (url) => {
+      await assert.rejects(
+        () => assertHostingHttpResponse({ url, requireSecurityHeaders: true, validatePrivacy: true }),
+        /script-free/i,
+      );
+    },
+  );
+
+  const withoutCsp = { ...VALID_SC15_RESPONSE_HEADERS };
+  delete withoutCsp['Content-Security-Policy'];
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, withoutCsp);
+      res.end(VALID_PRIVACY_HTML);
+    },
+    async (url) => {
+      await assert.rejects(
+        () => assertHostingHttpResponse({ url, requireSecurityHeaders: true, validatePrivacy: true }),
+        /Content-Security-Policy/i,
+      );
+    },
+  );
+
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, {
+        ...VALID_SC15_RESPONSE_HEADERS,
+        'X-Robots-Tag': 'noindex, nofollow, noarchive',
+      });
+      res.end(VALID_PRIVACY_HTML);
+    },
+    async (url) => {
+      await assert.rejects(
+        () =>
+          assertHostingHttpResponse({
+            url,
+            requireSecurityHeaders: true,
+            forbidQrRobots: true,
+            validatePrivacy: true,
+          }),
+        /X-Robots-Tag/i,
+      );
+    },
+  );
+});
+
+test('HTTP CSS verifier accepts safe same-origin CSS with SC-15 headers and rejects unsafe CSS or missing headers', async () => {
+  const validCssHeaders = {
+    ...VALID_SC15_RESPONSE_HEADERS,
+    'Content-Type': 'text/css; charset=utf-8',
+  };
+
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, validCssHeaders);
+      res.end(VALID_STYLES_CSS);
+    },
+    async (url) => {
+      const css = await assertHostingCssHttpResponse({ url, requireSecurityHeaders: true });
+      assert.ok(css.includes('color-scheme'));
+    },
+  );
+
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, validCssHeaders);
+      res.end('@import url("https://evil.example/x.css");');
+    },
+    async (url) => {
+      await assert.rejects(
+        () => assertHostingCssHttpResponse({ url, requireSecurityHeaders: true }),
+        /@import|external/i,
+      );
+    },
+  );
+
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, { ...validCssHeaders, 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end(VALID_STYLES_CSS);
+    },
+    async (url) => {
+      await assert.rejects(
+        () => assertHostingCssHttpResponse({ url, requireSecurityHeaders: true }),
+        /text\/css/i,
+      );
     },
   );
 });

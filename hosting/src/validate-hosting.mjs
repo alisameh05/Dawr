@@ -6,6 +6,19 @@ export const PROJECT_MARKER = 'DAWR';
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', 'localhost', '[::1]']);
 const LIVE_PROJECTS = new Set(['dawr-staging', 'dawr-prod']);
 
+export const REQUIRED_GLOBAL_HEADERS = Object.freeze({
+  'referrer-policy': 'no-referrer',
+  'strict-transport-security': 'max-age=31536000; includeSubDomains',
+  'x-content-type-options': 'nosniff',
+  'x-frame-options': 'DENY',
+  'content-security-policy':
+    "default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'",
+});
+
+export const REQUIRED_QR_HEADERS = Object.freeze({
+  'x-robots-tag': 'noindex, nofollow, noarchive',
+});
+
 /**
  * Parses a JSON file and throws an actionable error naming the file on failure.
  */
@@ -57,25 +70,136 @@ function assertLoopbackEndpoint(rawValue, envName) {
 }
 
 /**
+ * Strips HTML comments and tags to return normalized visible text.
+ */
+function stripHtmlToText(html) {
+  return html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
  * Extracts visible text inside <body> after stripping HTML comments and tags.
  */
 function extractVisibleBodyText(html) {
   const withoutComments = html.replace(/<!--[\s\S]*?-->/g, ' ');
   const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(withoutComments);
   const target = bodyMatch ? bodyMatch[1] : '';
-  return target.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  return stripHtmlToText(target);
 }
 
 /**
- * Verifies static HTML is script-free and carries the expected visible project marker in <body>.
+ * Enforces static zero-script and SC-15 CSP-compatible HTML posture.
  */
-export function assertScriptFreeProjectHtml(html, sourceLabel, marker = PROJECT_MARKER) {
+export function assertStaticHtmlPosture(html, sourceLabel) {
   if (/<script\b/i.test(html) || /\son[a-z]+\s*=/i.test(html) || /javascript\s*:/i.test(html)) {
     throw new Error(`${sourceLabel} must remain script-free (found script tag or inline handler).`);
   }
+  if (/<style\b/i.test(html) || /\sstyle\s*=/i.test(html)) {
+    throw new Error(
+      `${sourceLabel} must not contain inline styles (<style> or style=) under style-src 'self'.`,
+    );
+  }
+  if (/<(base|form|iframe|frame|object|embed)\b/i.test(html)) {
+    throw new Error(
+      `${sourceLabel} must not contain base, form, iframe, or embedded object elements.`,
+    );
+  }
+  if (/http-equiv\s*=\s*["']?refresh/i.test(html)) {
+    throw new Error(`${sourceLabel} must not use meta refresh redirects.`);
+  }
+
+  const externalAssetPattern = /<(?:link|img)\b[^>]*(?:href|src)\s*=\s*["']\s*(?:https?:)?\/\//i;
+  if (externalAssetPattern.test(html)) {
+    throw new Error(`${sourceLabel} must only load same-origin styles and images.`);
+  }
+}
+
+/**
+ * Verifies static HTML is script-free, CSP-safe, and carries the expected visible marker in <body>.
+ */
+export function assertScriptFreeProjectHtml(html, sourceLabel, marker = PROJECT_MARKER) {
+  assertStaticHtmlPosture(html, sourceLabel);
   const visibleBodyText = extractVisibleBodyText(html);
   if (!visibleBodyText.includes(marker)) {
     throw new Error(`${sourceLabel} is missing the expected visible marker "${marker}" inside <body>.`);
+  }
+}
+
+/**
+ * Verifies static CSS avoids external network fetches and script expressions.
+ */
+export function assertSafeStaticCss(cssText, sourceLabel) {
+  if (/@import\b/i.test(cssText) || /javascript\s*:/i.test(cssText) || /expression\s*\(/i.test(cssText)) {
+    throw new Error(`${sourceLabel} must not use @import, javascript:, or expression().`);
+  }
+  if (/url\(\s*["']?\s*(?:https?:)?\/\//i.test(cssText)) {
+    throw new Error(`${sourceLabel} must not reference external URLs.`);
+  }
+}
+
+/**
+ * Extracts text from a <section> matching the given lang and dir attributes.
+ */
+function extractSectionTextByLangDir(html, lang, dir) {
+  const withoutComments = html.replace(/<!--[\s\S]*?-->/g, ' ');
+  const sectionPattern = /<section\b([^>]*)>([\s\S]*?)<\/section>/gi;
+  const langRegex = new RegExp(`\\blang\\s*=\\s*["']${lang}["']`, 'i');
+  const dirRegex = new RegExp(`\\bdir\\s*=\\s*["']${dir}["']`, 'i');
+
+  const matches = [];
+  for (const match of withoutComments.matchAll(sectionPattern)) {
+    const attrs = match[1];
+    if (langRegex.test(attrs) && dirRegex.test(attrs)) {
+      matches.push(stripHtmlToText(match[2]));
+    }
+  }
+  return matches.join(' ').trim();
+}
+
+/**
+ * Verifies /privacy HTML serves Arabic RTL and English LTR disclosures distinguishing 24h erasure vs 30d backups.
+ */
+export function assertPrivacyPolicyHtml(html, sourceLabel) {
+  assertScriptFreeProjectHtml(html, sourceLabel, PROJECT_MARKER);
+
+  if (!/<meta\b[^>]*name\s*=\s*["']viewport["'][^>]*width=device-width/i.test(html)) {
+    throw new Error(`${sourceLabel} must include a responsive viewport meta tag.`);
+  }
+  if (!/<link\b[^>]*rel\s*=\s*["']stylesheet["'][^>]*href\s*=\s*["']\/?styles\.css["']/i.test(html)) {
+    throw new Error(`${sourceLabel} must reference the same-origin /styles.css stylesheet.`);
+  }
+
+  const arabicText = extractSectionTextByLangDir(html, 'ar', 'rtl');
+  if (!arabicText || !/[\u0600-\u06FF]/.test(arabicText)) {
+    throw new Error(`${sourceLabel} is missing an Arabic RTL section (lang="ar" dir="rtl").`);
+  }
+  if (!/\b24\b/.test(arabicText) || !/ساعة/.test(arabicText) || !/(محو|حذف)/.test(arabicText)) {
+    throw new Error(
+      `${sourceLabel} Arabic RTL section must disclose live PII erasure within 24 hours.`,
+    );
+  }
+  if (!/\b30\b/.test(arabicText) || !/يوم/.test(arabicText) || !/مشفرة/.test(arabicText) || !/الكوارث/.test(arabicText)) {
+    throw new Error(
+      `${sourceLabel} Arabic RTL section must disclose restricted encrypted disaster recovery copies kept up to 30 days.`,
+    );
+  }
+
+  const englishText = extractSectionTextByLangDir(html, 'en', 'ltr');
+  if (!englishText) {
+    throw new Error(`${sourceLabel} is missing an English LTR section (lang="en" dir="ltr").`);
+  }
+  if (!/\b24\s*hours?\b/i.test(englishText) || !/(erased|erasure|deleted)/i.test(englishText)) {
+    throw new Error(
+      `${sourceLabel} English LTR section must disclose live PII erasure within 24 hours.`,
+    );
+  }
+  if (
+    !/\b30\s*days?\b/i.test(englishText) ||
+    !/encrypted/i.test(englishText) ||
+    !/(disaster\s+recovery|backup)/i.test(englishText)
+  ) {
+    throw new Error(
+      `${sourceLabel} English LTR section must disclose restricted encrypted disaster recovery copies kept up to 30 days.`,
+    );
   }
 }
 
@@ -115,7 +239,117 @@ export function assertIsolatedHostingEmulatorEnv(env = process.env) {
 }
 
 /**
- * Validates firebase.json, .firebaserc, Hosting public root, and placeholder HTML.
+ * Normalizes header values for case-insensitive / whitespace-tolerant SC-15 comparison.
+ */
+function normalizeHeaderValue(value) {
+  return String(value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
+/**
+ * Matches a firebase.json header rule against a normalized POSIX route path (e.g., "/", "/privacy", "/q/TEST99").
+ */
+function headerRuleMatchesPath(rule, posixPath) {
+  if (typeof rule.source === 'string') {
+    const src = rule.source.trim();
+    if (src === '/**' || src === '**') {
+      return true;
+    }
+    if (src === '/q/**') {
+      return posixPath === '/q' || posixPath.startsWith('/q/');
+    }
+    return src === posixPath;
+  }
+  if (typeof rule.regex === 'string') {
+    const re = new RegExp(rule.regex.trim(), 'u');
+    const winPath = posixPath.replaceAll('/', '\\');
+    return re.test(posixPath) && re.test(winPath);
+  }
+  return false;
+}
+
+/**
+ * Validates firebase.json hosting.headers entries against SC-15 requirements.
+ */
+export function assertHostingHeadersConfig(headersConfig) {
+  if (!Array.isArray(headersConfig)) {
+    throw new Error('firebase.json must define "hosting.headers" as an array enforcing SC-15 headers.');
+  }
+
+  const normalizedRules = [];
+  for (const rule of headersConfig) {
+    if (!rule || typeof rule !== 'object' || !Array.isArray(rule.headers)) {
+      throw new Error('Each entry in firebase.json "hosting.headers" must specify a pattern and array "headers".');
+    }
+    const hasSource = typeof rule.source === 'string' && rule.source.trim().length > 0;
+    const hasRegex = typeof rule.regex === 'string' && rule.regex.trim().length > 0;
+    if (hasSource === hasRegex) {
+      throw new Error('Each entry in firebase.json "hosting.headers" must specify either "source" or "regex".');
+    }
+
+    const headerMap = new Map();
+    for (const h of rule.headers) {
+      if (!h || typeof h.key !== 'string' || typeof h.value !== 'string') {
+        throw new Error(`Invalid header entry under hosting.headers pattern "${rule.source ?? rule.regex}".`);
+      }
+      headerMap.set(h.key.trim().toLowerCase(), h.value.trim());
+    }
+    normalizedRules.push({ rule, headerMap });
+  }
+
+  const globalPaths = ['/', '/privacy', '/styles.css', '/q/TEST99'];
+  const globalHeaders = new Map();
+  for (const entry of normalizedRules) {
+    if (globalPaths.every((p) => headerRuleMatchesPath(entry.rule, p))) {
+      for (const [k, v] of entry.headerMap.entries()) {
+        globalHeaders.set(k, v);
+      }
+    }
+  }
+  if (globalHeaders.size === 0) {
+    throw new Error('firebase.json hosting.headers is missing global "/**" SC-15 header rules.');
+  }
+  for (const [key, expectedValue] of Object.entries(REQUIRED_GLOBAL_HEADERS)) {
+    const actual = globalHeaders.get(key);
+    if (!actual) {
+      throw new Error(`firebase.json hosting.headers ("/**") is missing required header "${key}".`);
+    }
+    if (normalizeHeaderValue(actual) !== normalizeHeaderValue(expectedValue)) {
+      throw new Error(
+        `firebase.json hosting.headers ("/**") header "${key}" must be "${expectedValue}", got "${actual}".`,
+      );
+    }
+  }
+
+  const qrOnlyPaths = ['/q/', '/q/TEST99'];
+  const nonQrPaths = ['/', '/privacy', '/styles.css', '/queue'];
+  const qrHeaders = new Map();
+  for (const entry of normalizedRules) {
+    const matchesQr = qrOnlyPaths.every((p) => headerRuleMatchesPath(entry.rule, p));
+    const matchesNonQr = nonQrPaths.some((p) => headerRuleMatchesPath(entry.rule, p));
+    if (matchesQr && !matchesNonQr) {
+      for (const [k, v] of entry.headerMap.entries()) {
+        qrHeaders.set(k, v);
+      }
+    }
+  }
+  if (qrHeaders.size === 0) {
+    throw new Error('firebase.json hosting.headers is missing QR route "/q/**" X-Robots-Tag rule.');
+  }
+  for (const [key, expectedValue] of Object.entries(REQUIRED_QR_HEADERS)) {
+    const actual = qrHeaders.get(key);
+    if (!actual) {
+      throw new Error(`firebase.json hosting.headers ("/q/**") is missing required header "${key}".`);
+    }
+    if (normalizeHeaderValue(actual) !== normalizeHeaderValue(expectedValue)) {
+      throw new Error(
+        `firebase.json hosting.headers ("/q/**") header "${key}" must be "${expectedValue}", got "${actual}".`,
+      );
+    }
+  }
+}
+
+/**
+ * Validates firebase.json, .firebaserc, Hosting public root, SC-15 headers, and static HTML.
  */
 export function validateHostingConfig({
   repoRoot,
@@ -138,6 +372,10 @@ export function validateHostingConfig({
   if (typeof hostingPublic !== 'string' || hostingPublic.trim().length === 0) {
     throw new Error('firebase.json is missing a valid "hosting.public" path.');
   }
+  if (firebaseJson?.hosting?.cleanUrls !== true) {
+    throw new Error('firebase.json must set "hosting.cleanUrls" to true so /privacy resolves cleanly.');
+  }
+  assertHostingHeadersConfig(firebaseJson?.hosting?.headers);
 
   const resolvedPublicDir = resolve(resolvedRoot, hostingPublic);
   const rel = relative(resolvedRoot, resolvedPublicDir);
@@ -155,6 +393,20 @@ export function validateHostingConfig({
 
   const indexHtml = readFileSync(indexPath, 'utf8');
   assertScriptFreeProjectHtml(indexHtml, 'hosting/public/index.html', marker);
+
+  const stylesPath = join(resolvedPublicDir, 'styles.css');
+  if (!existsSync(stylesPath) || !statSync(stylesPath).isFile()) {
+    throw new Error(`Missing stylesheet at ${stylesPath}.`);
+  }
+  const stylesCss = readFileSync(stylesPath, 'utf8');
+  assertSafeStaticCss(stylesCss, 'hosting/public/styles.css');
+
+  const privacyPath = join(resolvedPublicDir, 'privacy.html');
+  if (!existsSync(privacyPath) || !statSync(privacyPath).isFile()) {
+    throw new Error(`Missing bilingual privacy page at ${privacyPath}.`);
+  }
+  const privacyHtml = readFileSync(privacyPath, 'utf8');
+  assertPrivacyPolicyHtml(privacyHtml, 'hosting/public/privacy.html');
 
   const hostingEmulator = firebaseJson?.emulators?.hosting;
   if (hostingEmulator !== undefined && (typeof hostingEmulator !== 'object' || hostingEmulator === null || Array.isArray(hostingEmulator))) {
@@ -182,31 +434,133 @@ export function validateHostingConfig({
     hostingPublicRelative: hostingPublic,
     resolvedPublicDir,
     indexPath,
+    privacyPath,
+    stylesPath,
     emulatorHost,
     emulatorPort,
   };
 }
 
 /**
- * Fetches the local Hosting landing page and verifies HTTP 200, HTML type, marker, and script-free body.
+ * Verifies SC-15 security headers and absence of cookies on an HTTP Response.
  */
-export async function assertHostingHttpResponse({
+export function assertHostingResponseHeaders(
+  headers,
+  sourceLabel,
+  { requireQrRobots = false, forbidQrRobots = false } = {},
+) {
+  const setCookie = typeof headers.getSetCookie === 'function' ? headers.getSetCookie() : [];
+  if (setCookie.length > 0 || headers.get('set-cookie')) {
+    throw new Error(`${sourceLabel} must not set cookies (found Set-Cookie header).`);
+  }
+
+  for (const [key, expectedValue] of Object.entries(REQUIRED_GLOBAL_HEADERS)) {
+    const actual = headers.get(key);
+    if (!actual) {
+      throw new Error(`${sourceLabel} is missing required SC-15 header "${key}".`);
+    }
+    if (normalizeHeaderValue(actual) !== normalizeHeaderValue(expectedValue)) {
+      throw new Error(
+        `${sourceLabel} header "${key}" must equal "${expectedValue}", got "${actual}".`,
+      );
+    }
+  }
+
+  if (requireQrRobots) {
+    for (const [key, expectedValue] of Object.entries(REQUIRED_QR_HEADERS)) {
+      const actual = headers.get(key);
+      if (!actual) {
+        throw new Error(`${sourceLabel} is missing required QR header "${key}".`);
+      }
+      if (normalizeHeaderValue(actual) !== normalizeHeaderValue(expectedValue)) {
+        throw new Error(
+          `${sourceLabel} header "${key}" must equal "${expectedValue}", got "${actual}".`,
+        );
+      }
+    }
+  } else if (forbidQrRobots && headers.get('x-robots-tag')) {
+    throw new Error(`${sourceLabel} must not set QR-only X-Robots-Tag header.`);
+  }
+}
+
+/**
+ * Fetches a local Hosting URL and verifies HTTP 200, expected Content-Type prefix, and optional SC-15 headers.
+ */
+async function fetchVerifiedHostingResource({
   url,
-  marker = PROJECT_MARKER,
+  expectedContentType,
   fetchImpl = fetch,
+  requireSecurityHeaders = false,
+  requireQrRobots = false,
+  forbidQrRobots = false,
 }) {
-  const response = await fetchImpl(url);
+  const response = await fetchImpl(url, { redirect: 'manual' });
   if (response.status !== 200) {
     throw new Error(`Expected HTTP 200 from ${url}, received HTTP ${response.status}.`);
   }
 
   const contentType = response.headers.get('content-type') ?? '';
-  if (!contentType.toLowerCase().includes('text/html')) {
-    throw new Error(`Expected text/html Content-Type from ${url}, received "${contentType}".`);
+  if (!contentType.toLowerCase().includes(expectedContentType)) {
+    throw new Error(`Expected ${expectedContentType} Content-Type from ${url}, received "${contentType}".`);
   }
 
-  const body = await response.text();
-  assertScriptFreeProjectHtml(body, `HTTP response from ${url}`, marker);
+  if (requireSecurityHeaders) {
+    assertHostingResponseHeaders(response.headers, `HTTP response from ${url}`, {
+      requireQrRobots,
+      forbidQrRobots,
+    });
+  }
+
+  return {
+    headers: response.headers,
+    body: await response.text(),
+  };
+}
+
+/**
+ * Fetches a local Hosting route and verifies HTTP 200, HTML type, SC-15 headers, marker, and script-free body.
+ */
+export async function assertHostingHttpResponse({
+  url,
+  marker = PROJECT_MARKER,
+  fetchImpl = fetch,
+  requireSecurityHeaders = false,
+  requireQrRobots = false,
+  forbidQrRobots = false,
+  validatePrivacy = false,
+}) {
+  const { body } = await fetchVerifiedHostingResource({
+    url,
+    expectedContentType: 'text/html',
+    fetchImpl,
+    requireSecurityHeaders,
+    requireQrRobots,
+    forbidQrRobots,
+  });
+
+  if (validatePrivacy) {
+    assertPrivacyPolicyHtml(body, `HTTP response from ${url}`);
+  } else {
+    assertScriptFreeProjectHtml(body, `HTTP response from ${url}`, marker);
+  }
+  return body;
+}
+
+/**
+ * Fetches a local Hosting CSS asset and verifies HTTP 200, text/css type, SC-15 headers, and static CSS safety.
+ */
+export async function assertHostingCssHttpResponse({
+  url,
+  fetchImpl = fetch,
+  requireSecurityHeaders = false,
+}) {
+  const { body } = await fetchVerifiedHostingResource({
+    url,
+    expectedContentType: 'text/css',
+    fetchImpl,
+    requireSecurityHeaders,
+  });
+  assertSafeStaticCss(body, `HTTP response from ${url}`);
   return body;
 }
 

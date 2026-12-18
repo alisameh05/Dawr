@@ -1,15 +1,30 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>DAWR (دور) — Hosting Scaffold</title>
+    <title>DAWR (دور) — Privacy Site</title>
+    <link rel="stylesheet" href="/styles.css" />
   </head>
   <body>
-    <main>
-      <h1>DAWR (دور)</h1>
-      <p>Local static Firebase Hosting placeholder for SPEC-1.1.3 verification.</p>
-      <p>Full bilingual Privacy Policy and /q/* fallback pages arrive in SPEC-1.3.</p>
-    </main>
+    <div class="page">
+      <header class="site-header">
+        <h1 class="brand">DAWR (دور)</h1>
+        <nav class="lang-nav" aria-label="Primary navigation">
+          <a class="lang-link" href="/privacy#ar" lang="ar" dir="rtl">سياسة الخصوصية (العربية)</a>
+          <a class="lang-link" href="/privacy#en" lang="en" dir="ltr">Privacy Policy (English)</a>
+        </nav>
+      </header>
+      <main class="policy-stack">
+        <section class="policy-card" lang="ar" dir="rtl">
+          <h2>مرحباً بك في دور (DAWR)</h2>
+          <p>موقع ثابت بالكامل دون أي سكربتات أو ملفات تعريف ارتباط. يمكنك الاطلاع على <a class="inline-link" href="/privacy#ar">سياسة الخصوصية</a> بالعربية.</p>
+        </section>
+        <section class="policy-card" lang="en" dir="ltr">
+          <h2>Welcome to DAWR</h2>
+          <p>Static bilingual Hosting site with zero scripts, cookies, or tracking. Read the <a class="inline-link" href="/privacy#en">Privacy Policy</a> in English.</p>
+        </section>
+      </main>
+    </div>
   </body>
 </html>
