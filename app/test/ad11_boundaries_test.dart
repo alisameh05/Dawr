@@ -2,6 +2,28 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
+final RegExp _directivePattern = RegExp(
+  r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''',
+  multiLine: true,
+);
+
+List<({String path, String uri})> _collectDirectives() {
+  final results = <({String path, String uri})>[];
+  final dartFiles = Directory('lib')
+      .listSync(recursive: true)
+      .whereType<File>()
+      .where((file) => file.path.endsWith('.dart'));
+
+  for (final file in dartFiles) {
+    final normalized = file.path.replaceAll('\\', '/');
+    final content = file.readAsStringSync();
+    for (final match in _directivePattern.allMatches(content)) {
+      results.add((path: normalized, uri: match.group(1)!));
+    }
+  }
+  return results;
+}
+
 void main() {
   const features = <String>[
     'auth',
@@ -12,11 +34,6 @@ void main() {
     'reviews',
     'settings',
   ];
-
-  final importPattern = RegExp(
-    r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''',
-    multiLine: true,
-  );
 
   test('AD-11 feature-first directory structure and public barrels exist', () {
     expect(Directory('lib/core').existsSync(), isTrue);
@@ -38,73 +55,68 @@ void main() {
     }
   });
 
-  test('domain layers do not import Flutter UI or Firebase SDKs', () {
-    final dartFiles = Directory('lib')
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((file) => file.path.endsWith('.dart'));
+  test('domain layers do not import Flutter UI, Firebase, or UI core', () {
+    for (final entry in _collectDirectives()) {
+      if (!entry.path.contains('/domain/')) continue;
 
-    for (final file in dartFiles) {
-      final normalized = file.path.replaceAll('\\', '/');
-      final isDomainFile = normalized.contains('/domain/');
-      if (!isDomainFile) continue;
-
-      final content = file.readAsStringSync();
-      for (final match in importPattern.allMatches(content)) {
-        final uri = match.group(1)!;
-        expect(
-          uri.startsWith('package:flutter/'),
-          isFalse,
-          reason: '$normalized must not import Flutter UI ($uri)',
-        );
-        expect(
-          uri.startsWith('package:firebase_') ||
-              uri.startsWith('package:cloud_firestore'),
-          isFalse,
-          reason: '$normalized must not import Firebase SDKs ($uri)',
-        );
-      }
+      final uri = entry.uri;
+      expect(
+        uri.startsWith('package:flutter/') || uri == 'dart:ui',
+        isFalse,
+        reason: '${entry.path} must not import Flutter UI ($uri)',
+      );
+      expect(
+        uri.startsWith('package:firebase_') ||
+            uri.startsWith('package:cloud_firestore') ||
+            uri.startsWith('package:cloud_functions'),
+        isFalse,
+        reason: '${entry.path} must not import Firebase SDKs ($uri)',
+      );
+      expect(
+        uri == 'package:dawr/core/core.dart' ||
+            uri.startsWith('package:dawr/core/presentation/'),
+        isFalse,
+        reason:
+            '${entry.path} must import pure Dart core/domain modules rather than Flutter-coupled $uri',
+      );
     }
   });
 
-  test('features do not import private layers of other features or relative escapes', () {
+  test('cross-module imports respect public barrels, core isolation, and package URIs', () {
     final privateFeatureImport = RegExp(
       r'^package:dawr/features/([^/]+)/(?:data|domain|presentation)/',
     );
 
-    final dartFiles = Directory('lib')
-        .listSync(recursive: true)
-        .whereType<File>()
-        .where((file) => file.path.endsWith('.dart'));
+    for (final entry in _collectDirectives()) {
+      final uri = entry.uri;
+      expect(
+        uri.startsWith('.'),
+        isFalse,
+        reason:
+            '${entry.path} must use package:dawr/... imports instead of relative "$uri"',
+      );
 
-    for (final file in dartFiles) {
-      final normalized = file.path.replaceAll('\\', '/');
-      final content = file.readAsStringSync();
-
-      for (final match in importPattern.allMatches(content)) {
-        final uri = match.group(1)!;
+      if (entry.path.startsWith('lib/core/')) {
         expect(
-          uri.startsWith('.'),
+          uri.startsWith('package:dawr/features/'),
           isFalse,
           reason:
-              '$normalized must use package:dawr/... imports instead of relative "$uri"',
+              '${entry.path} in core must not depend on feature module "$uri"',
         );
+      }
 
-        final featurePrefixMatch = RegExp(r'lib/features/([^/]+)/')
-            .firstMatch(normalized);
-        if (featurePrefixMatch != null) {
-          final currentFeature = featurePrefixMatch.group(1)!;
-          final targetMatch = privateFeatureImport.firstMatch(uri);
-          if (targetMatch != null) {
-            final targetFeature = targetMatch.group(1)!;
-            expect(
-              targetFeature,
-              equals(currentFeature),
-              reason:
-                  '$normalized must import package:dawr/features/$targetFeature/$targetFeature.dart instead of private layer "$uri"',
-            );
-          }
-        }
+      final featurePrefixMatch = RegExp(r'lib/features/([^/]+)/')
+          .firstMatch(entry.path);
+      final targetMatch = privateFeatureImport.firstMatch(uri);
+      if (targetMatch != null) {
+        final targetFeature = targetMatch.group(1)!;
+        final currentFeature = featurePrefixMatch?.group(1);
+        expect(
+          currentFeature,
+          equals(targetFeature),
+          reason:
+              '${entry.path} must import package:dawr/features/$targetFeature/$targetFeature.dart instead of private layer "$uri"',
+        );
       }
     }
   });

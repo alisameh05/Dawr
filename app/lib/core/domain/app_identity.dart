@@ -7,7 +7,4 @@ abstract final class AppIdentity {
 
   /// Arabic brand name shown on the launch surface.
   static const String arabicName = 'دور';
-
-  /// Concise baseline subtitle for the pre-feature scaffold.
-  static const String baselineSubtitle = 'Virtual Queue Management';
 }

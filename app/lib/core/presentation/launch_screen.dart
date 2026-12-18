@@ -6,6 +6,8 @@ import 'package:flutter/material.dart';
 class LaunchScreen extends StatelessWidget {
   const LaunchScreen({super.key});
 
+  static const String _baselineSubtitle = 'Virtual Queue Management';
+
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
@@ -32,7 +34,7 @@ class LaunchScreen extends StatelessWidget {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  AppIdentity.baselineSubtitle,
+                  _baselineSubtitle,
                   style: textTheme.bodyLarge,
                   textAlign: TextAlign.center,
                 ),

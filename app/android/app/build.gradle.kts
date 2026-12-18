@@ -15,7 +15,6 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.dawr.dawr"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -32,8 +31,10 @@ android {
 
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
+            // SC-14 / GW-10: Enable R8 code and resource shrinking for release builds.
+            isMinifyEnabled = true
+            isShrinkResources = true
+            // Release .jks signing via key.properties is wired in its owning ticket (SPEC-4.1 / GW-10).
             signingConfig = signingConfigs.getByName("debug")
         }
     }
