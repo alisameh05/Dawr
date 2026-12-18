@@ -2,21 +2,48 @@ rules_version = '2';
 
 // DAWR (دور) Cloud Firestore Access Rules.
 //
-// SPEC-1.2.1 baseline (SC-04..SC-06, DR-20, AD-01):
+// SPEC-1.2 baseline (SC-04..SC-06, DR-20, AD-01, AD-05):
 // - Default deny for every unmatched path and nested subcollection.
 // - Zero direct client writes (`create`, `update`, `delete`) across DB-01..DB-15;
 //   all mutations execute server-side through the Command API and workers.
 // - Server-only collections (DB-02, DB-06, DB-08, DB-11, DB-14, DB-15) permanently
 //   deny all client get and list access.
-// - Collections with scoped client read surfaces (DB-01, DB-09) allow
-//   identity-only single-document get per SPEC-1.2.3 (list remains denied).
-// - Remaining client-readable collections (DB-03..DB-05, DB-07, DB-10, DB-12, DB-13)
-//   remain closed until SPEC-1.2.4..SPEC-1.2.5 add their explicit role/tenancy rules.
+// - Identity-only collections (DB-01, DB-09) allow single-document get per
+//   SPEC-1.2.3 (list remains denied).
+// - Service Provider collections (DB-03..DB-05, DB-07, DB-13) enforce live
+//   role-claim, ownership, membership, and assignment read rules (SPEC-1.2.4).
+// - Remaining client-readable collections (DB-10, DB-12) remain closed until
+//   SPEC-1.2.5 adds their explicit role/tenancy rules.
 service cloud.firestore {
   match /databases/{database}/documents {
     // Identity-only baseline helper (SC-05); kept distinct from role/tenancy helpers.
     function isAuthenticated() {
       return request.auth != null;
+    }
+
+    function hasRole(role) {
+      return isAuthenticated() && request.auth.token.get('role', '') == role;
+    }
+
+    function isServiceProvider() {
+      return hasRole('service_provider');
+    }
+
+    function isActiveOrgAdmin(orgId) {
+      return orgId is string
+        && exists(/databases/$(database)/documents/organizations/$(orgId))
+        && get(/databases/$(database)/documents/organizations/$(orgId)).data.deletedAt == null
+        && get(/databases/$(database)/documents/organizations/$(orgId)).data.adminUid == request.auth.uid;
+    }
+
+    function isOrgStaffMember(orgId) {
+      return orgId is string
+        && exists(/databases/$(database)/documents/staffMembers/$(orgId + '_' + request.auth.uid));
+    }
+
+    function isAssignedUnarchivedQueueStaff() {
+      return resource.data.archived == false
+        && request.auth.uid in resource.data.assignedStaffUids;
     }
 
     // DB-01: User profiles (API-22, QR-01, SC-05).
@@ -32,21 +59,33 @@ service cloud.firestore {
       allow get, list, create, update, delete: if false;
     }
 
-    // DB-03: Organizations (read grant added in SPEC-1.2.4)
+    // DB-03: Organizations (SPEC-1.2.4, API-25, SC-04..SC-05, AD-05)
     match /organizations/{orgId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && resource != null
+        && resource.data.deletedAt == null
+        && (resource.data.adminUid == request.auth.uid || isOrgStaffMember(orgId));
+      allow list: if false;
       allow create, update, delete: if false;
     }
 
-    // DB-04: Staff memberships (read grant added in SPEC-1.2.4)
+    // DB-04: Staff memberships (SPEC-1.2.4, API-26, SC-04..SC-05, AD-05)
     match /staffMembers/{docId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && resource != null
+        && (resource.data.uid == request.auth.uid || isActiveOrgAdmin(resource.data.orgId));
+      allow list: if isServiceProvider()
+        && isActiveOrgAdmin(resource.data.orgId);
       allow create, update, delete: if false;
     }
 
-    // DB-05: Staff invitations (read grant added in SPEC-1.2.4)
+    // DB-05: Staff invitations (SPEC-1.2.4, API-26, SC-05..SC-06, AD-05)
     match /staffInvites/{inviteId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && resource != null
+        && isActiveOrgAdmin(resource.data.orgId);
+      allow list: if isServiceProvider()
+        && isActiveOrgAdmin(resource.data.orgId);
       allow create, update, delete: if false;
     }
 
@@ -55,9 +94,14 @@ service cloud.firestore {
       allow get, list, create, update, delete: if false;
     }
 
-    // DB-07: Queues (read grant added in SPEC-1.2.4)
+    // DB-07: Queues (SPEC-1.2.4, API-25, QR-13..QR-15, SC-04..SC-05, AD-05, DR-20)
+    // Evaluate the zero-lookup Staff predicate first so QR-15 needs zero extra lookups.
     match /queues/{queueId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && resource != null
+        && (isAssignedUnarchivedQueueStaff() || isActiveOrgAdmin(resource.data.orgId));
+      allow list: if isServiceProvider()
+        && (isAssignedUnarchivedQueueStaff() || isActiveOrgAdmin(resource.data.orgId));
       allow create, update, delete: if false;
     }
 
@@ -91,9 +135,13 @@ service cloud.firestore {
       allow create, update, delete: if false;
     }
 
-    // DB-13: Private post-service Reviews (read grant added in SPEC-1.2.4)
+    // DB-13: Private post-service Reviews (SPEC-1.2.4, API-30, SC-05..SC-06, DR-20)
     match /reviews/{reviewId} {
-      allow get, list: if false;
+      allow get: if isServiceProvider()
+        && resource != null
+        && isActiveOrgAdmin(resource.data.orgId);
+      allow list: if isServiceProvider()
+        && isActiveOrgAdmin(resource.data.orgId);
       allow create, update, delete: if false;
     }
 
