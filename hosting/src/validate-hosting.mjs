@@ -192,16 +192,28 @@ function assertViewportAndStylesheet(html, sourceLabel) {
 }
 
 /**
+ * Extracts required Arabic RTL and English LTR sections from bilingual static Hosting HTML.
+ */
+function extractBilingualSections(html, sourceLabel) {
+  const arabicText = extractSectionTextByLangDir(html, 'ar', 'rtl');
+  if (!arabicText || !/[\u0600-\u06FF]/.test(arabicText)) {
+    throw new Error(`${sourceLabel} is missing an Arabic RTL section (lang="ar" dir="rtl").`);
+  }
+  const englishText = extractSectionTextByLangDir(html, 'en', 'ltr');
+  if (!englishText) {
+    throw new Error(`${sourceLabel} is missing an English LTR section (lang="en" dir="ltr").`);
+  }
+  return { arabicText, englishText };
+}
+
+/**
  * Verifies /privacy HTML serves Arabic RTL and English LTR disclosures distinguishing 24h erasure vs 30d backups.
  */
 export function assertPrivacyPolicyHtml(html, sourceLabel) {
   assertScriptFreeProjectHtml(html, sourceLabel, PROJECT_MARKER);
   assertViewportAndStylesheet(html, sourceLabel);
 
-  const arabicText = extractSectionTextByLangDir(html, 'ar', 'rtl');
-  if (!arabicText || !/[\u0600-\u06FF]/.test(arabicText)) {
-    throw new Error(`${sourceLabel} is missing an Arabic RTL section (lang="ar" dir="rtl").`);
-  }
+  const { arabicText, englishText } = extractBilingualSections(html, sourceLabel);
   if (!/\b24\b/.test(arabicText) || !/ساعة/.test(arabicText) || !/(محو|حذف)/.test(arabicText)) {
     throw new Error(
       `${sourceLabel} Arabic RTL section must disclose live PII erasure within 24 hours.`,
@@ -213,10 +225,6 @@ export function assertPrivacyPolicyHtml(html, sourceLabel) {
     );
   }
 
-  const englishText = extractSectionTextByLangDir(html, 'en', 'ltr');
-  if (!englishText) {
-    throw new Error(`${sourceLabel} is missing an English LTR section (lang="en" dir="ltr").`);
-  }
   if (!/\b24\s*hours?\b/i.test(englishText) || !/(erased|erasure|deleted)/i.test(englishText)) {
     throw new Error(
       `${sourceLabel} English LTR section must disclose live PII erasure within 24 hours.`,
@@ -256,19 +264,7 @@ export function assertQrFallbackHtml(html, sourceLabel, { forbiddenCode } = {}) 
   assertScriptFreeProjectHtml(html, sourceLabel, PROJECT_MARKER);
   assertViewportAndStylesheet(html, sourceLabel);
 
-  if (forbiddenCode) {
-    const normalizedCode = String(forbiddenCode).trim().toLowerCase();
-    if (normalizedCode && html.toLowerCase().includes(normalizedCode)) {
-      throw new Error(
-        `${sourceLabel} must not disclose or forward the scanned code "${forbiddenCode}".`,
-      );
-    }
-  }
-
-  const arabicText = extractSectionTextByLangDir(html, 'ar', 'rtl');
-  if (!arabicText || !/[\u0600-\u06FF]/.test(arabicText)) {
-    throw new Error(`${sourceLabel} is missing an Arabic RTL section (lang="ar" dir="rtl").`);
-  }
+  const { arabicText, englishText } = extractBilingualSections(html, sourceLabel);
   if (!/(امسح|مسح)/.test(arabicText) || !/QR/i.test(arabicText) || !/دور/.test(arabicText)) {
     throw new Error(
       `${sourceLabel} Arabic RTL section must instruct visitors to scan the QR code inside Dawr.`,
@@ -280,10 +276,6 @@ export function assertQrFallbackHtml(html, sourceLabel, { forbiddenCode } = {}) 
     );
   }
 
-  const englishText = extractSectionTextByLangDir(html, 'en', 'ltr');
-  if (!englishText) {
-    throw new Error(`${sourceLabel} is missing an English LTR section (lang="en" dir="ltr").`);
-  }
   if (!/\bscan\b/i.test(englishText) || !/\bqr\b/i.test(englishText) || !/\bdawr\b/i.test(englishText)) {
     throw new Error(
       `${sourceLabel} English LTR section must instruct visitors to scan the QR code inside Dawr.`,
@@ -299,14 +291,29 @@ export function assertQrFallbackHtml(html, sourceLabel, { forbiddenCode } = {}) 
   }
 
   const hrefs = extractAnchorHrefs(html);
+  if (forbiddenCode) {
+    const normalizedCode = String(forbiddenCode).trim().toLowerCase();
+    const visibleBodyLower = extractVisibleBodyText(html).toLowerCase();
+    const leakedInBody = Boolean(normalizedCode) && visibleBodyLower.includes(normalizedCode);
+    const leakedInHref =
+      Boolean(normalizedCode) && hrefs.some((href) => href.toLowerCase().includes(normalizedCode));
+    if (leakedInBody || leakedInHref) {
+      throw new Error(
+        `${sourceLabel} must not disclose or forward the scanned code "${forbiddenCode}".`,
+      );
+    }
+  }
+
   let hasApprovedInstallLink = false;
   for (const href of hrefs) {
     if (href === APPROVED_INSTALL_URL) {
       hasApprovedInstallLink = true;
       continue;
     }
-    if (href.startsWith('#') || (href.startsWith('/') && !href.startsWith('//'))) {
-      if (href.includes('?') || href === '/q' || href.startsWith('/q/')) {
+    const isSafeRelative =
+      href.startsWith('#') || (href.startsWith('/') && !href.startsWith('//') && !href.includes('\\'));
+    if (isSafeRelative) {
+      if (href.includes('?') || /^\/q(?:$|[/?#])/i.test(href)) {
         throw new Error(
           `${sourceLabel} contains disallowed QR or query link destination "${href}".`,
         );
@@ -381,20 +388,35 @@ function globToRegExp(globPattern) {
 }
 
 /**
- * Matches a firebase.json header rule against a normalized POSIX route path (e.g., "/", "/privacy", "/q/TEST99").
+ * Matches a firebase.json source/regex rule against a normalized POSIX route path (e.g., "/", "/privacy", "/q/TEST99").
  */
-function headerRuleMatchesPath(rule, posixPath) {
-  if (typeof rule.source === 'string') {
+function ruleMatchesPath(
+  rule,
+  posixPath,
+  { allowQrWildcardAlias = false, contextLabel = 'firebase.json rule' } = {},
+) {
+  if (!rule || typeof rule !== 'object') {
+    return false;
+  }
+  const hasSource = typeof rule.source === 'string' && rule.source.trim().length > 0;
+  const hasRegex = typeof rule.regex === 'string' && rule.regex.trim().length > 0;
+  if (hasSource === hasRegex) {
+    return false;
+  }
+  if (hasSource) {
     const src = rule.source.trim();
-    if (src === '/q/**') {
+    if (allowQrWildcardAlias && src === '/q/**') {
       return posixPath === '/q' || posixPath.startsWith('/q/');
     }
     return globToRegExp(src).test(posixPath);
   }
-  if (typeof rule.regex === 'string') {
-    return new RegExp(rule.regex.trim(), 'u').test(posixPath);
+  const pattern = rule.regex.trim();
+  try {
+    return new RegExp(pattern, 'u').test(posixPath);
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    throw new Error(`Invalid regex "${pattern}" in ${contextLabel}: ${detail}`);
   }
-  return false;
 }
 
 /**
@@ -460,7 +482,12 @@ export function assertHostingHeadersConfig(headersConfig) {
   const resolveEffectiveHeaders = (routePath) => {
     const merged = new Map();
     for (const entry of normalizedRules) {
-      if (headerRuleMatchesPath(entry.rule, routePath)) {
+      if (
+        ruleMatchesPath(entry.rule, routePath, {
+          allowQrWildcardAlias: true,
+          contextLabel: 'firebase.json hosting.headers',
+        })
+      ) {
         for (const [k, v] of entry.headerMap.entries()) {
           merged.set(k, v);
         }
@@ -510,20 +537,18 @@ export function assertHostingRewritesConfig(rewritesConfig) {
 
   const resolveDestination = (routePath) => {
     for (const rule of rewritesConfig) {
-      if (!rule || typeof rule !== 'object' || typeof rule.destination !== 'string') {
+      if (
+        !ruleMatchesPath(rule, routePath, {
+          allowQrWildcardAlias: false,
+          contextLabel: 'firebase.json hosting.rewrites',
+        })
+      ) {
         continue;
       }
-      const hasSource = typeof rule.source === 'string' && rule.source.trim().length > 0;
-      const hasRegex = typeof rule.regex === 'string' && rule.regex.trim().length > 0;
-      if (hasSource === hasRegex) {
-        continue;
+      if (typeof rule.destination !== 'string' || rule.destination.trim().length === 0) {
+        return rule.function ? '<function>' : rule.run ? '<run>' : '<non-destination>';
       }
-      const matched = hasSource
-        ? globToRegExp(rule.source.trim()).test(routePath)
-        : new RegExp(rule.regex.trim(), 'u').test(routePath);
-      if (matched) {
-        return rule.destination.trim();
-      }
+      return rule.destination.trim();
     }
     return null;
   };
@@ -708,12 +733,13 @@ export async function assertHostingHttpResponse({
   fetchImpl = fetch,
   requireSecurityHeaders = false,
   robotsPolicy = 'ignore',
-  validatePrivacy = false,
-  validateQr = false,
+  pageType = 'default',
   forbiddenCode = undefined,
 }) {
-  if (validatePrivacy && validateQr) {
-    throw new Error('validatePrivacy and validateQr cannot both be enabled on the same route.');
+  if (!['default', 'privacy', 'qr'].includes(pageType)) {
+    throw new Error(
+      `Unsupported pageType "${pageType}". Expected "default", "privacy", or "qr".`,
+    );
   }
 
   const { body } = await fetchVerifiedHostingResource({
@@ -724,9 +750,9 @@ export async function assertHostingHttpResponse({
     robotsPolicy,
   });
 
-  if (validatePrivacy) {
+  if (pageType === 'privacy') {
     assertPrivacyPolicyHtml(body, `HTTP response from ${url}`);
-  } else if (validateQr) {
+  } else if (pageType === 'qr') {
     assertQrFallbackHtml(body, `HTTP response from ${url}`, { forbiddenCode });
   } else {
     assertScriptFreeProjectHtml(body, `HTTP response from ${url}`, marker);

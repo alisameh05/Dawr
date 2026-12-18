@@ -30,7 +30,7 @@ async function main() {
     url: `${baseUrl}/privacy`,
     requireSecurityHeaders: true,
     robotsPolicy: 'forbid',
-    validatePrivacy: true,
+    pageType: 'privacy',
   });
 
   const cssBody = await assertHostingCssHttpResponse({
@@ -53,7 +53,7 @@ async function main() {
       url: `${baseUrl}${path}`,
       requireSecurityHeaders: true,
       robotsPolicy: 'require',
-      validateQr: true,
+      pageType: 'qr',
       forbiddenCode: code,
     });
     if (baselineQrBody === null) {

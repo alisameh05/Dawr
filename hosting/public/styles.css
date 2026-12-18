@@ -8,6 +8,7 @@
   --text-body: #484848;
   --text-muted: #595959;
   --accent: #c81e45;
+  --accent-pressed: #a61738;
   --accent-soft: #fff1f3;
   --radius-card: 16px;
   --radius-pill: 999px;
@@ -158,7 +159,7 @@ body {
 
 .cta-link:hover,
 .cta-link:focus-visible {
-  background-color: #a61738;
+  background-color: var(--accent-pressed);
   outline: 2px solid var(--text-heading);
   outline-offset: 2px;
 }

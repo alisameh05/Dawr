@@ -676,7 +676,7 @@ test('HTTP verifier validates bilingual /privacy responses and rejects missing h
       const body = await assertHostingHttpResponse({
         url,
         requireSecurityHeaders: true,
-        validatePrivacy: true,
+        pageType: 'privacy',
       });
       assert.ok(body.includes('dir="rtl"'));
       assert.ok(body.includes('dir="ltr"'));
@@ -690,7 +690,7 @@ test('HTTP verifier validates bilingual /privacy responses and rejects missing h
     },
     async (url) => {
       await assert.rejects(
-        () => assertHostingHttpResponse({ url, requireSecurityHeaders: true, validatePrivacy: true }),
+        () => assertHostingHttpResponse({ url, requireSecurityHeaders: true, pageType: 'privacy' }),
         /script-free/i,
       );
     },
@@ -705,7 +705,7 @@ test('HTTP verifier validates bilingual /privacy responses and rejects missing h
     },
     async (url) => {
       await assert.rejects(
-        () => assertHostingHttpResponse({ url, requireSecurityHeaders: true, validatePrivacy: true }),
+        () => assertHostingHttpResponse({ url, requireSecurityHeaders: true, pageType: 'privacy' }),
         /Content-Security-Policy/i,
       );
     },
@@ -726,7 +726,7 @@ test('HTTP verifier validates bilingual /privacy responses and rejects missing h
             url,
             requireSecurityHeaders: true,
             robotsPolicy: 'forbid',
-            validatePrivacy: true,
+            pageType: 'privacy',
           }),
         /X-Robots-Tag/i,
       );
@@ -875,6 +875,30 @@ test('validates /q/* rewrites, bilingual QR fallback page, and rejects missing Q
     },
   );
 
+  // Higher-precedence non-destination rewrite fails instead of falling through
+  withTempWorkspace(
+    makeHostingFiles({
+      'firebase.json': JSON.stringify({
+        hosting: {
+          public: 'hosting/public',
+          cleanUrls: true,
+          rewrites: [
+            { source: '/q/**', function: 'dynamicQrLookup' },
+            ...VALID_QR_REWRITES,
+          ],
+          headers: VALID_HOSTING_HEADERS,
+        },
+        emulators: { hosting: { host: '127.0.0.1', port: 5000 } },
+      }),
+    }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /rewrite|<function>/i,
+      );
+    },
+  );
+
   // Script injection in q/index.html fails
   const scriptedQr = VALID_QR_HTML.replace('</body>', '<script>fetch("/api")</script></body>');
   withTempWorkspace(
@@ -883,6 +907,21 @@ test('validates /q/* rewrites, bilingual QR fallback page, and rejects missing Q
       assert.throws(
         () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
         /script-free/i,
+      );
+    },
+  );
+
+  // Disallowed /q#frag link fails
+  const qrFragLink = VALID_QR_HTML.replace(
+    '</body>',
+    '<a href="/q#leak">retry</a></body>',
+  );
+  withTempWorkspace(
+    makeHostingFiles({ 'hosting/public/q/index.html': qrFragLink }),
+    (dir) => {
+      assert.throws(
+        () => validateHostingConfig({ repoRoot: dir, projectId: 'demo-dawr' }),
+        /disallowed QR/i,
       );
     },
   );
@@ -904,10 +943,27 @@ test('HTTP verifier validates bilingual /q/* responses and rejects missing QR pr
         url,
         requireSecurityHeaders: true,
         robotsPolicy: 'require',
-        validateQr: true,
+        pageType: 'qr',
         forbiddenCode: 'K7M4P9',
       });
       assert.ok(body.includes('https://github.com/alisameh05/Dawr/releases/latest'));
+    },
+  );
+
+  // Does not false-positive when a code shares characters with HTML tag names (e.g. <header> vs HEADER)
+  await withMockServer(
+    (_req, res) => {
+      res.writeHead(200, validQrHeaders);
+      res.end(VALID_QR_HTML.replace('<main>', '<header class="site-header"></header><main>'));
+    },
+    async (url) => {
+      await assertHostingHttpResponse({
+        url,
+        requireSecurityHeaders: true,
+        robotsPolicy: 'require',
+        pageType: 'qr',
+        forbiddenCode: 'HEADER',
+      });
     },
   );
 
@@ -924,7 +980,7 @@ test('HTTP verifier validates bilingual /q/* responses and rejects missing QR pr
             url,
             requireSecurityHeaders: true,
             robotsPolicy: 'require',
-            validateQr: true,
+            pageType: 'qr',
             forbiddenCode: 'K7M4P9',
           }),
         /disclose|forward|K7M4P9/i,
@@ -950,7 +1006,7 @@ test('HTTP verifier validates bilingual /q/* responses and rejects missing QR pr
             url,
             requireSecurityHeaders: true,
             robotsPolicy: 'require',
-            validateQr: true,
+            pageType: 'qr',
             forbiddenCode: 'N8T3Q6',
           }),
         /disclose|forward|unapproved link|N8T3Q6/i,
@@ -971,7 +1027,7 @@ test('HTTP verifier validates bilingual /q/* responses and rejects missing QR pr
             url,
             requireSecurityHeaders: true,
             robotsPolicy: 'require',
-            validateQr: true,
+            pageType: 'qr',
           }),
         /X-Robots-Tag/i,
       );
@@ -993,7 +1049,7 @@ test('HTTP verifier validates bilingual /q/* responses and rejects missing QR pr
             url,
             requireSecurityHeaders: true,
             robotsPolicy: 'require',
-            validateQr: true,
+            pageType: 'qr',
           }),
         /Referrer-Policy/i,
       );
