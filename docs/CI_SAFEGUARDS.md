@@ -39,6 +39,15 @@ All local checks require only Git and Node.js 22+ (plus `gitleaks` on `PATH` or 
    PR_BASE_REPO="alisameh05/Dawr" \
    node scripts/ci/check-pr-meta.mjs
    ```
+   On Windows PowerShell 5.1:
+   ```powershell
+   $env:PR_TITLE = 'chore(ci): add repository safeguards'
+   $env:PR_BASE_REF = 'develop'
+   $env:PR_HEAD_REF = 'chore/7-repository-safeguards'
+   $env:PR_HEAD_REPO = 'alisameh05/Dawr'
+   $env:PR_BASE_REPO = 'alisameh05/Dawr'
+   node scripts/ci/check-pr-meta.mjs
+   ```
 
 4. **Run `secret-scan` with Gitleaks (full repo + isolated synthetic fixture):**
    ```bash

@@ -68,6 +68,7 @@ test('force-tracked denied files fail with offending paths and never print file 
   const sentinelContent = 'DO_NOT_PRINT_THIS_SECRET_SENTINEL_998877';
   const deniedFixtures = [
     '.env',
+    '.envrc',
     'functions/.env.prod',
     'app/android/app/upload.jks',
     'release.keystore',
@@ -78,7 +79,9 @@ test('force-tracked denied files fail with offending paths and never print file 
     'dawr-prod-backup.json',
     'dawr-prod-20261218.bak.enc',
     '.firebase/hosting.cache',
+    'app/.dart_tool/package_config.json',
     'functions/lib/index.js',
+    'coverage/lcov.info',
   ];
 
   for (const deniedPath of deniedFixtures) {

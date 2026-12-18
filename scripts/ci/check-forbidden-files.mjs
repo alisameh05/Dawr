@@ -6,7 +6,7 @@ const FORBIDDEN_RULES = [
   {
     id: 'env-file',
     reason: 'Environment file (only .env.example may be tracked)',
-    test: (filePath, name) => /^\.env($|\.)/i.test(name) && name !== '.env.example',
+    test: (_filePath, name) => /^\.env/i.test(name) && name !== '.env.example',
   },
   {
     id: 'local-secret',
@@ -63,15 +63,23 @@ const FORBIDDEN_RULES = [
   },
   {
     id: 'generated-build-output',
-    reason: 'Generated package build output or dependency cache',
+    reason: 'Generated package build output, dependency cache, or test report',
     test: (filePath, name) =>
       /(^|\/)node_modules(\/|$)/i.test(filePath) ||
       /(^|\/)\.dart_tool(\/|$)/i.test(filePath) ||
+      /(^|\/)\.packages$/i.test(filePath) ||
+      /(^|\/)\.pub(-cache)?(\/|$)/i.test(filePath) ||
+      /^\.flutter-plugins(-dependencies)?$/i.test(name) ||
       /(^|\/)\.gradle(\/|$)/i.test(filePath) ||
-      /^app\/build(\/|$)/i.test(filePath) ||
+      /(^|\/)\.cxx(\/|$)/i.test(filePath) ||
+      /(^|\/)\.externalNativeBuild(\/|$)/i.test(filePath) ||
+      /(^|\/)build(\/|$)/i.test(filePath) ||
+      /^app\/android\/app\/(debug|profile|release)(\/|$)/i.test(filePath) ||
+      name === 'GeneratedPluginRegistrant.java' ||
       /^functions\/lib(\/|$)/i.test(filePath) ||
       /^scripts\/backup\/lib(\/|$)/i.test(filePath) ||
       /(^|\/)dist(\/|$)/i.test(filePath) ||
+      /(^|\/)(coverage|\.nyc_output|test-results)(\/|$)/i.test(filePath) ||
       /\.tsbuildinfo$/i.test(name) ||
       name === '.eslintcache',
   },

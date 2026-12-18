@@ -60,7 +60,7 @@ jobs:
             docs
             release
           requireScope: false
-          subjectPattern: "^(?![A-Z]).*[^.]$"
+          subjectPattern: "^[a-z0-9](?:.*[^.])?$"
           subjectPatternError: |
             The PR title summary "{subject}" must start with a lowercase letter or digit and must not end with a period.
 
@@ -118,8 +118,8 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Run .gitignore and forbidden-files fixture tests
-        run: node --test tests/ci/gitignore.test.mjs tests/ci/forbidden-files.test.mjs
+      - name: Run .gitignore, workflow trigger, and forbidden-files tests
+        run: node --test tests/ci/gitignore.test.mjs tests/ci/forbidden-files.test.mjs tests/ci/workflow-triggers.test.mjs
 
       - name: Check tracked files against forbidden patterns
         run: node scripts/ci/check-forbidden-files.mjs

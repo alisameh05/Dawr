@@ -30,7 +30,7 @@ export const MAX_TITLE_LENGTH = 72;
 const TITLE_PATTERN = new RegExp(
   `^(${ALLOWED_TYPES.join('|')})(?:\\((${ALLOWED_SCOPES.join('|')})\\))?: (.+)$`,
 );
-const HOTFIX_BRANCH_PATTERN = /^hotfix\/[a-z0-9][a-z0-9._-]*$/;
+const HOTFIX_BRANCH_PATTERN = /^hotfix\/[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
 /**
  * Validates a PR title against GW-04 Conventional Commits rules.

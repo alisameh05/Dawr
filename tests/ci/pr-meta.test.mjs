@@ -90,6 +90,8 @@ test('permits only develop or hotfix/* from the intended repository when targeti
   const validMainSources = [
     { headRef: 'develop', headRepo: 'alisameh05/Dawr' },
     { headRef: 'hotfix/42-fix-race', headRepo: 'alisameh05/Dawr' },
+    { headRef: 'hotfix/42-RTL-fix', headRepo: 'alisameh05/Dawr' },
+    { headRef: 'hotfix/auth/42', headRepo: 'alisameh05/Dawr' },
     { headRef: 'hotfix/revert-rules', headRepo: 'alisameh05/Dawr' },
   ];
 
