@@ -328,7 +328,7 @@ jobs:
       - name: Run Backup CLI tests
         run: npm run test:unit
 
-      - name: Run isolated Firestore emulator export tests
+      - name: Run isolated Firestore emulator export and restore tests
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ""
           FIREBASE_TOKEN: ""

@@ -1,6 +1,7 @@
 import type { BackupTarget } from "./collections";
 import { exportEncryptedSnapshot } from "./export";
 import { readHiddenPassphrase } from "./prompt";
+import { restoreEncryptedSnapshot } from "./restore";
 import { enforceSnapshotRetention } from "./retention";
 
 export const CLI_VERSION = "0.1.0";
@@ -14,6 +15,12 @@ export type CliCommand =
       readonly projectId?: string | undefined;
       readonly outDir?: string | undefined;
       readonly outFile?: string | undefined;
+    }
+  | {
+      readonly kind: "restore";
+      readonly target: BackupTarget;
+      readonly inFile: string;
+      readonly projectId?: string | undefined;
     }
   | {
       readonly kind: "rotate";
@@ -57,6 +64,7 @@ export function formatHelpText(): string {
     "  dawr-backup --help | -h       Show this help message and exit",
     "  dawr-backup --version | -v    Show CLI version and exit",
     "  dawr-backup export --target <staging|prod|emulator> [options]",
+    "  dawr-backup restore --target <staging|prod|emulator> --in <file> [options]",
     "  dawr-backup rotate --target <staging|prod|emulator> [options]",
     "",
     "Export options:",
@@ -64,6 +72,11 @@ export function formatHelpText(): string {
     "  --project <id>     Expected project ID (must be demo-* for emulator)",
     "  --out-dir <dir>    Directory outside the Git checkout (default: ~/dawr-backups)",
     "  --out <file>       Explicit archive path outside the Git checkout",
+    "",
+    "Restore options:",
+    "  --target <env>     Explicit environment target: staging, prod, or emulator",
+    "  --in <file>        Path to the encrypted backup archive to validate and restore",
+    "  --project <id>     Expected project ID (must be demo-* for emulator)",
     "",
     "Rotate options (standalone retention & 30-day expiry):",
     "  --target <env>     Explicit environment target: staging, prod, or emulator",
@@ -119,20 +132,24 @@ function consumeOptionValue(
   return { value: next, nextIndex: index + 1 };
 }
 
-function parseNamedOptions(
-  subcommand: "export" | "rotate",
-  args: readonly string[],
-  allowedValueFlags: readonly string[],
-):
+type ParsedSubcommandOptions<TFlag extends string> =
   | {
       readonly ok: true;
       readonly target: BackupTarget;
-      readonly values: Readonly<Record<string, string | undefined>>;
+      readonly values: Record<TFlag, string | undefined>;
     }
-  | { readonly ok: false; readonly message: string } {
-  const allowedSet = new Set(allowedValueFlags);
-  const values: Record<string, string | undefined> = {};
+  | { readonly ok: false; readonly message: string };
+
+function parseTargetSubcommandArgs<TFlag extends string>(
+  subcommand: "export" | "restore" | "rotate",
+  args: readonly string[],
+  allowedFlags: readonly TFlag[],
+): ParsedSubcommandOptions<TFlag> {
   let target: BackupTarget | undefined;
+  const allowedFlagSet = new Set<string>(allowedFlags);
+  const values = Object.fromEntries(
+    allowedFlags.map((flag) => [flag, undefined]),
+  ) as Record<TFlag, string | undefined>;
 
   for (let i = 0; i < args.length; i += 1) {
     const raw = args[i]!;
@@ -160,8 +177,9 @@ function parseNamedOptions(
       continue;
     }
 
-    if (allowedSet.has(flag)) {
-      if (values[flag] !== undefined) {
+    if (allowedFlagSet.has(flag)) {
+      const typedFlag = flag as TFlag;
+      if (values[typedFlag] !== undefined) {
         return { ok: false, message: `Duplicate "${flag}" option.` };
       }
       const consumed = consumeOptionValue(args, i, inlineValue);
@@ -169,7 +187,7 @@ function parseNamedOptions(
         return { ok: false, message: `Missing value for "${flag}".` };
       }
       i = consumed.nextIndex;
-      values[flag] = consumed.value;
+      values[typedFlag] = consumed.value;
       continue;
     }
 
@@ -190,7 +208,7 @@ function parseNamedOptions(
 }
 
 function parseExportArgs(args: readonly string[]): CliCommand {
-  const parsed = parseNamedOptions("export", args, [
+  const parsed = parseTargetSubcommandArgs("export", args, [
     "--project",
     "--out-dir",
     "--out",
@@ -220,8 +238,39 @@ function parseExportArgs(args: readonly string[]): CliCommand {
   };
 }
 
+function parseRestoreArgs(args: readonly string[]): CliCommand {
+  const parsed = parseTargetSubcommandArgs("restore", args, [
+    "--project",
+    "--in",
+  ]);
+  if (!parsed.ok) {
+    return { kind: "error", message: parsed.message };
+  }
+
+  const projectId = parsed.values["--project"];
+  const inFile = parsed.values["--in"];
+
+  if (inFile === undefined) {
+    return {
+      kind: "error",
+      message:
+        'Missing required "--in <file>" for "restore". Run "dawr-backup --help" to view supported options.',
+    };
+  }
+
+  return {
+    kind: "restore",
+    target: parsed.target,
+    inFile,
+    ...(projectId !== undefined ? { projectId } : {}),
+  };
+}
+
 function parseRotateArgs(args: readonly string[]): CliCommand {
-  const parsed = parseNamedOptions("rotate", args, ["--out-dir", "--dir"]);
+  const parsed = parseTargetSubcommandArgs("rotate", args, [
+    "--out-dir",
+    "--dir",
+  ]);
   if (!parsed.ok) {
     return { kind: "error", message: parsed.message };
   }
@@ -262,6 +311,10 @@ export function parseCliArgs(argv: readonly string[]): CliCommand {
     return parseExportArgs(rest);
   }
 
+  if (first === "restore") {
+    return parseRestoreArgs(rest);
+  }
+
   if (first === "rotate") {
     return parseRotateArgs(rest);
   }
@@ -300,6 +353,7 @@ export function runCli(argv: readonly string[], io: CliIo): number {
       io.writeOut(`dawr-backup v${CLI_VERSION}\n`);
       return 0;
     case "export":
+    case "restore":
     case "rotate":
       io.writeErr(
         `Error: "${parsed.kind}" is asynchronous; invoke runCliAsync or the compiled CLI binary.\n`,
@@ -312,7 +366,7 @@ export function runCli(argv: readonly string[], io: CliIo): number {
 }
 
 /**
- * Executes any Backup CLI command (including encrypted Firestore export and rotation) asynchronously.
+ * Executes any Backup CLI command (encrypted export, verified restore, and retention rotation) asynchronously.
  */
 export async function runCliAsync(
   argv: readonly string[],
@@ -365,6 +419,31 @@ export async function runCliAsync(
           );
         }
         io.writeOut(`${lines.join("\n")}\n`);
+        return 0;
+      }
+      case "restore": {
+        const summary = await restoreEncryptedSnapshot({
+          target: parsed.target,
+          inFile: parsed.inFile,
+          projectId: parsed.projectId,
+          env: io.env,
+          readPassphrase:
+            io.readPassphrase ??
+            (() =>
+              readHiddenPassphrase({
+                confirm: false,
+                validateLength: false,
+                promptLabel: "Enter decryption passphrase: ",
+              })),
+        });
+
+        const collectionCount = Object.keys(summary.collectionCounts).length;
+        io.writeOut(
+          [
+            `Restored ${summary.totalDocuments} document(s) across ${collectionCount} collections in ${summary.batchCount} batch(es) to ${summary.target} (${summary.projectId}).`,
+            `Archive: ${summary.archivePath}`,
+          ].join("\n") + "\n",
+        );
         return 0;
       }
     }

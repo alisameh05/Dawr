@@ -8,7 +8,7 @@ import type { EncodedFirestoreValue } from "./collections";
 
 const SENTINEL_KEY = "$dawrType";
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
+export function isPlainObject(value: unknown): value is Record<string, unknown> {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     return false;
   }
@@ -126,7 +126,7 @@ function decodeTaggedValue(
       const nanoseconds = record["nanoseconds"];
       if (
         typeof seconds !== "number" ||
-        !Number.isInteger(seconds) ||
+        !Number.isSafeInteger(seconds) ||
         typeof nanoseconds !== "number" ||
         !Number.isInteger(nanoseconds) ||
         nanoseconds < 0 ||
@@ -134,12 +134,25 @@ function decodeTaggedValue(
       ) {
         throw new Error("Invalid serialized Timestamp entry.");
       }
-      return new Timestamp(seconds, nanoseconds);
+      try {
+        return new Timestamp(seconds, nanoseconds);
+      } catch {
+        throw new Error("Invalid serialized Timestamp entry.");
+      }
     }
     case "geopoint": {
       const latitude = record["latitude"];
       const longitude = record["longitude"];
-      if (typeof latitude !== "number" || typeof longitude !== "number") {
+      if (
+        typeof latitude !== "number" ||
+        !Number.isFinite(latitude) ||
+        latitude < -90 ||
+        latitude > 90 ||
+        typeof longitude !== "number" ||
+        !Number.isFinite(longitude) ||
+        longitude < -180 ||
+        longitude > 180
+      ) {
         throw new Error("Invalid serialized GeoPoint entry.");
       }
       return new GeoPoint(latitude, longitude);
@@ -149,7 +162,11 @@ function decodeTaggedValue(
       if (typeof base64 !== "string") {
         throw new Error("Invalid serialized Bytes entry.");
       }
-      return Buffer.from(base64, "base64");
+      const decoded = Buffer.from(base64, "base64");
+      if (decoded.toString("base64") !== base64) {
+        throw new Error("Invalid serialized Bytes entry.");
+      }
+      return decoded;
     }
     case "number": {
       const raw = record["value"];
@@ -164,11 +181,19 @@ function decodeTaggedValue(
       if (typeof docPath !== "string" || docPath.length === 0) {
         throw new Error("Invalid serialized DocumentReference entry.");
       }
+      const segments = docPath.split("/");
+      if (
+        segments.length < 2 ||
+        segments.length % 2 !== 0 ||
+        segments.some((s) => s.length === 0 || s === "." || s === "..")
+      ) {
+        throw new Error("Invalid serialized DocumentReference entry.");
+      }
       return firestore ? firestore.doc(docPath) : { path: docPath };
     }
     case "escaped-map": {
       const inner = record["data"];
-      if (inner === null || typeof inner !== "object" || Array.isArray(inner)) {
+      if (!isPlainObject(inner)) {
         throw new Error("Invalid serialized escaped-map entry.");
       }
       return decodeDocumentData(
@@ -201,9 +226,16 @@ export function decodeFirestoreValue(
     return encoded.map((item) => decodeFirestoreValue(item, firestore));
   }
 
+  if (!isPlainObject(encoded)) {
+    throw new Error("Invalid serialized Firestore value.");
+  }
+
   const record = encoded as Record<string, EncodedFirestoreValue>;
-  const tag = record[SENTINEL_KEY];
-  if (typeof tag === "string") {
+  if (Object.prototype.hasOwnProperty.call(record, SENTINEL_KEY)) {
+    const tag = record[SENTINEL_KEY];
+    if (typeof tag !== "string") {
+      throw new Error("Invalid serialized Firestore value tag.");
+    }
     return decodeTaggedValue(record, tag, firestore);
   }
 
@@ -217,6 +249,9 @@ export function decodeDocumentData(
   encoded: Record<string, EncodedFirestoreValue>,
   firestore?: Firestore,
 ): Record<string, unknown> {
+  if (!isPlainObject(encoded)) {
+    throw new Error("Invalid serialized document data: expected a plain object.");
+  }
   const decoded: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(encoded)) {
     decoded[key] = decodeFirestoreValue(value, firestore);

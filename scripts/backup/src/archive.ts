@@ -2,13 +2,18 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readFileSync,
   realpathSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import type { BackupTarget } from "./collections";
-import type { EncryptedSnapshotEnvelope } from "./crypto";
+import {
+  parseEncryptedEnvelope,
+  type EncryptedSnapshotEnvelope,
+} from "./crypto";
 
 export interface ArchiveLocationOptions {
   readonly target: BackupTarget;
@@ -267,4 +272,30 @@ export function writeEncryptedArchive(
   chmodSync(destination, 0o600);
 
   return destination;
+}
+
+/**
+ * Reads and validates an encrypted archive envelope from disk without logging file contents.
+ */
+export function readEncryptedArchive(inFile: string): EncryptedSnapshotEnvelope {
+  const resolved = path.resolve(inFile);
+  if (!existsSync(resolved)) {
+    throw new Error(`Backup archive not found: ${resolved}`);
+  }
+  const stats = statSync(resolved);
+  if (!stats.isFile()) {
+    throw new Error(`Backup archive path is not a file: ${resolved}`);
+  }
+
+  const raw = readFileSync(resolved, "utf8");
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(
+      "Invalid archive file: corrupted or truncated JSON envelope.",
+    );
+  }
+
+  return parseEncryptedEnvelope(parsed);
 }

@@ -7,6 +7,7 @@ export {
   type SnapshotPayload,
 } from "./collections";
 export {
+  assertValidSnapshotPayload,
   AES_GCM_IV_LENGTH,
   AES_GCM_TAG_LENGTH,
   ENVELOPE_ALGORITHM,
@@ -31,6 +32,7 @@ export {
   buildArchiveFilename,
   discoverCheckoutRoots,
   parseManagedArchiveFilename,
+  readEncryptedArchive,
   resolveArchiveDestination,
   resolveTargetBackupDir,
   writeEncryptedArchive,
@@ -56,6 +58,16 @@ export {
   readHiddenPassphrase,
   type HiddenPromptOptions,
 } from "./prompt";
+export {
+  MAX_RESTORE_BATCH_SIZE,
+  prepareRestoreDocuments,
+  restoreEncryptedSnapshot,
+  restoreFirestoreSnapshot,
+  type DecodedRestoreDocument,
+  type RestoreEncryptedSummary,
+  type RestoreFirestoreSummary,
+  type RestoreSnapshotOptions,
+} from "./restore";
 export {
   MAX_RETAINED_SNAPSHOTS,
   MAX_RETENTION_DAYS,
