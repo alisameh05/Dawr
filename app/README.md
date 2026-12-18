@@ -1,0 +1,68 @@
+# DAWR Mobile App (`app/`)
+
+Flutter Android baseline for **DAWR (دور)**, structured per `AD-11` in [docs/ARCHITECTURE.md](../docs/ARCHITECTURE.md) and verified with the same local checks used by `app-ci` (`GW-05` in [docs/GIT_WORKFLOW.md](../docs/GIT_WORKFLOW.md)).
+
+## Tested Toolchain
+
+| Component | Tested Version / Requirement | Notes |
+| --- | --- | --- |
+| Flutter SDK | `3.47.5` (`channel stable`) | Flutter 3.x required (`TR-17`) |
+| Dart SDK | `3.13.4` (`sdk: ^3.13.4`) | Bundled with Flutter `3.47.5` |
+| Java JDK | Java 21 (`Temurin 21.0.13.1+2`) | Required to run Gradle `9.3.1` / AGP `9.1.0`; `JAVA_HOME` must point to JDK 21 |
+| Android SDK | `compileSdk` 36, `targetSdk` 36, `minSdk` 26 | `minSdk 26` targets Android 8.0+ (`TR-17`); tested with `platform-tools` `37.0.3`, `platforms;android-36`, `build-tools;36.0.0`, and `ndk;28.2.13676358` (space-free SDK path recommended) |
+
+## Setup on a Clean Checkout
+
+1. Install **Flutter 3.47.5+** (Dart 3.13.4+) and verify `flutter --version` and `dart --version`.
+2. Install **Java 21** (e.g., Eclipse Temurin 21) and set `JAVA_HOME` and `PATH` so `java -version` reports Java 21.
+3. Install the **Android SDK** (`platform-tools`, `platforms;android-36`, `build-tools;36.0.0`, and `ndk;28.2.13676358`) via Android Studio or Android SDK Command-Line Tools (`cmdline-tools/latest`) in a space-free directory, configure `ANDROID_HOME` (or `flutter config --android-sdk <path>`), and accept licenses:
+   ```bash
+   flutter doctor --android-licenses
+   ```
+4. No Firebase config (`google-services.json`, `firebase_options.dart`), cloud credentials, release `.jks` keystore (`key.properties`), or running backend is required to resolve dependencies, run tests, or build the Android debug APK.
+
+## Local Verification Sequence (`app-ci`)
+
+Run these commands from `app/` in order (each step must exit `0`):
+
+```bash
+cd app
+flutter pub get
+dart format --output=none --set-exit-if-changed .
+dart analyze --fatal-infos
+flutter test
+flutter build apk --debug
+```
+
+- **Debug APK artifact path:** `app/build/app/outputs/flutter-apk/app-debug.apk`
+- **Reproducibility:** `app/pubspec.lock` and the Gradle wrapper (`app/android/gradlew`, `app/android/gradlew.bat`, `app/android/gradle/wrapper/`) are committed. `app/android/local.properties` and `app/build/` remain gitignored.
+
+## Feature-First Architecture & `AD-11` Boundaries
+
+```text
+lib/
+├── main.dart                     # Thin entrypoint calling runApp(const DawrApp())
+├── app.dart                      # Root DawrApp widget
+├── core/
+│   ├── core.dart                 # Public core exports
+│   ├── data/                     # Shared data helpers (reserved for SPEC-3.1 / 4.1)
+│   ├── domain/                   # Pure Dart domain constants/logic (no Flutter/Firebase)
+│   └── presentation/             # Shared launch/shell widgets
+└── features/
+    ├── auth/                     # auth.dart + data/ domain/ presentation/
+    ├── organization/             # organization.dart + data/ domain/ presentation/
+    ├── queue_ops/                # queue_ops.dart + data/ domain/ presentation/
+    ├── customer_ticket/          # customer_ticket.dart + data/ domain/ presentation/
+    ├── analytics/                # analytics.dart + data/ domain/ presentation/
+    ├── reviews/                  # reviews.dart + data/ domain/ presentation/
+    └── settings/                 # settings.dart + data/ domain/ presentation/
+```
+
+### Boundary Enforcement: Tooling vs. Code Review
+
+| Boundary / Rule | Enforced By | How It Fails |
+| --- | --- | --- |
+| Formatting consistency | `dart format --output=none --set-exit-if-changed .` | Exits non-zero on any formatting drift |
+| Lint rules, strict types, unused code, `package:` imports (`always_use_package_imports`), external `src/` imports (`implementation_imports`) | `dart analyze --fatal-infos` + `analysis_options.yaml` (`package:flutter_lints/flutter.yaml`) | Exits non-zero on errors, warnings, and info diagnostics |
+| `domain/` free of `package:flutter/`, `package:firebase_*`, and `package:cloud_firestore`; cross-feature imports limited to `<feature>.dart` barrels or `core/`; no relative imports | `flutter test` (`test/ad11_boundaries_test.dart`) | Unit test fails on violating imports or missing feature barrels |
+| Zero direct Firestore write calls once FlutterFire is wired (`SPEC-4.1`), semantic layer separation (no UI logic in `domain/`, no business rules in `presentation/`), `core/` independence from feature internals, and keeping `main.dart` / `app.dart` thin | **Code review** (`AGENTS.md` / `AD-11`) + server-side `Access Rules` | Caught in PR review (and denied at runtime by Firestore rules) |
