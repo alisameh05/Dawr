@@ -1,0 +1,4 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- SC-14: Disable cleartext HTTP traffic in release builds (including API 26-27). -->
+    <application android:usesCleartextTraffic="false" />
+</manifest>
