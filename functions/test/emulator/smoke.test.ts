@@ -16,14 +16,6 @@ const SYNTHETIC_EMAIL = "scaffold-smoke@dawr.test";
 const SYNTHETIC_PASSWORD = "SmokeTestPassword123!";
 const DISPOSABLE_DOC_PATH = "scaffoldSmoke/probe";
 
-function splitHostPort(hostPort: string): { host: string; port: number } {
-  const idx = hostPort.lastIndexOf(":");
-  return {
-    host: hostPort.slice(0, idx),
-    port: Number(hostPort.slice(idx + 1)),
-  };
-}
-
 describe("Isolated Firebase Emulators round trip (Auth, Firestore, Functions)", () => {
   let emulatorEnv: IsolatedEmulatorEnv;
   let adminApp: App;
@@ -38,12 +30,11 @@ describe("Isolated Firebase Emulators round trip (Auth, Firestore, Functions)", 
       `smoke-admin-${Date.now()}`,
     );
 
-    const firestoreAddr = splitHostPort(emulatorEnv.firestoreHost);
     testEnv = await initializeTestEnvironment({
       projectId: emulatorEnv.projectId,
       firestore: {
-        host: firestoreAddr.host,
-        port: firestoreAddr.port,
+        host: emulatorEnv.firestore.host,
+        port: emulatorEnv.firestore.port,
         rules: fs.readFileSync(RULES_PATH, "utf8"),
       },
     });
@@ -90,7 +81,7 @@ describe("Isolated Firebase Emulators round trip (Auth, Firestore, Functions)", 
     await assertFails(authedClientDb.doc(DISPOSABLE_DOC_PATH).set({ blocked: true }));
 
     const signInResponse = await fetch(
-      `http://${emulatorEnv.authHost}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-emulator-key`,
+      `http://${emulatorEnv.auth.raw}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=fake-emulator-key`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -123,7 +114,7 @@ describe("Isolated Firebase Emulators round trip (Auth, Firestore, Functions)", 
     await adminDb.doc(DISPOSABLE_DOC_PATH).delete();
 
     // 5. Successful local Functions invocation in europe-west3 with synthetic Auth ID token.
-    const callableUrl = `http://${emulatorEnv.functionsHost}/${emulatorEnv.projectId}/europe-west3/health`;
+    const callableUrl = `http://${emulatorEnv.functions.raw}/${emulatorEnv.projectId}/europe-west3/health`;
     const fnResponse = await fetch(callableUrl, {
       method: "POST",
       headers: {

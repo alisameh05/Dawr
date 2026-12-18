@@ -17,9 +17,9 @@ describe("assertIsolatedEmulatorEnv", () => {
   it("accepts loopback emulator endpoints and an isolated demo-* project", () => {
     expect(assertIsolatedEmulatorEnv(makeValidEnv())).toEqual({
       projectId: "demo-dawr",
-      authHost: "127.0.0.1:9099",
-      firestoreHost: "127.0.0.1:8080",
-      functionsHost: "127.0.0.1:5001",
+      auth: { raw: "127.0.0.1:9099", host: "127.0.0.1", port: 9099 },
+      firestore: { raw: "127.0.0.1:8080", host: "127.0.0.1", port: 8080 },
+      functions: { raw: "127.0.0.1:5001", host: "127.0.0.1", port: 5001 },
     });
   });
 
@@ -45,7 +45,6 @@ describe("assertIsolatedEmulatorEnv", () => {
         makeValidEnv({
           FIREBASE_EMULATOR_HUB: undefined,
           FUNCTIONS_EMULATOR_HOST: undefined,
-          DAWR_FUNCTIONS_EMULATOR_HOST: undefined,
         }),
       ),
     ).toThrow(/FUNCTIONS_EMULATOR_HOST/);

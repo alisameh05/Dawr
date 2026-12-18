@@ -1,14 +1,20 @@
+export interface EmulatorEndpoint {
+  readonly raw: string;
+  readonly host: string;
+  readonly port: number;
+}
+
 export interface IsolatedEmulatorEnv {
   readonly projectId: string;
-  readonly authHost: string;
-  readonly firestoreHost: string;
-  readonly functionsHost: string;
+  readonly auth: EmulatorEndpoint;
+  readonly firestore: EmulatorEndpoint;
+  readonly functions: EmulatorEndpoint;
 }
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 const LIVE_PROJECTS = new Set(["dawr-staging", "dawr-prod"]);
 
-function parseHostPort(rawValue: string, envName: string): { host: string; port: number } {
+function parseHostPort(rawValue: string, envName: string): EmulatorEndpoint {
   const trimmed = rawValue.trim();
   const lastColon = trimmed.lastIndexOf(":");
   if (lastColon <= 0 || lastColon === trimmed.length - 1) {
@@ -26,7 +32,7 @@ function parseHostPort(rawValue: string, envName: string): { host: string; port:
     throw new Error(`${envName} has invalid port in "${rawValue}".`);
   }
 
-  return { host, port };
+  return { raw: trimmed, host, port };
 }
 
 function resolveProjectId(env: NodeJS.ProcessEnv): string {
@@ -69,7 +75,7 @@ export function assertIsolatedEmulatorEnv(
       "FIREBASE_AUTH_EMULATOR_HOST is missing. Run tests inside `firebase emulators:exec`.",
     );
   }
-  parseHostPort(authHostRaw, "FIREBASE_AUTH_EMULATOR_HOST");
+  const auth = parseHostPort(authHostRaw, "FIREBASE_AUTH_EMULATOR_HOST");
 
   const firestoreHostRaw = env["FIRESTORE_EMULATOR_HOST"]?.trim();
   if (!firestoreHostRaw) {
@@ -77,12 +83,10 @@ export function assertIsolatedEmulatorEnv(
       "FIRESTORE_EMULATOR_HOST is missing. Run tests inside `firebase emulators:exec`.",
     );
   }
-  parseHostPort(firestoreHostRaw, "FIRESTORE_EMULATOR_HOST");
+  const firestore = parseHostPort(firestoreHostRaw, "FIRESTORE_EMULATOR_HOST");
 
   const hubHostRaw = env["FIREBASE_EMULATOR_HUB"]?.trim();
-  const explicitFunctionsHost =
-    env["FUNCTIONS_EMULATOR_HOST"]?.trim() ||
-    env["DAWR_FUNCTIONS_EMULATOR_HOST"]?.trim();
+  const explicitFunctionsHost = env["FUNCTIONS_EMULATOR_HOST"]?.trim();
 
   if (!hubHostRaw && !explicitFunctionsHost) {
     throw new Error(
@@ -93,8 +97,10 @@ export function assertIsolatedEmulatorEnv(
     parseHostPort(hubHostRaw, "FIREBASE_EMULATOR_HUB");
   }
 
-  const functionsHostRaw = explicitFunctionsHost || "127.0.0.1:5001";
-  parseHostPort(functionsHostRaw, "FUNCTIONS_EMULATOR_HOST");
+  const functions = parseHostPort(
+    explicitFunctionsHost || "127.0.0.1:5001",
+    "FUNCTIONS_EMULATOR_HOST",
+  );
 
   const projectId = resolveProjectId(env);
   if (LIVE_PROJECTS.has(projectId) || !projectId.startsWith("demo-")) {
@@ -105,8 +111,8 @@ export function assertIsolatedEmulatorEnv(
 
   return {
     projectId,
-    authHost: authHostRaw,
-    firestoreHost: firestoreHostRaw,
-    functionsHost: functionsHostRaw,
+    auth,
+    firestore,
+    functions,
   };
 }

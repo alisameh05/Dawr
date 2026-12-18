@@ -30,40 +30,25 @@ describe("AD-11 ESLint boundaries and strict TypeScript compilation", () => {
     expect(res.status, res.output).toBe(0);
   });
 
-  it("rejects shared -> command imports under the real ESLint config", () => {
-    const res = runEslint([
+  it.each([
+    [
+      "shared -> command",
       "test/fixtures/boundaries/negative/shared/forbidden-command-import.ts",
-    ]);
-
-    expect(res.status).not.toBe(0);
-    expect(res.output).toContain("no-restricted-imports");
-    expect(res.output).toContain("AD-11");
-  });
-
-  it("rejects integration -> timer worker imports under the real ESLint config", () => {
-    const res = runEslint([
+    ],
+    [
+      "integration -> timer worker",
       "test/fixtures/boundaries/negative/integrations/forbidden-timer-import.ts",
-    ]);
-
-    expect(res.status).not.toBe(0);
-    expect(res.output).toContain("no-restricted-imports");
-    expect(res.output).toContain("AD-11");
-  });
-
-  it("rejects integration -> scheduled worker imports under the real ESLint config", () => {
-    const res = runEslint([
+    ],
+    [
+      "integration -> scheduled worker",
       "test/fixtures/boundaries/negative/integrations/forbidden-scheduled-import.ts",
-    ]);
-
-    expect(res.status).not.toBe(0);
-    expect(res.output).toContain("no-restricted-imports");
-    expect(res.output).toContain("AD-11");
-  });
-
-  it("rejects integration -> Firestore domain writes under the real ESLint config", () => {
-    const res = runEslint([
+    ],
+    [
+      "integration -> Firestore domain write",
       "test/fixtures/boundaries/negative/integrations/forbidden-firestore-write.ts",
-    ]);
+    ],
+  ])("rejects %s imports under the real ESLint config", (_label, fixturePath) => {
+    const res = runEslint([fixturePath]);
 
     expect(res.status).not.toBe(0);
     expect(res.output).toContain("no-restricted-imports");

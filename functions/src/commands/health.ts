@@ -6,7 +6,7 @@ import { buildScaffoldStatus, DAWR_REGION } from "../shared";
  * Performs zero Firestore, Auth admin, or Secret Manager access.
  */
 export const health = onCall(
-  { region: DAWR_REGION, enforceAppCheck: false },
+  { region: DAWR_REGION, maxInstances: 10, enforceAppCheck: false },
   (request) => {
     const projectId =
       process.env["GCLOUD_PROJECT"] ?? process.env["GCP_PROJECT"];
