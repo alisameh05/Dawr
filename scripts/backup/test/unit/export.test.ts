@@ -1,5 +1,4 @@
 import {
-  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
@@ -22,26 +21,50 @@ import { captureFirestoreSnapshot } from "../../src/export";
 const PASSPHRASE = "test-export-passphrase-24plus-chars!";
 
 describe("Archive path isolation and restricted file output", () => {
-  it("refuses to write archives inside the repository checkout", () => {
+  it("refuses to write archives inside the repository checkout, including ..-prefixed paths", () => {
     const repoRoot = path.resolve(__dirname, "../../../..");
     const insidePath = path.join(repoRoot, "scripts", "backup", "dawr-emulator-test.bak.enc");
+    const dotDotPrefixedFile = path.join(repoRoot, "..snap.bak.enc");
+    const dotDotPrefixedDir = path.join(repoRoot, "..backups", "dawr-emulator-test.bak.enc");
 
     expect(() => assertOutsideCheckout(insidePath, [repoRoot])).toThrow(/checkout|repository/i);
+    expect(() => assertOutsideCheckout(dotDotPrefixedFile, [repoRoot])).toThrow(/checkout|repository/i);
+    expect(() => assertOutsideCheckout(dotDotPrefixedDir, [repoRoot])).toThrow(/checkout|repository/i);
     expect(() => assertOutsideCheckout(repoRoot, [repoRoot])).toThrow(/checkout|repository/i);
   });
 
-  it("writes only the encrypted envelope outside the checkout with restricted permissions", () => {
+  it("writes only the encrypted envelope outside the checkout with restricted permissions without mutating pre-existing parent dirs", () => {
     const outDir = mkdtempSync(path.join(tmpdir(), "dawr-archive-out-"));
     try {
-      const targetDir = path.join(outDir, "emulator");
-      mkdirSync(targetDir, { recursive: true, mode: 0o700 });
-      const fileName = buildArchiveFilename("emulator", new Date("2026-12-18T10:15:30.000Z"));
-      expect(fileName).toBe("dawr-emulator-20261218-101530Z.bak.enc");
+      if (process.platform !== "win32") {
+        // Pre-existing shared/parent dir should keep its original permissions when --out targets it.
+        const preExistingMode = statSync(outDir).mode & 0o777;
+        const explicitOut = path.join(outDir, "explicit.bak.enc");
+        const createdExplicit = writeEncryptedArchive({
+          outFile: explicitOut,
+          target: "emulator",
+          now: new Date("2026-12-18T10:15:30.123Z"),
+          envelope: {
+            version: 1,
+            alg: "scrypt-aes-256-gcm",
+            salt: Buffer.alloc(32, 1).toString("base64"),
+            iv: Buffer.alloc(12, 2).toString("base64"),
+            tag: Buffer.alloc(16, 3).toString("base64"),
+            ciphertext: Buffer.from("encrypted-bytes").toString("base64"),
+          },
+          checkoutRoots: [path.resolve(__dirname, "../../../..")],
+        });
+        expect(statSync(outDir).mode & 0o777).toBe(preExistingMode);
+        expect(statSync(createdExplicit).mode & 0o777).toBe(0o600);
+      }
 
-      const archivePath = writeEncryptedArchive({
+      const fileName = buildArchiveFilename("emulator", new Date("2026-12-18T10:15:30.123Z"));
+      expect(fileName).toBe("dawr-emulator-20261218-101530-123-00Z.bak.enc");
+
+      const firstPath = writeEncryptedArchive({
         outDir,
         target: "emulator",
-        now: new Date("2026-12-18T10:15:30.000Z"),
+        now: new Date("2026-12-18T10:15:30.123Z"),
         envelope: {
           version: 1,
           alg: "scrypt-aes-256-gcm",
@@ -53,16 +76,48 @@ describe("Archive path isolation and restricted file output", () => {
         checkoutRoots: [path.resolve(__dirname, "../../../..")],
       });
 
-      expect(archivePath.startsWith(path.join(outDir, "emulator"))).toBe(true);
-      const raw = readFileSync(archivePath, "utf8");
+      const secondPath = writeEncryptedArchive({
+        outDir,
+        target: "emulator",
+        now: new Date("2026-12-18T10:15:30.123Z"),
+        envelope: {
+          version: 1,
+          alg: "scrypt-aes-256-gcm",
+          salt: Buffer.alloc(32, 1).toString("base64"),
+          iv: Buffer.alloc(12, 2).toString("base64"),
+          tag: Buffer.alloc(16, 3).toString("base64"),
+          ciphertext: Buffer.from("encrypted-bytes").toString("base64"),
+        },
+        checkoutRoots: [path.resolve(__dirname, "../../../..")],
+      });
+
+      expect(firstPath.startsWith(path.join(outDir, "emulator"))).toBe(true);
+      expect(path.basename(firstPath) < path.basename(secondPath)).toBe(true);
+      const raw = readFileSync(firstPath, "utf8");
       const parsed = JSON.parse(raw) as Record<string, unknown>;
       expect(parsed["version"]).toBe(1);
       expect(parsed["alg"]).toBe("scrypt-aes-256-gcm");
 
       if (process.platform !== "win32") {
-        expect(statSync(archivePath).mode & 0o777).toBe(0o600);
-        expect(statSync(path.dirname(archivePath)).mode & 0o777).toBe(0o700);
+        expect(statSync(firstPath).mode & 0o777).toBe(0o600);
+        expect(statSync(path.dirname(firstPath)).mode & 0o777).toBe(0o700);
       }
+
+      expect(() =>
+        writeEncryptedArchive({
+          outFile: firstPath,
+          target: "emulator",
+          envelope: {
+            version: 1,
+            alg: "scrypt-aes-256-gcm",
+            salt: Buffer.alloc(32, 1).toString("base64"),
+            iv: Buffer.alloc(12, 2).toString("base64"),
+            tag: Buffer.alloc(16, 3).toString("base64"),
+            ciphertext: Buffer.from("encrypted-bytes").toString("base64"),
+          },
+          checkoutRoots: [path.resolve(__dirname, "../../../..")],
+        }),
+      ).toThrow(/overwrite/i);
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

@@ -3,6 +3,7 @@ import type { Firestore } from "firebase-admin/firestore";
 import {
   resolveArchiveDestination,
   writeEncryptedArchive,
+  type ArchiveLocationOptions,
 } from "./archive";
 import {
   FIRESTORE_COLLECTIONS,
@@ -93,14 +94,16 @@ export async function exportEncryptedSnapshot(
     env: options.env,
   });
 
-  // Fail fast on checkout/destination errors before prompting or contacting Firestore.
-  resolveArchiveDestination({
+  const locationOptions: ArchiveLocationOptions = {
     target: resolved.target,
     outDir: options.outDir,
     outFile: options.outFile,
     now,
     checkoutRoots: options.checkoutRoots,
-  });
+  };
+
+  // Fail fast on checkout/destination errors before prompting or contacting Firestore.
+  resolveArchiveDestination(locationOptions);
 
   const passphrase = await options.readPassphrase();
   validatePassphrase(passphrase);
@@ -115,12 +118,8 @@ export async function exportEncryptedSnapshot(
 
     const envelope = encryptSnapshotJson(snapshot, passphrase);
     const archivePath = writeEncryptedArchive({
-      target: resolved.target,
+      ...locationOptions,
       envelope,
-      outDir: options.outDir,
-      outFile: options.outFile,
-      now,
-      checkoutRoots: options.checkoutRoots,
     });
 
     const archiveContent = readFileSync(archivePath);

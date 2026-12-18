@@ -4,6 +4,7 @@ import {
   ENVELOPE_VERSION,
   MIN_PASSPHRASE_LENGTH,
   decryptSnapshotJson,
+  encryptSnapshotBytes,
   encryptSnapshotJson,
 } from "../../src/crypto";
 import type { SnapshotPayload } from "../../src/collections";
@@ -134,11 +135,35 @@ describe("Encrypted snapshot envelope (scrypt + AES-256-GCM)", () => {
       ),
     ).toThrow();
 
+    const tamperedSaltBytes = Buffer.from(envelope.salt, "base64");
+    tamperedSaltBytes[0] = (tamperedSaltBytes[0] ?? 0) ^ 0xff;
+    expect(() =>
+      decryptSnapshotJson(
+        { ...envelope, salt: tamperedSaltBytes.toString("base64") },
+        VALID_PASSPHRASE,
+      ),
+    ).toThrow();
+
     expect(() =>
       decryptSnapshotJson({ ...envelope, version: 2 }, VALID_PASSPHRASE),
     ).toThrow(/version/i);
     expect(() =>
       decryptSnapshotJson({ ...envelope, alg: "aes-256-cbc" }, VALID_PASSPHRASE),
     ).toThrow(/algorithm/i);
+  });
+
+  it("rejects decrypted payloads missing required snapshot metadata or collections", () => {
+    const incomplete = Buffer.from(
+      JSON.stringify({
+        schemaVersion: 1,
+        environment: "emulator",
+        projectId: "demo-dawr-backup",
+        exportedAt: "2026-12-18T10:00:00.000Z",
+        collections: { users: [] },
+      }),
+      "utf8",
+    );
+    const envelope = encryptSnapshotBytes(incomplete, VALID_PASSPHRASE);
+    expect(() => decryptSnapshotJson(envelope, VALID_PASSPHRASE)).toThrow(/missing collection/i);
   });
 });

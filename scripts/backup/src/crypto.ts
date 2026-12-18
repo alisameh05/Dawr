@@ -1,5 +1,5 @@
 import crypto from "node:crypto";
-import type { SnapshotPayload } from "./collections";
+import { FIRESTORE_COLLECTIONS, type SnapshotPayload } from "./collections";
 
 export const ENVELOPE_VERSION = 1 as const;
 export const ENVELOPE_ALGORITHM = "scrypt-aes-256-gcm" as const;
@@ -26,6 +26,14 @@ export interface EncryptedSnapshotEnvelope {
   readonly iv: string;
   readonly tag: string;
   readonly ciphertext: string;
+}
+
+interface DecodedEnvelope {
+  readonly envelope: EncryptedSnapshotEnvelope;
+  readonly salt: Buffer;
+  readonly iv: Buffer;
+  readonly tag: Buffer;
+  readonly ciphertext: Buffer;
 }
 
 /**
@@ -73,10 +81,7 @@ function deriveEncryptionKey(passphrase: string, salt: Buffer): Buffer {
   }
 }
 
-/**
- * Parses and validates an untrusted envelope structure before attempting decryption.
- */
-export function parseEncryptedEnvelope(raw: unknown): EncryptedSnapshotEnvelope {
+function decodeEncryptedEnvelope(raw: unknown): DecodedEnvelope {
   if (raw === null || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("Invalid archive envelope: expected a JSON object.");
   }
@@ -93,19 +98,32 @@ export function parseEncryptedEnvelope(raw: unknown): EncryptedSnapshotEnvelope 
     );
   }
 
-  decodeStrictBase64(record["salt"], "salt", SALT_LENGTH);
-  decodeStrictBase64(record["iv"], "iv", AES_GCM_IV_LENGTH);
-  decodeStrictBase64(record["tag"], "tag", AES_GCM_TAG_LENGTH);
-  decodeStrictBase64(record["ciphertext"], "ciphertext");
+  const salt = decodeStrictBase64(record["salt"], "salt", SALT_LENGTH);
+  const iv = decodeStrictBase64(record["iv"], "iv", AES_GCM_IV_LENGTH);
+  const tag = decodeStrictBase64(record["tag"], "tag", AES_GCM_TAG_LENGTH);
+  const ciphertext = decodeStrictBase64(record["ciphertext"], "ciphertext");
 
   return {
-    version: ENVELOPE_VERSION,
-    alg: ENVELOPE_ALGORITHM,
-    salt: (record["salt"] as string).trim(),
-    iv: (record["iv"] as string).trim(),
-    tag: (record["tag"] as string).trim(),
-    ciphertext: (record["ciphertext"] as string).trim(),
+    envelope: {
+      version: ENVELOPE_VERSION,
+      alg: ENVELOPE_ALGORITHM,
+      salt: (record["salt"] as string).trim(),
+      iv: (record["iv"] as string).trim(),
+      tag: (record["tag"] as string).trim(),
+      ciphertext: (record["ciphertext"] as string).trim(),
+    },
+    salt,
+    iv,
+    tag,
+    ciphertext,
   };
+}
+
+/**
+ * Parses and validates an untrusted envelope structure before attempting decryption.
+ */
+export function parseEncryptedEnvelope(raw: unknown): EncryptedSnapshotEnvelope {
+  return decodeEncryptedEnvelope(raw).envelope;
 }
 
 /**
@@ -150,15 +168,11 @@ export function decryptSnapshotBytes(
   rawEnvelope: unknown,
   passphrase: string,
 ): Buffer {
-  const envelope = parseEncryptedEnvelope(rawEnvelope);
+  const { salt, iv, tag, ciphertext } = decodeEncryptedEnvelope(rawEnvelope);
   if (typeof passphrase !== "string" || passphrase.length === 0) {
     throw new Error("Decryption passphrase must not be empty.");
   }
 
-  const salt = decodeStrictBase64(envelope.salt, "salt", SALT_LENGTH);
-  const iv = decodeStrictBase64(envelope.iv, "iv", AES_GCM_IV_LENGTH);
-  const tag = decodeStrictBase64(envelope.tag, "tag", AES_GCM_TAG_LENGTH);
-  const ciphertext = decodeStrictBase64(envelope.ciphertext, "ciphertext");
   const key = deriveEncryptionKey(passphrase, salt);
 
   try {
@@ -192,6 +206,41 @@ export function encryptSnapshotJson(
   }
 }
 
+function assertValidSnapshotPayload(parsed: unknown): SnapshotPayload {
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error("Invalid decrypted snapshot payload.");
+  }
+  const record = parsed as Record<string, unknown>;
+  if (
+    record["schemaVersion"] !== 1 ||
+    typeof record["environment"] !== "string" ||
+    typeof record["projectId"] !== "string" ||
+    typeof record["exportedAt"] !== "string"
+  ) {
+    throw new Error("Invalid decrypted snapshot payload metadata.");
+  }
+
+  const collections = record["collections"];
+  if (
+    collections === null ||
+    typeof collections !== "object" ||
+    Array.isArray(collections)
+  ) {
+    throw new Error("Invalid decrypted snapshot collections map.");
+  }
+
+  const collectionsRecord = collections as Record<string, unknown>;
+  for (const collectionName of FIRESTORE_COLLECTIONS) {
+    if (!Array.isArray(collectionsRecord[collectionName])) {
+      throw new Error(
+        `Invalid decrypted snapshot: missing collection array "${collectionName}".`,
+      );
+    }
+  }
+
+  return parsed as SnapshotPayload;
+}
+
 /**
  * Decrypts and parses an encrypted snapshot envelope back into a SnapshotPayload in memory.
  */
@@ -202,15 +251,7 @@ export function decryptSnapshotJson(
   const plaintext = decryptSnapshotBytes(rawEnvelope, passphrase);
   try {
     const parsed: unknown = JSON.parse(plaintext.toString("utf8"));
-    if (
-      parsed === null ||
-      typeof parsed !== "object" ||
-      Array.isArray(parsed) ||
-      (parsed as Record<string, unknown>)["schemaVersion"] !== 1
-    ) {
-      throw new Error("Invalid decrypted snapshot payload.");
-    }
-    return parsed as SnapshotPayload;
+    return assertValidSnapshotPayload(parsed);
   } finally {
     plaintext.fill(0);
   }

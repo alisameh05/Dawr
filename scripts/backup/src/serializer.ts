@@ -16,6 +16,19 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return proto === Object.prototype || proto === null;
 }
 
+function encodePlainObjectEntries(
+  entriesSource: Record<string, unknown>,
+): Record<string, EncodedFirestoreValue> {
+  const encodedEntries: Record<string, EncodedFirestoreValue> = {};
+  for (const [key, entryValue] of Object.entries(entriesSource)) {
+    if (entryValue === undefined) {
+      continue;
+    }
+    encodedEntries[key] = encodeFirestoreValue(entryValue);
+  }
+  return encodedEntries;
+}
+
 /**
  * Encodes a native Firestore Admin SDK value into a lossless JSON-safe representation.
  */
@@ -78,13 +91,7 @@ export function encodeFirestoreValue(value: unknown): EncodedFirestoreValue {
   }
 
   if (isPlainObject(value)) {
-    const encodedEntries: Record<string, EncodedFirestoreValue> = {};
-    for (const [key, entryValue] of Object.entries(value)) {
-      if (entryValue === undefined) {
-        continue;
-      }
-      encodedEntries[key] = encodeFirestoreValue(entryValue);
-    }
+    const encodedEntries = encodePlainObjectEntries(value);
     if (Object.prototype.hasOwnProperty.call(value, SENTINEL_KEY)) {
       return {
         [SENTINEL_KEY]: "escaped-map",
@@ -94,7 +101,9 @@ export function encodeFirestoreValue(value: unknown): EncodedFirestoreValue {
     return encodedEntries;
   }
 
-  throw new Error(`Unsupported Firestore value type during serialization: ${typeof value}`);
+  throw new Error(
+    `Unsupported Firestore value type during serialization: ${typeof value}`,
+  );
 }
 
 /**
@@ -103,14 +112,7 @@ export function encodeFirestoreValue(value: unknown): EncodedFirestoreValue {
 export function encodeDocumentData(
   data: Record<string, unknown>,
 ): Record<string, EncodedFirestoreValue> {
-  const encoded: Record<string, EncodedFirestoreValue> = {};
-  for (const [key, value] of Object.entries(data)) {
-    if (value === undefined) {
-      continue;
-    }
-    encoded[key] = encodeFirestoreValue(value);
-  }
-  return encoded;
+  return encodePlainObjectEntries(data);
 }
 
 function decodeTaggedValue(

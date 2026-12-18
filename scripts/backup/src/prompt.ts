@@ -11,17 +11,25 @@ type RawStream = NodeJS.ReadStream & {
   setRawMode?: (mode: boolean) => void;
 };
 
+interface TtyReadState {
+  trailingCr: boolean;
+}
+
 function readLineHiddenTty(
   stdin: RawStream,
   writePrompt: (text: string) => void,
   label: string,
+  state: TtyReadState,
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const chars: string[] = [];
     const hadRawMode = typeof stdin.setRawMode === "function";
+    let settled = false;
 
     const cleanup = () => {
+      chars.fill("");
       stdin.removeListener("data", onData);
+      stdin.removeListener("end", onEnd);
       stdin.removeListener("error", onError);
       if (hadRawMode) {
         stdin.setRawMode?.(false);
@@ -29,39 +37,60 @@ function readLineHiddenTty(
       stdin.pause();
     };
 
+    const settle = (fn: () => void) => {
+      if (settled) return;
+      settled = true;
+      fn();
+    };
+
     const onError = (err: Error) => {
-      cleanup();
-      reject(err);
+      settle(() => {
+        cleanup();
+        reject(err);
+      });
+    };
+
+    const onEnd = () => {
+      settle(() => {
+        const result = chars.join("");
+        writePrompt("\n");
+        cleanup();
+        resolve(result);
+      });
     };
 
     const onData = (chunk: Buffer | string) => {
       const text = typeof chunk === "string" ? chunk : chunk.toString("utf8");
       for (const ch of text) {
+        if (state.trailingCr) {
+          state.trailingCr = false;
+          if (ch === "\n") {
+            continue;
+          }
+        }
         if (ch === "\u0003") {
-          writePrompt("\n");
-          cleanup();
-          reject(new Error("Passphrase prompt aborted."));
+          settle(() => {
+            writePrompt("\n");
+            cleanup();
+            reject(new Error("Passphrase prompt aborted."));
+          });
           return;
         }
-        if (ch === "\r" || ch === "\n") {
-          writePrompt("\n");
-          const result = chars.join("");
-          chars.fill("");
-          cleanup();
-          resolve(result);
+        if (ch === "\r" || ch === "\n" || ch === "\u0004") {
+          if (ch === "\r") {
+            state.trailingCr = true;
+          }
+          settle(() => {
+            const result = chars.join("");
+            writePrompt("\n");
+            cleanup();
+            resolve(result);
+          });
           return;
         }
         if (ch === "\u007f" || ch === "\b") {
           chars.pop();
           continue;
-        }
-        if (ch === "\u0004") {
-          writePrompt("\n");
-          const result = chars.join("");
-          chars.fill("");
-          cleanup();
-          resolve(result);
-          return;
         }
         chars.push(ch);
       }
@@ -73,6 +102,7 @@ function readLineHiddenTty(
     }
     stdin.resume();
     stdin.on("data", onData);
+    stdin.on("end", onEnd);
     stdin.on("error", onError);
   });
 }
@@ -82,39 +112,52 @@ function readLineFromStream(stdin: NodeJS.ReadStream): Promise<string> {
     const chunks: Buffer[] = [];
     let resolved = false;
 
+    const zeroChunks = () => {
+      for (const buf of chunks) {
+        buf.fill(0);
+      }
+      chunks.length = 0;
+    };
+
     const cleanup = () => {
       stdin.removeListener("data", onData);
       stdin.removeListener("end", onEnd);
       stdin.removeListener("error", onError);
     };
 
-    const finish = (raw: string) => {
+    const finish = () => {
       if (resolved) return;
       resolved = true;
       cleanup();
-      const firstLine = raw.split(/\r?\n/, 1)[0] ?? "";
-      resolve(firstLine);
+      const combinedBuffer = Buffer.concat(chunks);
+      zeroChunks();
+      try {
+        const raw = combinedBuffer.toString("utf8");
+        const firstLine = raw.split(/\r?\n/, 1)[0] ?? "";
+        resolve(firstLine);
+      } finally {
+        combinedBuffer.fill(0);
+      }
     };
 
     const onData = (chunk: Buffer | string) => {
-      const buf = typeof chunk === "string" ? Buffer.from(chunk, "utf8") : chunk;
+      const buf =
+        typeof chunk === "string" ? Buffer.from(chunk, "utf8") : Buffer.from(chunk);
       chunks.push(buf);
-      const newlineIndex = buf.indexOf(0x0a);
-      if (newlineIndex !== -1) {
-        const combined = Buffer.concat(chunks).toString("utf8");
-        finish(combined);
+      if (buf.indexOf(0x0a) !== -1) {
+        finish();
       }
     };
 
     const onEnd = () => {
-      const combined = Buffer.concat(chunks).toString("utf8");
-      finish(combined);
+      finish();
     };
 
     const onError = (err: Error) => {
       if (resolved) return;
       resolved = true;
       cleanup();
+      zeroChunks();
       reject(err);
     };
 
@@ -139,7 +182,8 @@ export async function readHiddenPassphrase(
     `Enter encryption passphrase (min ${MIN_PASSPHRASE_LENGTH} chars): `;
 
   if (stdin.isTTY) {
-    const first = await readLineHiddenTty(stdin, writePrompt, label);
+    const ttyState: TtyReadState = { trailingCr: false };
+    const first = await readLineHiddenTty(stdin, writePrompt, label, ttyState);
     validatePassphrase(first);
 
     if (options.confirm !== false) {
@@ -147,6 +191,7 @@ export async function readHiddenPassphrase(
         stdin,
         writePrompt,
         "Confirm encryption passphrase: ",
+        ttyState,
       );
       if (first !== second) {
         throw new Error("Encryption passphrases did not match.");

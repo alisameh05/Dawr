@@ -53,11 +53,11 @@ describe("Backup CLI argument parser and pure runner", () => {
       expect(badFlag.message).toContain("--help");
     }
 
-    const unimplementedCmd = parseCliArgs(["export"]);
-    expect(unimplementedCmd.kind).toBe("error");
-    if (unimplementedCmd.kind === "error") {
-      expect(unimplementedCmd.message).toContain("export");
-      expect(unimplementedCmd.message).toContain("--help");
+    const missingTargetCmd = parseCliArgs(["export"]);
+    expect(missingTargetCmd.kind).toBe("error");
+    if (missingTargetCmd.kind === "error") {
+      expect(missingTargetCmd.message).toContain("export");
+      expect(missingTargetCmd.message).toContain("--help");
     }
   });
 

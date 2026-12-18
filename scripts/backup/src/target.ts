@@ -209,6 +209,9 @@ export function createTargetFirestore(resolved: ResolvedTarget): {
       );
 
   const firestore = getFirestore(app);
+  if (resolved.useEmulator) {
+    firestore.settings({ host: resolved.emulatorHost, ssl: false });
+  }
   return {
     firestore,
     cleanup: async () => {

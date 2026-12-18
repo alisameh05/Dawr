@@ -62,11 +62,17 @@ export function formatHelpText(): string {
   ].join("\n");
 }
 
+function isForbiddenSecretFlag(flag: string): boolean {
+  return FORBIDDEN_SECRET_FLAGS.has(flag) || /^-p.+/i.test(flag);
+}
+
 function parseExportArgs(args: readonly string[]): CliCommand {
   let target: BackupTarget | undefined;
-  let projectId: string | undefined;
-  let outDir: string | undefined;
-  let outFile: string | undefined;
+  const stringOptions: Record<"--project" | "--out-dir" | "--out", string | undefined> = {
+    "--project": undefined,
+    "--out-dir": undefined,
+    "--out": undefined,
+  };
 
   for (let i = 0; i < args.length; i += 1) {
     const raw = args[i]!;
@@ -74,11 +80,11 @@ function parseExportArgs(args: readonly string[]): CliCommand {
     const flag = eqIndex === -1 ? raw : raw.slice(0, eqIndex);
     const inlineValue = eqIndex === -1 ? undefined : raw.slice(eqIndex + 1);
 
-    if (FORBIDDEN_SECRET_FLAGS.has(flag)) {
+    if (isForbiddenSecretFlag(flag)) {
       return {
         kind: "error",
         message:
-          `Flag "${flag}" is prohibited: passphrases must be entered via hidden interactive prompt, never in CLI arguments. Run "dawr-backup --help" for usage.`,
+          'Flag "-p"/passphrase option is prohibited: passphrases must be entered via hidden interactive prompt, never in CLI arguments. Run "dawr-backup --help" for usage.',
       };
     }
 
@@ -102,61 +108,38 @@ function parseExportArgs(args: readonly string[]): CliCommand {
       return next;
     };
 
-    switch (flag) {
-      case "--target": {
-        if (target !== undefined) {
-          return { kind: "error", message: 'Duplicate "--target" option.' };
-        }
-        const value = consumeValue();
-        if (!value || !VALID_TARGETS.has(value)) {
-          return {
-            kind: "error",
-            message:
-              'Invalid or missing "--target" value. Expected staging, prod, or emulator. Run "dawr-backup --help" for usage.',
-          };
-        }
-        target = value as BackupTarget;
-        break;
+    if (flag === "--target") {
+      if (target !== undefined) {
+        return { kind: "error", message: 'Duplicate "--target" option.' };
       }
-      case "--project": {
-        if (projectId !== undefined) {
-          return { kind: "error", message: 'Duplicate "--project" option.' };
-        }
-        const value = consumeValue();
-        if (!value) {
-          return { kind: "error", message: 'Missing value for "--project".' };
-        }
-        projectId = value;
-        break;
-      }
-      case "--out-dir": {
-        if (outDir !== undefined) {
-          return { kind: "error", message: 'Duplicate "--out-dir" option.' };
-        }
-        const value = consumeValue();
-        if (!value) {
-          return { kind: "error", message: 'Missing value for "--out-dir".' };
-        }
-        outDir = value;
-        break;
-      }
-      case "--out": {
-        if (outFile !== undefined) {
-          return { kind: "error", message: 'Duplicate "--out" option.' };
-        }
-        const value = consumeValue();
-        if (!value) {
-          return { kind: "error", message: 'Missing value for "--out".' };
-        }
-        outFile = value;
-        break;
-      }
-      default:
+      const value = consumeValue();
+      if (!value || !VALID_TARGETS.has(value)) {
         return {
           kind: "error",
-          message: `Unsupported export option "${flag}". Run "dawr-backup --help" to view supported options.`,
+          message:
+            'Invalid or missing "--target" value. Expected staging, prod, or emulator. Run "dawr-backup --help" for usage.',
         };
+      }
+      target = value as BackupTarget;
+      continue;
     }
+
+    if (flag === "--project" || flag === "--out-dir" || flag === "--out") {
+      if (stringOptions[flag] !== undefined) {
+        return { kind: "error", message: `Duplicate "${flag}" option.` };
+      }
+      const value = consumeValue();
+      if (!value) {
+        return { kind: "error", message: `Missing value for "${flag}".` };
+      }
+      stringOptions[flag] = value;
+      continue;
+    }
+
+    return {
+      kind: "error",
+      message: `Unsupported export option "${flag}". Run "dawr-backup --help" to view supported options.`,
+    };
   }
 
   if (target === undefined) {
@@ -166,6 +149,10 @@ function parseExportArgs(args: readonly string[]): CliCommand {
         'Missing required "--target <staging|prod|emulator>" for "export". Run "dawr-backup --help" to view supported options.',
     };
   }
+
+  const projectId = stringOptions["--project"];
+  const outDir = stringOptions["--out-dir"];
+  const outFile = stringOptions["--out"];
 
   if (outDir !== undefined && outFile !== undefined) {
     return {
@@ -267,9 +254,10 @@ export async function runCliAsync(
       readPassphrase: io.readPassphrase ?? (() => readHiddenPassphrase()),
     });
 
+    const collectionCount = Object.keys(summary.collectionCounts).length;
     io.writeOut(
       [
-        `Exported ${summary.totalDocuments} document(s) across 15 collections for ${summary.target} (${summary.projectId}).`,
+        `Exported ${summary.totalDocuments} document(s) across ${collectionCount} collections for ${summary.target} (${summary.projectId}).`,
         `Archive: ${summary.archivePath}`,
         `SHA-256: ${summary.sha256}`,
       ].join("\n") + "\n",

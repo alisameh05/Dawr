@@ -54,6 +54,18 @@ describe("Export CLI argument parsing and secret rejection", () => {
       expect(secretFlag.message).not.toContain("my-secret-value-that-must-be-rejected");
     }
 
+    const bundledShortSecretFlag = parseCliArgs([
+      "export",
+      "--target",
+      "staging",
+      "-pMyBundledSecretValue",
+    ]);
+    expect(bundledShortSecretFlag.kind).toBe("error");
+    if (bundledShortSecretFlag.kind === "error") {
+      expect(bundledShortSecretFlag.message).toMatch(/prohibited|passphrase/i);
+      expect(bundledShortSecretFlag.message).not.toContain("MyBundledSecretValue");
+    }
+
     const staticKeyFlag = parseCliArgs([
       "export",
       "--target",
@@ -120,10 +132,11 @@ describe("Hidden passphrase reader", () => {
     const first = "alpha-beta-gamma-delta-24chars!";
     stdin.write(first);
     stdin.write("\r");
-    // Give microtask turn for second prompt listener setup.
+    // Simulate CRLF split across two chunks; trailing \n must not prematurely submit confirmation.
     await new Promise((r) => setTimeout(r, 10));
+    stdin.write("\n");
     stdin.write(first);
-    stdin.write("\r");
+    stdin.write("\r\n");
 
     const secret = await promise;
     expect(secret).toBe(first);
@@ -133,5 +146,38 @@ describe("Hidden passphrase reader", () => {
     expect(stderrOut).not.toContain("*");
     expect(rawModes).toContain(true);
     expect(rawModes).toContain(false);
+  });
+
+  it("rejects mismatched TTY confirmation and Ctrl+C aborts without leaking secret", async () => {
+    const stdin = new PassThrough() as PassThrough & {
+      isTTY?: boolean;
+      setRawMode?: (mode: boolean) => void;
+    };
+    stdin.isTTY = true;
+    stdin.setRawMode = () => undefined;
+
+    const mismatchPromise = readHiddenPassphrase({
+      stdin: stdin as unknown as NodeJS.ReadStream,
+      writePrompt: () => undefined,
+      confirm: true,
+    });
+    stdin.write("alpha-beta-gamma-delta-24chars!\r");
+    await new Promise((r) => setTimeout(r, 10));
+    stdin.write("different-beta-gamma-delta-24chars!\r");
+    await expect(mismatchPromise).rejects.toThrow(/match/i);
+
+    const abortStdin = new PassThrough() as PassThrough & {
+      isTTY?: boolean;
+      setRawMode?: (mode: boolean) => void;
+    };
+    abortStdin.isTTY = true;
+    abortStdin.setRawMode = () => undefined;
+    const abortPromise = readHiddenPassphrase({
+      stdin: abortStdin as unknown as NodeJS.ReadStream,
+      writePrompt: () => undefined,
+    });
+    abortStdin.write("partial-secret");
+    abortStdin.write("\u0003");
+    await expect(abortPromise).rejects.toThrow(/aborted/i);
   });
 });

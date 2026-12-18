@@ -10,13 +10,16 @@ import path from "node:path";
 import type { BackupTarget } from "./collections";
 import type { EncryptedSnapshotEnvelope } from "./crypto";
 
-export interface WriteEncryptedArchiveOptions {
+export interface ArchiveLocationOptions {
   readonly target: BackupTarget;
-  readonly envelope: EncryptedSnapshotEnvelope;
   readonly outDir?: string | undefined;
   readonly outFile?: string | undefined;
   readonly now?: Date | undefined;
   readonly checkoutRoots?: readonly string[] | undefined;
+}
+
+export interface WriteEncryptedArchiveOptions extends ArchiveLocationOptions {
+  readonly envelope: EncryptedSnapshotEnvelope;
 }
 
 function normalizeForComparison(filePath: string): string {
@@ -71,7 +74,12 @@ function isInsideDirectory(candidatePath: string, directoryPath: string): boolea
   const normalizedCandidate = normalizeForComparison(candidatePath);
   const normalizedDir = normalizeForComparison(directoryPath);
   const relative = path.relative(normalizedDir, normalizedCandidate);
-  return relative === "" || (!relative.startsWith("..") && !path.isAbsolute(relative));
+  return (
+    relative === "" ||
+    (relative !== ".." &&
+      !relative.startsWith(`..${path.sep}`) &&
+      !path.isAbsolute(relative))
+  );
 }
 
 /**
@@ -96,13 +104,17 @@ function pad2(value: number): string {
   return String(value).padStart(2, "0");
 }
 
+function pad3(value: number): string {
+  return String(value).padStart(3, "0");
+}
+
 /**
  * Formats a UTC archive filename sortable by capture time for #22 rotation compatibility.
  */
 export function buildArchiveFilename(
   target: BackupTarget,
   now: Date = new Date(),
-  suffix?: string,
+  sequence = 0,
 ): string {
   const yyyy = now.getUTCFullYear();
   const mm = pad2(now.getUTCMonth() + 1);
@@ -110,46 +122,65 @@ export function buildArchiveFilename(
   const hh = pad2(now.getUTCHours());
   const mi = pad2(now.getUTCMinutes());
   const ss = pad2(now.getUTCSeconds());
-  const tail = suffix ? `-${suffix}` : "";
-  return `dawr-${target}-${yyyy}${mm}${dd}-${hh}${mi}${ss}Z${tail}.bak.enc`;
+  const ms = pad3(now.getUTCMilliseconds());
+  return `dawr-${target}-${yyyy}${mm}${dd}-${hh}${mi}${ss}-${ms}-${pad2(sequence)}Z.bak.enc`;
 }
 
 /**
- * Resolves the default outside-checkout archive destination path.
+ * Resolves and validates the outside-checkout archive destination path.
  */
-export function resolveArchiveDestination(options: {
-  readonly target: BackupTarget;
-  readonly outDir?: string | undefined;
-  readonly outFile?: string | undefined;
-  readonly now?: Date | undefined;
-  readonly checkoutRoots?: readonly string[] | undefined;
-}): string {
+export function resolveArchiveDestination(options: ArchiveLocationOptions): string {
   const now = options.now ?? new Date();
   let candidate: string;
 
   if (options.outFile) {
     candidate = path.resolve(options.outFile);
-  } else {
-    const baseDir = options.outDir
-      ? path.resolve(options.outDir)
-      : path.join(os.homedir(), "dawr-backups");
-    const targetDir = path.join(baseDir, options.target);
-    candidate = path.join(targetDir, buildArchiveFilename(options.target, now));
-
-    let attempt = 1;
-    while (existsSync(candidate)) {
-      const ms = String(now.getUTCMilliseconds()).padStart(3, "0");
-      const suffix = attempt === 1 ? ms : `${ms}-${attempt}`;
-      candidate = path.join(
-        targetDir,
-        buildArchiveFilename(options.target, now, suffix),
+    assertOutsideCheckout(candidate, options.checkoutRoots);
+    if (existsSync(candidate)) {
+      throw new Error(
+        `Refusing to overwrite existing backup archive: ${candidate}`,
       );
-      attempt += 1;
     }
+    return candidate;
+  }
+
+  const baseDir = options.outDir
+    ? path.resolve(options.outDir)
+    : path.join(os.homedir(), "dawr-backups");
+  const targetDir = path.join(baseDir, options.target);
+  candidate = path.join(targetDir, buildArchiveFilename(options.target, now));
+
+  let sequence = 1;
+  while (existsSync(candidate)) {
+    candidate = path.join(
+      targetDir,
+      buildArchiveFilename(options.target, now, sequence),
+    );
+    sequence += 1;
   }
 
   assertOutsideCheckout(candidate, options.checkoutRoots);
   return candidate;
+}
+
+function createMissingDirectoriesRestricted(targetDir: string): void {
+  const resolved = path.resolve(targetDir);
+  const toCreate: string[] = [];
+  let cursor = resolved;
+
+  while (!existsSync(cursor)) {
+    toCreate.unshift(cursor);
+    const parent = path.dirname(cursor);
+    if (parent === cursor) {
+      break;
+    }
+    cursor = parent;
+  }
+
+  for (const dir of toCreate) {
+    mkdirSync(dir, { mode: 0o700 });
+    chmodSync(dir, 0o700);
+  }
 }
 
 /**
@@ -158,17 +189,8 @@ export function resolveArchiveDestination(options: {
 export function writeEncryptedArchive(
   options: WriteEncryptedArchiveOptions,
 ): string {
-  const destination = resolveArchiveDestination({
-    target: options.target,
-    outDir: options.outDir,
-    outFile: options.outFile,
-    now: options.now,
-    checkoutRoots: options.checkoutRoots,
-  });
-
-  const parentDir = path.dirname(destination);
-  mkdirSync(parentDir, { recursive: true, mode: 0o700 });
-  chmodSync(parentDir, 0o700);
+  const destination = resolveArchiveDestination(options);
+  createMissingDirectoriesRestricted(path.dirname(destination));
 
   const serialized = `${JSON.stringify(options.envelope, null, 2)}\n`;
   writeFileSync(destination, serialized, {
