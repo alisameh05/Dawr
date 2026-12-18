@@ -24,77 +24,6 @@ export const COLLECTION_IDS = [
 
 export type CollectionId = (typeof COLLECTION_IDS)[number];
 
-export const SERVER_ONLY_COLLECTIONS: readonly CollectionId[] = [
-  "DB-02",
-  "DB-06",
-  "DB-08",
-  "DB-11",
-  "DB-14",
-  "DB-15",
-];
-
-export const FUTURE_READ_GRANT_COLLECTIONS: readonly CollectionId[] = [
-  "DB-01",
-  "DB-03",
-  "DB-04",
-  "DB-05",
-  "DB-07",
-  "DB-09",
-  "DB-10",
-  "DB-12",
-  "DB-13",
-];
-
-export const COLLECTION_NAMES: Record<CollectionId, string> = {
-  "DB-01": "users",
-  "DB-02": "userPrivate",
-  "DB-03": "organizations",
-  "DB-04": "staffMembers",
-  "DB-05": "staffInvites",
-  "DB-06": "inviteCodes",
-  "DB-07": "queues",
-  "DB-08": "queueCodes",
-  "DB-09": "publicQueueProjections",
-  "DB-10": "tickets",
-  "DB-11": "rejoinCooldowns",
-  "DB-12": "dailyQueueStats",
-  "DB-13": "reviews",
-  "DB-14": "rateLimits",
-  "DB-15": "idempotencyKeys",
-};
-
-export interface ActorHandle {
-  readonly key:
-    | "unauthenticated"
-    | "customerA"
-    | "customerB"
-    | "assignedStaff"
-    | "unassignedStaff"
-    | "adminA"
-    | "adminB";
-  readonly label: string;
-  readonly uid: string | null;
-  readonly context: RulesTestContext;
-}
-
-export interface SeededFixture {
-  readonly orgAId: string;
-  readonly orgBId: string;
-  readonly queueAId: string;
-  readonly queueBId: string;
-  readonly sessionAId: string;
-  readonly dateCairo: string;
-  readonly fallbackCodeA: string;
-  readonly inviteCodeA: string;
-  readonly inviteAId: string;
-  readonly ticketAId: string;
-  readonly reviewAId: string;
-  readonly requestId: string;
-  readonly unmatchedTopPath: string;
-  readonly unmatchedNestedPath: string;
-  readonly docPaths: Record<CollectionId, string>;
-}
-
 const ORG_A_ID = "org_a_1122334455667788";
 const ORG_B_ID = "org_b_1122334455667788";
 const QUEUE_A_ID = "que_a_1122334455667788";
@@ -115,10 +44,44 @@ const UNASSIGNED_STAFF_UID = "usr_staff_unassigned";
 const ADMIN_A_UID = "usr_admin_a";
 const ADMIN_B_UID = "usr_admin_b";
 
-const AUTHENTICATED_ACTORS = [
-  { uid: CUSTOMER_A_UID, role: "customer", orgId: null, memberRole: null, queues: [] as string[] },
-  { uid: CUSTOMER_B_UID, role: "customer", orgId: null, memberRole: null, queues: [] as string[] },
+interface AuthenticatedActorSpec {
+  readonly key:
+    | "customerA"
+    | "customerB"
+    | "assignedStaff"
+    | "unassignedStaff"
+    | "adminA"
+    | "adminB";
+  readonly label: string;
+  readonly uid: string;
+  readonly role: "customer" | "service_provider";
+  readonly orgId: string | null;
+  readonly memberRole: "staff" | "admin" | null;
+  readonly queues: readonly string[];
+}
+
+const AUTHENTICATED_ACTOR_SPECS: readonly AuthenticatedActorSpec[] = [
   {
+    key: "customerA",
+    label: "Customer A",
+    uid: CUSTOMER_A_UID,
+    role: "customer",
+    orgId: null,
+    memberRole: null,
+    queues: [],
+  },
+  {
+    key: "customerB",
+    label: "Customer B",
+    uid: CUSTOMER_B_UID,
+    role: "customer",
+    orgId: null,
+    memberRole: null,
+    queues: [],
+  },
+  {
+    key: "assignedStaff",
+    label: "Assigned Staff",
     uid: ASSIGNED_STAFF_UID,
     role: "service_provider",
     orgId: ORG_A_ID,
@@ -126,61 +89,150 @@ const AUTHENTICATED_ACTORS = [
     queues: [QUEUE_A_ID],
   },
   {
+    key: "unassignedStaff",
+    label: "Unassigned or removed Staff",
     uid: UNASSIGNED_STAFF_UID,
     role: "service_provider",
     orgId: null,
     memberRole: null,
-    queues: [] as string[],
+    queues: [],
   },
   {
+    key: "adminA",
+    label: "Admin A",
     uid: ADMIN_A_UID,
     role: "service_provider",
     orgId: ORG_A_ID,
     memberRole: "admin",
-    queues: [] as string[],
+    queues: [],
   },
   {
+    key: "adminB",
+    label: "Admin B",
     uid: ADMIN_B_UID,
     role: "service_provider",
     orgId: ORG_B_ID,
     memberRole: "admin",
-    queues: [] as string[],
+    queues: [],
+  },
+];
+
+interface CollectionSpec {
+  readonly name: string;
+  readonly access: "server-only" | "future-read";
+  readonly defaultDocId: string;
+  readonly ownDocId?: (uid: string) => string;
+  readonly scopeField?: "uid" | "scopeId" | "orgId";
+}
+
+const COLLECTION_SPECS: Record<CollectionId, CollectionSpec> = {
+  "DB-01": {
+    name: "users",
+    access: "future-read",
+    defaultDocId: CUSTOMER_A_UID,
+    ownDocId: (uid) => uid,
+  },
+  "DB-02": {
+    name: "userPrivate",
+    access: "server-only",
+    defaultDocId: CUSTOMER_A_UID,
+    ownDocId: (uid) => uid,
+    scopeField: "uid",
+  },
+  "DB-03": {
+    name: "organizations",
+    access: "future-read",
+    defaultDocId: ORG_A_ID,
+  },
+  "DB-04": {
+    name: "staffMembers",
+    access: "future-read",
+    defaultDocId: `${ORG_A_ID}_${ASSIGNED_STAFF_UID}`,
+  },
+  "DB-05": {
+    name: "staffInvites",
+    access: "future-read",
+    defaultDocId: INVITE_A_ID,
+  },
+  "DB-06": {
+    name: "inviteCodes",
+    access: "server-only",
+    defaultDocId: INVITE_CODE_A,
+    scopeField: "orgId",
+  },
+  "DB-07": {
+    name: "queues",
+    access: "future-read",
+    defaultDocId: QUEUE_A_ID,
+  },
+  "DB-08": {
+    name: "queueCodes",
+    access: "server-only",
+    defaultDocId: FALLBACK_CODE_A,
+    scopeField: "orgId",
+  },
+  "DB-09": {
+    name: "publicQueueProjections",
+    access: "future-read",
+    defaultDocId: QUEUE_A_ID,
+  },
+  "DB-10": {
+    name: "tickets",
+    access: "future-read",
+    defaultDocId: TICKET_A_ID,
+  },
+  "DB-11": {
+    name: "rejoinCooldowns",
+    access: "server-only",
+    defaultDocId: `${CUSTOMER_A_UID}_${QUEUE_A_ID}`,
+    ownDocId: (uid) => `${uid}_${QUEUE_A_ID}`,
+    scopeField: "uid",
+  },
+  "DB-12": {
+    name: "dailyQueueStats",
+    access: "future-read",
+    defaultDocId: `${QUEUE_A_ID}_${DATE_CAIRO}`,
+  },
+  "DB-13": {
+    name: "reviews",
+    access: "future-read",
+    defaultDocId: REVIEW_A_ID,
+  },
+  "DB-14": {
+    name: "rateLimits",
+    access: "server-only",
+    defaultDocId: `${CUSTOMER_A_UID}_lookupQueue`,
+    ownDocId: (uid) => `${uid}_lookupQueue`,
+    scopeField: "scopeId",
+  },
+  "DB-15": {
+    name: "idempotencyKeys",
+    access: "server-only",
+    defaultDocId: `${CUSTOMER_A_UID}_${REQUEST_ID}`,
+    ownDocId: (uid) => `${uid}_${REQUEST_ID}`,
+    scopeField: "uid",
+  },
+};
+
+const UNMATCHED_TARGETS = [
+  {
+    collectionPath: "unmatchedDiagnostics",
+    existingDocPath: "unmatchedDiagnostics/probe",
+    newDocPath: "unmatchedDiagnostics/new_probe",
+  },
+  {
+    collectionPath: `users/${CUSTOMER_A_UID}/privateNotes`,
+    existingDocPath: `users/${CUSTOMER_A_UID}/privateNotes/note1`,
+    newDocPath: `users/${CUSTOMER_A_UID}/privateNotes/new_note`,
   },
 ] as const;
 
-export const SEEDED_FIXTURE: SeededFixture = {
-  orgAId: ORG_A_ID,
-  orgBId: ORG_B_ID,
-  queueAId: QUEUE_A_ID,
-  queueBId: QUEUE_B_ID,
-  sessionAId: SESSION_A_ID,
-  dateCairo: DATE_CAIRO,
-  fallbackCodeA: FALLBACK_CODE_A,
-  inviteCodeA: INVITE_CODE_A,
-  inviteAId: INVITE_A_ID,
-  ticketAId: TICKET_A_ID,
-  reviewAId: REVIEW_A_ID,
-  requestId: REQUEST_ID,
-  unmatchedTopPath: "unmatchedDiagnostics/probe",
-  unmatchedNestedPath: `users/${CUSTOMER_A_UID}/privateNotes/note1`,
-  docPaths: {
-    "DB-01": `users/${CUSTOMER_A_UID}`,
-    "DB-02": `userPrivate/${CUSTOMER_A_UID}`,
-    "DB-03": `organizations/${ORG_A_ID}`,
-    "DB-04": `staffMembers/${ORG_A_ID}_${ASSIGNED_STAFF_UID}`,
-    "DB-05": `staffInvites/${INVITE_A_ID}`,
-    "DB-06": `inviteCodes/${INVITE_CODE_A}`,
-    "DB-07": `queues/${QUEUE_A_ID}`,
-    "DB-08": `queueCodes/${FALLBACK_CODE_A}`,
-    "DB-09": `publicQueueProjections/${QUEUE_A_ID}`,
-    "DB-10": `tickets/${TICKET_A_ID}`,
-    "DB-11": `rejoinCooldowns/${CUSTOMER_A_UID}_${QUEUE_A_ID}`,
-    "DB-12": `dailyQueueStats/${QUEUE_A_ID}_${DATE_CAIRO}`,
-    "DB-13": `reviews/${REVIEW_A_ID}`,
-    "DB-14": `rateLimits/${CUSTOMER_A_UID}_lookupQueue`,
-    "DB-15": `idempotencyKeys/${CUSTOMER_A_UID}_${REQUEST_ID}`,
-  },
-};
+export interface ActorHandle {
+  readonly key: "unauthenticated" | AuthenticatedActorSpec["key"];
+  readonly label: string;
+  readonly uid: string | null;
+  readonly context: RulesTestContext;
+}
 
 export function createSevenActors(testEnv: RulesTestEnvironment): readonly ActorHandle[] {
   return [
@@ -190,43 +242,26 @@ export function createSevenActors(testEnv: RulesTestEnvironment): readonly Actor
       uid: null,
       context: testEnv.unauthenticatedContext(),
     },
-    {
-      key: "customerA",
-      label: "Customer A",
-      uid: CUSTOMER_A_UID,
-      context: testEnv.authenticatedContext(CUSTOMER_A_UID, { role: "customer" }),
-    },
-    {
-      key: "customerB",
-      label: "Customer B",
-      uid: CUSTOMER_B_UID,
-      context: testEnv.authenticatedContext(CUSTOMER_B_UID, { role: "customer" }),
-    },
-    {
-      key: "assignedStaff",
-      label: "Assigned Staff",
-      uid: ASSIGNED_STAFF_UID,
-      context: testEnv.authenticatedContext(ASSIGNED_STAFF_UID, { role: "service_provider" }),
-    },
-    {
-      key: "unassignedStaff",
-      label: "Unassigned or removed Staff",
-      uid: UNASSIGNED_STAFF_UID,
-      context: testEnv.authenticatedContext(UNASSIGNED_STAFF_UID, { role: "service_provider" }),
-    },
-    {
-      key: "adminA",
-      label: "Admin A",
-      uid: ADMIN_A_UID,
-      context: testEnv.authenticatedContext(ADMIN_A_UID, { role: "service_provider" }),
-    },
-    {
-      key: "adminB",
-      label: "Admin B",
-      uid: ADMIN_B_UID,
-      context: testEnv.authenticatedContext(ADMIN_B_UID, { role: "service_provider" }),
-    },
+    ...AUTHENTICATED_ACTOR_SPECS.map((spec) => ({
+      key: spec.key,
+      label: spec.label,
+      uid: spec.uid,
+      context: testEnv.authenticatedContext(spec.uid, { role: spec.role }),
+    })),
   ];
+}
+
+function resolveDefaultPath(collectionId: CollectionId): string {
+  const spec = COLLECTION_SPECS[collectionId];
+  return `${spec.name}/${spec.defaultDocId}`;
+}
+
+function resolveTargetPath(collectionId: CollectionId, actor: ActorHandle): string {
+  const spec = COLLECTION_SPECS[collectionId];
+  if (actor.uid !== null && spec.ownDocId) {
+    return `${spec.name}/${spec.ownDocId(actor.uid)}`;
+  }
+  return `${spec.name}/${spec.defaultDocId}`;
 }
 
 /**
@@ -247,7 +282,7 @@ export async function seedSyntheticFirestoreData(
 
     // DB-01, DB-02, DB-11, DB-14, DB-15 per authenticated actor so own-record
     // reads, updates, and deletes always target existing documents.
-    for (const actor of AUTHENTICATED_ACTORS) {
+    for (const actor of AUTHENTICATED_ACTOR_SPECS) {
       await db.doc(`users/${actor.uid}`).set({
         uid: actor.uid,
         role: actor.role,
@@ -509,34 +544,9 @@ export async function seedSyntheticFirestoreData(
     });
 
     // Unmatched top-level and nested paths for default-deny verification
-    await db.doc(SEEDED_FIXTURE.unmatchedTopPath).set({ probe: true });
-    await db.doc(SEEDED_FIXTURE.unmatchedNestedPath).set({ note: "private" });
+    await db.doc(UNMATCHED_TARGETS[0].existingDocPath).set({ probe: true });
+    await db.doc(UNMATCHED_TARGETS[1].existingDocPath).set({ note: "private" });
   });
-}
-
-function getOwnTargetPath(
-  collectionId: CollectionId,
-  actor: ActorHandle,
-  fixture: SeededFixture,
-): string {
-  if (actor.uid === null) {
-    return fixture.docPaths[collectionId];
-  }
-
-  switch (collectionId) {
-    case "DB-01":
-      return `users/${actor.uid}`;
-    case "DB-02":
-      return `userPrivate/${actor.uid}`;
-    case "DB-11":
-      return `rejoinCooldowns/${actor.uid}_${fixture.queueAId}`;
-    case "DB-14":
-      return `rateLimits/${actor.uid}_lookupQueue`;
-    case "DB-15":
-      return `idempotencyKeys/${actor.uid}_${fixture.requestId}`;
-    default:
-      return fixture.docPaths[collectionId];
-  }
 }
 
 /**
@@ -545,15 +555,14 @@ function getOwnTargetPath(
  */
 export async function assertAllClientWritesDenied(
   actors: readonly ActorHandle[],
-  fixture: SeededFixture = SEEDED_FIXTURE,
 ): Promise<void> {
   for (const actor of actors) {
     const db = actor.context.firestore();
     await Promise.all(
       COLLECTION_IDS.map(async (collectionId) => {
-        const collectionName = COLLECTION_NAMES[collectionId];
-        const targetPath = getOwnTargetPath(collectionId, actor, fixture);
-        const createPath = `${collectionName}/probe_create_${actor.key}`;
+        const spec = COLLECTION_SPECS[collectionId];
+        const targetPath = resolveTargetPath(collectionId, actor);
+        const createPath = `${spec.name}/probe_create_${actor.key}`;
 
         // Run write attempts on the same document sequentially per actor so the
         // emulator never hits transaction lock contention across concurrent writes.
@@ -581,15 +590,13 @@ export async function assertAllClientWritesDenied(
  */
 export async function assertUnauthenticatedReadsDenied(
   unauthenticated: ActorHandle,
-  fixture: SeededFixture = SEEDED_FIXTURE,
 ): Promise<void> {
   const db = unauthenticated.context.firestore();
   await Promise.all(
     COLLECTION_IDS.map(async (collectionId) => {
-      const targetPath = fixture.docPaths[collectionId];
-      const collectionName = COLLECTION_NAMES[collectionId];
-      await assertFails(db.doc(targetPath).get());
-      await assertFails(db.collection(collectionName).get());
+      const spec = COLLECTION_SPECS[collectionId];
+      await assertFails(db.doc(resolveDefaultPath(collectionId)).get());
+      await assertFails(db.collection(spec.name).get());
     }),
   );
 }
@@ -600,30 +607,47 @@ export async function assertUnauthenticatedReadsDenied(
  */
 export async function assertUnmatchedPathsDenied(
   actors: readonly ActorHandle[],
-  fixture: SeededFixture = SEEDED_FIXTURE,
 ): Promise<void> {
-  const unmatchedPaths = [
-    {
-      existingDocPath: fixture.unmatchedTopPath,
-      collectionPath: "unmatchedDiagnostics",
-      newDocPath: "unmatchedDiagnostics/new_probe",
-    },
-    {
-      existingDocPath: fixture.unmatchedNestedPath,
-      collectionPath: `users/${CUSTOMER_A_UID}/privateNotes`,
-      newDocPath: `users/${CUSTOMER_A_UID}/privateNotes/new_note`,
-    },
-  ] as const;
-
   for (const actor of actors) {
     const db = actor.context.firestore();
     await Promise.all(
-      unmatchedPaths.map(async (target) => {
+      UNMATCHED_TARGETS.map(async (target) => {
         await assertFails(db.doc(target.existingDocPath).get());
         await assertFails(db.collection(target.collectionPath).get());
         await assertFails(db.doc(target.newDocPath).set({ probe: actor.key }));
         await assertFails(db.doc(target.existingDocPath).update({ probe: actor.key }));
         await assertFails(db.doc(target.existingDocPath).delete());
+      }),
+    );
+  }
+}
+
+async function assertCollectionReadsDenied(
+  actors: readonly ActorHandle[],
+  collectionIds: readonly CollectionId[],
+  includeScopedQuery: boolean,
+): Promise<void> {
+  for (const collectionId of collectionIds) {
+    const spec = COLLECTION_SPECS[collectionId];
+    const sharedPath = resolveDefaultPath(collectionId);
+
+    await Promise.all(
+      actors.map(async (actor) => {
+        const db = actor.context.firestore();
+        const ownPath = resolveTargetPath(collectionId, actor);
+
+        await assertFails(db.doc(sharedPath).get());
+        if (ownPath !== sharedPath) {
+          await assertFails(db.doc(ownPath).get());
+        }
+        await assertFails(db.collection(spec.name).get());
+
+        if (includeScopedQuery && actor.uid !== null && spec.scopeField) {
+          const scopeValue = spec.scopeField === "orgId" ? ORG_A_ID : actor.uid;
+          await assertFails(
+            db.collection(spec.name).where(spec.scopeField, "==", scopeValue).get(),
+          );
+        }
       }),
     );
   }
@@ -636,40 +660,11 @@ export async function assertUnmatchedPathsDenied(
  */
 export async function assertServerOnlyCollectionsDenied(
   actors: readonly ActorHandle[],
-  fixture: SeededFixture = SEEDED_FIXTURE,
 ): Promise<void> {
-  for (const collectionId of SERVER_ONLY_COLLECTIONS) {
-    const collectionName = COLLECTION_NAMES[collectionId];
-    await Promise.all(
-      actors.map(async (actor) => {
-        const db = actor.context.firestore();
-        const sharedPath = fixture.docPaths[collectionId];
-        const ownPath = getOwnTargetPath(collectionId, actor, fixture);
-
-        await assertFails(db.doc(sharedPath).get());
-        if (ownPath !== sharedPath) {
-          await assertFails(db.doc(ownPath).get());
-        }
-        await assertFails(db.collection(collectionName).get());
-
-        if (actor.uid !== null) {
-          const scopeField =
-            collectionId === "DB-14"
-              ? "scopeId"
-              : collectionId === "DB-02" ||
-                  collectionId === "DB-11" ||
-                  collectionId === "DB-15"
-                ? "uid"
-                : "orgId";
-          const scopeValue =
-            scopeField === "orgId" ? fixture.orgAId : actor.uid;
-          await assertFails(
-            db.collection(collectionName).where(scopeField, "==", scopeValue).get(),
-          );
-        }
-      }),
-    );
-  }
+  const serverOnlyIds = COLLECTION_IDS.filter(
+    (id) => COLLECTION_SPECS[id].access === "server-only",
+  );
+  await assertCollectionReadsDenied(actors, serverOnlyIds, true);
 }
 
 /**
@@ -678,23 +673,11 @@ export async function assertServerOnlyCollectionsDenied(
  */
 export async function assertDefaultDenyWithoutExplicitGrants(
   actors: readonly ActorHandle[],
-  fixture: SeededFixture = SEEDED_FIXTURE,
 ): Promise<void> {
-  for (const collectionId of FUTURE_READ_GRANT_COLLECTIONS) {
-    const collectionName = COLLECTION_NAMES[collectionId];
-    await Promise.all(
-      actors.map(async (actor) => {
-        const db = actor.context.firestore();
-        const ownOrDefaultPath = getOwnTargetPath(collectionId, actor, fixture);
-
-        await assertFails(db.doc(fixture.docPaths[collectionId]).get());
-        if (ownOrDefaultPath !== fixture.docPaths[collectionId]) {
-          await assertFails(db.doc(ownOrDefaultPath).get());
-        }
-        await assertFails(db.collection(collectionName).get());
-      }),
-    );
-  }
+  const futureReadIds = COLLECTION_IDS.filter(
+    (id) => COLLECTION_SPECS[id].access === "future-read",
+  );
+  await assertCollectionReadsDenied(actors, futureReadIds, false);
 }
 
 /**
@@ -702,7 +685,6 @@ export async function assertDefaultDenyWithoutExplicitGrants(
  */
 export async function assertSpec121DenialSuite(
   testEnv: RulesTestEnvironment,
-  fixture: SeededFixture = SEEDED_FIXTURE,
 ): Promise<void> {
   const actors = createSevenActors(testEnv);
   const unauthenticated = actors[0];
@@ -710,9 +692,9 @@ export async function assertSpec121DenialSuite(
     throw new Error("Missing unauthenticated actor handle.");
   }
 
-  await assertAllClientWritesDenied(actors, fixture);
-  await assertUnauthenticatedReadsDenied(unauthenticated, fixture);
-  await assertUnmatchedPathsDenied(actors, fixture);
-  await assertServerOnlyCollectionsDenied(actors, fixture);
-  await assertDefaultDenyWithoutExplicitGrants(actors, fixture);
+  await assertAllClientWritesDenied(actors);
+  await assertUnauthenticatedReadsDenied(unauthenticated);
+  await assertUnmatchedPathsDenied(actors);
+  await assertServerOnlyCollectionsDenied(actors);
+  await assertDefaultDenyWithoutExplicitGrants(actors);
 }
