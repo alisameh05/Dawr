@@ -193,7 +193,11 @@ function formatIndex(index: CompositeIndexSpec): string {
 }
 
 function indexKey(index: CompositeIndexSpec): string {
-  return `${index.collectionGroup}|${index.queryScope}|${index.fields.map(formatField).join("|")}`;
+  return JSON.stringify([
+    index.collectionGroup,
+    index.queryScope,
+    index.fields.map(formatField),
+  ]);
 }
 
 function parseIndexesFile(rawConfig: unknown): {
@@ -367,6 +371,16 @@ function parseIndexesFile(rawConfig: unknown): {
   };
 }
 
+function sameStringSequence(
+  left: readonly string[],
+  right: readonly string[],
+): boolean {
+  return (
+    left.length === right.length &&
+    left.every((value, idx) => value === right[idx])
+  );
+}
+
 function classifyMismatch(
   expected: CatalogCompositeExpectation,
   candidates: readonly CompositeIndexSpec[],
@@ -375,7 +389,7 @@ function classifyMismatch(
     (c) => c.collectionGroup === expected.collectionGroup,
   );
   const expectedFieldNames = expected.fields.map((f) => f.fieldPath);
-  const expectedFieldSet = [...expectedFieldNames].sort().join("|");
+  const expectedSortedNames = [...expectedFieldNames].sort();
 
   for (const candidate of sameCollection) {
     if (candidate.fields.length !== expected.fields.length) {
@@ -383,8 +397,10 @@ function classifyMismatch(
     }
 
     const candidateNames = candidate.fields.map((f) => f.fieldPath);
-    const exactOrderNames =
-      candidateNames.join("|") === expectedFieldNames.join("|");
+    const exactOrderNames = sameStringSequence(
+      candidateNames,
+      expectedFieldNames,
+    );
 
     if (exactOrderNames) {
       if (candidate.queryScope !== expected.queryScope) {
@@ -420,7 +436,9 @@ function classifyMismatch(
           }
         }
       }
-    } else if ([...candidateNames].sort().join("|") === expectedFieldSet) {
+    } else if (
+      sameStringSequence([...candidateNames].sort(), expectedSortedNames)
+    ) {
       return {
         kind: "reordered_fields",
         qrId: expected.qrId,

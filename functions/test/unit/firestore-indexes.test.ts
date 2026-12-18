@@ -52,9 +52,9 @@ function loadMutableBaselineIndexes(): MutableIndexesPayload {
   ) as MutableIndexesPayload;
 }
 
-function withDisposableIndexesFile(
+function expectDisposableCatalogFailure(
   mutate: (payload: MutableIndexesPayload) => void,
-  run: (disposablePath: string) => void,
+  expectedPattern: RegExp,
 ): void {
   const tempDir = fs.mkdtempSync(
     path.join(os.tmpdir(), "dawr-indexes-fixture-"),
@@ -64,7 +64,9 @@ function withDisposableIndexesFile(
     const payload = loadMutableBaselineIndexes();
     mutate(payload);
     fs.writeFileSync(disposablePath, JSON.stringify(payload, null, 2), "utf8");
-    run(disposablePath);
+    expect(() =>
+      assertFirestoreIndexFilesMatchCatalog(disposablePath, DATABASE_MD_PATH),
+    ).toThrow(expectedPattern);
   } finally {
     fs.rmSync(tempDir, { recursive: true, force: true });
   }
@@ -117,7 +119,7 @@ describe("Firestore composite index catalog validation", () => {
   });
 
   it("demonstrates failure for a missing index using a disposable fixture", () => {
-    withDisposableIndexesFile(
+    expectDisposableCatalogFailure(
       (payload) => {
         // Drop QR-09 background index (staffInvites: status, expiresAt).
         payload.indexes = payload.indexes.filter(
@@ -129,19 +131,12 @@ describe("Firestore composite index catalog validation", () => {
             ),
         );
       },
-      (disposablePath) => {
-        expect(() =>
-          assertFirestoreIndexFilesMatchCatalog(
-            disposablePath,
-            DATABASE_MD_PATH,
-          ),
-        ).toThrow(/\[missing_index\].*QR-09/);
-      },
+      /\[missing_index\].*QR-09/,
     );
   });
 
   it("demonstrates failure for a reversed direction using a disposable fixture", () => {
-    withDisposableIndexesFile(
+    expectDisposableCatalogFailure(
       (payload) => {
         // Flip QR-06 (staffMembers: orgId ASC, joinedAt DESC -> ASC).
         const qr06 = payload.indexes.find(
@@ -152,19 +147,12 @@ describe("Firestore composite index catalog validation", () => {
           qr06.fields[1]["order"] = "ASCENDING";
         }
       },
-      (disposablePath) => {
-        expect(() =>
-          assertFirestoreIndexFilesMatchCatalog(
-            disposablePath,
-            DATABASE_MD_PATH,
-          ),
-        ).toThrow(/\[reversed_direction\].*QR-06.*joinedAt/);
-      },
+      /\[reversed_direction\].*QR-06.*joinedAt/,
     );
   });
 
   it("demonstrates failure for reordered fields using a disposable fixture", () => {
-    withDisposableIndexesFile(
+    expectDisposableCatalogFailure(
       (payload) => {
         // Swap orgId and status in QR-08 (staffInvites: orgId, status, createdAt).
         const qr08 = payload.indexes.find(
@@ -178,19 +166,12 @@ describe("Firestore composite index catalog validation", () => {
           qr08.fields[1] = first;
         }
       },
-      (disposablePath) => {
-        expect(() =>
-          assertFirestoreIndexFilesMatchCatalog(
-            disposablePath,
-            DATABASE_MD_PATH,
-          ),
-        ).toThrow(/\[reordered_fields\].*QR-08/);
-      },
+      /\[reordered_fields\].*QR-08/,
     );
   });
 
   it("demonstrates failure for a wrong queryScope using a disposable fixture", () => {
-    withDisposableIndexesFile(
+    expectDisposableCatalogFailure(
       (payload) => {
         // Change QR-21 (tickets: customerUid, status, joinedAt) scope to COLLECTION_GROUP.
         const qr21 = payload.indexes.find(
@@ -203,19 +184,12 @@ describe("Firestore composite index catalog validation", () => {
           qr21.queryScope = "COLLECTION_GROUP";
         }
       },
-      (disposablePath) => {
-        expect(() =>
-          assertFirestoreIndexFilesMatchCatalog(
-            disposablePath,
-            DATABASE_MD_PATH,
-          ),
-        ).toThrow(/\[wrong_scope\].*QR-21.*COLLECTION_GROUP/);
-      },
+      /\[wrong_scope\].*QR-21.*COLLECTION_GROUP/,
     );
   });
 
   it("demonstrates failure for a wrong array mode on QR-15 using a disposable fixture", () => {
-    withDisposableIndexesFile(
+    expectDisposableCatalogFailure(
       (payload) => {
         // Replace assignedStaffUids arrayConfig: CONTAINS with order: ASCENDING on QR-15.
         const qr15 = payload.indexes.find(
@@ -233,14 +207,7 @@ describe("Firestore composite index catalog validation", () => {
           staffField["order"] = "ASCENDING";
         }
       },
-      (disposablePath) => {
-        expect(() =>
-          assertFirestoreIndexFilesMatchCatalog(
-            disposablePath,
-            DATABASE_MD_PATH,
-          ),
-        ).toThrow(/\[wrong_array_mode\].*QR-15.*assignedStaffUids/);
-      },
+      /\[wrong_array_mode\].*QR-15.*assignedStaffUids/,
     );
   });
 

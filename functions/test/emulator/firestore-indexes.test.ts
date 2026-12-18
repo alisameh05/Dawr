@@ -21,23 +21,134 @@ const STAFF_UID_2 = "usr_idx_staff_0002";
 const CUSTOMER_UID = "usr_idx_cust_0001";
 const SESSION_ID = "ses_20261218_01";
 
-const CREATED_DOCS: Array<{ collection: string; id: string }> = [
-  { collection: "staffMembers", id: `${ORG_ID}_${STAFF_UID}` },
-  { collection: "staffMembers", id: `${ORG_ID}_${STAFF_UID_2}` },
-  { collection: "staffInvites", id: "inv_idx_0001" },
-  { collection: "staffInvites", id: "inv_idx_0002" },
-  { collection: "queues", id: QUEUE_ACTIVE_ID },
-  { collection: "queues", id: QUEUE_ARCHIVED_ID },
-  { collection: "tickets", id: "tkt_idx_waiting_01" },
-  { collection: "tickets", id: "tkt_idx_serving_02" },
-  { collection: "tickets", id: "tkt_idx_completed_03" },
-  { collection: "tickets", id: "tkt_idx_missed_04" },
-  { collection: "dailyQueueStats", id: `${QUEUE_ACTIVE_ID}_2026-12-17` },
-  { collection: "dailyQueueStats", id: `${QUEUE_ACTIVE_ID}_2026-12-18` },
-  { collection: "dailyQueueStats", id: `${QUEUE_ARCHIVED_ID}_2026-12-18` },
-  { collection: "reviews", id: "rev_idx_0001" },
-  { collection: "reviews", id: "rev_idx_0002" },
-  { collection: "reviews", id: "rev_idx_0003" },
+const T0 = Timestamp.fromDate(new Date("2026-12-18T08:00:00Z"));
+const T1 = Timestamp.fromDate(new Date("2026-12-18T09:00:00Z"));
+const T2 = Timestamp.fromDate(new Date("2026-12-18T10:00:00Z"));
+const T3 = Timestamp.fromDate(new Date("2026-12-18T11:00:00Z"));
+
+const SEED_FIXTURES: ReadonlyArray<{
+  readonly path: string;
+  readonly data: Record<string, unknown>;
+}> = [
+  {
+    path: `staffMembers/${ORG_ID}_${STAFF_UID}`,
+    data: { orgId: ORG_ID, uid: STAFF_UID, joinedAt: T0 },
+  },
+  {
+    path: `staffMembers/${ORG_ID}_${STAFF_UID_2}`,
+    data: { orgId: ORG_ID, uid: STAFF_UID_2, joinedAt: T1 },
+  },
+  {
+    path: "staffInvites/inv_idx_0001",
+    data: { orgId: ORG_ID, status: "pending", expiresAt: T1, createdAt: T0 },
+  },
+  {
+    path: "staffInvites/inv_idx_0002",
+    data: { orgId: ORG_ID, status: "pending", expiresAt: T3, createdAt: T2 },
+  },
+  {
+    path: `queues/${QUEUE_ACTIVE_ID}`,
+    data: {
+      orgId: ORG_ID,
+      archived: false,
+      assignedStaffUids: [STAFF_UID],
+      createdAt: T0,
+    },
+  },
+  {
+    path: `queues/${QUEUE_ARCHIVED_ID}`,
+    data: {
+      orgId: ORG_ID,
+      archived: true,
+      assignedStaffUids: [STAFF_UID],
+      createdAt: T1,
+    },
+  },
+  {
+    path: "tickets/tkt_idx_waiting_01",
+    data: {
+      orgId: ORG_ID,
+      queueId: QUEUE_ACTIVE_ID,
+      sessionId: SESSION_ID,
+      customerUid: CUSTOMER_UID,
+      status: "waiting",
+      sequenceNumber: 2,
+      joinedAt: T1,
+      servingStartedAt: null,
+      finalizedAt: null,
+    },
+  },
+  {
+    path: "tickets/tkt_idx_serving_02",
+    data: {
+      orgId: ORG_ID,
+      queueId: QUEUE_ACTIVE_ID,
+      sessionId: SESSION_ID,
+      customerUid: CUSTOMER_UID,
+      status: "serving",
+      sequenceNumber: 1,
+      joinedAt: T0,
+      servingStartedAt: T0,
+      finalizedAt: null,
+    },
+  },
+  {
+    path: "tickets/tkt_idx_completed_03",
+    data: {
+      orgId: ORG_ID,
+      queueId: QUEUE_ACTIVE_ID,
+      sessionId: SESSION_ID,
+      customerUid: CUSTOMER_UID,
+      status: "completed",
+      sequenceNumber: 3,
+      joinedAt: T0,
+      servingStartedAt: T1,
+      finalizedAt: T2,
+    },
+  },
+  {
+    path: "tickets/tkt_idx_missed_04",
+    data: {
+      orgId: ORG_ID,
+      queueId: QUEUE_ACTIVE_ID,
+      sessionId: SESSION_ID,
+      customerUid: CUSTOMER_UID,
+      status: "missed",
+      sequenceNumber: 4,
+      joinedAt: T1,
+      servingStartedAt: null,
+      finalizedAt: T3,
+    },
+  },
+  {
+    path: `dailyQueueStats/${QUEUE_ACTIVE_ID}_2026-12-17`,
+    data: { orgId: ORG_ID, queueId: QUEUE_ACTIVE_ID, dateCairo: "2026-12-17" },
+  },
+  {
+    path: `dailyQueueStats/${QUEUE_ACTIVE_ID}_2026-12-18`,
+    data: { orgId: ORG_ID, queueId: QUEUE_ACTIVE_ID, dateCairo: "2026-12-18" },
+  },
+  {
+    path: `dailyQueueStats/${QUEUE_ARCHIVED_ID}_2026-12-18`,
+    data: { orgId: ORG_ID, queueId: QUEUE_ARCHIVED_ID, dateCairo: "2026-12-18" },
+  },
+  {
+    path: "reviews/rev_idx_0001",
+    data: { orgId: ORG_ID, queueId: QUEUE_ACTIVE_ID, rating: 5, createdAt: T0 },
+  },
+  {
+    path: "reviews/rev_idx_0002",
+    data: { orgId: ORG_ID, queueId: QUEUE_ACTIVE_ID, rating: 4, createdAt: T1 },
+  },
+  {
+    path: "reviews/rev_idx_0003",
+    data: {
+      orgId: ORG_ID,
+      queueId: QUEUE_ARCHIVED_ID,
+      rating: 5,
+      createdAt: T2,
+    },
+  },
 ];
 
 describe("Composite index query shapes on isolated Firestore Emulator", () => {
@@ -61,133 +172,18 @@ describe("Composite index query shapes on isolated Firestore Emulator", () => {
     });
 
     const db = getFirestore(adminApp);
-    const t0 = Timestamp.fromDate(new Date("2026-12-18T08:00:00Z"));
-    const t1 = Timestamp.fromDate(new Date("2026-12-18T09:00:00Z"));
-    const t2 = Timestamp.fromDate(new Date("2026-12-18T10:00:00Z"));
-    const t3 = Timestamp.fromDate(new Date("2026-12-18T11:00:00Z"));
-
-    await Promise.all([
-      db.doc(`staffMembers/${ORG_ID}_${STAFF_UID}`).set({
-        orgId: ORG_ID,
-        uid: STAFF_UID,
-        joinedAt: t0,
-      }),
-      db.doc(`staffMembers/${ORG_ID}_${STAFF_UID_2}`).set({
-        orgId: ORG_ID,
-        uid: STAFF_UID_2,
-        joinedAt: t1,
-      }),
-      db.doc("staffInvites/inv_idx_0001").set({
-        orgId: ORG_ID,
-        status: "pending",
-        expiresAt: t1,
-        createdAt: t0,
-      }),
-      db.doc("staffInvites/inv_idx_0002").set({
-        orgId: ORG_ID,
-        status: "pending",
-        expiresAt: t3,
-        createdAt: t2,
-      }),
-      db.doc(`queues/${QUEUE_ACTIVE_ID}`).set({
-        orgId: ORG_ID,
-        archived: false,
-        assignedStaffUids: [STAFF_UID],
-        createdAt: t0,
-      }),
-      db.doc(`queues/${QUEUE_ARCHIVED_ID}`).set({
-        orgId: ORG_ID,
-        archived: true,
-        assignedStaffUids: [STAFF_UID],
-        createdAt: t1,
-      }),
-      db.doc("tickets/tkt_idx_waiting_01").set({
-        orgId: ORG_ID,
-        queueId: QUEUE_ACTIVE_ID,
-        sessionId: SESSION_ID,
-        customerUid: CUSTOMER_UID,
-        status: "waiting",
-        sequenceNumber: 2,
-        joinedAt: t1,
-        servingStartedAt: null,
-        finalizedAt: null,
-      }),
-      db.doc("tickets/tkt_idx_serving_02").set({
-        orgId: ORG_ID,
-        queueId: QUEUE_ACTIVE_ID,
-        sessionId: SESSION_ID,
-        customerUid: CUSTOMER_UID,
-        status: "serving",
-        sequenceNumber: 1,
-        joinedAt: t0,
-        servingStartedAt: t0,
-        finalizedAt: null,
-      }),
-      db.doc("tickets/tkt_idx_completed_03").set({
-        orgId: ORG_ID,
-        queueId: QUEUE_ACTIVE_ID,
-        sessionId: SESSION_ID,
-        customerUid: CUSTOMER_UID,
-        status: "completed",
-        sequenceNumber: 3,
-        joinedAt: t0,
-        servingStartedAt: t1,
-        finalizedAt: t2,
-      }),
-      db.doc("tickets/tkt_idx_missed_04").set({
-        orgId: ORG_ID,
-        queueId: QUEUE_ACTIVE_ID,
-        sessionId: SESSION_ID,
-        customerUid: CUSTOMER_UID,
-        status: "missed",
-        sequenceNumber: 4,
-        joinedAt: t1,
-        servingStartedAt: null,
-        finalizedAt: t3,
-      }),
-      db.doc(`dailyQueueStats/${QUEUE_ACTIVE_ID}_2026-12-17`).set({
-        orgId: ORG_ID,
-        queueId: QUEUE_ACTIVE_ID,
-        dateCairo: "2026-12-17",
-      }),
-      db.doc(`dailyQueueStats/${QUEUE_ACTIVE_ID}_2026-12-18`).set({
-        orgId: ORG_ID,
-        queueId: QUEUE_ACTIVE_ID,
-        dateCairo: "2026-12-18",
-      }),
-      db.doc(`dailyQueueStats/${QUEUE_ARCHIVED_ID}_2026-12-18`).set({
-        orgId: ORG_ID,
-        queueId: QUEUE_ARCHIVED_ID,
-        dateCairo: "2026-12-18",
-      }),
-      db.doc("reviews/rev_idx_0001").set({
-        orgId: ORG_ID,
-        queueId: QUEUE_ACTIVE_ID,
-        rating: 5,
-        createdAt: t0,
-      }),
-      db.doc("reviews/rev_idx_0002").set({
-        orgId: ORG_ID,
-        queueId: QUEUE_ACTIVE_ID,
-        rating: 4,
-        createdAt: t1,
-      }),
-      db.doc("reviews/rev_idx_0003").set({
-        orgId: ORG_ID,
-        queueId: QUEUE_ARCHIVED_ID,
-        rating: 5,
-        createdAt: t2,
-      }),
-    ]);
+    await Promise.all(
+      SEED_FIXTURES.map(({ path: docPath, data }) => db.doc(docPath).set(data)),
+    );
   });
 
   afterAll(async () => {
     if (adminApp) {
       const db = getFirestore(adminApp);
       await Promise.all(
-        CREATED_DOCS.map(({ collection, id }) =>
+        SEED_FIXTURES.map(({ path: docPath }) =>
           db
-            .doc(`${collection}/${id}`)
+            .doc(docPath)
             .delete()
             .catch(() => undefined),
         ),
