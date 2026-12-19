@@ -21,3 +21,4 @@ export {
   redeemStaffInvite,
   revokeStaffInvite,
 } from "./commands/team";
+export { lookupQueue, joinQueue } from "./commands/queue-join";
