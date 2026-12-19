@@ -26,6 +26,7 @@ export type OptionalNullableField<T> =
 export interface StringLengthBounds {
   readonly minLength: number;
   readonly maxLength: number;
+  readonly rejectControlCharacters?: boolean;
 }
 
 export interface IntRangeBounds {
@@ -170,7 +171,14 @@ export function readRequiredTrimmedString(
   field: string,
   bounds: StringLengthBounds,
 ): string {
-  const trimmed = readTrimmedString(obj, field);
+  const raw = obj[field];
+  if (typeof raw !== "string") {
+    throwInvalidInput(field);
+  }
+  if (bounds.rejectControlCharacters && hasControlCharacter(raw)) {
+    throwInvalidInput(field);
+  }
+  const trimmed = raw.trim();
   if (trimmed.length < bounds.minLength || trimmed.length > bounds.maxLength) {
     throwInvalidInput(field);
   }
