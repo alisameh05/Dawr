@@ -26,6 +26,7 @@ export type OptionalNullableField<T> =
 export interface StringLengthBounds {
   readonly minLength: number;
   readonly maxLength: number;
+  readonly rejectControlCharacters?: boolean;
 }
 
 export interface IntRangeBounds {
@@ -65,9 +66,16 @@ export function isValidEmailAddress(value: string): boolean {
   return trimmed.length > 0 && trimmed.length <= 254 && EMAIL_PATTERN.test(trimmed);
 }
 
-function readTrimmedString(obj: Record<string, unknown>, field: string): string {
+function readTrimmedString(
+  obj: Record<string, unknown>,
+  field: string,
+  rejectControlCharacters = false,
+): string {
   const raw = obj[field];
   if (typeof raw !== "string") {
+    throwInvalidInput(field);
+  }
+  if (rejectControlCharacters && hasControlCharacter(raw)) {
     throwInvalidInput(field);
   }
   return raw.trim();
@@ -181,11 +189,29 @@ export function readRequiredTrimmedString(
   field: string,
   bounds: StringLengthBounds,
 ): string {
-  const trimmed = readTrimmedString(obj, field);
+  const trimmed = readTrimmedString(
+    obj,
+    field,
+    bounds.rejectControlCharacters === true,
+  );
   if (trimmed.length < bounds.minLength || trimmed.length > bounds.maxLength) {
     throwInvalidInput(field);
   }
   return trimmed;
+}
+
+/**
+ * Reads an optional non-nullable trimmed string; omitted returns undefined, explicit null rejects.
+ */
+export function readOptionalTrimmedString(
+  obj: Record<string, unknown>,
+  field: string,
+  bounds: StringLengthBounds,
+): string | undefined {
+  if (!hasOwn(obj, field)) {
+    return undefined;
+  }
+  return readRequiredTrimmedString(obj, field, bounds);
 }
 
 /**
