@@ -24,3 +24,4 @@ export {
 export { createQueue, updateQueueConfig, regenerateQueueCode, archiveQueue } from "./commands/queues";
 export { lookupQueue, joinQueue } from "./commands/queue-join";
 export { cancelTicket } from "./commands/ticket-cancellation";
+export { submitReview } from "./commands/reviews";
