@@ -21,3 +21,4 @@ export {
   redeemStaffInvite,
   revokeStaffInvite,
 } from "./commands/team";
+export { submitReview } from "./commands/reviews";
