@@ -1,4 +1,8 @@
-import { IDEMPOTENCY_OPERATIONS, type IdempotencyOperation } from "./domain-types";
+import {
+  IDEMPOTENCY_OPERATIONS,
+  type EmailDeliveryStatus,
+  type IdempotencyOperation,
+} from "./domain-types";
 import { createDawrError } from "./errors";
 import {
   resolveValidDateOrNow,
@@ -19,6 +23,10 @@ export interface PrepareIdempotencyParams {
   readonly now?: Date;
 }
 
+export interface CommitIdempotencyOptions {
+  readonly emailDeliveryStatus?: EmailDeliveryStatus | null;
+}
+
 export type PreparedIdempotencyResult<TDocRef, TResponse extends object> =
   | {
       readonly replayed: true;
@@ -26,7 +34,11 @@ export type PreparedIdempotencyResult<TDocRef, TResponse extends object> =
     }
   | {
       readonly replayed: false;
-      commit(tx: FirestoreTransactionLike<TDocRef>, responseSnapshot: TResponse): void;
+      commit(
+        tx: FirestoreTransactionLike<TDocRef>,
+        responseSnapshot: TResponse,
+        options?: CommitIdempotencyOptions,
+      ): void;
     };
 
 function normalizeIdempotencyKey(
@@ -131,13 +143,19 @@ export async function prepareIdempotencyKey<
 
   return {
     replayed: false,
-    commit(writeTx: FirestoreTransactionLike<TDocRef>, responseSnapshot: TResponse): void {
+    commit(
+      writeTx: FirestoreTransactionLike<TDocRef>,
+      responseSnapshot: TResponse,
+      options?: CommitIdempotencyOptions,
+    ): void {
       writeTx.set(docRef, {
         uid,
         requestId,
         operation,
         responseSnapshot,
+        emailDeliveryStatus: options?.emailDeliveryStatus ?? null,
         createdAt: now,
+        updatedAt: null,
         expiresAt: new Date(now.getTime() + IDEMPOTENCY_TTL_MS),
       });
     },
