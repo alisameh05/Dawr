@@ -409,7 +409,7 @@ sequenceDiagram
 
     Admin->>Mobile: Invite Staff (requestId + optional email + assigned Queues)
     Mobile->>Cmd: Create Staff Invite command (UUID v4 requestId)
-    Cmd->>FS: Transaction: verify Org Admin & Staff cap (TR-01), reserve DB-14 quota (if email & <10), create DB-05/DB-06 & DB-15 (emailSent = false)
+    Cmd->>FS: Transaction: verify Org Admin & Staff cap (TR-01), reserve DB-14 quota (if email & active 24h count < 10), create DB-05/DB-06 & DB-15 (emailSent = false)
     FS-->>Cmd: Committed invite + DB-15 snapshot (or DB-15 replay hit)
 
     alt Replay hit, no email, or quota exhausted
@@ -645,4 +645,4 @@ None — initial version 1.0.
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-17 | Initial full architecture document created from PRD.md and TRD.md v1.0 following four-round architecture interview |
-| 1.1 | 2026-12-19 | Updated `AD-07`, `Command API`, and `Flow 4` for `API-07` two-phase commit + post-commit `EXT-03` delivery replay (`SPEC-2.1.5`) |
+| 1.1 | 2026-12-19 | Updated `AD-07`, `Command API`, and `Flow 4` for `API-07` two-phase commit + post-commit `EXT-03` delivery replay (GitHub `#36` under `SPEC-2.1`) |

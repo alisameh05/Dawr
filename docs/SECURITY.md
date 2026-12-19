@@ -287,7 +287,7 @@ All rate limits execute inside atomic Firestore transactions on `DB-14` (`rateLi
 | `API-15` (`lookupQueue`) | `{uid}_lookupQueue` | 60s fixed | **10** attempts / 60s | `rate_limited` (`resource-exhausted`, `retryAfterSeconds`) | Stops `fallbackCode` guessing & lookup flooding (`TH-05`, `TH-09`) |
 | `API-16` (`joinQueue`) | `{uid}_joinQueue` | 60s fixed | **5** attempts / 60s | `rate_limited` (`resource-exhausted`, `retryAfterSeconds`) | Slows queue-stuffing & contention spam (`TH-05`, `TH-06`, `TH-09`) |
 | `API-09` (`redeemStaffInvite`) | `{uid}_redeemStaffInvite` | 60s fixed | **5** attempts / 60s | `rate_limited` (`resource-exhausted`, `retryAfterSeconds`) | Stops `inviteCode` brute-forcing (`TH-05`) |
-| `API-07` (`createStaffInvite` email) | `{orgId}_inviteEmail` | 24h fixed | **10** outbound emails / 24h | Skip `Email Dispatcher` and return `emailSent: false` with shareable `inviteCode` (`TR-08`); reserved at commit only when `email != null && count < 10`, never re-charged on `requestId` replay | Protects shared ~500/day Gmail SMTP quota & blocks spam relay (`TH-08`) |
+| `API-07` (`createStaffInvite` email) | `{orgId}_inviteEmail` | 24h fixed | **10** outbound emails / 24h | Skip `Email Dispatcher` and return `emailSent: false` with shareable `inviteCode` (`TR-08`); reserved at commit only when `email != null` and active-window `count < 10` (resetting when `windowStart + 24h <= now`), never re-charged on `requestId` replay | Protects shared ~500/day Gmail SMTP quota & blocks spam relay (`TH-08`) |
 
 ### Cryptographic randomness, input validation, and template escaping (`SC-11`, `SC-12`)
 
@@ -451,4 +451,4 @@ None — all v1 security decisions are settled; nothing blocks `G-01` or `G-02`.
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-17 | Initial full security specification created from PRD.md, TRD.md v1.0, ARCHITECTURE.md v1.0, API.md v1.2, and DATABASE.md v1.1 following two-round security interview |
-| 1.1 | 2026-12-19 | Aligned `DB-15`, `SC-11`, `SC-12`, and `Gate G-01` test requirements with `API.md` v1.3 (`SPEC-2.1.5`) `API-07` caller-isolated replay and quota-reservation semantics |
+| 1.1 | 2026-12-19 | Aligned `DB-15`, `SC-11`, `SC-12`, and `Gate G-01` test requirements with `API.md` v1.3 (GitHub `#36` under `SPEC-2.1`) `API-07` caller-isolated replay and quota-reservation semantics |
