@@ -7,6 +7,7 @@ export {
 
 export {
   ADVANCE_TICKET_ACTIONS,
+  EMAIL_DELIVERY_STATUSES,
   IDEMPOTENCY_OPERATIONS,
   INVITE_STATUSES,
   LANGUAGES,
@@ -19,15 +20,19 @@ export {
   TICKET_STATUSES,
   USER_ROLES,
   type AdvanceTicketAction,
+  type EmailDeliveryStatus,
   type IdempotencyOperation,
   type InviteStatus,
   type Language,
   type ManageStaffAction,
   type MemberRole,
+  type OrganizationWire,
   type OrgCategory,
   type QueueStatus,
   type QueueTransitionAction,
   type RateLimitAction,
+  type StaffInviteWire,
+  type StaffMemberWire,
   type TicketStatus,
   type UserRole,
 } from "./domain-types";
@@ -82,9 +87,12 @@ export {
 export {
   assertPlainObject,
   EMAIL_PATTERN,
+  hasControlCharacter,
   INVITE_CODE_PATTERN,
   isLowercaseUuidV4,
+  isValidEmailAddress,
   isValidResourceId,
+  LOOPBACK_HOSTS,
   parseQueueCodeOrUrl,
   QUEUE_CODE_PATTERN,
   QUEUE_PREFIX_PATTERN,
@@ -153,6 +161,7 @@ export {
   IDEMPOTENCY_TTL_HOURS,
   IDEMPOTENCY_TTL_MS,
   prepareIdempotencyKey,
+  type CommitIdempotencyOptions,
   type PrepareIdempotencyParams,
   type PreparedIdempotencyResult,
 } from "./idempotency";

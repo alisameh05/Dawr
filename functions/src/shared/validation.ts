@@ -17,7 +17,7 @@ export const QUEUE_PREFIX_PATTERN = /^[A-Z]{1,3}$/;
 export const RESOURCE_ID_PATTERN = /^[^\s/]{1,128}$/;
 export const EMAIL_PATTERN = /^[^\s@\r\n]+@[^\s@\r\n]+\.[^\s@\r\n]+$/;
 
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+export const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 export type OptionalNullableField<T> =
   | { readonly present: false }
@@ -45,7 +45,7 @@ function hasOwn(obj: Record<string, unknown>, field: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, field) && obj[field] !== undefined;
 }
 
-function hasControlCharacter(value: string): boolean {
+export function hasControlCharacter(value: string): boolean {
   for (let i = 0; i < value.length; i++) {
     const code = value.charCodeAt(i);
     if (code < 0x20 || code === 0x7f) {
@@ -53,6 +53,17 @@ function hasControlCharacter(value: string): boolean {
     }
   }
   return false;
+}
+
+/**
+ * Checks whether a string is a valid non-empty email address (<= 254 chars, no control chars).
+ */
+export function isValidEmailAddress(value: string): boolean {
+  if (hasControlCharacter(value)) {
+    return false;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 && trimmed.length <= 254 && EMAIL_PATTERN.test(trimmed);
 }
 
 function readTrimmedString(
@@ -372,14 +383,10 @@ export function readOptionalNullableEmail(
 ): OptionalNullableField<string> {
   return readOptionalNullable(obj, field, (source, key) => {
     const raw = source[key];
-    if (typeof raw !== "string" || hasControlCharacter(raw)) {
+    if (typeof raw !== "string" || !isValidEmailAddress(raw)) {
       throwInvalidInput(key);
     }
-    const trimmed = raw.trim();
-    if (trimmed.length === 0 || trimmed.length > 254 || !EMAIL_PATTERN.test(trimmed)) {
-      throwInvalidInput(key);
-    }
-    return trimmed;
+    return raw.trim();
   });
 }
 

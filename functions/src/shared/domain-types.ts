@@ -70,3 +70,44 @@ export type AdvanceTicketAction = (typeof ADVANCE_TICKET_ACTIONS)[number];
 
 export const MANAGE_STAFF_ACTIONS = ["assignQueues", "remove"] as const;
 export type ManageStaffAction = (typeof MANAGE_STAFF_ACTIONS)[number];
+
+export const EMAIL_DELIVERY_STATUSES = [
+  "not_requested",
+  "quota_exhausted",
+  "pending",
+  "sent",
+  "timed_out",
+  "failed",
+] as const;
+export type EmailDeliveryStatus = (typeof EMAIL_DELIVERY_STATUSES)[number];
+
+export interface OrganizationWire {
+  readonly orgId: string;
+  readonly nameAr: string | null;
+  readonly nameEn: string | null;
+  readonly category: OrgCategory;
+  readonly adminUid: string;
+  readonly activeQueueCount: number;
+  readonly staffCount: number;
+  readonly createdAt: string;
+  readonly updatedAt: string;
+}
+
+export interface StaffMemberWire {
+  readonly uid: string;
+  readonly displayName: string;
+  readonly memberRole: "staff";
+  readonly assignedQueueIds: readonly string[];
+  readonly joinedAt: string;
+}
+
+export interface StaffInviteWire {
+  readonly inviteId: string;
+  readonly orgId: string;
+  readonly inviteCode: string;
+  readonly email: string | null;
+  readonly assignedQueueIds: readonly string[];
+  readonly status: InviteStatus;
+  readonly expiresAt: string;
+  readonly createdAt: string;
+}

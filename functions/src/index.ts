@@ -1,5 +1,10 @@
+import { getApps, initializeApp } from "firebase-admin/app";
 import { setGlobalOptions } from "firebase-functions/v2";
 import { DAWR_REGION } from "./shared";
+
+if (getApps().length === 0) {
+  initializeApp();
+}
 
 setGlobalOptions({ region: DAWR_REGION });
 
@@ -10,3 +15,9 @@ export {
   deleteOrganization,
   updateOrganization,
 } from "./commands/organizations";
+export {
+  createStaffInvite,
+  manageStaffMember,
+  redeemStaffInvite,
+  revokeStaffInvite,
+} from "./commands/team";
