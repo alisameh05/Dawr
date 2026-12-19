@@ -1,6 +1,6 @@
 # Architecture: DAWR (دور)
 
-**Status:** Approved · **Version:** 1.0 · **Date:** 2026-12-17 · **Owner:** Engineering Lead (Ali) · **Source:** [PRD.md](PRD.md), [TRD.md](TRD.md) version 1.0
+**Status:** Approved · **Version:** 1.1 · **Date:** 2026-12-19 · **Owner:** Engineering Lead (Ali) · **Source:** [PRD.md](PRD.md), [TRD.md](TRD.md) version 1.0
 
 ## Architecture summary
 
@@ -119,7 +119,7 @@ flowchart TB
 | Component | Responsibility | Owns | Must not |
 |---|---|---|---|
 | `Mobile App` | Renders role-separated Customer and Service Provider UI, subscribes to live queue/ticket snapshots, locks mutations while offline, computes deterministic on-device ETA display from server-owned averages, triggers stream-diff in-app alerts/chimes, and renders bilingual QR posters | Local UI state, cached app language (`Shared Preferences`), offline lock state, on-device QR poster rendering | Write directly to `Cloud Firestore`, bypass `Command API` for state changes, trust local device clocks for authoritative durations, or display Customer contact PII to Staff/Admins |
-| `Command API` | Validates inputs, role claims, Org/Queue rules, and rate limits; executes atomic Queue, Ticket, Org, Staff, Review, and Account Deletion transactions; updates Adaptive ETA rolling windows and daily analytics stats; enqueues Grace Timers; invokes `Notification Dispatcher` and `Email Dispatcher` | Authoritative writes to Accounts, Organizations, Staff Memberships, Queues, Public Queue Projections, Tickets, Reviews, Daily Queue Stats, and Rate-Limit Counters in `Cloud Firestore`, plus Auth role claims | Run polling loops, accept client-supplied roles/timestamps/counters, leak private Customer PII into public projections, or let push/email failures roll back committed transactions |
+| `Command API` | Validates inputs, role claims, Org/Queue rules, and rate limits; executes atomic Queue, Ticket, Org, Staff, Review, and Account Deletion transactions (`DB-15` idempotency snapshots); updates Adaptive ETA rolling windows and daily analytics stats; enqueues Grace Timers; invokes `Notification Dispatcher` and `Email Dispatcher` (recording `API-07` delivery confirmation post-commit on `DB-15`) | Authoritative writes to Accounts, Organizations, Staff Memberships, Queues, Public Queue Projections, Tickets, Reviews, Daily Queue Stats, Rate-Limit Counters, and Idempotency Keys in `Cloud Firestore`, plus Auth role claims | Run polling loops, accept client-supplied roles/timestamps/counters, leak private Customer PII into public projections, or let push/email failures roll back committed transactions |
 | `Timer Worker` | Handles delayed `Cloud Tasks` callbacks when a `Called` Ticket's Grace Timer expires; atomically marks unchanged Tickets `Missed`, clears the active slot, and dispatches missed-turn alerts via `Notification Dispatcher` | Idempotent Auto-Skip Grace Timer transitions | Automatically call the next waiting Ticket, run on a cron schedule, or transition Tickets whose call nonce no longer matches |
 | `Maintenance Scheduler` | Runs on an hourly schedule to auto-close stuck `Serving` Tickets, execute daily `Africa/Cairo` midnight Queue Session resets, and purge expired Tickets, expired/revoked Staff invites, and stale Rate-Limit Counters | Scheduled auto-close, midnight session resets, and retention cleanup | Include auto-closed Ticket durations in Adaptive ETA or service-duration averages, create extra Scheduler jobs beyond one per environment, or rely on billed Firestore Managed TTL |
 | `Notification Dispatcher` | Formats localized Arabic/English push payloads from saved user language preferences and dispatches best-effort messages to `Firebase Cloud Messaging` | Push notification template formatting and FCM invocation | Write domain state to `Cloud Firestore`, throw uncaught errors that fail caller transactions, or bypass single-send approaching-turn deduplication |
@@ -200,11 +200,11 @@ flowchart TB
 
 ### AD-07: Inline Best-Effort Dispatch for FCM Push and Gmail SMTP Invites
 
-- **Context:** Push alerts must be dispatched within `NFR-04` (`TR-09`), and Staff invitation creation must still succeed and return the single-use invite code if `Gmail SMTP` fails or throttles (`TR-08`).
-- **Choice:** After committing the Firestore transaction, `Command API` (and `Timer Worker` / `Maintenance Scheduler` for system transitions) invokes `Notification Dispatcher` or `Email Dispatcher` inline inside the same function execution, wrapped in isolated error handling with a short SMTP timeout so external failures log alerts (`TR-23`) without rolling back state or blocking invite-code return.
+- **Context:** Push alerts must be dispatched within `NFR-04` (`TR-09`), and Staff invitation creation must still succeed and return the single-use invite code if `Gmail SMTP` fails or throttles (`TR-08`), without Firestore transaction retries or `requestId` replays sending duplicate emails.
+- **Choice:** After committing the Firestore transaction, `Command API` (and `Timer Worker` / `Maintenance Scheduler` for system transitions) invokes `Notification Dispatcher` or `Email Dispatcher` inline inside the same function execution, wrapped in isolated error handling with a short SMTP timeout so external failures log alerts (`TR-23`) without rolling back state or blocking invite-code return. For `API-07` (`createStaffInvite`), the transaction commits `DB-05`/`DB-06`, reserves optional `DB-14` email quota, and records `DB-15` (`emailSent: false`, `emailDeliveryStatus`); only the winning invocation with `"pending"` calls `Email Dispatcher` (`EXT-03`) once post-commit and best-effort updates `DB-15` (`emailSent: true` only on `250 OK`).
 - **Rejected:** *Async outbox via Firestore `onDocumentCreated` triggers or Cloud Tasks for every push/email:* Doubles function count, adds extra Firestore writes/reads, and risks a second cold-start hop eating into `NFR-04`.
-- **Reason:** Simplest low-latency path with zero extra triggers and guaranteed `TR-08` fallback semantics.
-- **Trade-off:** Slight tail latency added to the invite-creation Callable while waiting on `Gmail SMTP` up to the configured timeout, and no automatic retry queue for failed pushes (acceptable because live Firestore updates and in-app alerts remain active). Reconsider if SMTP latency exceeds acceptable UX or email volume grows past pilot levels.
+- **Reason:** Simplest low-latency path with zero extra triggers and guaranteed `TR-08` fallback semantics while keeping `EXT-03` strictly outside retried transactions and preventing repeat sends on replay.
+- **Trade-off:** Slight tail latency added to the invite-creation Callable while waiting on `Gmail SMTP` up to the configured timeout, no automatic retry queue for failed pushes (acceptable because live Firestore updates and in-app alerts remain active), and no promise of exactly-once external delivery (an interrupted post-commit recording or overlapping retry reports `emailSent: false` so the Admin shares the single-use code manually). Reconsider if SMTP latency exceeds acceptable UX or email volume grows past pilot levels.
 - **Serves:** TR-08, TR-09, TR-23, NFR-04
 
 ### AD-08: Firestore Rate-Limit Counters in Stateless Callables
@@ -407,26 +407,33 @@ sequenceDiagram
     participant Secrets as Secret Manager
     participant SMTP as Gmail SMTP
 
-    Admin->>Mobile: Invite Staff (email + assigned Queues)
-    Mobile->>Cmd: Create Staff Invite command
-    Cmd->>FS: Transaction: verify Org Admin & Staff cap (TR-01), create single-use expiring Invite record
-    FS-->>Cmd: Invite committed with single-use code
-    Cmd->>Email: Send Staff invite email (short timeout)
-    Email->>Secrets: Read cached SMTP credentials
-    Secrets-->>Email: Gmail account & App Password
-    Email->>SMTP: Send localized invite email over TLS
+    Admin->>Mobile: Invite Staff (requestId + optional email + assigned Queues)
+    Mobile->>Cmd: Create Staff Invite command (UUID v4 requestId)
+    Cmd->>FS: Transaction: verify Org Admin & Staff cap (TR-01), reserve DB-14 quota (if email & active 24h count < 10), create DB-05/DB-06 & DB-15 (emailSent = false)
+    FS-->>Cmd: Committed invite + DB-15 snapshot (or DB-15 replay hit)
 
-    alt Normal path: SMTP accepts message
-        SMTP-->>Email: 250 OK
-        Email-->>Cmd: emailSent = true
-        Cmd-->>Mobile: Invite code + emailSent = true
-        Mobile-->>Admin: Confirm invite emailed & show copyable code
-    else Failure path: SMTP throttled, timed out, or unavailable (TR-08)
-        SMTP--xEmail: Timeout / SMTP error
-        Email->>Email: Log structured error for TR-23 developer alert
-        Email-->>Cmd: emailSent = false (does not throw)
-        Cmd-->>Mobile: Invite code + emailSent = false
-        Mobile-->>Admin: Show invite code for manual sharing with fallback notice
+    alt Replay hit, no email, or quota exhausted
+        Cmd-->>Mobile: Persisted DB-15 invite + emailSent (no EXT-03 call)
+    else Winning invocation with emailDeliveryStatus == "pending"
+        Cmd->>Email: Send Staff invite email once outside transaction (10s timeout)
+        Email->>Secrets: Read cached SMTP credentials
+        Secrets-->>Email: Gmail account & App Password
+        Email->>SMTP: Send localized invite email over TLS
+
+        alt Normal path: SMTP accepts message
+            SMTP-->>Email: 250 OK
+            Email-->>Cmd: sent = true
+            Cmd->>FS: Best-effort update DB-15 (emailDeliveryStatus = "sent", emailSent = true)
+            Cmd-->>Mobile: Invite code + emailSent = true
+            Mobile-->>Admin: Confirm invite emailed & show copyable code
+        else Failure path: SMTP throttled, timed out, or unavailable (TR-08)
+            SMTP--xEmail: Timeout / SMTP error
+            Email->>Email: Log structured error for TR-23 developer alert
+            Email-->>Cmd: sent = false (does not throw)
+            Cmd->>FS: Best-effort update DB-15 ("timed_out" / "failed", emailSent = false)
+            Cmd-->>Mobile: Invite code + emailSent = false
+            Mobile-->>Admin: Show invite code for manual sharing with fallback notice
+        end
     end
 ```
 
@@ -638,3 +645,4 @@ None — initial version 1.0.
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-17 | Initial full architecture document created from PRD.md and TRD.md v1.0 following four-round architecture interview |
+| 1.1 | 2026-12-19 | Updated `AD-07`, `Command API`, and `Flow 4` for `API-07` two-phase commit + post-commit `EXT-03` delivery replay (GitHub `#36` under `SPEC-2.1`) |
