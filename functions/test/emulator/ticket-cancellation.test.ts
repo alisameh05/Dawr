@@ -182,6 +182,17 @@ it("returns internal_error without a partial cancellation if the queue projectio
   expect(await snapshot(refs)).toEqual(before);
 });
 
+it("returns internal_error without writes when the Queue status is corrupt", async () => {
+  const owner = await fixtures.customer();
+  const q = await fixtures.queue([{ uid: owner.uid }]);
+  const ticket = q.tickets[0]!.ref;
+  await q.queue.update({ status: "tc-invalid-status" });
+  const refs = [ticket, q.queue, q.projection, q.stats, q.cooldown(owner.uid)];
+  const before = await snapshot(refs);
+  expectDenial(await cancel({ ticketId: ticket.id }, owner.idToken), 500, "INTERNAL", "internal_error");
+  expect(await snapshot(refs)).toEqual(before);
+});
+
 it.each([
   ["waiting", "final", "closed"],
   ["waiting", "non-final", "draining"],
@@ -289,6 +300,21 @@ it("writes the complete join-day stats bucket across Cairo midnight and scopes t
   expect((await fixtures.doc(`dailyQueueStats/${q.queueId}_2026-12-18`).get()).exists).toBe(false);
 });
 
+it("increments only the new Cairo stats bucket for a Ticket joined exactly at midnight", async () => {
+  const owner = await fixtures.customer();
+  const q = await fixtures.queue([{ uid: owner.uid }]);
+  const ticket = q.tickets[0]!.ref;
+  const midnight = "2026-12-17T22:00:00Z";
+  const newDay = "2026-12-18";
+  await ticket.update({ joinedAt: Timestamp.fromDate(new Date(midnight)), statsDateCairo: newDay });
+  const newStats = fixtures.doc(`dailyQueueStats/${q.queueId}_${newDay}`);
+
+  const result = await recordingService().run(owner.uid, ticket.id);
+  expect(result.ticket.joinedAt).toBe(midnight);
+  expect((await newStats.get()).data()).toMatchObject({ dateCairo: newDay, canceledCount: 1 });
+  expect((await q.stats.get()).exists).toBe(false);
+});
+
 it("keeps the current session capacity and sequence when canceling a Ticket from a prior session", async () => {
   const owner = await fixtures.customer();
   const { tickets, queue, projection } = await fixtures.queue(
@@ -386,8 +412,11 @@ it("hands off a Called departure's crossing after commit and keeps cancellation 
   ]]);
   expect(observed).toEqual([true]);
   expect(logs).toEqual([expect.objectContaining({
-    event: "ev03_handoff_failed", severity: "WARNING", context: { queueId: q.queueId, count: 1 },
+    event: "ev03_handoff_hook_failed",
+    severity: "WARNING",
+    context: { operation: "cancelTicket", queueId: q.queueId, count: 1 },
   })]);
+  expect(logs[0]?.context).toEqual({ operation: "cancelTicket", queueId: q.queueId, count: 1 });
   expect(logs[0]).not.toHaveProperty("message");
   expect((await alreadyNear!.ref.get()).get("approachingAlertSent")).toBe(false);
   expect((await target!.ref.get()).get("status")).toBe("canceled");
@@ -446,27 +475,56 @@ it("serializes different Customers' cancellations and hands off each committed t
   expect(observed).toEqual([true, true]);
 });
 
+function startServing(q: Awaited<ReturnType<TcFixtures["queue"]>>) {
+  const ticket = q.tickets[0]!.ref;
+  return fixtures.db.runTransaction(async (tx) => {
+    const current = await tx.get(ticket);
+    const queue = await tx.get(q.queue);
+    if (current.get("status") !== "called" || queue.get("activeTicketId") !== ticket.id) {
+      return false;
+    }
+    const now = Timestamp.now();
+    tx.update(ticket, {
+      status: "serving", servingStartedAt: now, graceExpiresAt: null, callNonce: null,
+      waitDurationSeconds: Math.floor((now.toMillis() - q.tickets[0]!.data.joinedAt.toMillis()) / 1000),
+    });
+    tx.update(q.queue, { activeTicketStatus: "serving", updatedAt: now });
+    tx.update(q.projection, { activeTicketStatus: "serving", updatedAt: now });
+    return true;
+  });
+}
+
+it("leaves the Ticket canceled when startServing runs after cancellation commits", async () => {
+  const owner = await fixtures.customer();
+  const q = await fixtures.queue([{ uid: owner.uid, status: "called" }], { status: "draining" });
+  const ticket = q.tickets[0]!.ref;
+  expect((await cancel({ ticketId: ticket.id }, owner.idToken)).httpStatus).toBe(200);
+  const refs = [ticket, q.queue, q.projection, q.stats, q.cooldown(owner.uid)];
+  const afterCancel = await snapshot(refs);
+  expect(afterCancel[0]?.["status"]).toBe("canceled");
+  expect(await startServing(q)).toBe(false);
+  expect(await snapshot(refs)).toEqual(afterCancel);
+});
+
+it("returns ticket_already_serving without writes when startServing commits first", async () => {
+  const owner = await fixtures.customer();
+  const q = await fixtures.queue([{ uid: owner.uid, status: "called" }], { status: "draining" });
+  const ticket = q.tickets[0]!.ref;
+  expect(await startServing(q)).toBe(true);
+  const refs = [ticket, q.queue, q.projection, q.stats, q.cooldown(owner.uid)];
+  const afterStart = await snapshot(refs);
+  expect(afterStart[0]?.["status"]).toBe("serving");
+  expectDenial(await cancel({ ticketId: ticket.id }, owner.idToken), 400, "FAILED_PRECONDITION", "ticket_already_serving");
+  expect(await snapshot(refs)).toEqual(afterStart);
+});
+
 it("allows exactly one legal outcome when a Called cancellation races startServing", async () => {
   const owner = await fixtures.customer();
   const q = await fixtures.queue([{ uid: owner.uid, status: "called" }], { status: "draining" });
   const ticket = q.tickets[0]!.ref;
   const [outcome, started] = await Promise.all([
     cancel({ ticketId: ticket.id }, owner.idToken),
-    fixtures.db.runTransaction(async (tx) => {
-      const current = await tx.get(ticket);
-      const queue = await tx.get(q.queue);
-      if (current.get("status") !== "called" || queue.get("activeTicketId") !== ticket.id) {
-        return false;
-      }
-      const now = Timestamp.now();
-      tx.update(ticket, {
-        status: "serving", servingStartedAt: now, graceExpiresAt: null, callNonce: null,
-        waitDurationSeconds: Math.floor((now.toMillis() - q.tickets[0]!.data.joinedAt.toMillis()) / 1000),
-      });
-      tx.update(q.queue, { activeTicketStatus: "serving", updatedAt: now });
-      tx.update(q.projection, { activeTicketStatus: "serving", updatedAt: now });
-      return true;
-    }),
+    startServing(q),
   ]);
   if (started) {
     expectDenial(outcome, 400, "FAILED_PRECONDITION", "ticket_already_serving");

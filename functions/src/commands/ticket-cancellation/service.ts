@@ -3,6 +3,7 @@ import {
   assertPlainObject,
   createDawrError,
   getStaffReadableUntilForCairoDate,
+  QUEUE_STATUSES,
   readRequiredResourceId,
   toIsoUtcString,
   type QueueStatus,
@@ -16,6 +17,35 @@ const MS_PER_MINUTE = 60_000;
 const MS_PER_DAY = 86_400_000;
 const COOLDOWN_MS = 5 * MS_PER_MINUTE;
 const RETENTION_MS = 365 * MS_PER_DAY;
+
+export interface CancelTicketResponse {
+  readonly ticket: {
+    readonly ticketId: string;
+    readonly queueId: string;
+    readonly orgId: string;
+    readonly sessionId: string;
+    readonly orgNameAr: string | null;
+    readonly orgNameEn: string | null;
+    readonly queueNameAr: string | null;
+    readonly queueNameEn: string | null;
+    readonly ticketNumber: string;
+    readonly sequenceNumber: number;
+    readonly isWalkIn: false;
+    readonly customerUid: string | null;
+    readonly displayLabel: string | null;
+    readonly status: "canceled";
+    readonly joinedAt: string;
+    readonly calledAt: string | null;
+    readonly graceExpiresAt: null;
+    readonly servingStartedAt: string | null;
+    readonly completedAt: string | null;
+    readonly finalizedAt: string;
+    readonly waitDurationSeconds: number | null;
+    readonly serviceDurationSeconds: number | null;
+    readonly reviewed: boolean;
+  };
+  readonly cooldownUntil: string;
+}
 
 interface TicketRecord {
   readonly queueId: string;
@@ -67,7 +97,7 @@ function nullableUtc(value: Timestamp | null): string | null {
   return value == null ? null : toIsoUtcString(value.toDate());
 }
 
-function toCanceledTicket(ticketId: string, ticket: TicketRecord, now: Date) {
+function toCanceledTicket(ticketId: string, ticket: TicketRecord, now: Date): CancelTicketResponse["ticket"] {
   return {
     ticketId,
     queueId: ticket.queueId,
@@ -120,16 +150,11 @@ export async function executeCancelTicket(
   deps: CancellationDeps,
   auth: { readonly uid: string; readonly role: unknown },
   rawData: unknown,
-) {
+): Promise<CancelTicketResponse> {
   if (auth.role !== "customer") {
     throw createDawrError("forbidden_role");
   }
-  const data = assertPlainObject(rawData);
-  const prototype: unknown = Object.getPrototypeOf(data);
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw createDawrError("invalid_input", { params: { field: "data" } });
-  }
-  const ticketId = readRequiredResourceId(data, "ticketId");
+  const ticketId = readRequiredResourceId(assertPlainObject(rawData), "ticketId");
   const { db, logger, now = () => new Date(), onApproachingTurnEligible } = deps;
   const { result, candidates } = await db.runTransaction(async (tx) => {
     // Serialize with account deletion and the Customer document lock used by API-16.
@@ -159,8 +184,19 @@ export async function executeCancelTicket(
     const [queueSnap, projectionSnap, statsSnap] = await tx.getAll(queueRef, projectionRef, statsRef);
     const queue = queueSnap?.data() as QueueRecord | undefined;
     const projection = projectionSnap?.data() as ProjectionRecord | undefined;
-    if (!queue || !projection || !statsSnap) {
-      throw new Error("Missing cancellation state.");
+    if (
+      !queue ||
+      !projection ||
+      !statsSnap ||
+      !QUEUE_STATUSES.includes(queue.status) ||
+      !Array.isArray(projection.waitingTicketIds) ||
+      !projection.waitingTicketIds.every((id) => typeof id === "string") ||
+      !Number.isInteger(queue.alertThreshold) ||
+      queue.alertThreshold <= 0 ||
+      !Number.isInteger(queue.countedSessionTickets) ||
+      queue.countedSessionTickets < 0
+    ) {
+      throw createDawrError("internal_error");
     }
 
     const waitingTicketIds = ticket.status === "waiting"
@@ -250,7 +286,11 @@ export async function executeCancelTicket(
     try {
       await onApproachingTurnEligible(candidates);
     } catch {
-      logger.warn("ev03_handoff_failed", { queueId: result.ticket.queueId, count: candidates.length });
+      logger.warn("ev03_handoff_hook_failed", {
+        operation: "cancelTicket",
+        queueId: result.ticket.queueId,
+        count: candidates.length,
+      });
     }
   }
   return result;

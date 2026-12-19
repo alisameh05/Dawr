@@ -25,7 +25,11 @@ export const cancelTicket = onCall({
       logger,
       onApproachingTurnEligible(candidates) {
         // SPEC-2.3 will connect this post-commit port to the Notification Dispatcher.
-        logger.info("ev03_handoff_pending", { queueId: candidates[0]?.queueId, count: candidates.length });
+        logger.info("ev03_handoff_pending", {
+          operation: "cancelTicket",
+          queueId: candidates[0]?.queueId,
+          count: candidates.length,
+        });
       },
     }, auth, request.data);
   } catch (error) {

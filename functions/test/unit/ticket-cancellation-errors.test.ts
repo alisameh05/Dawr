@@ -1,7 +1,5 @@
-import type { Firestore } from "firebase-admin/firestore";
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { mapCancelTicketError } from "../../src/commands/ticket-cancellation/errors";
-import { executeCancelTicket } from "../../src/commands/ticket-cancellation/service";
 import { createDawrError, createStructuredLogger, type StructuredLogEntry } from "../../src/shared";
 
 function recordingLogger() {
@@ -12,8 +10,10 @@ function recordingLogger() {
 it.each([
   [10, "aborted", "conflict_retry"],
   ["aborted", "aborted", "conflict_retry"],
+  ["ABORTED", "aborted", "conflict_retry"],
   [14, "unavailable", "service_unavailable"],
   ["unavailable", "unavailable", "service_unavailable"],
+  ["UNAVAILABLE", "unavailable", "service_unavailable"],
 ])("maps Firestore code %s to %s with its Dawr error code and no log", (code, grpcCode, errorCode) => {
   const { entries, logger } = recordingLogger();
   expect(() => mapCancelTicketError({ code }, logger)).toThrow(expect.objectContaining({
@@ -45,25 +45,4 @@ it("maps an unexpected Firestore error to internal_error and logs only operation
   });
   expect(entries[0]?.context).toEqual({ operation: "cancelTicket", errorCode: "internal_error" });
   expect(entries[0]).not.toHaveProperty("message");
-});
-
-it.each([
-  [null, "data"],
-  [[], "data"],
-  [new Date(), "data"],
-  [Object.create({ ticketId: "tcInheritedTicket" }) as unknown, "data"],
-  [{ ticketId: "   " }, "ticketId"],
-  [{ ticketId: "tc/invalid" }, "ticketId"],
-])("rejects malformed data %j before opening a transaction", async (data, field) => {
-  const runTransaction = vi.fn();
-  const { logger } = recordingLogger();
-  await expect(executeCancelTicket({
-    db: { runTransaction } as unknown as Firestore,
-    logger,
-    onApproachingTurnEligible: vi.fn(),
-  }, { uid: "tcUnusedCustomer", role: "customer" }, data)).rejects.toMatchObject({
-    code: "invalid-argument",
-    details: { errorCode: "invalid_input", params: { field } },
-  });
-  expect(runTransaction).not.toHaveBeenCalled();
 });

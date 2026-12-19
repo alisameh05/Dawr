@@ -9,10 +9,10 @@ export function mapCancelTicketError(error: unknown, logger: StructuredLogger): 
     throw error;
   }
   if (typeof error === "object" && error !== null && "code" in error) {
-    if (error.code === GRPC_ABORTED || error.code === "aborted") {
+    if (error.code === GRPC_ABORTED || error.code === "aborted" || error.code === "ABORTED") {
       throw createDawrError("conflict_retry");
     }
-    if (error.code === GRPC_UNAVAILABLE || error.code === "unavailable") {
+    if (error.code === GRPC_UNAVAILABLE || error.code === "unavailable" || error.code === "UNAVAILABLE") {
       throw createDawrError("service_unavailable");
     }
   }
