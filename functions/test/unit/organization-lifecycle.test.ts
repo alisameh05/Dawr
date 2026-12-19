@@ -70,7 +70,7 @@ function createInMemoryOrgStore(initialDocs?: Record<string, Record<string, unkn
             if (value["orgId"] !== orgId) {
               continue;
             }
-            if (options?.archivedOnly === false && value["archived"] !== false) {
+            if (!options.includeArchived && value["archived"] !== false) {
               continue;
             }
             results.push({
@@ -159,6 +159,20 @@ function expectDawrError(
   expect(details.errorCode).toBe(expectedErrorCode);
   if (expectedField !== undefined) {
     expect(details.params?.field).toBe(expectedField);
+  }
+}
+
+async function expectRejectsDawrError(
+  action: () => Promise<unknown>,
+  expectedGrpcCode: string,
+  expectedErrorCode: string,
+  expectedField?: string,
+): Promise<void> {
+  try {
+    await action();
+    expect.unreachable(`Expected ${expectedErrorCode} to be thrown`);
+  } catch (err) {
+    expectDawrError(err, expectedGrpcCode, expectedErrorCode, expectedField);
   }
 }
 
@@ -334,93 +348,96 @@ describe("API-04 createOrganization (unit)", () => {
       },
     });
 
-    try {
-      await executeCreateOrganization(
-        { store: orgStore, now: () => now },
-        makeProviderAuth({ role: "customer" }),
-        { requestId, nameEn: "Valid Org", category: "clinic" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "permission-denied", "forbidden_role");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeCreateOrganization(
+          { store: orgStore, now: () => now },
+          makeProviderAuth({ role: "customer" }),
+          { requestId, nameEn: "Valid Org", category: "clinic" },
+        ),
+      "permission-denied",
+      "forbidden_role",
+    );
 
-    try {
-      await executeCreateOrganization(
-        { store: orgStore, now: () => now },
-        makeProviderAuth({ role: null }),
-        { requestId, nameEn: "Valid Org", category: "clinic" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "permission-denied", "forbidden_role");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeCreateOrganization(
+          { store: orgStore, now: () => now },
+          makeProviderAuth({ role: null }),
+          { requestId, nameEn: "Valid Org", category: "clinic" },
+        ),
+      "permission-denied",
+      "forbidden_role",
+    );
 
-    try {
-      await executeCreateOrganization(
-        { store: orgStore, now: () => now },
-        makeProviderAuth({ uid: "usr_ready", emailVerified: false }),
-        { requestId, nameEn: "Valid Org", category: "clinic" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "failed-precondition", "email_not_verified");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeCreateOrganization(
+          { store: orgStore, now: () => now },
+          makeProviderAuth({ uid: "usr_ready", emailVerified: false }),
+          { requestId, nameEn: "Valid Org", category: "clinic" },
+        ),
+      "failed-precondition",
+      "email_not_verified",
+    );
 
-    try {
-      await executeCreateOrganization(
-        { store: orgStore, now: () => now },
-        makeProviderAuth({ uid: "usr_missing" }),
-        { requestId, nameEn: "Valid Org", category: "clinic" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "not-found", "not_found");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeCreateOrganization(
+          { store: orgStore, now: () => now },
+          makeProviderAuth({ uid: "usr_missing" }),
+          { requestId, nameEn: "Valid Org", category: "clinic" },
+        ),
+      "not-found",
+      "not_found",
+    );
 
-    try {
-      await executeCreateOrganization(
-        { store: orgStore, now: () => now },
-        makeProviderAuth({ uid: "usr_existing" }),
-        { requestId, nameEn: "Valid Org", category: "clinic" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "failed-precondition", "already_in_organization");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeCreateOrganization(
+          { store: orgStore, now: () => now },
+          makeProviderAuth({ uid: "usr_existing" }),
+          { requestId, nameEn: "Valid Org", category: "clinic" },
+        ),
+      "failed-precondition",
+      "already_in_organization",
+    );
 
-    try {
-      await executeCreateOrganization(
-        { store: orgStore, now: () => now },
-        makeProviderAuth({ uid: "usr_ready" }),
-        { requestId, nameAr: "   أ   ", nameEn: null, category: "clinic" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "invalid-argument", "invalid_input", "nameAr");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeCreateOrganization(
+          { store: orgStore, now: () => now },
+          makeProviderAuth({ uid: "usr_ready" }),
+          { requestId, nameAr: "   أ   ", nameEn: null, category: "clinic" },
+        ),
+      "invalid-argument",
+      "invalid_input",
+      "nameAr",
+    );
 
-    try {
-      await executeCreateOrganization(
-        { store: orgStore, now: () => now },
-        makeProviderAuth({ uid: "usr_ready" }),
-        { requestId, nameEn: "A".repeat(81), category: "clinic" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "invalid-argument", "invalid_input", "nameEn");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeCreateOrganization(
+          { store: orgStore, now: () => now },
+          makeProviderAuth({ uid: "usr_ready" }),
+          { requestId, nameEn: "A".repeat(81), category: "clinic" },
+        ),
+      "invalid-argument",
+      "invalid_input",
+      "nameEn",
+    );
 
-    try {
-      await executeCreateOrganization(
-        { store: orgStore, now: () => now },
-        makeProviderAuth({ uid: "usr_ready" }),
-        { requestId, nameEn: "Valid Name", category: "hospital" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "invalid-argument", "invalid_input", "category");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeCreateOrganization(
+          { store: orgStore, now: () => now },
+          makeProviderAuth({ uid: "usr_ready" }),
+          { requestId, nameEn: "Valid Name", category: "hospital" },
+        ),
+      "invalid-argument",
+      "invalid_input",
+      "category",
+    );
   });
 });
 
@@ -583,78 +600,79 @@ describe("API-05 updateOrganization (unit)", () => {
     expect(store.get("publicQueueProjections/que_active")?.["orgNameEn"]).toBeNull();
 
     // Now attempting to clear nameAr when nameEn is already null must fail
-    try {
-      await executeUpdateOrganization(
-        { store: orgStore, now: () => t1 },
-        makeProviderAuth({ uid: "usr_admin" }),
-        {
-          orgId: "org_001",
-          nameAr: null,
-        },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "invalid-argument", "invalid_input", "nameAr");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeUpdateOrganization(
+          { store: orgStore, now: () => t1 },
+          makeProviderAuth({ uid: "usr_admin" }),
+          {
+            orgId: "org_001",
+            nameAr: null,
+          },
+        ),
+      "invalid-argument",
+      "invalid_input",
+      "nameAr",
+    );
   });
 
   it("rejects non-admin Staff, other Org admins, Customers, deleted Orgs, and missing Orgs", async () => {
     const { orgStore } = seedOrgForUpdate();
 
-    try {
-      await executeUpdateOrganization(
-        { store: orgStore, now: () => t1 },
-        makeProviderAuth({ uid: "usr_staff" }),
-        { orgId: "org_001", nameEn: "Hijacked" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "permission-denied", "forbidden_org_access");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeUpdateOrganization(
+          { store: orgStore, now: () => t1 },
+          makeProviderAuth({ uid: "usr_staff" }),
+          { orgId: "org_001", nameEn: "Hijacked" },
+        ),
+      "permission-denied",
+      "forbidden_org_access",
+    );
 
-    try {
-      await executeUpdateOrganization(
-        { store: orgStore, now: () => t1 },
-        makeProviderAuth({ uid: "usr_other_admin" }),
-        { orgId: "org_001", nameEn: "Hijacked" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "permission-denied", "forbidden_org_access");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeUpdateOrganization(
+          { store: orgStore, now: () => t1 },
+          makeProviderAuth({ uid: "usr_other_admin" }),
+          { orgId: "org_001", nameEn: "Hijacked" },
+        ),
+      "permission-denied",
+      "forbidden_org_access",
+    );
 
-    try {
-      await executeUpdateOrganization(
-        { store: orgStore, now: () => t1 },
-        makeProviderAuth({ uid: "usr_admin", role: "customer" }),
-        { orgId: "org_001", nameEn: "Hijacked" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "permission-denied", "forbidden_role");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeUpdateOrganization(
+          { store: orgStore, now: () => t1 },
+          makeProviderAuth({ uid: "usr_admin", role: "customer" }),
+          { orgId: "org_001", nameEn: "Hijacked" },
+        ),
+      "permission-denied",
+      "forbidden_role",
+    );
 
-    try {
-      await executeUpdateOrganization(
-        { store: orgStore, now: () => t1 },
-        makeProviderAuth({ uid: "usr_admin" }),
-        { orgId: "org_missing", nameEn: "Missing" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "not-found", "not_found");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeUpdateOrganization(
+          { store: orgStore, now: () => t1 },
+          makeProviderAuth({ uid: "usr_admin" }),
+          { orgId: "org_missing", nameEn: "Missing" },
+        ),
+      "not-found",
+      "not_found",
+    );
 
-    try {
-      await executeUpdateOrganization(
-        { store: orgStore, now: () => t1 },
-        makeProviderAuth({ uid: "usr_admin" }),
-        { orgId: "org_deleted", nameEn: "Revive" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "not-found", "not_found");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeUpdateOrganization(
+          { store: orgStore, now: () => t1 },
+          makeProviderAuth({ uid: "usr_admin" }),
+          { orgId: "org_deleted", nameEn: "Revive" },
+        ),
+      "not-found",
+      "not_found",
+    );
   });
 });
 
@@ -865,35 +883,36 @@ describe("API-06 deleteOrganization (unit)", () => {
     const { store, orgStore } = seedOrgForDelete();
 
     // 301 seconds old -> rejected with reauth_required, zero partial mutations
-    try {
-      await executeDeleteOrganization(
-        { store: orgStore, now: () => deleteTime },
-        makeProviderAuth({
-          uid: "usr_admin",
-          authTimeSeconds: deleteTimeSeconds - 301,
-        }),
-        { orgId: "org_del", confirmPhrase: "DELETE" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "failed-precondition", "reauth_required");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeDeleteOrganization(
+          { store: orgStore, now: () => deleteTime },
+          makeProviderAuth({
+            uid: "usr_admin",
+            authTimeSeconds: deleteTimeSeconds - 301,
+          }),
+          { orgId: "org_del", confirmPhrase: "DELETE" },
+        ),
+      "failed-precondition",
+      "reauth_required",
+    );
     expect(store.get("organizations/org_del")?.["deletedAt"]).toBeNull();
 
     // Wrong confirmPhrase -> invalid_input
-    try {
-      await executeDeleteOrganization(
-        { store: orgStore, now: () => deleteTime },
-        makeProviderAuth({
-          uid: "usr_admin",
-          authTimeSeconds: deleteTimeSeconds - 300,
-        }),
-        { orgId: "org_del", confirmPhrase: "delete" },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "invalid-argument", "invalid_input", "confirmPhrase");
-    }
+    await expectRejectsDawrError(
+      () =>
+        executeDeleteOrganization(
+          { store: orgStore, now: () => deleteTime },
+          makeProviderAuth({
+            uid: "usr_admin",
+            authTimeSeconds: deleteTimeSeconds - 300,
+          }),
+          { orgId: "org_del", confirmPhrase: "delete" },
+        ),
+      "invalid-argument",
+      "invalid_input",
+      "confirmPhrase",
+    );
 
     // Exact 300 seconds old -> permitted and executes full cleanup
     const res = await executeDeleteOrganization(
@@ -921,16 +940,16 @@ describe("API-06 deleteOrganization (unit)", () => {
       { queueStatus: "closed" as const, seedActiveTicketDoc: true },
     ]) {
       const { store, orgStore } = seedOrgForDelete(scenario);
-      try {
-        await executeDeleteOrganization(
-          { store: orgStore, now: () => deleteTime },
-          makeProviderAuth({ uid: "usr_admin", authTimeSeconds: deleteTimeSeconds }),
-          { orgId: "org_del", confirmPhrase: "DELETE" },
-        );
-        expect.unreachable();
-      } catch (err) {
-        expectDawrError(err, "failed-precondition", "queues_not_closed");
-      }
+      await expectRejectsDawrError(
+        () =>
+          executeDeleteOrganization(
+            { store: orgStore, now: () => deleteTime },
+            makeProviderAuth({ uid: "usr_admin", authTimeSeconds: deleteTimeSeconds }),
+            { orgId: "org_del", confirmPhrase: "DELETE" },
+          ),
+        "failed-precondition",
+        "queues_not_closed",
+      );
 
       // No partial cleanup occurred
       expect(store.get("organizations/org_del")?.["deletedAt"]).toBeNull();
@@ -1021,35 +1040,34 @@ describe("Callable runtime configuration and revoked-token guard", () => {
   });
 
   it("rejects missing auth and revoked ID tokens with unauthenticated", async () => {
-    try {
-      await resolveProviderAuthContext({});
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "unauthenticated", "unauthenticated");
-    }
+    await expectRejectsDawrError(
+      () => resolveProviderAuthContext({}),
+      "unauthenticated",
+      "unauthenticated",
+    );
 
-    try {
-      await resolveProviderAuthContext(
-        {
-          auth: {
-            uid: "usr_revoked",
-            rawToken: "revoked-token",
-            token: {
+    await expectRejectsDawrError(
+      () =>
+        resolveProviderAuthContext(
+          {
+            auth: {
               uid: "usr_revoked",
-              role: "service_provider",
-              email_verified: true,
-              auth_time: 1000,
-            } as never,
+              rawToken: "revoked-token",
+              token: {
+                uid: "usr_revoked",
+                role: "service_provider",
+                email_verified: true,
+                auth_time: 1000,
+              } as never,
+            },
           },
-        },
-        async (_token, checkRevoked) => {
-          expect(checkRevoked).toBe(true);
-          throw new Error("auth/id-token-revoked");
-        },
-      );
-      expect.unreachable();
-    } catch (err) {
-      expectDawrError(err, "unauthenticated", "unauthenticated");
-    }
+          async (_token, checkRevoked) => {
+            expect(checkRevoked).toBe(true);
+            throw new Error("auth/id-token-revoked");
+          },
+        ),
+      "unauthenticated",
+      "unauthenticated",
+    );
   });
 });

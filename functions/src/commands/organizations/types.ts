@@ -70,7 +70,7 @@ export interface OrganizationStoreTransaction<TDocRef>
   delete(documentRef: TDocRef): unknown;
   listOrgQueues(
     orgId: string,
-    options?: { readonly archivedOnly?: false },
+    options: { readonly includeArchived: boolean },
   ): Promise<readonly QueueRecordSnapshot[]>;
   listOrgStaffMembers(orgId: string): Promise<readonly StaffMemberRecordSnapshot[]>;
   listPendingOrgInvites(orgId: string): Promise<readonly PendingInviteRecordSnapshot[]>;

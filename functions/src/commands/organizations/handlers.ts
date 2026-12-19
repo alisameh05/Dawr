@@ -1,4 +1,4 @@
-import { getFirestore, type Firestore } from "firebase-admin/firestore";
+import { getFirestore, type DocumentReference } from "firebase-admin/firestore";
 import { onCall, type CallableOptions } from "firebase-functions/v2/https";
 import { DAWR_REGION } from "../../shared";
 import { getDefaultAdminApp, resolveProviderAuthContext } from "./auth";
@@ -7,6 +7,8 @@ import {
   executeCreateOrganization,
   executeDeleteOrganization,
   executeUpdateOrganization,
+  type OrganizationServiceDeps,
+  type ProviderAuthContext,
 } from "./service";
 
 const COMMAND_CALLABLE_OPTIONS: CallableOptions = {
@@ -16,42 +18,39 @@ const COMMAND_CALLABLE_OPTIONS: CallableOptions = {
   enforceAppCheck: false,
 };
 
-function getAdminFirestore(): Firestore {
-  return getFirestore(getDefaultAdminApp());
+function createOrganizationCallable<TResult>(
+  executor: (
+    deps: OrganizationServiceDeps<DocumentReference>,
+    auth: ProviderAuthContext,
+    rawData: unknown,
+  ) => Promise<TResult>,
+) {
+  return onCall(COMMAND_CALLABLE_OPTIONS, async (request) => {
+    const auth = await resolveProviderAuthContext(request);
+    const store = createFirestoreOrganizationStore(
+      getFirestore(getDefaultAdminApp()),
+    );
+    return executor({ store }, auth, request.data);
+  });
 }
 
 /**
  * API-04: Create Organization (`createOrganization`).
  */
-export const createOrganization = onCall(
-  COMMAND_CALLABLE_OPTIONS,
-  async (request) => {
-    const auth = await resolveProviderAuthContext(request);
-    const store = createFirestoreOrganizationStore(getAdminFirestore());
-    return executeCreateOrganization({ store }, auth, request.data);
-  },
+export const createOrganization = createOrganizationCallable(
+  executeCreateOrganization,
 );
 
 /**
  * API-05: Update Organization profile (`updateOrganization`).
  */
-export const updateOrganization = onCall(
-  COMMAND_CALLABLE_OPTIONS,
-  async (request) => {
-    const auth = await resolveProviderAuthContext(request);
-    const store = createFirestoreOrganizationStore(getAdminFirestore());
-    return executeUpdateOrganization({ store }, auth, request.data);
-  },
+export const updateOrganization = createOrganizationCallable(
+  executeUpdateOrganization,
 );
 
 /**
  * API-06: Soft-delete Organization safely (`deleteOrganization`).
  */
-export const deleteOrganization = onCall(
-  COMMAND_CALLABLE_OPTIONS,
-  async (request) => {
-    const auth = await resolveProviderAuthContext(request);
-    const store = createFirestoreOrganizationStore(getAdminFirestore());
-    return executeDeleteOrganization({ store }, auth, request.data);
-  },
+export const deleteOrganization = createOrganizationCallable(
+  executeDeleteOrganization,
 );

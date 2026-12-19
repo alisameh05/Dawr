@@ -2,8 +2,9 @@ import {
   createDawrError,
   createStructuredLogger,
   prepareIdempotencyKey,
+  toDateFromTimestampLike,
+  toIsoUtcString,
   type OrgCategory,
-  type StructuredLogger,
 } from "../../shared";
 import {
   INVITE_CODES_COLLECTION,
@@ -16,6 +17,7 @@ import {
   USERS_COLLECTION,
   type CreateOrganizationResult,
   type DeleteOrganizationResult,
+  type OrganizationDto,
   type OrganizationStore,
   type OrganizationStoreTransaction,
   type ProviderAuthContext,
@@ -23,12 +25,14 @@ import {
   type UpdateOrganizationResult,
 } from "./types";
 import {
+  assertAtLeastOneBilingualName,
   parseCreateOrganizationInput,
   parseDeleteOrganizationInput,
   parseUpdateOrganizationInput,
-  REAUTH_MAX_AGE_SECONDS,
-  toOrganizationDto,
 } from "./validation";
+
+const REAUTH_MAX_AGE_SECONDS = 300 as const;
+const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type {
   CreateOrganizationResult,
@@ -43,7 +47,28 @@ export type {
 export interface OrganizationServiceDeps<TDocRef> {
   readonly store: OrganizationStore<TDocRef>;
   readonly now?: () => Date;
-  readonly logger?: StructuredLogger;
+}
+
+function toOrganizationDto(data: Record<string, unknown>): OrganizationDto {
+  const createdAt = toDateFromTimestampLike(data["createdAt"]);
+  const updatedAt = toDateFromTimestampLike(data["updatedAt"]);
+  if (createdAt === null || updatedAt === null) {
+    throw createDawrError("internal_error", {
+      message: "Organization document is missing valid timestamps.",
+    });
+  }
+
+  return {
+    orgId: String(data["orgId"]),
+    nameAr: typeof data["nameAr"] === "string" ? data["nameAr"] : null,
+    nameEn: typeof data["nameEn"] === "string" ? data["nameEn"] : null,
+    category: data["category"] as OrgCategory,
+    adminUid: String(data["adminUid"]),
+    activeQueueCount: Number(data["activeQueueCount"] ?? 0),
+    staffCount: Number(data["staffCount"] ?? 0),
+    createdAt: toIsoUtcString(createdAt),
+    updatedAt: toIsoUtcString(updatedAt),
+  };
 }
 
 function assertServiceProviderRole(auth: ProviderAuthContext | null): ProviderAuthContext {
@@ -126,7 +151,7 @@ export async function executeCreateOrganization<TDocRef>(
   }
 
   const now = (deps.now ?? (() => new Date()))();
-  const logger = deps.logger ?? createStructuredLogger({ component: "CommandAPI" });
+  const logger = createStructuredLogger({ component: "CommandAPI" });
 
   const result = await deps.store.runTransaction(async (tx) => {
     const idempotency = await prepareIdempotencyKey<TDocRef, CreateOrganizationResult>(
@@ -229,7 +254,7 @@ export async function executeUpdateOrganization<TDocRef>(
   const auth = assertServiceProviderRole(authInput);
   const input = parseUpdateOrganizationInput(rawData);
   const now = (deps.now ?? (() => new Date()))();
-  const logger = deps.logger ?? createStructuredLogger({ component: "CommandAPI" });
+  const logger = createStructuredLogger({ component: "CommandAPI" });
 
   const result = await deps.store.runTransaction(async (tx) => {
     const { orgRef, orgData } = await readVerifiedLiveOrgAdmin(
@@ -244,17 +269,12 @@ export async function executeUpdateOrganization<TDocRef>(
     const nextNameAr = input.nameAr.present ? input.nameAr.value : existingNameAr;
     const nextNameEn = input.nameEn.present ? input.nameEn.value : existingNameEn;
 
-    if (nextNameAr === null && nextNameEn === null) {
-      const field =
-        input.nameAr.present && input.nameAr.value === null ? "nameAr" : "nameEn";
-      throw createDawrError("invalid_input", {
-        message: "At least one of nameAr or nameEn must remain non-null.",
-        params: { field },
-      });
-    }
+    const preferredField =
+      input.nameAr.present && input.nameAr.value === null ? "nameAr" : "nameEn";
+    assertAtLeastOneBilingualName(nextNameAr, nextNameEn, preferredField);
 
     const nextCategory = input.category ?? (orgData["category"] as OrgCategory);
-    const activeQueues = await tx.listOrgQueues(input.orgId, { archivedOnly: false });
+    const activeQueues = await tx.listOrgQueues(input.orgId, { includeArchived: false });
 
     const projectionRefs = activeQueues.map((q) =>
       deps.store.doc(`${PUBLIC_QUEUE_PROJECTIONS_COLLECTION}/${q.queueId}`),
@@ -299,8 +319,6 @@ export async function executeUpdateOrganization<TDocRef>(
 
   return { organization: result.organization };
 }
-
-const THIRTY_DAYS_MS = 30 * 24 * 60 * 60 * 1000;
 
 function assertRecentReauth(auth: ProviderAuthContext, now: Date): void {
   if (typeof auth.authTimeSeconds !== "number" || !Number.isFinite(auth.authTimeSeconds)) {
@@ -366,7 +384,7 @@ export async function executeDeleteOrganization<TDocRef>(
   const now = (deps.now ?? (() => new Date()))();
   assertRecentReauth(auth, now);
 
-  const logger = deps.logger ?? createStructuredLogger({ component: "CommandAPI" });
+  const logger = createStructuredLogger({ component: "CommandAPI" });
   const purgeAt = new Date(now.getTime() + THIRTY_DAYS_MS);
 
   const outcome = await deps.store.runTransaction(async (tx) => {
@@ -378,7 +396,7 @@ export async function executeDeleteOrganization<TDocRef>(
     );
 
     const [queues, staffMembers, pendingInvites] = await Promise.all([
-      tx.listOrgQueues(input.orgId),
+      tx.listOrgQueues(input.orgId, { includeArchived: true }),
       tx.listOrgStaffMembers(input.orgId),
       tx.listPendingOrgInvites(input.orgId),
     ]);

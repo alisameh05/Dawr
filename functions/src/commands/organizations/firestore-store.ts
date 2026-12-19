@@ -52,15 +52,14 @@ export function createFirestoreOrganizationStore(
           },
           async listOrgQueues(
             orgId: string,
-            options?: { readonly archivedOnly?: false },
+            options: { readonly includeArchived: boolean },
           ): Promise<readonly QueueRecordSnapshot[]> {
             const baseQuery = db
               .collection(QUEUES_COLLECTION)
               .where("orgId", "==", orgId);
-            const query =
-              options?.archivedOnly === false
-                ? baseQuery.where("archived", "==", false).orderBy("createdAt", "asc")
-                : baseQuery.orderBy("createdAt", "asc");
+            const query = options.includeArchived
+              ? baseQuery.orderBy("createdAt", "asc")
+              : baseQuery.where("archived", "==", false).orderBy("createdAt", "asc");
             const snap = await tx.get(query);
             return snap.docs.map((docSnap) => ({
               queueId: docSnap.id,

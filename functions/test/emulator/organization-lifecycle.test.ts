@@ -1091,7 +1091,24 @@ describe("SPEC-2.1.3 Organization lifecycle Callables on demo-dawr Emulators (AP
       );
       expect(staffAttempt.error?.details?.errorCode).toBe("forbidden_org_access");
 
-      // Confirm stale authentication (301s) via the Callable rejects with reauth_required without deleting
+      // Confirm stale authentication (301s) via the Callable rejects with reauth_required without deleting,
+      // and exact 300s boundary is accepted against Firestore Emulator.
+      const boundaryAdmin = await createSyntheticUser({
+        uid: `usr_org6_300s_${stamp}`,
+        email: `org6-300s-${stamp}@dawr.test`,
+        emailVerified: true,
+        role: "service_provider",
+      });
+      const boundaryReqId = "550e8400-e29b-41d4-a716-446655440702";
+      trackDoc(`${IDEMPOTENCY_KEYS_COLLECTION}/${boundaryAdmin.uid}_${boundaryReqId}`);
+      const boundaryOrgRes = await callFunction<{ organization: { orgId: string } }>(
+        "createOrganization",
+        { requestId: boundaryReqId, nameEn: "Boundary Clinic", category: "clinic" },
+        boundaryAdmin.idToken,
+      );
+      const boundaryOrgId = boundaryOrgRes.result!.organization.orgId;
+      trackDoc(`organizations/${boundaryOrgId}`);
+
       const nowSec = Math.floor(Date.now() / 1000);
       await expect(
         deleteOrganization.run({
@@ -1114,6 +1131,32 @@ describe("SPEC-2.1.3 Organization lifecycle Callables on demo-dawr Emulators (AP
         details: { errorCode: "reauth_required" },
       });
       expect((await db.doc(`organizations/${orgId}`).get()).data()?.["deletedAt"]).toBeNull();
+
+      // Use 299s delta so wall-clock jitter across the boundary call cannot drift past 300s;
+      // exact integer 300.000s vs 301s is locked by injected-clock unit tests.
+      const boundaryResult = await deleteOrganization.run({
+        data: { orgId: boundaryOrgId, confirmPhrase: "DELETE" },
+        auth: {
+          uid: boundaryAdmin.uid,
+          rawToken: "",
+          token: {
+            uid: boundaryAdmin.uid,
+            role: "service_provider",
+            email_verified: true,
+            auth_time: nowSec - 299,
+          } as never,
+        },
+        rawRequest: {} as never,
+        acceptsStreaming: false,
+      });
+      expect(boundaryResult).toEqual({
+        deleted: true,
+        removedStaffCount: 0,
+        archivedQueueCount: 0,
+      });
+      expect(
+        (await db.doc(`organizations/${boundaryOrgId}`).get()).data()?.["deletedAt"],
+      ).not.toBeNull();
 
       // Execute deleteOrganization as Admin via HTTP Callable (fresh auth_time)
       const delRes = await callFunction<{

@@ -8,15 +8,12 @@ import {
   readRequiredResourceId,
   readRequiredTrimmedString,
   readRequiredUuidV4,
-  toDateFromTimestampLike,
-  toIsoUtcString,
   type OptionalNullableField,
   type OrgCategory,
 } from "../../shared";
-import { ORG_NAME_MAX_LENGTH, type OrganizationDto } from "./types";
+import { ORG_NAME_MAX_LENGTH } from "./types";
 
 export const DELETE_CONFIRM_PHRASE = "DELETE" as const;
-export const REAUTH_MAX_AGE_SECONDS = 300 as const;
 
 export interface ParsedCreateOrganizationInput {
   readonly requestId: string;
@@ -35,6 +32,22 @@ export interface ParsedUpdateOrganizationInput {
 export interface ParsedDeleteOrganizationInput {
   readonly orgId: string;
   readonly confirmPhrase: string;
+}
+
+/**
+ * Enforces that at least one bilingual name (`nameAr` or `nameEn`) remains non-null (R-03, DR-03).
+ */
+export function assertAtLeastOneBilingualName(
+  nameAr: string | null,
+  nameEn: string | null,
+  preferredField: "nameAr" | "nameEn" = "nameAr",
+): void {
+  if (nameAr === null && nameEn === null) {
+    throw createDawrError("invalid_input", {
+      message: "At least one of nameAr or nameEn must remain non-null.",
+      params: { field: preferredField },
+    });
+  }
 }
 
 /**
@@ -73,11 +86,8 @@ export function parseUpdateOrganizationInput(
   });
   const category = readOptionalEnum(obj, "category", ORG_CATEGORIES);
 
-  if (nameAr.present && nameAr.value === null && nameEn.present && nameEn.value === null) {
-    throw createDawrError("invalid_input", {
-      message: "At least one of nameAr or nameEn must remain non-null.",
-      params: { field: "nameAr" },
-    });
+  if (nameAr.present && nameEn.present) {
+    assertAtLeastOneBilingualName(nameAr.value, nameEn.value, "nameAr");
   }
 
   return {
@@ -111,30 +121,5 @@ export function parseDeleteOrganizationInput(
   return {
     orgId,
     confirmPhrase,
-  };
-}
-
-/**
- * Maps a persisted DB-03 `organizations` document to the public API.md `Organization` DTO.
- */
-export function toOrganizationDto(data: Record<string, unknown>): OrganizationDto {
-  const createdAt = toDateFromTimestampLike(data["createdAt"]);
-  const updatedAt = toDateFromTimestampLike(data["updatedAt"]);
-  if (createdAt === null || updatedAt === null) {
-    throw createDawrError("internal_error", {
-      message: "Organization document is missing valid timestamps.",
-    });
-  }
-
-  return {
-    orgId: String(data["orgId"]),
-    nameAr: typeof data["nameAr"] === "string" ? data["nameAr"] : null,
-    nameEn: typeof data["nameEn"] === "string" ? data["nameEn"] : null,
-    category: data["category"] as OrgCategory,
-    adminUid: String(data["adminUid"]),
-    activeQueueCount: Number(data["activeQueueCount"] ?? 0),
-    staffCount: Number(data["staffCount"] ?? 0),
-    createdAt: toIsoUtcString(createdAt),
-    updatedAt: toIsoUtcString(updatedAt),
   };
 }
