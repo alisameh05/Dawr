@@ -12,7 +12,7 @@ import {
 
 const REVIEW_WINDOW_MS = 24 * 60 * 60 * 1000;
 const REVIEW_RATING_RANGE = { min: 1, max: 5 };
-const REVIEW_COMMENT_LENGTH = { minLength: 1, maxLength: 300 };
+const REVIEW_COMMENT_BOUNDS = { minLength: 1, maxLength: 300 };
 const FIRESTORE_ABORTED = 10;
 const FIRESTORE_UNAVAILABLE = 14;
 
@@ -22,38 +22,56 @@ interface SubmitReviewDeps {
   readonly now: () => Date;
 }
 
+interface SubmitReviewResponse {
+  readonly reviewId: string;
+  readonly ticketId: string;
+  readonly createdAt: string;
+}
+
+function readReviewableTicket(data: Record<string, unknown>) {
+  const { customerUid, status, reviewed, completedAt, orgId, queueId, ticketNumber } = data;
+  if (typeof customerUid !== "string" || typeof status !== "string") {
+    throw createDawrError("internal_error");
+  }
+  if (status !== "completed") {
+    throw createDawrError("invalid_ticket_state");
+  }
+  if (reviewed === true) {
+    throw createDawrError("review_already_submitted");
+  }
+  if (
+    reviewed !== false || !(completedAt instanceof Timestamp) ||
+    typeof orgId !== "string" || typeof queueId !== "string" || typeof ticketNumber !== "string"
+  ) {
+    throw createDawrError("internal_error");
+  }
+  return { orgId, queueId, ticketNumber, completedAt };
+}
+
 export async function executeSubmitReview(
   { db, logger, now }: SubmitReviewDeps,
   customerUid: string,
   rawData: unknown,
-) {
+): Promise<SubmitReviewResponse> {
   const data = assertPlainObject(rawData);
-  const prototype: unknown = Object.getPrototypeOf(data);
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw createDawrError("invalid_input", { params: { field: "data" } });
-  }
   const ticketId = readRequiredResourceId(data, "ticketId");
   const rating = readRequiredInt(data, "rating", REVIEW_RATING_RANGE);
-  const comment = readOptionalNullableTrimmedString(data, "comment", REVIEW_COMMENT_LENGTH);
+  const comment = readOptionalNullableTrimmedString(data, "comment", REVIEW_COMMENT_BOUNDS);
 
   try {
     const ticketRef = db.doc(`tickets/${ticketId}`);
     const reviewRef = db.collection("reviews").doc();
 
     return await db.runTransaction(async (tx) => {
-      const ticket = (await tx.get(ticketRef)).data();
-      if (!ticket || ticket.customerUid !== customerUid || ticket.isWalkIn === true) {
+      const ticketData: Record<string, unknown> | undefined = (await tx.get(ticketRef)).data();
+      const ownerUid = ticketData?.customerUid;
+      if (
+        !ticketData || ticketData.isWalkIn === true || ownerUid === null ||
+        (typeof ownerUid === "string" && ownerUid !== customerUid)
+      ) {
         throw createDawrError("not_found");
       }
-      if (ticket.status !== "completed") {
-        throw createDawrError("invalid_ticket_state");
-      }
-      if (ticket.reviewed === true) {
-        throw createDawrError("review_already_submitted");
-      }
-      if (ticket.reviewed !== false || !(ticket.completedAt instanceof Timestamp)) {
-        throw new Error("Invalid completed Ticket record");
-      }
+      const ticket = readReviewableTicket(ticketData);
 
       const createdAt = now();
       if (createdAt.getTime() > ticket.completedAt.toMillis() + REVIEW_WINDOW_MS) {
@@ -79,10 +97,10 @@ export async function executeSubmitReview(
       throw err;
     }
     const code = typeof err === "object" && err !== null && "code" in err ? err.code : undefined;
-    if (code === FIRESTORE_ABORTED || code === "aborted") {
+    if (code === FIRESTORE_ABORTED || code === "aborted" || code === "ABORTED") {
       throw createDawrError("conflict_retry");
     }
-    if (code === FIRESTORE_UNAVAILABLE || code === "unavailable") {
+    if (code === FIRESTORE_UNAVAILABLE || code === "unavailable" || code === "UNAVAILABLE") {
       throw createDawrError("service_unavailable");
     }
     logger.error("callable_unexpected_failure", {

@@ -249,8 +249,11 @@ describe("API-18 private Reviews", () => {
       reviewId: review!.id, ticketId, ticketNumber, orgId, queueId, rating: 5,
       comment: arabicComment, createdAt: expect.any(Timestamp),
     });
-    const utc = (stored.createdAt as Timestamp).toDate().toISOString().replace(/\.\d{3}Z$/, "Z");
-    expect(response.result).toEqual({ reviewId: review!.id, ticketId, createdAt: utc });
+    expect(response.result).toEqual({
+      reviewId: review!.id, ticketId,
+      createdAt: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/),
+    });
+    expect(Date.parse(response.result!.createdAt) / 1000).toBe((stored.createdAt as Timestamp).seconds);
     expect((await ticket.get()).data()).toEqual({ ...before, reviewed: true });
     expect((await projection.get()).updateTime?.isEqual(projectionBefore.updateTime!)).toBe(true);
     expect((await projection.get()).data()).toEqual(projectionBefore.data());
@@ -341,10 +344,12 @@ describe("API-18 private Reviews", () => {
     }, ownerUid, { ticketId, rating: 3 });
     const exact = await seedTicket({ completedAt });
     const response = await submitAt(exact.ticketId, "2026-12-19T12:34:56.789Z");
-    expect(response.createdAt).toBe("2026-12-19T12:34:56Z");
     expect((await exact.ticket.get()).get("reviewed")).toBe(true);
     const committed = await reviewsFor(exact.ticketId);
     expect(committed.size).toBe(1);
+    expect(response).toEqual({
+      reviewId: committed.docs[0]?.id, ticketId: exact.ticketId, createdAt: "2026-12-19T12:34:56Z",
+    });
     expect(committed.docs[0]?.get("createdAt")).toEqual(Timestamp.fromDate(new Date("2026-12-19T12:34:56.789Z")));
 
     await expect(submitAt(exact.ticketId, "2026-12-19T12:34:56.790Z")).rejects.toMatchObject({
@@ -368,6 +373,12 @@ describe("API-18 private Reviews", () => {
       await ticket.update({ completedAt: invalid });
       await expectRejected(ticketId, { ticketId, rating: 4 }, ownerToken, 500, "internal_error");
     }
+  });
+
+  it("reports non-string orgId as internal_error without writes", async () => {
+    const { ticket, ticketId } = await seedTicket();
+    await ticket.update({ orgId: 49 });
+    await expectRejected(ticketId, { ticketId, rating: 4 }, ownerToken, 500, "internal_error");
   });
 
   it("serializes concurrent duplicate submissions and preserves the winning Review on replay", async () => {

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Firestore } from "firebase-admin/firestore";
 import { describe, expect, it } from "vitest";
 import { executeSubmitReview } from "../../src/commands/reviews/service";
 import { createStructuredLogger, type StructuredLogEntry } from "../../src/shared";
@@ -9,10 +10,12 @@ const ticketId = `${run}-ticket`;
 const now = () => new Date("2026-12-19T10:00:00Z");
 
 function failingDb(error: Error) {
-  const unavailable = () => {
-    throw error;
+  const doc = () => ({}) as ReturnType<Firestore["doc"]>;
+  return {
+    doc,
+    collection: () => ({ doc }) as ReturnType<Firestore["collection"]>,
+    runTransaction: () => Promise.reject(error),
   };
-  return { doc: unavailable, collection: unavailable, runTransaction: unavailable };
 }
 
 describe("submitReview service", () => {
@@ -21,10 +24,6 @@ describe("submitReview service", () => {
     [],
     4,
     "rv malformed payload",
-    new (class ReviewPayload {
-      readonly ticketId = ticketId;
-      readonly rating = 4;
-    })(),
   ])("rejects non-plain data before attempting storage (%j)", async (data) => {
     await expect(executeSubmitReview({
       db: failingDb(new Error("storage unavailable")),
@@ -52,8 +51,10 @@ describe("submitReview service", () => {
   it.each([
     { code: 10, grpc: "aborted", errorCode: "conflict_retry" },
     { code: "aborted", grpc: "aborted", errorCode: "conflict_retry" },
+    { code: "ABORTED", grpc: "aborted", errorCode: "conflict_retry" },
     { code: 14, grpc: "unavailable", errorCode: "service_unavailable" },
     { code: "unavailable", grpc: "unavailable", errorCode: "service_unavailable" },
+    { code: "UNAVAILABLE", grpc: "unavailable", errorCode: "service_unavailable" },
   ])("maps Firestore code $code to $errorCode without logging the error", async ({ code, grpc, errorCode }) => {
     const logs: StructuredLogEntry[] = [];
     const comment = "rv private feedback";

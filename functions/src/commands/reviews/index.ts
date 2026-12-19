@@ -1,19 +1,21 @@
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
-import { onCall } from "firebase-functions/v2/https";
+import { onCall, type CallableOptions } from "firebase-functions/v2/https";
 import { createDawrError, createStructuredLogger, DAWR_REGION } from "../../shared";
 import { executeSubmitReview } from "./service";
 
 const COMMAND_MAX_INSTANCES = 10;
 const logger = createStructuredLogger({ component: "command-api-reviews" });
 
-/** API-18: Submit a private post-service Review. */
-export const submitReview = onCall({
+const REVIEW_CALLABLE_OPTIONS: CallableOptions = {
   region: DAWR_REGION,
   maxInstances: COMMAND_MAX_INSTANCES,
   serviceAccount: "dawr-cmd-sa@",
   enforceAppCheck: false,
-}, async (request) => {
+};
+
+/** API-18: Submit a private post-service Review. */
+export const submitReview = onCall(REVIEW_CALLABLE_OPTIONS, async (request) => {
   if (!request.auth) {
     throw createDawrError("unauthenticated");
   }
