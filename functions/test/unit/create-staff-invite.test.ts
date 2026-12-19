@@ -407,4 +407,94 @@ describe("API-07 createStaffInvite (unit)", () => {
       details: { errorCode: "forbidden_org_access" },
     });
   });
+
+  it("rejects DB-15 operation mismatch via createStaffInvite and logs invite_email_quota_exhausted without PII", async () => {
+    const t0 = new Date("2026-12-17T08:20:00Z");
+    const mem = createTransactionalMemoryDb();
+    seedBaseOrg(mem, t0);
+
+    // Seed non-createStaffInvite DB-15 key -> createStaffInvite must reject with invalid_input
+    const foreignReqId = "550e8400-e29b-41d4-a716-446655440077";
+    mem.seedDoc(getIdempotencyDocPath(ADMIN_UID, foreignReqId), {
+      uid: ADMIN_UID,
+      requestId: foreignReqId,
+      operation: "createOrganization",
+      responseSnapshot: { organization: { orgId: ORG_ID } },
+      createdAt: t0,
+      expiresAt: new Date(t0.getTime() + IDEMPOTENCY_TTL_MS),
+    });
+
+    await expect(
+      executeCreateStaffInvite(
+        {
+          auth: { uid: ADMIN_UID, role: "service_provider", emailVerified: true },
+          data: {
+            requestId: foreignReqId,
+            orgId: ORG_ID,
+            assignedQueueIds: [QUEUE_ACTIVE_ID],
+          },
+        },
+        { db: mem.db, now: () => t0 },
+      ),
+    ).rejects.toMatchObject({
+      code: "invalid-argument",
+      details: { errorCode: "invalid_input", params: { field: "requestId" } },
+    });
+
+    // Exhaust 10/24h email quota -> 11th invite succeeds with emailSent=false and safe TR-23 log
+    mem.seedDoc(getRateLimitDocPath(ORG_ID, "inviteEmail"), {
+      scopeId: ORG_ID,
+      action: "inviteEmail",
+      windowStart: t0,
+      count: 10,
+      updatedAt: t0,
+    });
+    const entries: StructuredLogEntry[] = [];
+    const logger = createStructuredLogger({
+      component: "CommandAPI",
+      sink: (e) => entries.push(e),
+    });
+    let emailCalls = 0;
+
+    const capped = await executeCreateStaffInvite(
+      {
+        auth: { uid: ADMIN_UID, role: "service_provider", emailVerified: true },
+        data: {
+          requestId: REQ_1,
+          orgId: ORG_ID,
+          assignedQueueIds: [QUEUE_ACTIVE_ID],
+          email: "capped.staff@example.com",
+        },
+      },
+      {
+        db: mem.db,
+        now: () => new Date(t0.getTime() + 5_000),
+        logger,
+        generateCode: () => "CAP23456",
+        sendEmail: async () => {
+          emailCalls++;
+          return { status: "sent", emailSent: true };
+        },
+      },
+    );
+
+    expect(emailCalls).toBe(0);
+    expect(capped.emailSent).toBe(false);
+    expect(capped.invite.inviteCode).toBe("CAP23456");
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      severity: "WARNING",
+      event: "invite_email_quota_exhausted",
+      context: {
+        orgId: ORG_ID,
+        inviteId: capped.invite.inviteId,
+        requestId: REQ_1,
+        count: 10,
+        emailSent: false,
+      },
+    });
+    const serialized = JSON.stringify(entries[0]);
+    expect(serialized).not.toContain("capped.staff@example.com");
+    expect(serialized).not.toContain("CAP23456");
+  });
 });

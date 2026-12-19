@@ -1,14 +1,14 @@
 import nodemailer from "nodemailer";
 import {
   createStructuredLogger,
-  EMAIL_PATTERN,
+  isValidEmailAddress,
+  LOOPBACK_HOSTS,
   type StructuredLogger,
 } from "../shared";
 
 export const DEFAULT_SMTP_TIMEOUT_MS = 10_000 as const;
 const GMAIL_SMTP_HOST = "smtp.gmail.com" as const;
 const GMAIL_SMTP_PORT = 465 as const;
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 export interface GmailSmtpConfig {
   readonly user: string;
@@ -103,24 +103,6 @@ export function escapeHtml(value: string): string {
  */
 export function stripHeaderNewlines(value: string): string {
   return value.replace(/[\r\n\0]/g, "");
-}
-
-function hasControlChars(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code < 0x20 || code === 0x7f) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function isValidEmailAddress(value: string): boolean {
-  if (hasControlChars(value)) {
-    return false;
-  }
-  const trimmed = value.trim();
-  return trimmed.length > 0 && trimmed.length <= 254 && EMAIL_PATTERN.test(trimmed);
 }
 
 /**
@@ -278,15 +260,23 @@ export async function sendStaffInviteEmail(
       ? deps.timeoutMs
       : DEFAULT_SMTP_TIMEOUT_MS;
 
-  if (!isValidEmailAddress(input.recipientEmail)) {
-    logger.error("invite_email_failed", {
+  const failDispatch = (
+    status: Exclude<EmailDispatchStatus, "sent">,
+    reason: string,
+    event: string,
+  ): EmailDispatchResult => {
+    logger.error(event, {
       orgId: input.orgId,
       inviteId: input.inviteId,
       requestId: input.requestId,
       emailSent: false,
-      reason: "invalid_recipient",
+      reason,
     });
-    return { status: "failed", emailSent: false, reason: "invalid_recipient" };
+    return { status, emailSent: false, reason };
+  };
+
+  if (!isValidEmailAddress(input.recipientEmail)) {
+    return failDispatch("failed", "invalid_recipient", "invite_email_failed");
   }
 
   const parsedConfig = parseGmailSmtpConfig(deps.smtpConfig);
@@ -301,18 +291,11 @@ export async function sendStaffInviteEmail(
       : null);
 
   if (smtpAuth === null) {
-    logger.error("invite_email_failed", {
-      orgId: input.orgId,
-      inviteId: input.inviteId,
-      requestId: input.requestId,
-      emailSent: false,
-      reason: "missing_or_invalid_smtp_config",
-    });
-    return {
-      status: "failed",
-      emailSent: false,
-      reason: "missing_or_invalid_smtp_config",
-    };
+    return failDispatch(
+      "failed",
+      "missing_or_invalid_smtp_config",
+      "invite_email_failed",
+    );
   }
 
   const transportConfig: TransportConfig =
@@ -350,6 +333,8 @@ export async function sendStaffInviteEmail(
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     const sendPromise = transport.sendMail(mail);
+    // Prevent late socket-close rejections after a timeout from becoming unhandled rejections.
+    sendPromise.catch(() => undefined);
     const timeoutPromise = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {
         const timeoutErr = new Error("SMTP send timeout exceeded");
@@ -362,37 +347,15 @@ export async function sendStaffInviteEmail(
     const rejectedCount = Array.isArray(result.rejected) ? result.rejected.length : 0;
     const acceptedCount = Array.isArray(result.accepted) ? result.accepted.length : 0;
     if (rejectedCount > 0 || (Array.isArray(result.accepted) && acceptedCount === 0)) {
-      logger.error("invite_email_failed", {
-        orgId: input.orgId,
-        inviteId: input.inviteId,
-        requestId: input.requestId,
-        emailSent: false,
-        reason: "smtp_rejected",
-      });
-      return { status: "failed", emailSent: false, reason: "smtp_rejected" };
+      return failDispatch("failed", "smtp_rejected", "invite_email_failed");
     }
 
     return { status: "sent", emailSent: true };
   } catch (err) {
     if (isTimeoutError(err)) {
-      logger.error("invite_email_timed_out", {
-        orgId: input.orgId,
-        inviteId: input.inviteId,
-        requestId: input.requestId,
-        emailSent: false,
-        reason: "smtp_timeout",
-      });
-      return { status: "timed_out", emailSent: false, reason: "smtp_timeout" };
+      return failDispatch("timed_out", "smtp_timeout", "invite_email_timed_out");
     }
-
-    logger.error("invite_email_failed", {
-      orgId: input.orgId,
-      inviteId: input.inviteId,
-      requestId: input.requestId,
-      emailSent: false,
-      reason: "smtp_error",
-    });
-    return { status: "failed", emailSent: false, reason: "smtp_error" };
+    return failDispatch("failed", "smtp_error", "invite_email_failed");
   } finally {
     if (timer !== undefined) {
       clearTimeout(timer);

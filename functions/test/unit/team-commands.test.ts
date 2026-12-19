@@ -137,6 +137,20 @@ describe("API-08 revokeStaffInvite (unit)", () => {
     });
     expect(mem.getDoc(`organizations/${ORG_ID}`)?.["staffCount"]).toBe(9);
 
+    // 24h replay of API-07 after API-08 revoke still returns original invite snapshot
+    const replayAfterRevoke = await executeCreateStaffInvite(
+      {
+        auth: { uid: ADMIN_UID, role: "service_provider", emailVerified: true },
+        data: {
+          requestId: REQ_1,
+          orgId: ORG_ID,
+          assignedQueueIds: [QUEUE_ID],
+        },
+      },
+      { db: mem.db, now: () => new Date(t1.getTime() + 5500) },
+    );
+    expect(replayAfterRevoke).toEqual(created);
+
     // Freed 10th slot can now be used once
     const replacement = await executeCreateStaffInvite(
       {

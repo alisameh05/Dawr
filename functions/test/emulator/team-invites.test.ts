@@ -910,6 +910,26 @@ describe("SPEC-2.1.4 Team invites, redemption, and access revocation (Auth, Fire
         .error?.details?.errorCode,
     ).toBe("invite_invalid_or_expired");
 
+    // 24h replay of API-07 after API-08 revoke returns original invite snapshot without creating a slot
+    const replayAfterRevoke = await callFunction<{
+      invite: { inviteId: string; inviteCode: string };
+      emailSent: boolean;
+    }>(
+      "createStaffInvite",
+      {
+        requestId: "550e8400-e29b-41d4-a716-446655440310",
+        orgId,
+        assignedQueueIds: [queueId],
+      },
+      admin.idToken,
+    );
+    expect(replayAfterRevoke.ok).toBe(true);
+    expect(replayAfterRevoke.result?.invite.inviteId).toBe(revocable.inviteId);
+    expect(replayAfterRevoke.result?.emailSent).toBe(false);
+    expect((await db.doc(`staffInvites/${revocable.inviteId}`).get()).data()?.["status"]).toBe(
+      "revoked",
+    );
+
     await db.doc(`organizations/${orgId}`).update({ staffCount: 5 });
     const raceInviteRes = await callFunction<{
       invite: { inviteId: string; inviteCode: string };
@@ -1149,7 +1169,7 @@ describe("SPEC-2.1.4 Team invites, redemption, and access revocation (Auth, Fire
     await assertFails(staffRulesDb.doc(`queues/${q2}`).get());
     await assertFails(staffRulesDb.doc(`staffMembers/${orgId}_${staff.uid}`).get());
 
-    // Immediate command denial using the exact same Staff ID token
+    // Immediate command denials using the exact same Staff ID token
     const deniedCmd = await callFunction(
       "createStaffInvite",
       {
@@ -1161,5 +1181,17 @@ describe("SPEC-2.1.4 Team invites, redemption, and access revocation (Auth, Fire
     );
     expect(deniedCmd.ok).toBe(false);
     expect(deniedCmd.error?.details?.errorCode).toBe("forbidden_org_access");
+
+    const deniedManage = await callFunction(
+      "manageStaffMember",
+      {
+        orgId,
+        staffUid: "usr_other_staff",
+        action: "remove",
+      },
+      staff.idToken,
+    );
+    expect(deniedManage.ok).toBe(false);
+    expect(deniedManage.error?.details?.errorCode).toBe("forbidden_org_access");
   });
 });

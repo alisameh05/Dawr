@@ -87,9 +87,12 @@ export {
 export {
   assertPlainObject,
   EMAIL_PATTERN,
+  hasControlCharacter,
   INVITE_CODE_PATTERN,
   isLowercaseUuidV4,
+  isValidEmailAddress,
   isValidResourceId,
+  LOOPBACK_HOSTS,
   parseQueueCodeOrUrl,
   QUEUE_CODE_PATTERN,
   QUEUE_PREFIX_PATTERN,

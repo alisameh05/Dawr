@@ -142,6 +142,52 @@ function readNullableString(data: Record<string, unknown>, field: string): strin
   return typeof raw === "string" ? raw : null;
 }
 
+function readNonNegativeInt(data: Record<string, unknown>, field: string): number {
+  const raw = data[field];
+  return typeof raw === "number" && Number.isInteger(raw) && raw >= 0 ? raw : 0;
+}
+
+async function countActivePendingInvites<TDocRef extends TeamDocRefLike>(
+  tx: TeamTransactionLike<TDocRef>,
+  db: TeamDbLike<TDocRef>,
+  orgId: string,
+  now: Date,
+  excludeInviteId?: string,
+): Promise<number> {
+  const pendingSnap = await tx.get(
+    db
+      .collection("staffInvites")
+      .where("orgId", "==", orgId)
+      .where("status", "==", "pending"),
+  );
+  let activePendingCount = 0;
+  for (const docSnap of pendingSnap.docs) {
+    if (excludeInviteId !== undefined && docSnap.id === excludeInviteId) {
+      continue;
+    }
+    const docExpiresAt = toDateFromTimestampLike(docSnap.data()["expiresAt"]);
+    if (docExpiresAt !== null && docExpiresAt.getTime() > now.getTime()) {
+      activePendingCount++;
+    }
+  }
+  return activePendingCount;
+}
+
+function removeStaffFromQueueDoc<TDocRef extends TeamDocRefLike>(
+  tx: TeamTransactionLike<TDocRef>,
+  qDoc: TeamQueryDocSnapshotLike<TDocRef>,
+  staffUid: string,
+  txNow: Date,
+): void {
+  const existingUids = toStringArray(qDoc.data()["assignedStaffUids"]);
+  if (existingUids.includes(staffUid)) {
+    tx.update(qDoc.ref, {
+      assignedStaffUids: existingUids.filter((u) => u !== staffUid),
+      updatedAt: txNow,
+    });
+  }
+}
+
 async function loadActiveOrgForAdmin<TDocRef extends TeamDocRefLike>(
   tx: TeamTransactionLike<TDocRef>,
   db: TeamDbLike<TDocRef>,
@@ -318,26 +364,13 @@ export async function executeCreateStaffInvite<TDocRef extends TeamDocRefLike>(
     }
 
     const queues = await loadActiveOrgQueues(tx, deps.db, orgId, assignedQueueIds);
-
-    const pendingQuery = deps.db
-      .collection("staffInvites")
-      .where("orgId", "==", orgId)
-      .where("status", "==", "pending");
-    const pendingSnap = await tx.get(pendingQuery);
-    let activePendingCount = 0;
-    for (const docSnap of pendingSnap.docs) {
-      const docData = docSnap.data();
-      const docExpiresAt = toDateFromTimestampLike(docData["expiresAt"]);
-      if (docExpiresAt !== null && docExpiresAt.getTime() > txNow.getTime()) {
-        activePendingCount++;
-      }
-    }
-
-    const staffCountRaw = orgData["staffCount"];
-    const staffCount =
-      typeof staffCountRaw === "number" && Number.isInteger(staffCountRaw) && staffCountRaw >= 0
-        ? staffCountRaw
-        : 0;
+    const activePendingCount = await countActivePendingInvites(
+      tx,
+      deps.db,
+      orgId,
+      txNow,
+    );
+    const staffCount = readNonNegativeInt(orgData, "staffCount");
     if (staffCount + activePendingCount >= MAX_STAFF_CAP) {
       throw createDawrError("staff_cap_reached");
     }
@@ -662,7 +695,7 @@ export async function executeRedeemStaffInvite<TDocRef extends TeamDocRefLike>(
     if (userData["role"] !== "service_provider") {
       throw createDawrError("forbidden_role");
     }
-    if (userData["orgId"] !== null || userData["memberRole"] !== null) {
+    if (userData["orgId"] != null || userData["memberRole"] != null) {
       throw createDawrError("already_in_organization");
     }
 
@@ -710,28 +743,14 @@ export async function executeRedeemStaffInvite<TDocRef extends TeamDocRefLike>(
       throw createDawrError("already_in_organization");
     }
 
-    const pendingSnap = await tx.get(
-      deps.db
-        .collection("staffInvites")
-        .where("orgId", "==", orgId)
-        .where("status", "==", "pending"),
+    const otherActivePendingCount = await countActivePendingInvites(
+      tx,
+      deps.db,
+      orgId,
+      txNow,
+      inviteId,
     );
-    let otherActivePendingCount = 0;
-    for (const docSnap of pendingSnap.docs) {
-      if (docSnap.id === inviteId) {
-        continue;
-      }
-      const docExpiresAt = toDateFromTimestampLike(docSnap.data()["expiresAt"]);
-      if (docExpiresAt !== null && docExpiresAt.getTime() > txNow.getTime()) {
-        otherActivePendingCount++;
-      }
-    }
-
-    const staffCountRaw = orgData["staffCount"];
-    const staffCount =
-      typeof staffCountRaw === "number" && Number.isInteger(staffCountRaw) && staffCountRaw >= 0
-        ? staffCountRaw
-        : 0;
+    const staffCount = readNonNegativeInt(orgData, "staffCount");
     if (
       staffCount >= MAX_STAFF_CAP ||
       staffCount + 1 + otherActivePendingCount > MAX_STAFF_CAP
@@ -885,7 +904,6 @@ export async function executeManageStaffMember<TDocRef extends TeamDocRefLike>(
         assignedQueueIds,
       );
       const targetQueueSet = new Set(assignedQueueIds);
-      const updatedQueueIds = new Set<string>();
 
       // Add staffUid to newly assigned Queues if absent
       for (const q of targetQueues) {
@@ -896,22 +914,14 @@ export async function executeManageStaffMember<TDocRef extends TeamDocRefLike>(
             updatedAt: txNow,
           });
         }
-        updatedQueueIds.add(q.queueId);
       }
 
       // Remove staffUid from any Org Queue no longer in assignedQueueIds
       for (const qDoc of orgQueuesSnap.docs) {
-        if (targetQueueSet.has(qDoc.id) || updatedQueueIds.has(qDoc.id)) {
+        if (targetQueueSet.has(qDoc.id)) {
           continue;
         }
-        const qData = qDoc.data();
-        const existingUids = toStringArray(qData["assignedStaffUids"]);
-        if (existingUids.includes(staffUid)) {
-          tx.update(qDoc.ref, {
-            assignedStaffUids: existingUids.filter((u) => u !== staffUid),
-            updatedAt: txNow,
-          });
-        }
+        removeStaffFromQueueDoc(tx, qDoc, staffUid, txNow);
       }
 
       tx.update(staffRef, {
@@ -939,11 +949,7 @@ export async function executeManageStaffMember<TDocRef extends TeamDocRefLike>(
     }
 
     // action === "remove"
-    const staffCountRaw = orgData["staffCount"];
-    const staffCount =
-      typeof staffCountRaw === "number" && Number.isInteger(staffCountRaw) && staffCountRaw > 0
-        ? staffCountRaw
-        : 0;
+    const staffCount = readNonNegativeInt(orgData, "staffCount");
     const nextStaffCount = Math.max(0, staffCount - 1);
 
     tx.delete(staffRef);
@@ -959,13 +965,7 @@ export async function executeManageStaffMember<TDocRef extends TeamDocRefLike>(
     });
 
     for (const qDoc of orgQueuesSnap.docs) {
-      const existingUids = toStringArray(qDoc.data()["assignedStaffUids"]);
-      if (existingUids.includes(staffUid)) {
-        tx.update(qDoc.ref, {
-          assignedStaffUids: existingUids.filter((u) => u !== staffUid),
-          updatedAt: txNow,
-        });
-      }
+      removeStaffFromQueueDoc(tx, qDoc, staffUid, txNow);
     }
 
     return {
