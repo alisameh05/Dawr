@@ -59,8 +59,8 @@ export function requireOnlyFields(data: Record<string, unknown>, fields: readonl
   }
 }
 
-export function readQueueInput(data: Record<string, unknown>, requiredFields: readonly string[]) {
-  requireOnlyFields(data, [...requiredFields, ...QUEUE_SETTINGS_FIELDS]);
+export function readQueueInput(data: Record<string, unknown>, allowedTargetFields: readonly string[]) {
+  requireOnlyFields(data, [...allowedTargetFields, ...QUEUE_SETTINGS_FIELDS]);
   return {
     ...readBilingualNames(data, { maxLength: 60, requireAtLeastOne: false }),
     prefix: readOptionalPrefix(data, "prefix"),

@@ -368,6 +368,29 @@ describe("Queue management Callables (API-11–14)", () => {
     await assertCreations(orgId, [responses[0]!.result!.queue!], [input.requestId], []);
   });
 
+  it("replays the fifth creation at the Queue cap without creating documents", async () => {
+    const orgId = await seedOrg("replay-at-cap");
+    const inputs = ["A", "B", "C", "D", "E"].map((prefix) => createInput(orgId, prefix));
+    const creations = [];
+    for (const input of inputs) {
+      const response = await call("createQueue", input);
+      expect(response.httpStatus).toBe(200);
+      creations.push(response);
+    }
+    expect((await read(`organizations/${orgId}`))?.["activeQueueCount"]).toBe(5);
+    const callerKeys = db.collection("idempotencyKeys").where("uid", "==", admin.uid);
+    const before = await callerKeys.get();
+
+    const replay = await call("createQueue", inputs[4]!);
+
+    expect(replay.httpStatus).toBe(200);
+    expect(replay.result).toEqual(creations[4]!.result);
+    await assertCreations(orgId, creations.map(({ result }) => result!.queue!),
+      inputs.map(({ requestId }) => requestId), []);
+    const after = await callerKeys.get();
+    expect(after.docs.map(({ id }) => id).sort()).toEqual(before.docs.map(({ id }) => id).sort());
+  });
+
   it.each([
     { label: "fifth slot", prefixList: ["E", "F"], httpStatus: 400,
       status: "FAILED_PRECONDITION", errorCode: "queue_cap_reached", prefill: ["A", "B", "C", "D"], finalCount: 5 },

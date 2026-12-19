@@ -167,7 +167,9 @@ export class QueueManagementService {
         }
         this.checkPrefixAvailable(org, settings.prefix, queueId);
         const activePrefixes = { ...org.activePrefixes };
-        delete activePrefixes[queue.prefix];
+        if (activePrefixes[queue.prefix] === queueId) {
+          delete activePrefixes[queue.prefix];
+        }
         activePrefixes[settings.prefix] = queueId;
         tx.update(orgRef, { activePrefixes, updatedAt });
       }
@@ -238,7 +240,9 @@ export class QueueManagementService {
 
       const updatedAt = Timestamp.fromDate(this.now());
       const activePrefixes = { ...org.activePrefixes };
-      delete activePrefixes[queue.prefix];
+      if (activePrefixes[queue.prefix] === queueId) {
+        delete activePrefixes[queue.prefix];
+      }
       tx.update(orgRef, { activeQueueCount: org.activeQueueCount - 1, activePrefixes, updatedAt });
       tx.update(queueRef, { archived: true, assignedStaffUids: [], updatedAt });
       tx.delete(this.db.doc(`queueCodes/${queue.fallbackCode}`));

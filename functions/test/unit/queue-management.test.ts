@@ -1,11 +1,119 @@
 import { randomUUID } from "node:crypto";
-import type { Firestore } from "firebase-admin/firestore";
+import { Timestamp, type Firestore, type Transaction } from "firebase-admin/firestore";
 import { describe, expect, it } from "vitest";
 import { QueueManagementService } from "../../src/commands/queues/service";
+import type { TeamDocRefLike, TeamQueryLike } from "../../src/commands/team";
 import { createStructuredLogger, IDEMPOTENCY_TTL_MS } from "../../src/shared";
 import { createTransactionalMemoryDb } from "./memory-firestore";
 
+async function seedDriftedPrefix(oldPrefixOwner: "another Queue" | "missing") {
+  const suffix = randomUUID();
+  const caller = { uid: `qm-admin-${suffix}`, role: "service_provider" };
+  const orgId = `qm-org-${suffix}`;
+  const orgPath = `organizations/${orgId}`;
+  const memory = createTransactionalMemoryDb();
+  memory.seedDoc(orgPath, {
+    orgId, adminUid: caller.uid, deletedAt: null, nameAr: null, nameEn: `qm Org ${suffix}`,
+    activeQueueCount: 0, activePrefixes: {},
+  });
+  const createdAt = Timestamp.fromDate(new Date("2026-12-19T09:15:00Z"));
+  const db = {
+    ...memory.db,
+    runTransaction<T>(execute: (transaction: Transaction) => Promise<T>): Promise<T> {
+      return memory.db.runTransaction((tx) => execute({
+        ...tx,
+        async get(target: TeamDocRefLike | TeamQueryLike) {
+          if (!("path" in target)) {
+            return tx.get(target);
+          }
+          const snapshot = await tx.get(target);
+          const data = snapshot.data();
+          // The memory store copies Timestamp fields as plain objects.
+          if (data && target.path.startsWith("queues/")) {
+            data["createdAt"] = createdAt;
+          }
+          return { ...snapshot, data: () => data, get: (field: string) => data?.[field] };
+        },
+      } as unknown as Transaction));
+    },
+  };
+  const codes = ["ABC234", "XYZ678"];
+  const commands = new QueueManagementService({
+    db: db as unknown as Firestore,
+    now: () => createdAt.toDate(),
+    generateCode: () => codes.shift()!,
+    hostingOrigin: () => "https://qm.example.test",
+  });
+  const { queue } = await commands.createQueue(caller, {
+    orgId, requestId: randomUUID(), nameEn: `qm Queue ${suffix}`, prefix: "A",
+  });
+  const { queue: other } = await commands.createQueue(caller, {
+    orgId, requestId: randomUUID(), nameEn: `qm Other Queue ${suffix}`, prefix: "B",
+  });
+  const preservedPrefixes = oldPrefixOwner === "another Queue"
+    ? { A: other.queueId, B: other.queueId }
+    : { B: other.queueId };
+  memory.seedDoc(orgPath, { ...memory.getDoc(orgPath), activePrefixes: preservedPrefixes });
+  return { caller, orgPath, memory, commands, target: { orgId, queueId: queue.queueId }, preservedPrefixes };
+}
+
 describe("Queue management service", () => {
+  it.each(["another Queue", "missing"] as const)(
+    "preserves other prefix reservations on an update when the old owner is %s",
+    async (owner) => {
+      const { caller, orgPath, memory, commands, target, preservedPrefixes } = await seedDriftedPrefix(owner);
+      const result = await commands.updateQueueConfig(caller, { ...target, prefix: "C" });
+
+      expect(result.queue).toMatchObject({ prefix: "C" });
+      expect(memory.getDoc(orgPath)?.["activePrefixes"]).toEqual({
+        ...preservedPrefixes, C: target.queueId,
+      });
+    },
+  );
+
+  it.each(["another Queue", "missing"] as const)(
+    "preserves other prefix reservations on archive when the old owner is %s",
+    async (owner) => {
+      const { caller, orgPath, memory, commands, target, preservedPrefixes } = await seedDriftedPrefix(owner);
+      const result = await commands.archiveQueue(caller, target);
+
+      expect(result).toMatchObject({ queueId: target.queueId, archived: true });
+      expect(memory.getDoc(orgPath)).toMatchObject({ activeQueueCount: 1 });
+      expect(memory.getDoc(orgPath)?.["activePrefixes"]).toEqual(preservedPrefixes);
+    },
+  );
+
+  it.each([
+    { firestoreCode: 10, status: "aborted", errorCode: "conflict_retry" },
+    { firestoreCode: "aborted", status: "aborted", errorCode: "conflict_retry" },
+    { firestoreCode: 14, status: "unavailable", errorCode: "service_unavailable" },
+    { firestoreCode: "unavailable", status: "unavailable", errorCode: "service_unavailable" },
+    { firestoreCode: undefined, status: "internal", errorCode: "internal_error" },
+  ])("maps a Firestore transaction rejection to $errorCode (code $firestoreCode)", async ({
+    firestoreCode, status, errorCode,
+  }) => {
+    const suffix = randomUUID();
+    const entries: unknown[] = [];
+    const db: Pick<Firestore, "runTransaction"> = {
+      async runTransaction() {
+        throw Object.assign(new Error(`qm-private-${suffix}@example.test`), { code: firestoreCode });
+      },
+    };
+    const commands = new QueueManagementService({
+      db: db as Firestore,
+      logger: createStructuredLogger({ sink: (entry) => entries.push(entry) }),
+    });
+
+    await expect(commands.updateQueueConfig(
+      { uid: `qm-admin-${suffix}`, role: "service_provider" },
+      { orgId: `qm-org-${suffix}`, queueId: `qm-queue-${suffix}`, prefix: "B" },
+    )).rejects.toMatchObject({ code: status, details: { errorCode } });
+    expect(entries).toEqual(firestoreCode === undefined ? [{
+      severity: "ERROR", event: "queue_command_failed", timestamp: expect.any(String),
+      context: { operation: "updateQueueConfig", errorCode: "internal_error" },
+    }] : []);
+  });
+
   it("creates one Closed Queue and retries a code reserved by another Queue", async () => {
     const suffix = randomUUID();
     const uid = `qm-admin-${suffix}`;

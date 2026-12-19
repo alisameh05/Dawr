@@ -20,7 +20,14 @@ function queueCallable(command: "createQueue" | "updateQueueConfig" | "regenerat
   });
 }
 
+/** API-11 */
 export const createQueue = queueCallable("createQueue");
+
+/** API-12 */
 export const updateQueueConfig = queueCallable("updateQueueConfig");
+
+/** API-13 */
 export const regenerateQueueCode = queueCallable("regenerateQueueCode");
+
+/** API-14 */
 export const archiveQueue = queueCallable("archiveQueue");
