@@ -18,6 +18,7 @@ import {
   AccountLifecycleService,
   createFirebaseAuthBoundary,
 } from "./account-service";
+import type { CallerAuthSession } from "./types";
 
 const ACCOUNT_CALLABLE_OPTIONS: CallableOptions = {
   region: DAWR_REGION,
@@ -59,19 +60,21 @@ function requireRoleClaim(request: CallableRequest<unknown>): UserRole {
   return role as UserRole;
 }
 
-function extractBearerToken(request: CallableRequest<unknown>): string | null {
+function extractCallerAuthSession(request: CallableRequest<unknown>): CallerAuthSession {
+  const uid = requireAuthenticatedUid(request);
   const authHeader = request.rawRequest?.headers?.authorization;
   const headerValue = Array.isArray(authHeader) ? authHeader[0] : authHeader;
-  if (typeof headerValue !== "string") {
-    return null;
-  }
-  const match = /^Bearer\s+(\S+)$/i.exec(headerValue.trim());
-  return match?.[1] ?? null;
-}
-
-function readTokenIat(request: CallableRequest<unknown>): number | undefined {
+  const rawIdToken =
+    typeof headerValue === "string"
+      ? (/^Bearer\s+(\S+)$/i.exec(headerValue.trim())?.[1] ?? null)
+      : null;
   const iat = request.auth?.token?.iat;
-  return typeof iat === "number" && Number.isFinite(iat) ? iat : undefined;
+  const tokenIatSeconds = typeof iat === "number" && Number.isFinite(iat) ? iat : undefined;
+  return {
+    uid,
+    rawIdToken,
+    tokenIatSeconds,
+  };
 }
 
 function mapUnhandledError(operation: string, uid: string | null, err: unknown): never {
@@ -96,14 +99,13 @@ function mapUnhandledError(operation: string, uid: string | null, err: unknown):
 export const registerUser = onCall(ACCOUNT_CALLABLE_OPTIONS, async (request) => {
   let uid: string | null = null;
   try {
-    uid = requireAuthenticatedUid(request);
+    const session = extractCallerAuthSession(request);
+    uid = session.uid;
     const input = parseRegisterUserInput(request.data);
     return await getAccountLifecycleService().registerUser(
-      uid,
-      extractBearerToken(request),
+      session,
       request.auth?.token?.["role"],
       input,
-      readTokenIat(request),
     );
   } catch (err) {
     mapUnhandledError("registerUser", uid, err);
@@ -132,15 +134,14 @@ export const updateUserProfile = onCall(ACCOUNT_CALLABLE_OPTIONS, async (request
 export const deleteAccount = onCall(ACCOUNT_CALLABLE_OPTIONS, async (request) => {
   let uid: string | null = null;
   try {
-    uid = requireAuthenticatedUid(request);
+    const session = extractCallerAuthSession(request);
+    uid = session.uid;
     const role = requireRoleClaim(request);
     const input = parseDeleteAccountInput(request.data);
     return await getAccountLifecycleService().deleteAccount(
-      uid,
-      extractBearerToken(request),
+      session,
       role,
       request.auth?.token?.auth_time,
-      readTokenIat(request),
       input,
     );
   } catch (err) {

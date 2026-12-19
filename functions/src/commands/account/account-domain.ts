@@ -6,6 +6,7 @@ import {
   QUEUE_STATUSES,
   readOptionalEnum,
   readOptionalNullableTrimmedString,
+  readOptionalTrimmedString,
   readRequiredEnum,
   readRequiredTrimmedString,
   toDateFromTimestampLike,
@@ -63,13 +64,11 @@ export function parseRegisterUserInput(rawData: unknown): RegisterUserInput {
 export function parseUpdateUserProfileInput(rawData: unknown): UpdateUserProfileInput {
   const data = assertPlainObject(rawData);
 
-  const hasDisplayName =
-    Object.prototype.hasOwnProperty.call(data, "displayName") &&
-    data["displayName"] !== undefined;
-  const displayName = hasDisplayName
-    ? readRequiredTrimmedString(data, "displayName", DISPLAY_NAME_BOUNDS)
-    : undefined;
-
+  const displayName = readOptionalTrimmedString(
+    data,
+    "displayName",
+    DISPLAY_NAME_BOUNDS,
+  );
   const language = readOptionalEnum(data, "language", LANGUAGES);
   const fcmToken = readOptionalNullableTrimmedString(data, "fcmToken", FCM_TOKEN_BOUNDS);
 
@@ -88,18 +87,24 @@ export function parseUpdateUserProfileInput(rawData: unknown): UpdateUserProfile
 }
 
 /**
- * Validates `API-03` (`deleteAccount`) confirmation phrase (literal `"DELETE"`).
+ * Enforces literal `"DELETE"` confirmation phrase (API-03).
  */
-export function parseDeleteAccountInput(rawData: unknown): DeleteAccountInput {
-  const data = assertPlainObject(rawData);
-  const confirmPhrase = data["confirmPhrase"];
+export function assertDeleteConfirmPhrase(confirmPhrase: unknown): "DELETE" {
   if (confirmPhrase !== "DELETE") {
     throw createDawrError("invalid_input", {
       message: 'confirmPhrase must equal "DELETE".',
       params: { field: "confirmPhrase" },
     });
   }
-  return { confirmPhrase: "DELETE" };
+  return "DELETE";
+}
+
+/**
+ * Validates `API-03` (`deleteAccount`) confirmation phrase (literal `"DELETE"`).
+ */
+export function parseDeleteAccountInput(rawData: unknown): DeleteAccountInput {
+  const data = assertPlainObject(rawData);
+  return { confirmPhrase: assertDeleteConfirmPhrase(data["confirmPhrase"]) };
 }
 
 /**
@@ -218,6 +223,75 @@ export function computeQueueReconciliationAfterCancellations(
     nextWaitingTicketIds,
     nextCountedSessionTickets,
     ev03CandidateIdsWithPeopleAhead,
+  };
+}
+
+/**
+ * Extracts typed Queue reconciliation input from raw `DB-07` and `DB-09` snapshots.
+ */
+export function buildQueueReconciliationInput(
+  queueData: Record<string, unknown> | null,
+  projectionData: Record<string, unknown> | null,
+  canceledTickets: readonly CanceledTicketSummary[],
+): QueueReconciliationInput {
+  const rawStatus = queueData?.["status"] ?? projectionData?.["status"] ?? "open";
+  if (
+    typeof rawStatus !== "string" ||
+    !QUEUE_STATUSES.includes(rawStatus as QueueStatus)
+  ) {
+    throw createDawrError("internal_error", {
+      message: "Stored Queue record has invalid status.",
+    });
+  }
+
+  const currentSessionId =
+    typeof queueData?.["currentSessionId"] === "string"
+      ? queueData["currentSessionId"]
+      : typeof projectionData?.["sessionId"] === "string"
+        ? projectionData["sessionId"]
+        : null;
+  const countedSessionTickets =
+    typeof queueData?.["countedSessionTickets"] === "number"
+      ? queueData["countedSessionTickets"]
+      : typeof projectionData?.["countedSessionTickets"] === "number"
+        ? projectionData["countedSessionTickets"]
+        : 0;
+  const activeTicketId =
+    typeof queueData?.["activeTicketId"] === "string"
+      ? queueData["activeTicketId"]
+      : null;
+  const activeTicketNumber =
+    typeof queueData?.["activeTicketNumber"] === "string"
+      ? queueData["activeTicketNumber"]
+      : typeof projectionData?.["nowServingNumber"] === "string"
+        ? projectionData["nowServingNumber"]
+        : null;
+  const activeTicketStatus =
+    typeof queueData?.["activeTicketStatus"] === "string"
+      ? queueData["activeTicketStatus"]
+      : typeof projectionData?.["activeTicketStatus"] === "string"
+        ? projectionData["activeTicketStatus"]
+        : null;
+  const waitingTicketIds = Array.isArray(projectionData?.["waitingTicketIds"])
+    ? (projectionData["waitingTicketIds"] as unknown[]).filter(
+        (id): id is string => typeof id === "string",
+      )
+    : [];
+  const alertThreshold =
+    typeof queueData?.["alertThreshold"] === "number"
+      ? queueData["alertThreshold"]
+      : 2;
+
+  return {
+    queueStatus: rawStatus as QueueStatus,
+    currentSessionId,
+    countedSessionTickets,
+    activeTicketId,
+    activeTicketNumber,
+    activeTicketStatus,
+    waitingTicketIds,
+    alertThreshold,
+    canceledTickets,
   };
 }
 

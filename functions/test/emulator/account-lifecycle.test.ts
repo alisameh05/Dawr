@@ -426,12 +426,16 @@ describe("API-01..API-03 Account Lifecycle Callables on isolated demo-dawr emula
       auth: failingAuthBoundary,
     });
     await expect(
-      brokenService.registerUser(fsOnlyUser.uid, fsOnlyUser.idToken, undefined, {
-        role: "customer",
-        displayName: "Partial Customer",
-        language: "en",
-        fcmToken: null,
-      }),
+      brokenService.registerUser(
+        { uid: fsOnlyUser.uid, rawIdToken: fsOnlyUser.idToken },
+        undefined,
+        {
+          role: "customer",
+          displayName: "Partial Customer",
+          language: "en",
+          fcmToken: null,
+        },
+      ),
     ).rejects.toThrow();
 
     // DB-01 exists without claim yet; opposite role is rejected and same role recovers claim
@@ -714,11 +718,9 @@ describe("API-01..API-03 Account Lifecycle Callables on isolated demo-dawr emula
     });
     await expect(
       staleService.deleteAccount(
-        admin.uid,
-        adminRefreshed.idToken,
+        { uid: admin.uid, rawIdToken: adminRefreshed.idToken },
         "service_provider",
         authTimeSeconds,
-        undefined,
         { confirmPhrase: "DELETE" },
       ),
     ).rejects.toMatchObject({
@@ -734,11 +736,9 @@ describe("API-01..API-03 Account Lifecycle Callables on isolated demo-dawr emula
     });
     await expect(
       exact300Service.deleteAccount(
-        admin.uid,
-        adminRefreshed.idToken,
+        { uid: admin.uid, rawIdToken: adminRefreshed.idToken },
         "service_provider",
         authTimeSeconds,
-        undefined,
         { confirmPhrase: "DELETE" },
       ),
     ).rejects.toMatchObject({
@@ -1093,11 +1093,9 @@ describe("API-01..API-03 Account Lifecycle Callables on isolated demo-dawr emula
       },
     });
     const delResult = await svc.deleteAccount(
-      cust.uid,
-      custRefreshed.idToken,
+      { uid: cust.uid, rawIdToken: custRefreshed.idToken },
       "customer",
       authTimeSeconds,
-      undefined,
       { confirmPhrase: "DELETE" },
     );
 
@@ -1107,6 +1105,13 @@ describe("API-01..API-03 Account Lifecycle Callables on isolated demo-dawr emula
       "tkt_act_wait1",
       "tkt_act_wait2",
     ]);
+
+    expect(
+      (await db.doc("tickets/tkt_act_called").get()).data()?.["graceExpiresAt"],
+    ).toBeNull();
+    expect(
+      (await db.doc("tickets/tkt_act_called").get()).data()?.["callNonce"],
+    ).toBeNull();
 
     // Queue 1 & Projection 1 reconciled
     const q1 = (await db.doc("queues/que_del_1").get()).data()!;
@@ -1227,11 +1232,9 @@ describe("API-01..API-03 Account Lifecycle Callables on isolated demo-dawr emula
     );
     await expect(
       failingDeleteService.deleteAccount(
-        interrupted.uid,
-        interrupted.idToken,
+        { uid: interrupted.uid, rawIdToken: interrupted.idToken },
         "customer",
         interruptedAuthTime,
-        undefined,
         { confirmPhrase: "DELETE" },
       ),
     ).rejects.toThrow("Simulated Auth deleteUser transient error");

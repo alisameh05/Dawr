@@ -2,6 +2,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { describe, expect, it } from "vitest";
 import {
   assertRecentAuth,
+  buildQueueReconciliationInput,
   computeQueueReconciliationAfterCancellations,
   parseDeleteAccountInput,
   parseRegisterUserInput,
@@ -313,5 +314,35 @@ describe("API-03 deleteAccount gates & Queue/EV-03 reconciliation", () => {
     expect(drained.nextWaitingTicketIds).toEqual([]);
     expect(drained.nextCountedSessionTickets).toBe(0);
     expect(drained.ev03CandidateIdsWithPeopleAhead).toEqual([]);
+  });
+
+  it("extracts typed Queue reconciliation input and rejects invalid stored Queue status", () => {
+    const input = buildQueueReconciliationInput(
+      null,
+      {
+        status: "paused",
+        sessionId: "ses_p1",
+        countedSessionTickets: 3,
+        waitingTicketIds: ["tkt_1"],
+        nowServingNumber: "A-001",
+        activeTicketStatus: "serving",
+      },
+      [{ ticketId: "tkt_1", sessionId: "ses_p1" }],
+    );
+    expect(input).toEqual({
+      queueStatus: "paused",
+      currentSessionId: "ses_p1",
+      countedSessionTickets: 3,
+      activeTicketId: null,
+      activeTicketNumber: "A-001",
+      activeTicketStatus: "serving",
+      waitingTicketIds: ["tkt_1"],
+      alertThreshold: 2,
+      canceledTickets: [{ ticketId: "tkt_1", sessionId: "ses_p1" }],
+    });
+
+    expect(() =>
+      buildQueueReconciliationInput({ status: "corrupt_status" }, null, []),
+    ).toThrow(HttpsError);
   });
 });

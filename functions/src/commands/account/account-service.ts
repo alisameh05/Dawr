@@ -7,18 +7,20 @@ import {
   getStaffReadableUntilForCairoDate,
   toDateFromTimestampLike,
   USER_ROLES,
-  type QueueStatus,
   type StructuredLogger,
   type UserRole,
 } from "../../shared";
 import {
+  assertDeleteConfirmPhrase,
   assertRecentAuth,
+  buildQueueReconciliationInput,
   computeQueueReconciliationAfterCancellations,
   toUserAccountDto,
   type CanceledTicketSummary,
   type QueueReconciliationResult,
 } from "./account-domain";
 import type {
+  CallerAuthSession,
   DeleteAccountInput,
   DeleteAccountResponse,
   Ev03ApproachingTurnCandidate,
@@ -96,6 +98,10 @@ export interface AccountLifecycleServiceOptions {
   ) => Promise<void> | void;
 }
 
+function isActiveOrganizationDoc(orgData: Record<string, unknown>): boolean {
+  return orgData["deletedAt"] === null || orgData["deletedAt"] === undefined;
+}
+
 function readValidUserRole(value: unknown): UserRole | null {
   if (typeof value === "string" && USER_ROLES.includes(value as UserRole)) {
     return value as UserRole;
@@ -161,10 +167,9 @@ export class AccountLifecycleService {
   }
 
   private async verifyActiveAuthSession(
-    uid: string,
-    rawIdToken: string | null,
-    tokenIatSeconds?: number,
+    session: CallerAuthSession,
   ): Promise<AuthUserRecordSnapshot> {
+    const { uid, rawIdToken, tokenIatSeconds } = session;
     if (rawIdToken !== null) {
       try {
         const decoded = await this.auth.verifyIdToken(rawIdToken, true);
@@ -225,13 +230,12 @@ export class AccountLifecycleService {
    * API-01 (`registerUser`): creates DB-01 and DB-02 atomically and sets immutable DB-16 role claim.
    */
   async registerUser(
-    uid: string,
-    rawIdToken: string | null,
+    session: CallerAuthSession,
     callerTokenRole: unknown,
     input: RegisterUserInput,
-    tokenIatSeconds?: number,
   ): Promise<RegisterUserResponse> {
-    const authUser = await this.verifyActiveAuthSession(uid, rawIdToken, tokenIatSeconds);
+    const { uid } = session;
+    const authUser = await this.verifyActiveAuthSession(session);
     const claimRole = readValidUserRole(authUser.customClaims?.["role"]);
     const nowDate = this.now();
     const nowTs = Timestamp.fromDate(nowDate);
@@ -446,23 +450,14 @@ export class AccountLifecycleService {
    * revokes refresh tokens, and deletes Firebase Auth user last.
    */
   async deleteAccount(
-    uid: string,
-    rawIdToken: string | null,
+    session: CallerAuthSession,
     callerRole: UserRole,
     authTimeSeconds: unknown,
-    tokenIatSeconds: number | undefined,
     input: DeleteAccountInput,
   ): Promise<DeleteAccountResponse> {
-    await this.verifyActiveAuthSession(uid, rawIdToken, tokenIatSeconds);
-
-    // Confirm phrase is already validated by caller via parseDeleteAccountInput;
-    // keep explicit runtime guard so direct callers cannot bypass it.
-    if (input.confirmPhrase !== "DELETE") {
-      throw createDawrError("invalid_input", {
-        message: 'confirmPhrase must equal "DELETE".',
-        params: { field: "confirmPhrase" },
-      });
-    }
+    const { uid } = session;
+    await this.verifyActiveAuthSession(session);
+    assertDeleteConfirmPhrase(input.confirmPhrase);
 
     const nowDate = this.now();
     assertRecentAuth(authTimeSeconds, nowDate);
@@ -595,17 +590,14 @@ export class AccountLifecycleService {
       extraStaffRef !== null ? tx.get(extraStaffRef) : Promise.resolve(null),
     ]);
 
-    for (const orgSnap of ownedOrgsSnap.docs) {
-      if (orgSnap.data()["deletedAt"] === null) {
+    const allCandidateOrgs = [
+      ...ownedOrgsSnap.docs,
+      ...orgSnaps.filter((snap) => snap.exists),
+    ];
+    for (const orgSnap of allCandidateOrgs) {
+      const orgData = orgSnap.data();
+      if (orgData && orgData["adminUid"] === uid && isActiveOrganizationDoc(orgData)) {
         throw createDawrError("org_must_be_deleted");
-      }
-    }
-    for (const orgSnap of orgSnaps) {
-      if (orgSnap.exists) {
-        const orgData = orgSnap.data()!;
-        if (orgData["adminUid"] === uid && orgData["deletedAt"] === null) {
-          throw createDawrError("org_must_be_deleted");
-        }
       }
     }
 
@@ -782,58 +774,9 @@ export class AccountLifecycleService {
         continue;
       }
 
-      const rawStatus = (queueData?.["status"] ??
-        projectionData?.["status"] ??
-        "open") as QueueStatus;
-      const currentSessionId =
-        typeof queueData?.["currentSessionId"] === "string"
-          ? queueData["currentSessionId"]
-          : typeof projectionData?.["sessionId"] === "string"
-            ? projectionData["sessionId"]
-            : null;
-      const countedSessionTickets =
-        typeof queueData?.["countedSessionTickets"] === "number"
-          ? queueData["countedSessionTickets"]
-          : typeof projectionData?.["countedSessionTickets"] === "number"
-            ? projectionData["countedSessionTickets"]
-            : 0;
-      const activeTicketId =
-        typeof queueData?.["activeTicketId"] === "string"
-          ? queueData["activeTicketId"]
-          : null;
-      const activeTicketNumber =
-        typeof queueData?.["activeTicketNumber"] === "string"
-          ? queueData["activeTicketNumber"]
-          : typeof projectionData?.["nowServingNumber"] === "string"
-            ? projectionData["nowServingNumber"]
-            : null;
-      const activeTicketStatus =
-        typeof queueData?.["activeTicketStatus"] === "string"
-          ? queueData["activeTicketStatus"]
-          : typeof projectionData?.["activeTicketStatus"] === "string"
-            ? projectionData["activeTicketStatus"]
-            : null;
-      const waitingTicketIds = Array.isArray(projectionData?.["waitingTicketIds"])
-        ? (projectionData["waitingTicketIds"] as unknown[]).filter(
-            (id): id is string => typeof id === "string",
-          )
-        : [];
-      const alertThreshold =
-        typeof queueData?.["alertThreshold"] === "number"
-          ? queueData["alertThreshold"]
-          : 2;
-
-      const rec = computeQueueReconciliationAfterCancellations({
-        queueStatus: rawStatus,
-        currentSessionId,
-        countedSessionTickets,
-        activeTicketId,
-        activeTicketNumber,
-        activeTicketStatus,
-        waitingTicketIds,
-        alertThreshold,
-        canceledTickets: queueCancellations,
-      });
+      const rec = computeQueueReconciliationAfterCancellations(
+        buildQueueReconciliationInput(queueData, projectionData, queueCancellations),
+      );
       reconciliations.set(queueId, rec);
 
       for (const candidate of rec.ev03CandidateIdsWithPeopleAhead) {
@@ -853,6 +796,7 @@ export class AccountLifecycleService {
         finalizedAt: nowTs,
         purgeAt: oneYearLaterTs,
         callNonce: null,
+        graceExpiresAt: null,
         customerUid: null,
         displayLabel: DELETED_USER_DISPLAY_LABEL,
       });

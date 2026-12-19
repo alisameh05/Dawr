@@ -46,6 +46,12 @@ export interface DeleteAccountResponse {
   readonly canceledTicketIds: string[];
 }
 
+export interface CallerAuthSession {
+  readonly uid: string;
+  readonly rawIdToken: string | null;
+  readonly tokenIatSeconds?: number | undefined;
+}
+
 export interface Ev03ApproachingTurnCandidate {
   readonly ticketId: string;
   readonly queueId: string;
