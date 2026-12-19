@@ -1,6 +1,6 @@
 # Security: DAWR (دور)
 
-**Status:** Approved · **Version:** 1.0 · **Date:** 2026-12-17 · **Owner:** Engineering Lead (Ali) · **Reviewers:** Co-developer · **Source:** [PRD.md](PRD.md), [TRD.md](TRD.md) version 1.0, [ARCHITECTURE.md](ARCHITECTURE.md) version 1.0, [API.md](API.md) version 1.2, [DATABASE.md](DATABASE.md) version 1.1
+**Status:** Approved · **Version:** 1.1 · **Date:** 2026-12-19 · **Owner:** Engineering Lead (Ali) · **Reviewers:** Co-developer · **Source:** [PRD.md](PRD.md), [TRD.md](TRD.md) version 1.0, [ARCHITECTURE.md](ARCHITECTURE.md) version 1.1, [API.md](API.md) version 1.3, [DATABASE.md](DATABASE.md) version 1.2
 
 ## Security summary
 
@@ -209,7 +209,7 @@ All client access to `Cloud Firestore` (`firebase/firestore.rules`) follows five
 | `DB-12` | `dailyQueueStats/{docId}` | Denied | **(a)** When `resource != null`: `role == 'service_provider' && (isActiveOrgAdmin(resource.data.orgId) \|\| (isAssignedStaff(resource.data.queueId) && request.time < resource.data.staffReadableUntil))`; **OR (b)** When `resource == null` *(empty day)*: `role == 'service_provider' && isAdminOrAssignedStaff(docId.split('_')[0])` | `role == 'service_provider' && isActiveOrgAdmin(resource.data.orgId)` *(Admin-only `list`)* | Staff uses direct `get` on `{queueId}_{todayCairo}` (`QR-29`); `docId.split('_')[0]` safely extracts `queueId` (20-char auto-IDs never contain `_`) so empty-day reads return clean non-existence instead of `permission-denied`; Admin `list` serves `QR-30`/`QR-31` | `TR-01`, `TR-10`, `DR-18` |
 | `DB-13` | `reviews/{reviewId}` | Denied | `role == 'service_provider' && isActiveOrgAdmin(resource.data.orgId)` | `role == 'service_provider' && isActiveOrgAdmin(resource.data.orgId)` | 1 `get(DB-03)` · Strictly Admin-only (`API-30` `QR-35`–`QR-38`); Customers and Staff denied (`TR-14`) | `TR-10`, `TR-14`, `DR-20` |
 | `DB-14` | `rateLimits/{key}` | Denied | Denied | Denied | Server-only rate-limit counters (`QR-40`) | `TR-15`, `DR-20` |
-| `DB-15` | `idempotencyKeys/{uid}_{requestId}` | Denied | Denied | Denied | Server-only response cache (`QR-42`) | `TR-03`, `DR-20` |
+| `DB-15` | `idempotencyKeys/{uid}_{requestId}` | Denied | Denied | Denied | Server-only response cache & `API-07` delivery state (`QR-42`; caller-isolated by `{uid}`, accessed only after live auth/tenancy check) | `TR-03`, `DR-20` |
 | `DB-16` | `Firebase Auth users` *(managed)* | Auth SDK / Admin SDK only | Self via Auth SDK; Admin SDK on server | Admin SDK only | `email` never mirrored to Firestore (`SC-06`); `customClaims.role` writable only by `API-01` (`SC-02`) | `TR-01`, `TR-12`, `TR-14` |
 
 ### Key policy nuances
@@ -287,7 +287,7 @@ All rate limits execute inside atomic Firestore transactions on `DB-14` (`rateLi
 | `API-15` (`lookupQueue`) | `{uid}_lookupQueue` | 60s fixed | **10** attempts / 60s | `rate_limited` (`resource-exhausted`, `retryAfterSeconds`) | Stops `fallbackCode` guessing & lookup flooding (`TH-05`, `TH-09`) |
 | `API-16` (`joinQueue`) | `{uid}_joinQueue` | 60s fixed | **5** attempts / 60s | `rate_limited` (`resource-exhausted`, `retryAfterSeconds`) | Slows queue-stuffing & contention spam (`TH-05`, `TH-06`, `TH-09`) |
 | `API-09` (`redeemStaffInvite`) | `{uid}_redeemStaffInvite` | 60s fixed | **5** attempts / 60s | `rate_limited` (`resource-exhausted`, `retryAfterSeconds`) | Stops `inviteCode` brute-forcing (`TH-05`) |
-| `API-07` (`createStaffInvite` email) | `{orgId}_inviteEmail` | 24h fixed | **10** outbound emails / 24h | Skip `Email Dispatcher` and return `emailSent: false` with shareable `inviteCode` (`TR-08`) | Protects shared ~500/day Gmail SMTP quota & blocks spam relay (`TH-08`) |
+| `API-07` (`createStaffInvite` email) | `{orgId}_inviteEmail` | 24h fixed | **10** outbound emails / 24h | Skip `Email Dispatcher` and return `emailSent: false` with shareable `inviteCode` (`TR-08`); reserved at commit only when `email != null && count < 10`, never re-charged on `requestId` replay | Protects shared ~500/day Gmail SMTP quota & blocks spam relay (`TH-08`) |
 
 ### Cryptographic randomness, input validation, and template escaping (`SC-11`, `SC-12`)
 
@@ -296,7 +296,7 @@ All rate limits execute inside atomic Firestore transactions on `DB-14` (`rateLi
 - **Email template injection prevention (`API-07`, `TH-08`):** `Email Dispatcher` (`EXT-03`) strictly HTML-escapes (`&`, `<`, `>`, `"`, `'`) all dynamic Organization and Queue names in the HTML body, strips `\r` and `\n` characters from subject lines and headers (preventing SMTP header injection), and validates recipient email syntax (max 254 chars) before calling `nodemailer`.
 - **Anti-abuse & concurrency controls (`SC-12`):**
   - **Leaked QR mitigation (`TH-06`):** Admin taps **Regenerate QR Code** (`API-13`), atomically deleting the old `DB-08` document so old posters fail `API-15`/`API-16` immediately (`TR-02`). Combined with `R-08` (max 1 active Ticket/Queue, max 3 across Queues, 5-min self-cancel cooldown in `DB-11`) and `R-12` (server-side Auto-Skip Grace Timer).
-  - **Concurrency fencing (`TH-07`):** `DB-01.lastJoinAt` serializes cross-queue simultaneous joins per Customer (`DR-09`); `DB-07` serializes sequential numbering, capacity caps, and single active slot (`DR-10`, `DR-11`); `DB-15` 24-hour idempotency keys deduplicate `API-04`, `API-07`, `API-11`, `API-19`, and `API-21` (`callNext`); `callNonce` fences late/duplicate `EV-01` deliveries (`DR-12`).
+  - **Concurrency fencing (`TH-07`):** `DB-01.lastJoinAt` serializes cross-queue simultaneous joins per Customer (`DR-09`); `DB-07` serializes sequential numbering, capacity caps, and single active slot (`DR-10`, `DR-11`); `DB-15` 24-hour idempotency keys (`{uid}_{requestId}`) isolate callers and deduplicate `API-04`, `API-07`, `API-11`, `API-19`, and `API-21` (`callNext`) after re-checking live caller authorization (`AD-05`); for `API-07`, `DB-15` guarantees at most one invite, one slot, one `DB-14` quota charge, and one post-commit `EXT-03` send without inferring `emailSent: true` when delivery is pending or interrupted; `callNonce` fences late/duplicate `EV-01` deliveries (`DR-12`).
   - **Denial-of-wallet circuit breakers (`TH-09`):** `maxInstances` caps (`10` Callables, `2` `EV-01`, `1` `EV-02`) paired with `TR-20` GCP Billing alerts at `$1` and `$5`.
 
 ## Client, App Check, and `Privacy Site` hardening
@@ -356,8 +356,8 @@ Aligns directly with [TRD.md](TRD.md) Release Gates (`G-01` and `G-02`):
    - `email_verified` gate on `API-04` and `API-09` (`email_not_verified`).
    - `auth_time <= 300s` (`reauth_required`) and `"DELETE"` check on `API-03` and `API-06`.
    - Instant Staff revocation on `API-10` (`remove` and `assignQueues`).
-   - Rate-limit ceilings on `API-15` (`10/60s`), `API-16` (`5/60s`), `API-09` (`5/60s`), and `API-07` (`10 emails/24h` per Org gracefully returning `emailSent: false`), plus HTML-escaping & CRLF stripping in `Email Dispatcher`.
-   - Atomic concurrency & idempotency tests (`TR-03`, `DR-09`–`DR-12`).
+   - Rate-limit ceilings on `API-15` (`10/60s`), `API-16` (`5/60s`), `API-09` (`5/60s`), and `API-07` (`10 emails/24h` per Org gracefully returning `emailSent: false` with zero repeat charge on replay), plus HTML-escaping & CRLF stripping in `Email Dispatcher`.
+   - Atomic concurrency & idempotency tests (`TR-03`, `DR-09`–`DR-12`), including `API-07` 24h replay across all delivery outcomes (no email, exhausted quota, in-progress retry, SMTP success, timeout, failure, lost reply, interrupted post-commit recording), caller isolation (`{uid}_{requestId}`), and live Admin authorization checks on replay.
 3. **Infrastructure & build verification (`staging` & `prod`):**
    - Confirm `dawr-cmd-sa`, `dawr-worker-sa`, and `dawr-invoker-sa` are attached, default Compute SA is unused, and unauthenticated `curl` against `EV-01` and `EV-02` URLs returns `403`.
    - Confirm `gmail-smtp-config` has 1 active version per env (`<= 2` total), `maxInstances` caps are deployed, and `git status` / secret-scan confirms zero `.env*`, `.jks`, or SA JSON keys in Git.
@@ -451,3 +451,4 @@ None — all v1 security decisions are settled; nothing blocks `G-01` or `G-02`.
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-17 | Initial full security specification created from PRD.md, TRD.md v1.0, ARCHITECTURE.md v1.0, API.md v1.2, and DATABASE.md v1.1 following two-round security interview |
+| 1.1 | 2026-12-19 | Aligned `DB-15`, `SC-11`, `SC-12`, and `Gate G-01` test requirements with `API.md` v1.3 (`SPEC-2.1.5`) `API-07` caller-isolated replay and quota-reservation semantics |

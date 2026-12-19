@@ -1,6 +1,6 @@
 # Database: DAWR (دور)
 
-**Status:** Approved · **Version:** 1.1 · **Date:** 2026-12-17 · **Owner:** Engineering Lead (Ali) · **Source:** [PRD.md](PRD.md), [TRD.md](TRD.md) version 1.0, [ARCHITECTURE.md](ARCHITECTURE.md) version 1.0, [API.md](API.md) version 1.2
+**Status:** Approved · **Version:** 1.2 · **Date:** 2026-12-19 · **Owner:** Engineering Lead (Ali) · **Source:** [PRD.md](PRD.md), [TRD.md](TRD.md) version 1.0, [ARCHITECTURE.md](ARCHITECTURE.md) version 1.1, [API.md](API.md) version 1.3
 
 ## Database summary
 
@@ -23,7 +23,7 @@ DAWR stores all operational, team, ticket, analytics, review, and control state 
 | **Money** | None — DAWR is a free, non-profit application with no billing or monetary fields (`PRD Non-goals`). |
 | **Fixed value lists** | Lowercase `snake_case` `string` values matching [API.md](API.md), validated in `Command API` before every write (Firestore has no native enum constraint). |
 | **Null values** | Nullable fields are always written explicitly as `null` rather than omitted, matching [API.md](API.md) Conventions. |
-| **Created & updated times** | Mutable collections store server-written `createdAt` and `updatedAt` UTC `timestamp`s; immutable collections (`inviteCodes`, `queueCodes`, `reviews`, `idempotencyKeys`) store `createdAt` only. Batch writes use explicit `Timestamp.now()` rather than `serverTimestamp()` transforms so each document consumes 1 write toward Firestore's 500-write batch limit. |
+| **Created & updated times** | Mutable collections store server-written `createdAt` and `updatedAt` UTC `timestamp`s; strictly immutable collections (`inviteCodes`, `queueCodes`, `reviews`) store `createdAt` only. `idempotencyKeys` (`DB-15`) stores `createdAt` at commit and `updatedAt: null` for single-phase commands, allowing at most one server-side post-commit delivery-status update (`updatedAt`, `emailDeliveryStatus`, `responseSnapshot.emailSent`) for `API-07` (`createStaffInvite`) without extending `expiresAt`. Batch writes use explicit `Timestamp.now()` rather than `serverTimestamp()` transforms so each document consumes 1 write toward Firestore's 500-write batch limit. |
 | **Deletion** | Soft-delete/archive for `organizations` (`deletedAt`) and `queues` (`archived: true`) so historical Tickets retain denormalized venue names (`API-06`) and Analytics retain archived Queues (`R-05`). Hard-delete for personal account data (`users`, `userPrivate`, `Firebase Auth`), active lookup codes (`queueCodes`, `inviteCodes`), `staffMembers`, ephemeral controls, and retention-expired records (`EV-02`). |
 | **Tenant & user isolation** | Multi-tenant shared collections enforce strict isolation via `Access Rules` (`AD-01`, `AD-05`, `TR-14`): Customers read only their own `users/{uid}` and `tickets` (`customerUid == auth.uid`) plus zero-PII `publicQueueProjections`; Staff read only their Organization, assigned Queues (via denormalized `assignedStaffUids`), current session Tickets, and Today's `dailyQueueStats` (`request.time < staffReadableUntil`); Admins read their own `orgId` data only; private/control collections (`userPrivate`, `queueCodes`, `inviteCodes`, `rejoinCooldowns`, `rateLimits`, `idempotencyKeys`) deny all client reads. |
 
@@ -794,7 +794,7 @@ One fixed-window counter document per `(scopeId, action)` at `rateLimits/{uid}_{
 | `scopeId` | string | no | | Authenticated caller `uid` (personal, for user actions) or `orgId` (for `'inviteEmail'`) |
 | `action` | string | no | | `action in ('lookupQueue', 'joinQueue', 'redeemStaffInvite', 'inviteEmail')` (`API.md` Reliability) |
 | `windowStart` | timestamp | no | | Start of active fixed window (60s for user actions, 24h for `'inviteEmail'`); reset to `now` once elapsed |
-| `count` | integer | no | `1` | Settled ceilings per `SECURITY.md` `SC-11`: `<= 10` (`lookupQueue` / 60s), `<= 5` (`joinQueue` & `redeemStaffInvite` / 60s), `<= 10` (`inviteEmail` / 24h) (`DR-21`) |
+| `count` | integer | no | `1` | Settled ceilings per `SECURITY.md` `SC-11`: `<= 10` (`lookupQueue` / 60s), `<= 5` (`joinQueue` & `redeemStaffInvite` / 60s), `<= 10` (`inviteEmail` / 24h, incremented atomically inside `API-07` commit only when `email != null && count < 10`, never re-charged on `requestId` replay) (`DR-21`) |
 | `updatedAt` | timestamp | no | | Server UTC time of latest attempt (used for 24h purge by `EV-02`) |
 
 - **Document ID:** `{scopeId}_{action}` (`{uid}_{action}` or `{orgId}_inviteEmail`).
@@ -817,22 +817,26 @@ One fixed-window counter document per `(scopeId, action)` at `rateLimits/{uid}_{
 
 #### DB-15: idempotencyKeys
 
-One cached-response document per client-generated `requestId` at `idempotencyKeys/{uid}_{requestId}` for `API-04`, `API-07`, `API-11`, `API-19`, and `API-21` (`action == "callNext"`). Written inside the same transaction as the domain mutation so dropped-4G retries return the original response without duplicating work (`TR-03`, `API.md` Reliability).
+One deduplication and cached-response document per client-generated `requestId` at `idempotencyKeys/{uid}_{requestId}` for `API-04`, `API-07`, `API-11`, `API-19`, and `API-21` (`action == "callNext"`). Written inside the same transaction as the domain mutation so dropped-4G or concurrent retries return `responseSnapshot` without duplicating work (`TR-03`, `API.md` Reliability). For single-phase operations, `responseSnapshot` is final at commit; for `API-07` (`createStaffInvite`), `responseSnapshot` commits with `emailSent: false` and `emailDeliveryStatus` (`"not_requested"`, `"quota_exhausted"`, or `"pending"`), and only a `"pending"` invocation performs a single best-effort post-commit update after `EXT-03` completes (`"sent"` with `responseSnapshot.emailSent = true`, `"timed_out"`, or `"failed"`).
 
 | Field | Type | Null | Default | Limits and meaning |
 |---|---|---|---|---|
-| `uid` | string | no | | Personal: authenticated caller `uid` |
+| `uid` | string | no | | Personal: authenticated caller `uid` (isolates `requestId` namespaces across callers) |
 | `requestId` | string | no | | Client UUID v4 (`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`) |
 | `operation` | string | no | | `operation in ('createOrganization', 'createStaffInvite', 'createQueue', 'addWalkInTicket', 'callNext')` |
-| `responseSnapshot` | map | no | | Exact JSON response object returned by the original committed Callable (serialized as `API.md` response payload) |
-| `expiresAt` | timestamp | no | | `createdAt + 24 hours` (purged nightly by `EV-02`) |
+| `responseSnapshot` | map | no | | JSON response object returned by the Callable ([API.md](API.md)). Immutable once committed for single-phase commands; for `createStaffInvite`, `invite` is immutable at commit while `emailSent` starts `false` and becomes `true` only if post-commit `EXT-03` acceptance is recorded |
+| `emailDeliveryStatus` | string | yes | `null` | `null` for single-phase commands. For `createStaffInvite`: `'not_requested'`, `'quota_exhausted'`, or `'pending'` at commit; transitions at most once post-commit from `'pending'` to `'sent'`, `'timed_out'`, or `'failed'` |
+| `expiresAt` | timestamp | no | | `createdAt + 24 hours` (never extended by `updatedAt`; purged nightly by `EV-02`) |
 | `createdAt` | timestamp | no | | Server UTC time when original transaction committed |
+| `updatedAt` | timestamp | yes | `null` | `null` at creation (and always `null` for single-phase commands); set to `Timestamp.now()` if `createStaffInvite` records a post-commit `EXT-03` outcome |
 
 - **Document ID:** `{uid}_{requestId}`.
 - **Relations:** `uid` → `DB-01` `users.uid` (no cascade needed; expires in 24h and purged by `EV-02`).
-- **Uniqueness:** Document ID `{uid}_{requestId}` guarantees exact once-only execution per client tap.
+- **Uniqueness:** Document ID `{uid}_{requestId}` guarantees caller-isolated, at-most-once domain execution per client tap and at-most-once `EXT-03` invocation for `API-07`.
 - **Indexes:** Primary key (serves `QR-42`); automatic single-field index on `expiresAt` (serves `QR-43`, `EV-02` 24h purge).
 - **Access Rules:** Deny all client reads and writes (`DR-20`).
+
+Single-phase example (`addWalkInTicket`):
 
 ```json
 {
@@ -845,8 +849,37 @@ One cached-response document per client-generated `requestId` at `idempotencyKey
       "ticketNumber": "A-020"
     }
   },
+  "emailDeliveryStatus": null,
   "expiresAt": "2026-12-18T09:40:00Z",
-  "createdAt": "2026-12-17T09:40:00Z"
+  "createdAt": "2026-12-17T09:40:00Z",
+  "updatedAt": null
+}
+```
+
+Two-phase example (`createStaffInvite`, after confirmed `EXT-03` delivery):
+
+```json
+{
+  "uid": "usr_admin_0011223344",
+  "requestId": "550e8400-e29b-41d4-a716-446655440002",
+  "operation": "createStaffInvite",
+  "responseSnapshot": {
+    "invite": {
+      "inviteId": "inv_77889900aabbccddeeff",
+      "orgId": "org_11223344556677889900",
+      "inviteCode": "W4K9R2NP",
+      "email": "clerk.example@gmail.com",
+      "assignedQueueIds": ["que_aa11bb22cc33dd44ee55"],
+      "status": "pending",
+      "expiresAt": "2026-12-24T08:20:00Z",
+      "createdAt": "2026-12-17T08:20:00Z"
+    },
+    "emailSent": true
+  },
+  "emailDeliveryStatus": "sent",
+  "expiresAt": "2026-12-18T08:20:00Z",
+  "createdAt": "2026-12-17T08:20:00Z",
+  "updatedAt": "2026-12-17T08:20:02Z"
 }
 ```
 
@@ -952,7 +985,7 @@ Managed identity records in `Firebase Auth` (`EXT-01`). Only linked fields are l
 | `API-01` `requiresTokenRefresh` | Computed in `Command API`: `true` when `DB-16` Custom Claim `role` was newly written, `false` on idempotent repeat |
 | `API-03` `canceledTicketIds` | Array of `DB-10.ticketId` values transitioned to `"canceled"` during `API-03` |
 | `API-06` `removedStaffCount`, `archivedQueueCount` | Count of `DB-04` docs deleted and `DB-07` docs archived during the `API-06` transaction |
-| `API-07` `emailSent` | Runtime boolean returned by `Email Dispatcher` (`EXT-03`) after transaction commit; not persisted |
+| `API-07` `emailSent` | Initialized to `false` in `DB-15.responseSnapshot` at commit; updated post-commit on `DB-15` to `true` (`emailDeliveryStatus = "sent"`) only when `Email Dispatcher` (`EXT-03`) confirms SMTP `250 OK`. Never stored on `DB-05`; replays read `DB-15.responseSnapshot.emailSent` (`false` if no email, quota exhausted, pending, timed out, failed, or interrupted) |
 | `API-15` `QueuePreview.waitingCount` | `size(DB-09.waitingTicketIds)` computed in `Command API` |
 | `API-15` `QueuePreview.hasActiveTicket` | `DB-09.activeTicketStatus != null` computed in `Command API` |
 | `API-15` `QueuePreview.existingTicketId` | First matching `DB-10.ticketId` from `QR-21` for `(callerUid, queueId)`, or `null` |
@@ -976,7 +1009,7 @@ Firestore enforces a hard limit of **500 writes per transaction or batch**. Ever
 | **Start Serving vs. Customer Cancel vs. Auto-Skip** (`API-21`, `API-17`, `EV-01`) | Verify `DB-10.status == 'called'` (and matching `callNonce` in `EV-01`); update `DB-10` (`serving` / `canceled` / `missed`, clear `callNonce`); update `DB-07` & `DB-09`; on `canceled`/`missed` update `DB-12` (+ `DB-11` cooldown on `API-17`, + auto-close if `draining` queue hits 0 active) | Firestore serializes on `DB-10` & `DB-07`; whichever commits first wins. Losing `API-21`/`API-17` gets `invalid_ticket_state` (or `ticket_already_serving`); losing `EV-01` observes changed status/`callNonce` and returns `200` no-op (`AD-02`) |
 | **Complete Serving Ticket** (`API-21`) vs. **Hourly Auto-Close** (`EV-02`) | Verify `DB-10.status == 'serving'`; set `completed` (or `completed_auto_closed`), timestamps, durations, `purgeAt`; clear `DB-07`/`DB-09` active slot; on manual `complete` update `DB-07.rollingValidServiceSeconds` & `effectiveAvgServiceMinutes` (and `DB-09`); increment `DB-12`; close `draining` Queue if last active | Serializes on `DB-10` & `DB-07`; first commit wins, losing caller observes terminal status (`invalid_ticket_state` or `EV-02` no-op) |
 | **Create / Update / Rotate / Archive Queue** (`API-11`–`API-14`) | Lock `DB-03` (`activeQueueCount`, `activePrefixes`); verify caps & prefix uniqueness; create/swap/delete `DB-08` `queueCodes`; write `DB-07` & `DB-09`; on `API-14` remove `queueId` from `DB-04` & `DB-01` `assignedQueueIds`; write `DB-15` on `API-11` | Serializes on `DB-03` (caps/prefixes) and `DB-08` (global code uniqueness); code rotation atomically deletes old `DB-08` and creates new `DB-08` |
-| **Staff Invite Create / Redeem / Revoke / Manage** (`API-07`–`API-10`) | Lock `DB-03` (`staffCount`) + `DB-05`/`DB-06`/`DB-04`/`DB-01` + mirror `assignedStaffUids` onto affected `DB-07` Queues (`<= 5`); write `DB-15` on `API-07` | Serializes on `DB-03` and `DB-06`; concurrent redemptions of the same code see `DB-06` deleted and reject the 2nd caller with `invite_invalid_or_expired` |
+| **Staff Invite Create / Redeem / Revoke / Manage** (`API-07`–`API-10`) | On `API-07`: verify `DB-15` (`{uid}_{requestId}`), lock `DB-03` (`staffCount`) + `QR-08`, verify non-archived `DB-07`, create `DB-05` & `DB-06`, increment `DB-14` `{orgId}_inviteEmail` iff `email != null && count < 10`, and write `DB-15` (`emailSent: false`); run `EXT-03` strictly outside the transaction only when `emailDeliveryStatus == "pending"` and best-effort update `DB-15`. On `API-08`–`API-10`: update `DB-03`/`DB-05`/`DB-06`/`DB-04`/`DB-01` and mirror `assignedStaffUids` onto affected `DB-07` Queues (`<= 5`) | Serializes on `DB-03`, `DB-06`, `DB-14`, and `DB-15`; concurrent same-`requestId` `API-07` calls replay `DB-15` with zero extra invite, slot, quota charge, or send; concurrent redemptions of the same code see `DB-06` deleted and reject the 2nd caller with `invite_invalid_or_expired` |
 | **Delete Organization** (`API-06`) | Verify all Org `DB-07` Queues are `closed`/`archived` with zero active Tickets; delete all `DB-04` (`<= 10`), revoke pending `DB-05` + delete `DB-06`, archive `DB-07` (`<= 5`) + delete `DB-08` & `DB-09`, clear `orgId`/`memberRole`/`assignedQueueIds` on affected `DB-01` (`<= 11`), set `DB-03.deletedAt` & `purgeChildrenAt` (~50 writes max, single transaction) | Serializes on `DB-03` and all Org `DB-07` Queues; any concurrent `open` or `joinQueue` aborts and retries against archived/deleted state |
 | **Close & Cancel Remaining (`API-20`) & Midnight Reset (`EV-02`)** | *Phase 1 (atomic gate):* Lock `DB-07` (verify no `serving` Ticket on `API-20`; auto-close `serving` Ticket on `EV-02`), set `DB-07.status = 'closed'`, clear `DB-09.waitingTicketIds` & active slot (and cancel up to 400 Tickets inline if `<= 400`). *Phase 2 (if `> 400` Tickets):* Cancel remaining session Tickets from `QR-23` in 400-doc idempotent batches, incrementing `DB-12` per chunk | Phase 1 atomically closes `DB-07`, preventing any new joins; Phase 2 is idempotent on retries (`status != 'canceled'`) and safe if `EV-02` overlaps `API-20` |
 | **Delete Account** (`API-03`) | *Phase 1 (atomic gate):* Verify `auth_time <= 300s`; for Admin reject if `DB-03.deletedAt == null`; for Staff delete `DB-04`, decrement `DB-03.staffCount`, remove `uid` from `DB-07.assignedStaffUids`; for Customer cancel active `DB-10` Tickets (`<= 3`), update `DB-07`/`DB-09`/`DB-12`; delete `DB-01` & `DB-02`. *Phase 2:* Anonymize historical `DB-10` Tickets via `QR-24` in 400-doc batches (`customerUid = null`, `displayLabel = "Deleted User"`). *Phase 3:* Delete `DB-16` Auth user | Phase 1 atomically removes active turns and profile; Phase 2 idempotently scrubs every remaining Ticket matching `customerUid == uid` before deleting Auth (`AD-13`) |
@@ -993,7 +1026,7 @@ Firestore enforces a hard limit of **500 writes per transaction or batch**. Ever
 | **Reviews (`DB-13`)** | While Organization is active (`PRD Information handled`) | Hard-deleted by `EV-02` (`QR-39`) 30 days after `DB-03.deletedAt` | Zero Customer PII stored; Customer deletion severs linkage via `DB-10` scrubbing without touching `DB-13` |
 | **Organizations & Queues (`DB-03`, `DB-07`, `DB-08`, `DB-09`)** | While Organization is active | On `API-06`: `DB-08` & `DB-09` hard-deleted immediately; `DB-03` soft-deleted (`deletedAt` set); `DB-07` archived and purged by `EV-02` (`QR-17`) 30 days later; minimal `DB-03` stub retained for audit integrity | Historical `DB-10` Tickets keep denormalized `orgNameAr`/`orgNameEn`/`queueNameAr`/`queueNameEn` for 12 months (`R-20`) |
 | **Rejoin Cooldowns (`DB-11`)** | Cooldown window (see `R-08`) | Hard-deleted nightly by `EV-02` once `expiresAt <= now` (`QR-28`) | None |
-| **Rate Limits (`DB-14`) & Idempotency Keys (`DB-15`)** | 24 hours after last update / creation | Hard-deleted nightly by `EV-02` (`QR-41`, `QR-43`) | None |
+| **Rate Limits (`DB-14`) & Idempotency Keys (`DB-15`)** | 24 hours after last update (`DB-14`) or `createdAt` (`DB-15`, never extended by post-commit `updatedAt`) | Hard-deleted nightly by `EV-02` (`QR-41`, `QR-43`) | None |
 
 ## Other stores
 
@@ -1091,3 +1124,4 @@ None — initial version 1.0.
 |---|---|---|
 | 1.0 | 2026-12-17 | Initial full database design created from PRD.md, TRD.md v1.0, ARCHITECTURE.md v1.0, and API.md v1.1 following two-round database interview |
 | 1.1 | 2026-12-17 | Aligned with `SECURITY.md` v1.0 & `API.md` v1.2: generalized `DB-14` (`scopeId`, added `'inviteEmail'` 10/24h per-Org cap, settled `DR-21` limits), noted `DB-12` empty-day `resource == null` rule, and linked `SECURITY.md` |
+| 1.2 | 2026-12-19 | Aligned `DB-15` (`idempotencyKeys`), `DB-14`, `Derived API fields` (`emailSent`), and `Transactions and concurrent changes` with `API.md` v1.3 (`SPEC-2.1.5`) two-phase `API-07` invite creation and post-commit email delivery replay semantics |
