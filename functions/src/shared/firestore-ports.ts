@@ -48,3 +48,14 @@ export function toDateFromTimestampLike(value: unknown): Date | null {
   }
   return null;
 }
+
+/**
+ * Validates an optional timestamp argument, defaulting to the current instant.
+ */
+export function resolveValidDateOrNow(value: Date | undefined): Date | null {
+  const resolved = value ?? new Date();
+  if (!(resolved instanceof Date) || Number.isNaN(resolved.getTime())) {
+    return null;
+  }
+  return resolved;
+}

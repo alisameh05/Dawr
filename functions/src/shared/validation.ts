@@ -1,12 +1,23 @@
+import {
+  CODE_ALPHABET,
+  INVITE_CODE_LENGTH,
+  QUEUE_CODE_LENGTH,
+} from "./codes";
 import { createDawrError } from "./errors";
 
 export const UUID_V4_LOWERCASE_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-export const QUEUE_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{6}$/;
-export const INVITE_CODE_PATTERN = /^[A-HJ-NP-Z2-9]{8}$/;
+export const QUEUE_CODE_PATTERN = new RegExp(
+  `^[${CODE_ALPHABET}]{${QUEUE_CODE_LENGTH}}$`,
+);
+export const INVITE_CODE_PATTERN = new RegExp(
+  `^[${CODE_ALPHABET}]{${INVITE_CODE_LENGTH}}$`,
+);
 export const QUEUE_PREFIX_PATTERN = /^[A-Z]{1,3}$/;
 export const RESOURCE_ID_PATTERN = /^[^\s/]{1,128}$/;
 export const EMAIL_PATTERN = /^[^\s@\r\n]+@[^\s@\r\n]+\.[^\s@\r\n]+$/;
+
+const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
 export type OptionalNullableField<T> =
   | { readonly present: false }
@@ -33,6 +44,41 @@ function hasOwn(obj: Record<string, unknown>, field: string): boolean {
   return Object.prototype.hasOwnProperty.call(obj, field) && obj[field] !== undefined;
 }
 
+function hasControlCharacter(value: string): boolean {
+  for (let i = 0; i < value.length; i++) {
+    const code = value.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function readTrimmedString(obj: Record<string, unknown>, field: string): string {
+  const raw = obj[field];
+  if (typeof raw !== "string") {
+    throwInvalidInput(field);
+  }
+  return raw.trim();
+}
+
+function readOptionalNullable<T>(
+  obj: Record<string, unknown>,
+  field: string,
+  parseNonNull: (obj: Record<string, unknown>, field: string) => T,
+): OptionalNullableField<T> {
+  if (!hasOwn(obj, field)) {
+    return { present: false };
+  }
+  if (obj[field] === null) {
+    return { present: true, value: null };
+  }
+  return {
+    present: true,
+    value: parseNonNull(obj, field),
+  };
+}
+
 /**
  * Ensures the request payload is a non-null plain object (not an array or primitive).
  */
@@ -48,16 +94,6 @@ export function assertPlainObject(
 
 export function isLowercaseUuidV4(value: string): boolean {
   return UUID_V4_LOWERCASE_PATTERN.test(value);
-}
-
-function hasControlCharacter(value: string): boolean {
-  for (let i = 0; i < value.length; i++) {
-    const code = value.charCodeAt(i);
-    if (code < 0x20 || code === 0x7f) {
-      return true;
-    }
-  }
-  return false;
 }
 
 export function isValidResourceId(value: string): boolean {
@@ -76,11 +112,7 @@ export function readRequiredResourceId(
   obj: Record<string, unknown>,
   field: string,
 ): string {
-  const raw = obj[field];
-  if (typeof raw !== "string") {
-    throwInvalidInput(field);
-  }
-  const trimmed = raw.trim();
+  const trimmed = readTrimmedString(obj, field);
   if (!isValidResourceId(trimmed)) {
     throwInvalidInput(field);
   }
@@ -94,11 +126,7 @@ export function readRequiredUuidV4(
   obj: Record<string, unknown>,
   field: string,
 ): string {
-  const raw = obj[field];
-  if (typeof raw !== "string") {
-    throwInvalidInput(field);
-  }
-  const trimmed = raw.trim();
+  const trimmed = readTrimmedString(obj, field);
   if (!isLowercaseUuidV4(trimmed)) {
     throwInvalidInput(field);
   }
@@ -113,11 +141,7 @@ export function readRequiredEnum<T extends readonly string[]>(
   field: string,
   allowed: T,
 ): T[number] {
-  const raw = obj[field];
-  if (typeof raw !== "string") {
-    throwInvalidInput(field);
-  }
-  const trimmed = raw.trim();
+  const trimmed = readTrimmedString(obj, field);
   if (!allowed.includes(trimmed)) {
     throwInvalidInput(field);
   }
@@ -146,11 +170,7 @@ export function readRequiredTrimmedString(
   field: string,
   bounds: StringLengthBounds,
 ): string {
-  const raw = obj[field];
-  if (typeof raw !== "string") {
-    throwInvalidInput(field);
-  }
-  const trimmed = raw.trim();
+  const trimmed = readTrimmedString(obj, field);
   if (trimmed.length < bounds.minLength || trimmed.length > bounds.maxLength) {
     throwInvalidInput(field);
   }
@@ -165,17 +185,9 @@ export function readOptionalNullableTrimmedString(
   field: string,
   bounds: StringLengthBounds,
 ): OptionalNullableField<string> {
-  if (!hasOwn(obj, field)) {
-    return { present: false };
-  }
-  const raw = obj[field];
-  if (raw === null) {
-    return { present: true, value: null };
-  }
-  return {
-    present: true,
-    value: readRequiredTrimmedString(obj, field, bounds),
-  };
+  return readOptionalNullable(obj, field, (source, key) =>
+    readRequiredTrimmedString(source, key, bounds),
+  );
 }
 
 /**
@@ -218,16 +230,9 @@ export function readOptionalNullableInt(
   field: string,
   bounds: IntRangeBounds,
 ): OptionalNullableField<number> {
-  if (!hasOwn(obj, field)) {
-    return { present: false };
-  }
-  if (obj[field] === null) {
-    return { present: true, value: null };
-  }
-  return {
-    present: true,
-    value: readRequiredInt(obj, field, bounds),
-  };
+  return readOptionalNullable(obj, field, (source, key) =>
+    readRequiredInt(source, key, bounds),
+  );
 }
 
 function readUppercasePatternCode(
@@ -235,11 +240,7 @@ function readUppercasePatternCode(
   field: string,
   pattern: RegExp,
 ): string {
-  const raw = obj[field];
-  if (typeof raw !== "string") {
-    throwInvalidInput(field);
-  }
-  const normalized = raw.trim().toUpperCase();
+  const normalized = readTrimmedString(obj, field).toUpperCase();
   if (!pattern.test(normalized)) {
     throwInvalidInput(field);
   }
@@ -281,7 +282,7 @@ export function readOptionalPrefix(
 
 /**
  * Extracts and normalizes a 6-character Fallback Queue Code from a raw code or `/q/<CODE>` QR URL.
- * Returns null if the code or URL does not match a valid 6-char A-HJ-NP-Z2-9 code.
+ * Requires HTTPS for non-loopback hosts while permitting HTTP for local emulator loopback hosts.
  */
 export function parseQueueCodeOrUrl(raw: string): string | null {
   const trimmed = raw.trim();
@@ -294,7 +295,10 @@ export function parseQueueCodeOrUrl(raw: string): string | null {
   }
   try {
     const parsed = new URL(trimmed);
-    if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+    const isHttps = parsed.protocol === "https:";
+    const isLoopbackHttp =
+      parsed.protocol === "http:" && LOOPBACK_HOSTS.has(parsed.hostname);
+    if (!isHttps && !isLoopbackHttp) {
       return null;
     }
     const match = /^\/q\/([A-Za-z0-9]+)\/?$/.exec(parsed.pathname);
@@ -334,30 +338,23 @@ export function readBilingualNames(
 }
 
 /**
- * Reads an optional nullable email string (max 254 chars, no CR/LF).
+ * Reads an optional nullable email string (max 254 chars, no control characters).
  */
 export function readOptionalNullableEmail(
   obj: Record<string, unknown>,
   field: string,
 ): OptionalNullableField<string> {
-  if (!hasOwn(obj, field)) {
-    return { present: false };
-  }
-  const raw = obj[field];
-  if (raw === null) {
-    return { present: true, value: null };
-  }
-  if (typeof raw !== "string") {
-    throwInvalidInput(field);
-  }
-  if (raw.includes("\r") || raw.includes("\n")) {
-    throwInvalidInput(field);
-  }
-  const trimmed = raw.trim();
-  if (trimmed.length === 0 || trimmed.length > 254 || !EMAIL_PATTERN.test(trimmed)) {
-    throwInvalidInput(field);
-  }
-  return { present: true, value: trimmed };
+  return readOptionalNullable(obj, field, (source, key) => {
+    const raw = source[key];
+    if (typeof raw !== "string" || hasControlCharacter(raw)) {
+      throwInvalidInput(key);
+    }
+    const trimmed = raw.trim();
+    if (trimmed.length === 0 || trimmed.length > 254 || !EMAIL_PATTERN.test(trimmed)) {
+      throwInvalidInput(key);
+    }
+    return trimmed;
+  });
 }
 
 /**

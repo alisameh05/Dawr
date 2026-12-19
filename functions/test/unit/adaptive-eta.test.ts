@@ -242,5 +242,19 @@ describe("R-16 / DR-15 Adaptive ETA rolling window and calculation", () => {
       isNextUp: false,
       etaMinutes: 1,
     });
+
+    // Returns null ETA for serving and terminal statuses
+    expect(
+      calculateAdaptiveEta({
+        ticketStatus: "serving",
+        waitingAhead: 3,
+        hasActiveTicket: true,
+        effectiveAvgServiceMinutes: 5,
+      }),
+    ).toEqual({
+      peopleAhead: 0,
+      isNextUp: false,
+      etaMinutes: null,
+    });
   });
 });

@@ -158,6 +158,7 @@ describe("API.md validation conventions", () => {
     );
     expect(parseQueueCodeOrUrl(" https://dawr-prod.web.app/q/k7m4p9 ")).toBe("K7M4P9");
     expect(parseQueueCodeOrUrl("http://127.0.0.1:5000/q/k7m4p9")).toBe("K7M4P9");
+    expect(parseQueueCodeOrUrl("http://dawr-prod.web.app/q/k7m4p9")).toBeNull();
     expect(parseQueueCodeOrUrl("k7m4p9")).toBe("K7M4P9");
     expect(parseQueueCodeOrUrl("https://dawr-prod.web.app/q/INVALID1")).toBeNull();
 
@@ -189,6 +190,10 @@ describe("API.md validation conventions", () => {
     });
     expectInvalidInput(
       () => readOptionalNullableEmail({ email: "bad\r\n@example.com" }, "email"),
+      "email",
+    );
+    expectInvalidInput(
+      () => readOptionalNullableEmail({ email: "bad\0@example.com" }, "email"),
       "email",
     );
 

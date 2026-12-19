@@ -119,7 +119,9 @@ export function updateRollingServiceWindow(
 }
 
 /**
- * Computes deterministic Adaptive ETA for a Waiting or Called Ticket (R-16).
+ * Computes deterministic Adaptive ETA for a Ticket (R-16).
+ * Returns "Next up" when K = 0 or Called, positive rounded-up minutes (>= 1) when Waiting,
+ * and null ETA with isNextUp = false for Serving or terminal statuses.
  */
 export function calculateAdaptiveEta(
   input: CalculateAdaptiveEtaInput,
@@ -128,6 +130,14 @@ export function calculateAdaptiveEta(
     return {
       peopleAhead: 0,
       isNextUp: true,
+      etaMinutes: null,
+    };
+  }
+
+  if (input.ticketStatus !== "waiting") {
+    return {
+      peopleAhead: 0,
+      isNextUp: false,
       etaMinutes: null,
     };
   }

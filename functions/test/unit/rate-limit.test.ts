@@ -7,37 +7,7 @@ import {
   prepareRateLimitCheck,
   RATE_LIMIT_RULES,
 } from "../../src/shared/rate-limit";
-import type {
-  FirestoreDbLike,
-  FirestoreDocumentSnapshotLike,
-  FirestoreTransactionLike,
-} from "../../src/shared/firestore-ports";
-
-interface MemoryDocRef {
-  readonly path: string;
-}
-
-function createMemoryStore() {
-  const store = new Map<string, Record<string, unknown>>();
-  const db: FirestoreDbLike<MemoryDocRef> = {
-    doc(documentPath: string) {
-      return { path: documentPath };
-    },
-  };
-  const tx: FirestoreTransactionLike<MemoryDocRef> = {
-    async get(ref: MemoryDocRef): Promise<FirestoreDocumentSnapshotLike> {
-      const data = store.get(ref.path);
-      return {
-        exists: data !== undefined,
-        data: () => data,
-      };
-    },
-    set(ref: MemoryDocRef, data: Record<string, unknown>) {
-      store.set(ref.path, data);
-    },
-  };
-  return { store, db, tx };
-}
+import { createMemoryFirestoreStore } from "./memory-firestore";
 
 describe("DB-14 fixed-window rate limits (unit)", () => {
   it("defines settled ceilings for lookupQueue, joinQueue, redeemStaffInvite, and inviteEmail", () => {
@@ -50,7 +20,7 @@ describe("DB-14 fixed-window rate limits (unit)", () => {
   });
 
   it("isolates limits across actions and scopes and throws rate_limited with retryAfterSeconds", async () => {
-    const { db, tx } = createMemoryStore();
+    const { db, tx } = createMemoryFirestoreStore();
     const start = new Date("2026-12-17T10:00:00Z");
 
     // Allow 5 joinQueue attempts for uid-1
@@ -100,7 +70,7 @@ describe("DB-14 fixed-window rate limits (unit)", () => {
   });
 
   it("resets the fixed window once windowSeconds has elapsed", async () => {
-    const { db, tx } = createMemoryStore();
+    const { db, tx } = createMemoryFirestoreStore();
     const t0 = new Date("2026-12-17T10:00:00Z");
 
     for (let i = 0; i < 5; i++) {
@@ -138,7 +108,7 @@ describe("DB-14 fixed-window rate limits (unit)", () => {
   });
 
   it("returns nonfatal denied result for inviteEmail after 10 sends per Org in 24h without throwing", async () => {
-    const { store, db, tx } = createMemoryStore();
+    const { store, db, tx } = createMemoryFirestoreStore();
     const t0 = new Date("2026-12-17T08:00:00Z");
 
     for (let i = 1; i <= 10; i++) {
@@ -178,7 +148,7 @@ describe("DB-14 fixed-window rate limits (unit)", () => {
   });
 
   it("validates action and scopeId", async () => {
-    const { db, tx } = createMemoryStore();
+    const { db, tx } = createMemoryFirestoreStore();
     await expect(
       consumeRateLimit(db, tx, {
         scopeId: "bad/id",

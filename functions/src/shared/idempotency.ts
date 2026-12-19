@@ -1,6 +1,7 @@
 import { IDEMPOTENCY_OPERATIONS, type IdempotencyOperation } from "./domain-types";
 import { createDawrError } from "./errors";
 import {
+  resolveValidDateOrNow,
   toDateFromTimestampLike,
   type FirestoreDbLike,
   type FirestoreTransactionLike,
@@ -28,56 +29,66 @@ export type PreparedIdempotencyResult<TDocRef, TResponse extends object> =
       commit(tx: FirestoreTransactionLike<TDocRef>, responseSnapshot: TResponse): void;
     };
 
-function assertValidIdempotencyParams(params: PrepareIdempotencyParams): {
-  readonly uid: string;
-  readonly requestId: string;
-  readonly operation: IdempotencyOperation;
-  readonly now: Date;
-} {
-  const uid = typeof params.uid === "string" ? params.uid.trim() : "";
-  if (!isValidResourceId(uid)) {
-    throw createDawrError("invalid_input", {
-      message: "Invalid caller uid for idempotency key.",
-      params: { field: "uid" },
-    });
-  }
-  if (typeof params.requestId !== "string" || !isLowercaseUuidV4(params.requestId)) {
-    throw createDawrError("invalid_input", {
-      message: "requestId must be a lowercase UUID v4 string.",
-      params: { field: "requestId" },
-    });
-  }
-  if (!IDEMPOTENCY_OPERATIONS.includes(params.operation)) {
-    throw createDawrError("invalid_input", {
-      message: "Invalid idempotency operation.",
-      params: { field: "operation" },
-    });
-  }
-  const now = params.now ?? new Date();
-  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
-    throw createDawrError("invalid_input", {
-      message: "Invalid idempotency timestamp.",
-      params: { field: "now" },
-    });
-  }
-  return { uid, requestId: params.requestId, operation: params.operation, now };
-}
-
-export function getIdempotencyDocId(uid: string, requestId: string): string {
-  const trimmedUid = uid.trim();
+function normalizeIdempotencyKey(
+  uid: string,
+  requestId: string,
+): { readonly uid: string; readonly requestId: string; readonly docId: string } {
+  const trimmedUid = typeof uid === "string" ? uid.trim() : "";
   if (!isValidResourceId(trimmedUid)) {
     throw createDawrError("invalid_input", {
       message: "Invalid caller uid for idempotency key.",
       params: { field: "uid" },
     });
   }
-  if (!isLowercaseUuidV4(requestId)) {
+  const trimmedRequestId = typeof requestId === "string" ? requestId.trim() : "";
+  if (!isLowercaseUuidV4(trimmedRequestId)) {
     throw createDawrError("invalid_input", {
       message: "requestId must be a lowercase UUID v4 string.",
       params: { field: "requestId" },
     });
   }
-  return `${trimmedUid}_${requestId}`;
+  return {
+    uid: trimmedUid,
+    requestId: trimmedRequestId,
+    docId: `${trimmedUid}_${trimmedRequestId}`,
+  };
+}
+
+function resolveValidatedParams(params: PrepareIdempotencyParams): {
+  readonly uid: string;
+  readonly requestId: string;
+  readonly docPath: string;
+  readonly operation: IdempotencyOperation;
+  readonly now: Date;
+} {
+  const { uid, requestId, docId } = normalizeIdempotencyKey(
+    params.uid,
+    params.requestId,
+  );
+  if (!IDEMPOTENCY_OPERATIONS.includes(params.operation)) {
+    throw createDawrError("invalid_input", {
+      message: "Invalid idempotency operation.",
+      params: { field: "operation" },
+    });
+  }
+  const now = resolveValidDateOrNow(params.now);
+  if (now === null) {
+    throw createDawrError("invalid_input", {
+      message: "Invalid idempotency timestamp.",
+      params: { field: "now" },
+    });
+  }
+  return {
+    uid,
+    requestId,
+    docPath: `${IDEMPOTENCY_KEYS_COLLECTION}/${docId}`,
+    operation: params.operation,
+    now,
+  };
+}
+
+export function getIdempotencyDocId(uid: string, requestId: string): string {
+  return normalizeIdempotencyKey(uid, requestId).docId;
 }
 
 export function getIdempotencyDocPath(uid: string, requestId: string): string {
@@ -97,8 +108,8 @@ export async function prepareIdempotencyKey<
   tx: FirestoreTransactionLike<TDocRef>,
   params: PrepareIdempotencyParams,
 ): Promise<PreparedIdempotencyResult<TDocRef, TResponse>> {
-  const { uid, requestId, operation, now } = assertValidIdempotencyParams(params);
-  const docRef = db.doc(getIdempotencyDocPath(uid, requestId));
+  const { uid, requestId, docPath, operation, now } = resolveValidatedParams(params);
+  const docRef = db.doc(docPath);
   const snapshot = await tx.get(docRef);
 
   if (snapshot.exists) {

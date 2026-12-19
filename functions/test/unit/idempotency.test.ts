@@ -4,43 +4,13 @@ import {
   IDEMPOTENCY_TTL_MS,
   prepareIdempotencyKey,
 } from "../../src/shared/idempotency";
-import type {
-  FirestoreDbLike,
-  FirestoreDocumentSnapshotLike,
-  FirestoreTransactionLike,
-} from "../../src/shared/firestore-ports";
-
-interface MemoryDocRef {
-  readonly path: string;
-}
-
-function createMemoryStore() {
-  const store = new Map<string, Record<string, unknown>>();
-  const db: FirestoreDbLike<MemoryDocRef> = {
-    doc(documentPath: string) {
-      return { path: documentPath };
-    },
-  };
-  const tx: FirestoreTransactionLike<MemoryDocRef> = {
-    async get(ref: MemoryDocRef): Promise<FirestoreDocumentSnapshotLike> {
-      const data = store.get(ref.path);
-      return {
-        exists: data !== undefined,
-        data: () => data,
-      };
-    },
-    set(ref: MemoryDocRef, data: Record<string, unknown>) {
-      store.set(ref.path, data);
-    },
-  };
-  return { store, db, tx };
-}
+import { createMemoryFirestoreStore, type MemoryDocRef } from "./memory-firestore";
 
 describe("DB-15 idempotencyKeys helper (unit)", () => {
   const reqId = "550e8400-e29b-41d4-a716-446655440001";
 
   it("rejects uppercase or malformed UUID v4 requestId", async () => {
-    const { db, tx } = createMemoryStore();
+    const { db, tx } = createMemoryFirestoreStore();
     await expect(
       prepareIdempotencyKey(db, tx, {
         uid: "usr_1",
@@ -53,8 +23,27 @@ describe("DB-15 idempotencyKeys helper (unit)", () => {
     });
   });
 
+  it("trims padded lowercase UUID v4 requestId symmetrically with uid", async () => {
+    const { db, tx } = createMemoryFirestoreStore();
+    const res = await prepareIdempotencyKey<MemoryDocRef, { ok: boolean }>(db, tx, {
+      uid: " usr_1 ",
+      requestId: ` ${reqId} `,
+      operation: "createOrganization",
+    });
+    expect(res.replayed).toBe(false);
+    if (!res.replayed) {
+      res.commit(tx, { ok: true });
+    }
+    const replay = await prepareIdempotencyKey<MemoryDocRef, { ok: boolean }>(db, tx, {
+      uid: "usr_1",
+      requestId: reqId,
+      operation: "createOrganization",
+    });
+    expect(replay).toEqual({ replayed: true, responseSnapshot: { ok: true } });
+  });
+
   it("scopes keys per caller uid, replays cached snapshot within 24h, and expires at 24h", async () => {
-    const { store, db, tx } = createMemoryStore();
+    const { store, db, tx } = createMemoryFirestoreStore();
     const t0 = new Date("2026-12-17T08:00:00Z");
 
     const first = await prepareIdempotencyKey<MemoryDocRef, { orgId: string }>(db, tx, {

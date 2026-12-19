@@ -1,6 +1,7 @@
 import { RATE_LIMIT_ACTIONS, type RateLimitAction } from "./domain-types";
 import { createDawrError } from "./errors";
 import {
+  resolveValidDateOrNow,
   toDateFromTimestampLike,
   type FirestoreDbLike,
   type FirestoreTransactionLike,
@@ -82,37 +83,12 @@ export interface RateLimitCheckParams {
   readonly now?: Date;
 }
 
-function assertValidRateLimitParams(params: RateLimitCheckParams): {
-  readonly scopeId: string;
-  readonly action: RateLimitAction;
-  readonly now: Date;
-} {
-  const scopeId = typeof params.scopeId === "string" ? params.scopeId.trim() : "";
-  if (!isValidResourceId(scopeId)) {
-    throw createDawrError("invalid_input", {
-      message: "Invalid rate-limit scopeId.",
-      params: { field: "scopeId" },
-    });
-  }
-  if (!RATE_LIMIT_ACTIONS.includes(params.action)) {
-    throw createDawrError("invalid_input", {
-      message: "Invalid rate-limit action.",
-      params: { field: "action" },
-    });
-  }
-  const now = params.now ?? new Date();
-  if (!(now instanceof Date) || Number.isNaN(now.getTime())) {
-    throw createDawrError("invalid_input", {
-      message: "Invalid rate-limit timestamp.",
-      params: { field: "now" },
-    });
-  }
-  return { scopeId, action: params.action, now };
-}
-
-export function getRateLimitDocId(scopeId: string, action: RateLimitAction): string {
-  const trimmed = scopeId.trim();
-  if (!isValidResourceId(trimmed)) {
+function normalizeRateLimitKey(
+  scopeId: string,
+  action: RateLimitAction,
+): { readonly scopeId: string; readonly action: RateLimitAction; readonly docId: string } {
+  const trimmedScope = typeof scopeId === "string" ? scopeId.trim() : "";
+  if (!isValidResourceId(trimmedScope)) {
     throw createDawrError("invalid_input", {
       message: "Invalid rate-limit scopeId.",
       params: { field: "scopeId" },
@@ -124,21 +100,52 @@ export function getRateLimitDocId(scopeId: string, action: RateLimitAction): str
       params: { field: "action" },
     });
   }
-  return `${trimmed}_${action}`;
+  return {
+    scopeId: trimmedScope,
+    action,
+    docId: `${trimmedScope}_${action}`,
+  };
+}
+
+function resolveValidatedParams(params: RateLimitCheckParams): {
+  readonly scopeId: string;
+  readonly action: RateLimitAction;
+  readonly docPath: string;
+  readonly now: Date;
+} {
+  const { scopeId, action, docId } = normalizeRateLimitKey(
+    params.scopeId,
+    params.action,
+  );
+  const now = resolveValidDateOrNow(params.now);
+  if (now === null) {
+    throw createDawrError("invalid_input", {
+      message: "Invalid rate-limit timestamp.",
+      params: { field: "now" },
+    });
+  }
+  return {
+    scopeId,
+    action,
+    docPath: `${RATE_LIMITS_COLLECTION}/${docId}`,
+    now,
+  };
+}
+
+export function getRateLimitDocId(scopeId: string, action: RateLimitAction): string {
+  return normalizeRateLimitKey(scopeId, action).docId;
 }
 
 export function getRateLimitDocPath(scopeId: string, action: RateLimitAction): string {
   return `${RATE_LIMITS_COLLECTION}/${getRateLimitDocId(scopeId, action)}`;
 }
 
-/**
- * Evaluates a DB-14 fixed-window rate limit purely against the current snapshot data.
- */
-export function evaluateRateLimitWindow(
+function evaluateValidatedRateLimitWindow(
   existingData: Record<string, unknown> | undefined,
-  params: RateLimitCheckParams,
+  scopeId: string,
+  action: RateLimitAction,
+  now: Date,
 ): RateLimitEvaluation {
-  const { scopeId, action, now } = assertValidRateLimitParams(params);
   const rule = RATE_LIMIT_RULES[action];
   const windowMs = rule.windowSeconds * 1000;
   const nowMs = now.getTime();
@@ -220,6 +227,17 @@ export function evaluateRateLimitWindow(
 }
 
 /**
+ * Evaluates a DB-14 fixed-window rate limit purely against the current snapshot data.
+ */
+export function evaluateRateLimitWindow(
+  existingData: Record<string, unknown> | undefined,
+  params: RateLimitCheckParams,
+): RateLimitEvaluation {
+  const { scopeId, action, now } = resolveValidatedParams(params);
+  return evaluateValidatedRateLimitWindow(existingData, scopeId, action, now);
+}
+
+/**
  * Reads DB-14 inside the caller's transaction (read phase) and returns a commit function
  * for the caller's write phase. Throws `rate_limited` (`resource-exhausted`) for user actions
  * when exceeded; returns `{ allowed: false, retryAfterSeconds }` nonfatally for `inviteEmail`.
@@ -229,12 +247,14 @@ export async function prepareRateLimitCheck<TDocRef>(
   tx: FirestoreTransactionLike<TDocRef>,
   params: RateLimitCheckParams,
 ): Promise<PreparedRateLimitCheck<TDocRef>> {
-  const { scopeId, action, now } = assertValidRateLimitParams(params);
-  const docRef = db.doc(getRateLimitDocPath(scopeId, action));
+  const { scopeId, action, docPath, now } = resolveValidatedParams(params);
+  const docRef = db.doc(docPath);
   const snapshot = await tx.get(docRef);
-  const evaluation = evaluateRateLimitWindow(
+  const evaluation = evaluateValidatedRateLimitWindow(
     snapshot.exists ? snapshot.data() : undefined,
-    { scopeId, action, now },
+    scopeId,
+    action,
+    now,
   );
 
   const rule = RATE_LIMIT_RULES[action];
