@@ -13,7 +13,7 @@ import {
   type QueueStatus,
   type TicketStatus,
 } from "../../shared";
-import { formatTicketNumber, readQueueCode, requireJoinable } from "./domain";
+import { formatTicketNumber, readCodeOrUrl, readQueueCode, requireJoinable } from "./domain";
 
 const ACTIVE_TICKET_STATUSES = ["waiting", "called", "serving"] satisfies TicketStatus[];
 
@@ -152,10 +152,8 @@ export class QueueJoinService {
   }
 
   async lookup(uid: string, raw: unknown) {
-    const userRef = this.db.doc(`users/${uid}`);
-    const code = await this.beginAttempt(userRef, "lookupQueue", raw);
+    const { code } = await this.beginAttempt(uid, "lookupQueue", raw);
     return this.db.runTransaction(async (tx) => {
-      await requireCustomer(tx, userRef);
       const { mapping, projection } = await this.loadQueue(tx, code);
       const activeTickets = await this.readActiveTickets(tx, uid);
       const existing = activeTickets.docs.find((doc) => doc.get("queueId") === mapping.queueId);
@@ -181,8 +179,7 @@ export class QueueJoinService {
   }
 
   async join(uid: string, raw: unknown) {
-    const userRef = this.db.doc(`users/${uid}`);
-    const code = await this.beginAttempt(userRef, "joinQueue", raw);
+    const { code, userRef } = await this.beginAttempt(uid, "joinQueue", raw);
     const ticketRef = this.db.collection("tickets").doc();
 
     return this.db.runTransaction(async (tx) => {
@@ -225,13 +222,20 @@ export class QueueJoinService {
     });
   }
 
-  private async beginAttempt(userRef: DocumentReference, action: QueueAction, raw: unknown) {
-    // Commit DB-14 independently so failures in validation or the domain transaction count.
+  private async beginAttempt(uid: string, action: QueueAction, raw: unknown) {
+    const input = readCodeOrUrl(raw);
+    const { hostingOrigin } = this.deps;
+    if (hostingOrigin === null) {
+      throw createDawrError("internal_error");
+    }
+
+    const userRef = this.db.doc(`users/${uid}`);
+    // Commit DB-14 independently so failed Queue code guesses count.
     await this.db.runTransaction(async (tx) => {
       await requireCustomer(tx, userRef);
-      await consumeRateLimit(this.db, tx, { action, scopeId: userRef.id, now: this.now() });
+      await consumeRateLimit(this.db, tx, { action, scopeId: uid, now: this.now() });
     });
-    return readQueueCode(raw, this.deps.hostingOrigin);
+    return { code: readQueueCode(input, hostingOrigin), userRef };
   }
 
   private async loadQueue(tx: Transaction, code: string) {

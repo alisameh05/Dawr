@@ -7,6 +7,9 @@ import {
 } from "../../shared";
 import { isUrlOnHostingOrigin } from "../../shared/hosting-origin";
 
+const MAX_ACTIVE_TICKETS = 3;
+const MAX_CODE_OR_URL_LENGTH = 256;
+
 interface QueueAdmissionState {
   readonly status: QueueStatus;
   readonly capacityCap: number | null;
@@ -14,18 +17,19 @@ interface QueueAdmissionState {
   readonly currentSessionId: string | null;
 }
 
-export function readQueueCode(raw: unknown, hostingOrigin: string | null): string {
-  if (hostingOrigin === null) {
-    throw createDawrError("internal_error");
-  }
-
+export function readCodeOrUrl(raw: unknown): string {
   const field = "codeOrUrl";
-  const input = assertPlainObject(raw, field)[field];
-  if (typeof input !== "string" || input.length > 256) {
+  const input = assertPlainObject(raw)[field];
+  const trimmed = typeof input === "string" ? input.trim() : null;
+  if (trimmed === null || trimmed.length > MAX_CODE_OR_URL_LENGTH) {
     throw createDawrError("invalid_input", { params: { field } });
   }
+  return trimmed;
+}
+
+export function readQueueCode(input: string, hostingOrigin: string): string {
   const code = parseQueueCodeOrUrl(input);
-  const isFallbackCode = QUEUE_CODE_PATTERN.test(input.trim().toUpperCase());
+  const isFallbackCode = QUEUE_CODE_PATTERN.test(input.toUpperCase());
   if (code === null || (!isFallbackCode && !isUrlOnHostingOrigin(input, hostingOrigin))) {
     throw createDawrError("queue_code_invalid");
   }
@@ -60,7 +64,7 @@ export function requireJoinable(
       params: { retryAfterSeconds: Math.ceil(remainingMs / 1000) },
     });
   }
-  if (activeTicketCount >= 3) {
+  if (activeTicketCount >= MAX_ACTIVE_TICKETS) {
     throw createDawrError("active_ticket_limit_reached");
   }
   if (queue.capacityCap !== null && queue.countedSessionTickets >= queue.capacityCap) {

@@ -278,6 +278,7 @@ describe("API-15 and API-16 Customer Queue Callables", () => {
       customer(),
     ]);
     const data = { codeOrUrl: target.code, uid: changedRole.uid, role: "customer" };
+    // Auth revocation has one-second granularity, so cross a second boundary.
     await new Promise((resolve) => setTimeout(resolve, 1100));
     await auth.revokeRefreshTokens(revoked.uid);
     for (const action of ["lookupQueue", "joinQueue"] as const) {
@@ -291,12 +292,17 @@ describe("API-15 and API-16 Customer Queue Callables", () => {
     expect((await target.queueRef.get()).get("lastSequenceNumber")).toBe(0);
   });
 
-  it("distinguishes field errors from malformed, foreign and unknown codes and accepts 256 characters", async () => {
+  it("validates trimmed input before charging and counts malformed, foreign and unknown guesses", async () => {
     const [reader, joiner] = await Promise.all([customer(), customer()]);
     const target = await queue();
-    for (const codeOrUrl of [undefined, 17, target.code.padEnd(257)]) {
-      expectError(await call("lookupQueue", { codeOrUrl }, reader.idToken),
-        "INVALID_ARGUMENT", "invalid_input", { field: "codeOrUrl" });
+    for (const [action, caller] of [["lookupQueue", reader], ["joinQueue", joiner]] as const) {
+      expectError(await call(action, [], caller.idToken),
+        "INVALID_ARGUMENT", "invalid_input", { field: "data" });
+      for (const codeOrUrl of [undefined, 17, ` ${"A".repeat(257)} `]) {
+        expectError(await call(action, { codeOrUrl }, caller.idToken),
+          "INVALID_ARGUMENT", "invalid_input", { field: "codeOrUrl" });
+      }
+      expect((await db.doc(`rateLimits/${caller.uid}_${action}`).get()).exists).toBe(false);
     }
     const unknownCode = generateQueueFallbackCode();
     for (const codeOrUrl of [
@@ -305,13 +311,13 @@ describe("API-15 and API-16 Customer Queue Callables", () => {
     ]) {
       expectError(await call("lookupQueue", { codeOrUrl }, reader.idToken), "NOT_FOUND", "queue_code_invalid");
     }
-    expect((await call("lookupQueue", { codeOrUrl: target.qrUrl.padEnd(256) }, reader.idToken)).result)
+    expect((await db.doc(`rateLimits/${reader.uid}_lookupQueue`).get()).get("count")).toBe(6);
+    expect((await call("lookupQueue", { codeOrUrl: target.qrUrl.padEnd(257) }, reader.idToken)).result)
       .toMatchObject({ preview: { queueId: target.queueId } });
-    expectError(await call("joinQueue", { codeOrUrl: 1 }, joiner.idToken),
-      "INVALID_ARGUMENT", "invalid_input", { field: "codeOrUrl" });
     expectError(await call("joinQueue", { codeOrUrl: `https://qj.example.test/q/${target.code}` }, joiner.idToken),
       "NOT_FOUND", "queue_code_invalid");
-    expect(issuedTicket(await call("joinQueue", { codeOrUrl: target.code.padEnd(256) }, joiner.idToken)))
+    expect((await db.doc(`rateLimits/${joiner.uid}_joinQueue`).get()).get("count")).toBe(1);
+    expect(issuedTicket(await call("joinQueue", { codeOrUrl: target.code.padEnd(257) }, joiner.idToken)))
       .toMatchObject({ ticketNumber: "A-001" });
   });
 
@@ -325,8 +331,8 @@ describe("API-15 and API-16 Customer Queue Callables", () => {
       const target = await queue();
       const rateRef = db.doc(`rateLimits/${limited.uid}_${action}`);
 
-      expectError(await call(action, {}, limited.idToken),
-        "INVALID_ARGUMENT", "invalid_input", { field: "codeOrUrl" });
+      expectError(await call(action, { codeOrUrl: "invalid" }, limited.idToken),
+        "NOT_FOUND", "queue_code_invalid");
       expect((await rateRef.get()).get("count")).toBe(1);
 
       // Put both Callable requests on the boundary of the same live window.
@@ -363,23 +369,28 @@ describe("API-15 and API-16 Customer Queue Callables", () => {
       const start = Date.parse("2026-12-19T10:00:00Z");
       let now = start;
       const service = new QueueJoinService({ db, hostingOrigin: origin, now: () => new Date(now) });
+      const guess = { codeOrUrl: "invalid" };
       for (let attempt = 0; attempt < limit; attempt++) {
-        await expect(service[serviceMethod](caller.uid, {})).rejects.toMatchObject({
-          details: { errorCode: "invalid_input", params: { field: "codeOrUrl" } },
+        await expect(service[serviceMethod](caller.uid, guess)).rejects.toMatchObject({
+          details: { errorCode: "queue_code_invalid" },
         });
       }
       await expect(service[serviceMethod](caller.uid, {})).rejects.toMatchObject({
+        code: "invalid-argument",
+        details: { errorCode: "invalid_input", params: { field: "codeOrUrl" } },
+      });
+      await expect(service[serviceMethod](caller.uid, guess)).rejects.toMatchObject({
         code: "resource-exhausted",
         details: { errorCode: "rate_limited", params: { retryAfterSeconds: 60 } },
       });
       now = start + 59_999;
-      await expect(service[serviceMethod](caller.uid, {})).rejects.toMatchObject({
+      await expect(service[serviceMethod](caller.uid, guess)).rejects.toMatchObject({
         code: "resource-exhausted",
         details: { errorCode: "rate_limited", params: { retryAfterSeconds: 1 } },
       });
       now++;
-      await expect(service[serviceMethod](caller.uid, {})).rejects.toMatchObject({
-        details: { errorCode: "invalid_input", params: { field: "codeOrUrl" } },
+      await expect(service[serviceMethod](caller.uid, guess)).rejects.toMatchObject({
+        details: { errorCode: "queue_code_invalid" },
       });
       expect((await db.doc(`rateLimits/${caller.uid}_${action}`).get()).data()).toEqual({
         scopeId: caller.uid, action, count: 1,

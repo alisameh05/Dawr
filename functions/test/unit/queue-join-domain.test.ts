@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { formatTicketNumber, readQueueCode, requireJoinable } from "../../src/commands/queue-join/domain";
+import { formatTicketNumber, readCodeOrUrl, readQueueCode, requireJoinable } from "../../src/commands/queue-join/domain";
 
 const hostingOrigin = "https://demo-dawr.web.app";
 const now = new Date("2026-12-19T10:00:00Z");
@@ -14,15 +14,15 @@ const cooldown = new Date("2026-12-19T10:00:01.001Z");
 it.each([
   "  k7m4p9\t",
   `${hostingOrigin}/q/k7m4p9`,
-  "k7m4p9".padEnd(256),
+  "k7m4p9".padEnd(257),
 ])("normalizes a fallback code or configured QR URL to the uppercase code (%#)", (codeOrUrl) => {
-  expect(readQueueCode({ codeOrUrl }, hostingOrigin)).toBe("K7M4P9");
+  expect(readQueueCode(readCodeOrUrl({ codeOrUrl }), hostingOrigin)).toBe("K7M4P9");
 });
 
-it.each([undefined, 47, "K7M4P9".padEnd(257)])(
+it.each([undefined, 47, ` ${"A".repeat(257)} `])(
   "rejects missing, non-string and overlong codeOrUrl values as invalid_input (%#)",
   (codeOrUrl) => {
-    expect(() => readQueueCode({ codeOrUrl }, hostingOrigin)).toThrow(
+    expect(() => readCodeOrUrl({ codeOrUrl })).toThrow(
       expect.objectContaining({
         code: "invalid-argument",
         details: { errorCode: "invalid_input", params: { field: "codeOrUrl" } },
@@ -38,7 +38,7 @@ it.each([
   "https://",
   "",
 ])("rejects malformed or foreign QR input as queue_code_invalid (%#)", (codeOrUrl) => {
-  expect(() => readQueueCode({ codeOrUrl }, hostingOrigin)).toThrow(
+  expect(() => readQueueCode(codeOrUrl, hostingOrigin)).toThrow(
     expect.objectContaining({ code: "not-found", details: { errorCode: "queue_code_invalid" } }),
   );
 });

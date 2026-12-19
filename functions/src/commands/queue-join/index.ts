@@ -1,8 +1,9 @@
 import { getAuth } from "firebase-admin/auth";
-import { getFirestore, GrpcStatus } from "firebase-admin/firestore";
-import { HttpsError, onCall, type CallableOptions, type CallableRequest } from "firebase-functions/v2/https";
+import { getFirestore } from "firebase-admin/firestore";
+import { onCall, type CallableOptions, type CallableRequest } from "firebase-functions/v2/https";
 import { createDawrError, createStructuredLogger, DAWR_REGION } from "../../shared";
 import { resolveHostingOrigin } from "../../shared/hosting-origin";
+import { mapQueueCallableError } from "./errors";
 import { QueueJoinService } from "./service";
 
 const options: CallableOptions = {
@@ -39,20 +40,7 @@ function customerQueueCallable<T>(
       });
       return await execute(service, uid, request.data);
     } catch (error) {
-      if (error instanceof HttpsError) {
-        throw error;
-      }
-      if (error instanceof Error && "code" in error) {
-        if (error.code === GrpcStatus.ABORTED) {
-          throw createDawrError("conflict_retry");
-        }
-        if (error.code === GrpcStatus.UNAVAILABLE) {
-          throw createDawrError("service_unavailable");
-        }
-      }
-      // Never log raw Firestore errors, which may contain Queue code document paths.
-      logger.error("callable_unexpected_failure", { operation, errorCode: "internal_error" });
-      throw createDawrError("internal_error");
+      throw mapQueueCallableError(error, operation, logger);
     }
   });
 }
