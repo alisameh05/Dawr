@@ -95,6 +95,7 @@ export {
   readOptionalNullableInt,
   readOptionalNullableTrimmedString,
   readOptionalPrefix,
+  readOptionalTrimmedString,
   readRequiredEnum,
   readRequiredIdArray,
   readRequiredInt,
