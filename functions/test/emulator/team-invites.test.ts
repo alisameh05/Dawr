@@ -965,7 +965,7 @@ describe("SPEC-2.1.4 Team invites, redemption, and access revocation (Auth, Fire
       expect((await db.doc(`organizations/${orgId}`).get()).data()?.["staffCount"]).toBe(6);
     }
 
-    // 4. API-04 vs API-09 competing account write race (single Organization wins)
+    // 4. Real two-Callable API-04 (createOrganization) vs API-09 (redeemStaffInvite) race (single Organization wins)
     const racer = await createSignedInUser({
       role: "service_provider",
       displayName: "Dual Race User",
@@ -982,57 +982,43 @@ describe("SPEC-2.1.4 Team invites, redemption, and access revocation (Auth, Fire
       },
       admin.idToken,
     );
-    const dualCode = dualInviteRes.result!.invite.inviteCode;
+    const dualInvite = dualInviteRes.result!.invite;
 
-    // Competing transaction mimicking API-04 createOrganization locking users/{uid}
-    const competingOrgId = "org_competing_api04_1";
-    const [api09Race, api04Race] = await Promise.allSettled([
-      callFunction(
+    const [api09Race, api04Race] = await Promise.all([
+      callFunction<{ organization: { orgId: string } }>(
         "redeemStaffInvite",
-        { inviteCode: dualCode },
+        { inviteCode: dualInvite.inviteCode },
         racer.idToken,
       ),
-      db.runTransaction(async (tx) => {
-        const userRef = db.doc(`users/${racer.uid}`);
-        const userSnap = await tx.get(userRef);
-        if (userSnap.data()?.["orgId"] !== null) {
-          throw new Error("already_in_organization");
-        }
-        tx.set(db.doc(`organizations/${competingOrgId}`), {
-          orgId: competingOrgId,
-          adminUid: racer.uid,
-          nameAr: "منافس",
+      callFunction<{ organization: { orgId: string } }>(
+        "createOrganization",
+        {
+          requestId: "550e8400-e29b-41d4-a716-446655440399",
+          nameAr: "منظمة منافسة",
           nameEn: "Competing Org",
           category: "clinic",
-          activeQueueCount: 0,
-          staffCount: 0,
-          activePrefixes: {},
-          deletedAt: null,
-          purgeChildrenAt: null,
-          createdAt: Timestamp.now(),
-          updatedAt: Timestamp.now(),
-        });
-        tx.update(userRef, {
-          orgId: competingOrgId,
-          memberRole: "admin",
-          assignedQueueIds: [],
-          updatedAt: Timestamp.now(),
-        });
-      }),
+        },
+        racer.idToken,
+      ),
     ]);
 
-    const finalRacerOrg = (await db.doc(`users/${racer.uid}`).get()).data()?.["orgId"];
-    const api09Won =
-      api09Race.status === "fulfilled" && api09Race.value.ok === true;
-    const api04Won = api04Race.status === "fulfilled";
-    expect(api09Won !== api04Won).toBe(true);
-    if (api09Won) {
-      expect(finalRacerOrg).toBe(orgId);
-      expect(api04Race.status).toBe("rejected");
+    expect(api09Race.ok !== api04Race.ok).toBe(true);
+    const finalRacerUser = (await db.doc(`users/${racer.uid}`).get()).data();
+    if (api09Race.ok) {
+      expect(api04Race.error?.details?.errorCode).toBe("already_in_organization");
+      expect(finalRacerUser?.["orgId"]).toBe(orgId);
+      expect(finalRacerUser?.["memberRole"]).toBe("staff");
+      expect((await db.doc(`staffMembers/${orgId}_${racer.uid}`).get()).exists).toBe(true);
+      expect((await db.doc(`inviteCodes/${dualInvite.inviteCode}`).get()).exists).toBe(false);
     } else {
-      expect(finalRacerOrg).toBe(competingOrgId);
-      expect(api09Race.status === "fulfilled" && api09Race.value.error?.details?.errorCode).toBe(
-        "already_in_organization",
+      const createdOrgId = api04Race.result!.organization.orgId;
+      expect(api09Race.error?.details?.errorCode).toBe("already_in_organization");
+      expect(finalRacerUser?.["orgId"]).toBe(createdOrgId);
+      expect(finalRacerUser?.["memberRole"]).toBe("admin");
+      expect((await db.doc(`staffMembers/${orgId}_${racer.uid}`).get()).exists).toBe(false);
+      expect((await db.doc(`inviteCodes/${dualInvite.inviteCode}`).get()).exists).toBe(true);
+      expect((await db.doc(`staffInvites/${dualInvite.inviteId}`).get()).data()?.["status"]).toBe(
+        "pending",
       );
     }
 

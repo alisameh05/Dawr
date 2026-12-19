@@ -10,6 +10,11 @@ setGlobalOptions({ region: DAWR_REGION });
 
 export { health } from "./commands/health";
 export {
+  createOrganization,
+  deleteOrganization,
+  updateOrganization,
+} from "./commands/organizations";
+export {
   createStaffInvite,
   manageStaffMember,
   redeemStaffInvite,
