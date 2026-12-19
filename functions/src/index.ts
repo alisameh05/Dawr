@@ -4,3 +4,8 @@ import { DAWR_REGION } from "./shared";
 setGlobalOptions({ region: DAWR_REGION });
 
 export { health } from "./commands/health";
+export {
+  createOrganization,
+  deleteOrganization,
+  updateOrganization,
+} from "./commands/organizations";
