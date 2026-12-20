@@ -331,9 +331,9 @@ The waves above use whole units as the gate. After `/to-tickets`, you can start 
 - **Context Pointers:** [DESIGN.md](DESIGN.md) (all sections), [ARCHITECTURE.md](ARCHITECTURE.md) (`AD-04`, `AD-09`, `AD-11`, `AD-12`), [TRD.md](TRD.md) (`TR-06`, `TR-07`, `TR-17`–`TR-19`, `TR-22`), [API.md](API.md) (Errors, Shared Objects, `API-31`)
 - **User-Facing / Engineering Scope:**
   - **`DESIGN.md` → Flutter Material 3 + Arabic RTL Theme (`core/theme/`):**
-    - Palette: Canvas `#FFFFFF`, Surface Gray `#F7F7F7`, Surface Gray 2 / Divider `#EBEBEB`; Warm Dark Mode (`#121212` canvas, `#1C1C1E` surface 1, `#2A2A2A` surface 2, `#2C2C2E` divider, `#DDDDDD`/`#A0A0A0` text); Primary CTA Coral `#FF385C` (pressed `#E31C5F`), Brand/Splash Rausch `#FF5A5F`, Text Hof `#484848` / Foggy `#767676` / Ink Black `#222222`; Semantic accents paired with icons & text labels (`TR-19`): Success `#008A05`, Warning `#FFB400`, Error `#C13515`, Info `#428BFF`, Babu `#00A699` (Walk-in badge).
-    - Typography: `Plus Jakarta Sans` (English LTR) paired with `Cairo` or `IBM Plex Sans Arabic` (Arabic RTL), mapping `DESIGN.md` weights (400/500/700/800), WCAG AA contrast (`TR-19`), and OS font-scaling safety without clipping Ticket numbers or primary buttons.
-    - Geometry & Depth: 4pt spacing scale, `8pt` primary CTAs & inputs (`>= 48pt` tap height), `16pt` hero Ticket/Queue cards, `24pt` bottom sheets, `500pt` filter/status pills, soft shadows (`rgba(0,0,0,0.08)`), RTL-mirrored Material/Lucide icons.
+    - Palette: `DESIGN.md` §3 light and dark tokens mapped onto a Material 3 `ColorScheme` plus a `ThemeExtension` (coral `#FF385C` with `#121212` on-primary, Paper Pass, success/warning/destructive pairs, `star`); status colors always paired with an icon and a localized label (`TR-19`).
+    - Typography: `Plus Jakarta Sans` (English LTR) and `Alexandria` (Arabic RTL), bundled as assets, with the `DESIGN.md` §4 scale and per-locale line heights (weights 400/600/700/800); Latin LTR tabular identifiers; WCAG AA contrast (`TR-19`) and OS font scaling without clipping Ticket numbers or primary buttons.
+    - Geometry, depth and motion: `DESIGN.md` §5–§8 (4/8/16/20/24/32 dp spacing, `>= 48dp` targets, 16 dp cards/buttons/inputs, 24 dp Paper Pass and sheets, flat surfaces with shadows only on overlays, 120/240 ms motion with reduced-motion end states), RTL-mirrored icons except the brand mark.
   - **Bilingual Localization (`core/l10n/`):** Arabic (RTL) + English (LTR) catalogs (`R-22`, `TR-18`), OS-locale default on first launch, live switching persisted in `Shared Preferences` without sign-out, dual-language Org/Queue name fallback helper, and `ErrorDetails.errorCode` → localized copy mapper (`API.md` Errors).
   - **Core Services & Routing (`core/`):**
     - `go_router` role-locked route graph (`StartupGate` → `Auth/Onboarding` → strictly separated `Customer` shell vs. `Service Provider` onboarding/Staff/Admin shells, `AD-11`, `R-01`).
@@ -348,7 +348,7 @@ The waves above use whole units as the gate. After `/to-tickets`, you can start 
   - Responsive phone + tablet layout without a separate tablet UI (`TR-17`).
 - **Primary Testing Seam:** Flutter unit tests (Adaptive ETA, bilingual fallback, error mapping, offline lock, stream-diff dedup) + widget tests verifying theme scaling, RTL mirroring, and `go_router` role guards against Fake repositories.
 - **Suggested Tracer-Bullet Tickets (`/to-tickets`):**
-  1. `DESIGN.md` Material 3 light/dark theme, Arabic/English typography & reusable DAWR primitives
+  1. `DESIGN.md` Material 3 light/dark theme, Arabic/English typography & reusable DAWR primitives (`DESIGN.md` §9)
   2. Bilingual `ar`/`en` localization, `Shared Preferences` switcher, dual-name fallback & `ErrorDetails` mapper
   3. Domain models, deterministic Adaptive ETA math, `OfflineGuard`, `StreamDiffAlertEngine` + bundled chime
   4. `go_router` role guards, abstract repository contracts & stateful Fake In-Memory Repositories (+ Dev Scenario Panel)
