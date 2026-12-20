@@ -158,5 +158,46 @@
   "detailPlaceholderTitle": "Details",
   "detailPlaceholderBody": "Detailed queue and ticket screens replace this placeholder.",
   "signOutAction": "Sign out",
-  "navigationLabel": "Primary navigation"
+  "navigationLabel": "Primary navigation",
+  "queueStatusOpen": "Open",
+  "queueStatusPaused": "Paused",
+  "queueStatusDraining": "Draining",
+  "queueStatusClosed": "Closed",
+  "ticketStatusWaiting": "Waiting",
+  "ticketStatusCalled": "Called",
+  "ticketStatusServing": "Serving",
+  "ticketStatusCompleted": "Completed",
+  "ticketStatusMissed": "Missed",
+  "ticketStatusCanceled": "Canceled",
+  "ticketPosition": "Your position: {count}",
+  "@ticketPosition": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketPeopleAhead": "People ahead",
+  "ticketEstimatedWait": "Estimated wait",
+  "ticketAboutMinutes": "About {duration}",
+  "@ticketAboutMinutes": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketNextUp": "Next up",
+  "ticketEstimatePaused": "Paused — wait time on hold",
+  "ticketCallInstruction": "It’s your turn. Go to the desk.",
+  "ticketGraceRemaining": "Time to reach the desk",
+  "ticketCode": "Queue code",
+  "ticketPaste": "Paste",
+  "ticketInvalid": "Enter the six letters or digits of your queue code.",
+  "ticketJoin": "Join queue",
+  "ticketLoading": "Loading tickets…",
+  "ticketRetry": "Try again",
+  "ticketEmpty": "Enter a queue code to get your first ticket.",
+  "ticketDemo": "Try {code}",
+  "@ticketDemo": { "placeholders": { "code": { "type": "String" } } }
 }

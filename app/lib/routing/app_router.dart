@@ -1,5 +1,6 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/settings/settings.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:dawr/routing/role_shells.dart';
@@ -97,6 +98,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   return RoleTabPlaceholderScreen(
                     title: messages.navCustomerHome,
                     body: messages.customerHomePlaceholder,
+                    content: const CustomerTickets(),
                     onOpenSettings: () => context.push(AppRoutes.settings),
                     onOpenDetail: () => context.push(AppRoutes.customerDetail),
                   );

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 final RegExp _directivePattern = RegExp(
-  r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''',
+  r'''(?:^\s*(?:import|export)\s+|\bif\s*\(\s*dart\.library\.[^)]+\)\s*)['"]([^'"]+)['"]''',
   multiLine: true,
 );
 
@@ -25,6 +25,50 @@ List<({String path, String uri})> _collectDirectives() {
 }
 
 void main() {
+  test('AD-11 checks platform alternatives in imports and exports', () {
+    const sample = """
+import 'dart:async'
+    if (dart.library.ui) 'package:flutter/material.dart';
+export 'safe.dart' if (dart.library.io) 'package:dawr/core/data/fake.dart';
+""";
+    expect(_directivePattern.allMatches(sample).map((m) => m.group(1)), [
+      'dart:async',
+      'package:flutter/material.dart',
+      'safe.dart',
+      'package:dawr/core/data/fake.dart',
+    ]);
+  });
+
+  test('AD-11 rejects private helpers and domain data dependencies', () {
+    expect(
+      _allowedLocalImport(
+        'lib/features/auth/domain/user.dart',
+        'package:dawr/core/data/backend.dart',
+      ),
+      isFalse,
+    );
+    expect(
+      _allowedLocalImport(
+        'lib/features/auth/domain/user.dart',
+        'package:dawr/features/auth/data/profile.dart',
+      ),
+      isFalse,
+    );
+    expect(
+      _allowedLocalImport(
+        'lib/features/auth/presentation/home.dart',
+        'package:dawr/features/settings/helper.dart',
+      ),
+      isFalse,
+    );
+    expect(
+      _allowedLocalImport(
+        'lib/features/auth/presentation/home.dart',
+        'package:dawr/features/settings/settings.dart',
+      ),
+      isTrue,
+    );
+  });
   const features = <String>[
     'auth',
     'organization',
@@ -84,10 +128,6 @@ void main() {
   });
 
   test('cross-module imports respect public barrels, core isolation, and package URIs', () {
-    final privateFeatureImport = RegExp(
-      r'^package:dawr/features/([^/]+)/(?:data|domain|presentation)/',
-    );
-
     for (final entry in _collectDirectives()) {
       final uri = entry.uri;
       expect(
@@ -106,19 +146,25 @@ void main() {
         );
       }
 
-      final featurePrefixMatch = RegExp(r'lib/features/([^/]+)/')
-          .firstMatch(entry.path);
-      final targetMatch = privateFeatureImport.firstMatch(uri);
-      if (targetMatch != null) {
-        final targetFeature = targetMatch.group(1)!;
-        final currentFeature = featurePrefixMatch?.group(1);
-        expect(
-          currentFeature,
-          equals(targetFeature),
-          reason:
-              '${entry.path} must import package:dawr/features/$targetFeature/$targetFeature.dart instead of private layer "$uri"',
-        );
-      }
+      expect(
+        _allowedLocalImport(entry.path, uri),
+        isTrue,
+        reason:
+            '${entry.path} violates domain isolation or bypasses a public barrel via $uri',
+      );
     }
   });
+}
+
+bool _allowedLocalImport(String path, String uri) {
+  if (!uri.startsWith('package:') && !uri.startsWith('dart:')) {
+    return path.startsWith('lib/l10n/generated/');
+  }
+  if (!uri.startsWith('package:dawr/')) return true;
+  if (path.contains('/domain/') && !uri.contains('/domain/')) return false;
+  final target = RegExp(r'^package:dawr/features/([^/]+)/')
+      .firstMatch(uri)
+      ?.group(1);
+  if (target == null || path.startsWith('lib/features/$target/')) return true;
+  return uri == 'package:dawr/features/$target/$target.dart';
 }

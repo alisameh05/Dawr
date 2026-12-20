@@ -343,6 +343,7 @@ class RoleTabPlaceholderScreen extends ConsumerWidget {
   const RoleTabPlaceholderScreen({
     required this.title,
     required this.body,
+    this.content,
     required this.onOpenSettings,
     this.onOpenDetail,
     this.showSignOut = false,
@@ -351,6 +352,7 @@ class RoleTabPlaceholderScreen extends ConsumerWidget {
 
   final String title;
   final String body;
+  final Widget? content;
   final VoidCallback onOpenSettings;
   final VoidCallback? onOpenDetail;
   final bool showSignOut;
@@ -409,12 +411,13 @@ class RoleTabPlaceholderScreen extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      body,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
+                    content ??
+                        Text(
+                          body,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
                     if (onOpenDetail != null) ...[
                       const SizedBox(height: PaperPassMetrics.lg),
                       DawrSecondaryButton(
