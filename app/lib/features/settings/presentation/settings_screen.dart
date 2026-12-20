@@ -20,7 +20,9 @@ class SettingsScreen extends ConsumerWidget {
           children: [
             _SettingsRadioGroup(
               label: messages.settingsLanguage,
-              value: choices?.locale ?? Localizations.localeOf(context),
+              value:
+                  choices?.locale ??
+                  Locale(Localizations.localeOf(context).languageCode),
               enabled: choices != null,
               options: {
                 const Locale('ar'): messages.languageArabic,

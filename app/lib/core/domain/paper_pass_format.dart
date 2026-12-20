@@ -22,10 +22,22 @@ final class PaperPassFormat {
 
   /// Displays a whole-minute estimate. The caller determines rounding.
   String durationMinutes(int minutes) {
-    final unit = _isArabic
-        ? Intl.plural(minutes, few: 'دقائق', other: 'دقيقة', locale: 'ar')
-        : Intl.plural(minutes, one: 'minute', other: 'minutes', locale: 'en');
-    return '${count(minutes)} $unit';
+    if (_isArabic) {
+      return Intl.plural(
+        minutes,
+        one: 'دقيقة واحدة',
+        two: 'دقيقتان',
+        few: '${count(minutes)} دقائق',
+        other: '${count(minutes)} دقيقة',
+        locale: 'ar',
+      );
+    }
+    return Intl.plural(
+      minutes,
+      one: '${count(minutes)} minute',
+      other: '${count(minutes)} minutes',
+      locale: 'en',
+    );
   }
 
   String starCount(int stars) => '${count(stars)}/${count(5)}';

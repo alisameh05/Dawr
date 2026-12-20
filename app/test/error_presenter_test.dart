@@ -82,6 +82,18 @@ void main() {
     for (final code in ['rate_limited', 'rejoin_cooldown_active']) {
       expect(
         en.present(
+          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 0}),
+        ),
+        en.present(ApiFailure(errorCode: code)),
+      );
+      expect(
+        ar.present(
+          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 0}),
+        ),
+        ar.present(ApiFailure(errorCode: code)),
+      );
+      expect(
+        en.present(
           ApiFailure(errorCode: code, params: {'retryAfterSeconds': 1}),
         ),
         contains('1 second.'),
@@ -91,6 +103,18 @@ void main() {
           ApiFailure(errorCode: code, params: {'retryAfterSeconds': 5}),
         ),
         contains('5 seconds.'),
+      );
+      expect(
+        ar.present(
+          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 1}),
+        ),
+        contains('ثانية واحدة.'),
+      );
+      expect(
+        ar.present(
+          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 2}),
+        ),
+        contains('ثانيتين.'),
       );
       expect(
         ar.present(

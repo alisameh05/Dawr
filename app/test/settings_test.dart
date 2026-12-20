@@ -1,10 +1,35 @@
 import 'dart:ui' show CheckedState, SemanticsRole;
 
+import 'package:dawr/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
+
+final class _FlakyPreferences implements PreferencesStore {
+  _FlakyPreferences({this.failReads = false, this.failWrites = false});
+
+  bool failReads;
+  bool failWrites;
+  final Map<String, String> values = {};
+
+  @override
+  Future<String?> readString(String key) async {
+    if (failReads) throw Exception('read failed');
+    return values[key];
+  }
+
+  @override
+  Future<void> writeString(String key, String? value) async {
+    if (failWrites) throw Exception('write failed');
+    if (value == null) {
+      values.remove(key);
+    } else {
+      values[key] = value;
+    }
+  }
+}
 
 void main() {
   testWidgets('Settings is reachable from launch and back returns there', (
@@ -134,4 +159,73 @@ void main() {
     expect(find.text('النظام'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('theme switches immediately when reduced motion is enabled', (
+    tester,
+  ) async {
+    await pumpDawrApp(tester, reduceMotion: true);
+    await tester.tap(find.text('Settings'));
+    await tester.pumpAndSettle();
+
+    final group = find.text('Appearance');
+    await tester.tap(find.text('Dark'));
+    await tester.pump();
+    expect(
+      Theme.of(tester.element(group)).colorScheme.surface,
+      PaperPassTheme.dark.colorScheme.surface,
+    );
+
+    tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: false);
+    await tester.pump();
+    await tester.tap(find.text('Light'));
+    await tester.pump();
+    expect(
+      Theme.of(tester.element(group)).colorScheme.surface,
+      isNot(Colors.white),
+    );
+    await tester.pumpAndSettle();
+    expect(Theme.of(tester.element(group)).colorScheme.surface, Colors.white);
+  });
+
+  testWidgets(
+    'read failures fall back to OS defaults and failed writes roll back for retry',
+    (tester) async {
+      final preferences = _FlakyPreferences(failReads: true, failWrites: true);
+      await pumpDawrApp(
+        tester,
+        preferences: preferences,
+        locales: const [Locale('en')],
+      );
+      await tester.tap(find.text('Settings'));
+      await tester.pumpAndSettle();
+      expect(find.text('Language'), findsOneWidget);
+      expect(
+        Theme.brightnessOf(tester.element(find.text('Appearance'))),
+        Brightness.light,
+      );
+
+      await tester.tap(find.text('العربية'));
+      await tester.pumpAndSettle();
+      expect(find.text('Language'), findsOneWidget);
+      expect(
+        find.text('We couldn’t save this choice on this device. Try again.'),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .getSemantics(find.bySemanticsLabel('English'))
+            .getSemanticsData()
+            .flagsCollection
+            .isChecked,
+        CheckedState.isTrue,
+      );
+
+      preferences.failWrites = false;
+      await tester.tap(find.text('العربية'));
+      await tester.pumpAndSettle();
+      expect(find.text('اللغة'), findsOneWidget);
+      expect(preferences.values['display.language'], 'ar');
+    },
+  );
 }

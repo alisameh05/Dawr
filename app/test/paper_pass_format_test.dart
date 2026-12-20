@@ -22,9 +22,15 @@ void main() {
     () {
       const arabic = PaperPassFormat('ar-EG');
       const english = PaperPassFormat('en');
+      expect(arabic.durationMinutes(0), '٠ دقيقة');
+      expect(arabic.durationMinutes(1), 'دقيقة واحدة');
+      expect(arabic.durationMinutes(2), 'دقيقتان');
       expect(arabic.durationMinutes(9), '٩ دقائق');
+      expect(arabic.durationMinutes(11), '١١ دقيقة');
       expect(arabic.starCount(4), '٤/٥');
+      expect(english.durationMinutes(0), '0 minutes');
       expect(english.durationMinutes(1), '1 minute');
+      expect(english.durationMinutes(2), '2 minutes');
       expect(english.durationMinutes(9), '9 minutes');
       expect(english.starCount(4), '4/5');
     },

@@ -16,6 +16,9 @@ final class BilingualName {
     };
   }
 
-  String? _nonBlank(String? name) =>
-      name == null || name.trim().isEmpty ? null : name;
+  String? _nonBlank(String? name) {
+    if (name == null) return null;
+    final trimmed = name.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
 }

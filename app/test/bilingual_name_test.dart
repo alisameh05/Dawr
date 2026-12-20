@@ -18,7 +18,7 @@ void main() {
       );
       expect(name.resolveLocalized(en), 'Nile Clinic');
       expect(
-        const BilingualName(english: 'Nile Clinic').resolveLocalized(ar),
+        const BilingualName(english: '  Nile Clinic  ').resolveLocalized(ar),
         'Nile Clinic',
       );
       expect(

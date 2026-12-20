@@ -6,11 +6,45 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Root widget for the DAWR mobile application.
-class DawrApp extends ConsumerWidget {
+class DawrApp extends ConsumerStatefulWidget {
   const DawrApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DawrApp> createState() => _DawrAppState();
+}
+
+class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
+  late bool _disableAnimations;
+
+  @override
+  void initState() {
+    super.initState();
+    _disableAnimations = _readDisableAnimations();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAccessibilityFeatures() {
+    final next = _readDisableAnimations();
+    if (next != _disableAnimations) {
+      setState(() => _disableAnimations = next);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  static bool _readDisableAnimations() => WidgetsBinding
+      .instance
+      .platformDispatcher
+      .accessibilityFeatures
+      .disableAnimations;
+
+  @override
+  Widget build(BuildContext context) {
     final preferences = ref.watch(displayPreferencesProvider).value;
     return MaterialApp(
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appName,
@@ -23,8 +57,7 @@ class DawrApp extends ConsumerWidget {
       theme: PaperPassTheme.light,
       darkTheme: PaperPassTheme.dark,
       themeMode: preferences?.appearance ?? ThemeMode.system,
-      themeAnimationDuration:
-          MediaQuery.maybeDisableAnimationsOf(context) == true
+      themeAnimationDuration: _disableAnimations
           ? Duration.zero
           : PaperPassMetrics.stateChange,
       themeAnimationCurve: PaperPassMetrics.stateChangeCurve,

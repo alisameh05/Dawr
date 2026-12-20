@@ -41,10 +41,10 @@ final class ErrorPresenter {
           when _identifier.hasMatch(ticket):
         return catalog.alreadyInQueueTicket(format.identifier(ticket));
       case ('rate_limited', {'retryAfterSeconds': final int seconds})
-          when seconds >= 0:
+          when seconds > 0:
         return catalog.rateLimitedSeconds(seconds, format.count(seconds));
       case ('rejoin_cooldown_active', {'retryAfterSeconds': final int seconds})
-          when seconds >= 0:
+          when seconds > 0:
         return catalog.rejoinCooldownSeconds(seconds, format.count(seconds));
       default:
         return catalog.messageFor(failure.errorCode) ?? catalog.generic;
