@@ -42,45 +42,76 @@ class TicketGraceIndicator extends StatelessWidget {
       style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),
     );
 
-    return Semantics(
-      label: label,
-      value: time,
-      excludeSemantics: true,
-      child: Column(
-        children: [
-          if (largeText) ...[
-            caption,
-            const SizedBox(height: PaperPassMetrics.xs),
-            timer,
-            const SizedBox(height: PaperPassMetrics.sm),
-            LinearProgressIndicator(
-              value: fraction,
-              color: theme.colorScheme.primary,
-              backgroundColor: colors.passDivider,
-              minHeight: PaperPassMetrics.sm,
-              borderRadius: BorderRadius.circular(PaperPassMetrics.fullRadius),
-            ),
-          ] else ...[
-            SizedBox.square(
-              dimension: 88,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  CircularProgressIndicator(
-                    value: fraction,
-                    color: theme.colorScheme.primary,
-                    backgroundColor: colors.passDivider,
-                    strokeWidth: 6,
-                    strokeCap: StrokeCap.round,
+    // Only the stable instruction is live. TalkBack can query the current
+    // remaining time without announcing a new value every second.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const TicketCallInstruction(),
+        const SizedBox(height: PaperPassMetrics.md),
+        Semantics(
+          label: label,
+          value: time,
+          liveRegion: false,
+          excludeSemantics: true,
+          child: Column(
+            children: [
+              if (largeText) ...[
+                caption,
+                const SizedBox(height: PaperPassMetrics.xs),
+                timer,
+                const SizedBox(height: PaperPassMetrics.sm),
+                LinearProgressIndicator(
+                  value: fraction,
+                  color: theme.colorScheme.primary,
+                  backgroundColor: colors.passDivider,
+                  minHeight: PaperPassMetrics.sm,
+                  borderRadius: BorderRadius.circular(
+                    PaperPassMetrics.fullRadius,
                   ),
-                  Center(child: timer),
-                ],
-              ),
-            ),
-            const SizedBox(height: PaperPassMetrics.sm),
-            caption,
-          ],
-        ],
+                ),
+              ] else ...[
+                SizedBox.square(
+                  dimension: 88,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      CircularProgressIndicator(
+                        value: fraction,
+                        color: theme.colorScheme.primary,
+                        backgroundColor: colors.passDivider,
+                        strokeWidth: 6,
+                        strokeCap: StrokeCap.round,
+                      ),
+                      Center(child: timer),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: PaperPassMetrics.sm),
+                caption,
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class TicketCallInstruction extends StatelessWidget {
+  const TicketCallInstruction({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      child: Text(
+        AppLocalizations.of(context)!.ticketCallInstruction,
+        textAlign: TextAlign.center,
+        style: theme.textTheme.titleMedium?.copyWith(
+          color: theme.extension<PaperPassColors>()!.onPass,
+        ),
       ),
     );
   }

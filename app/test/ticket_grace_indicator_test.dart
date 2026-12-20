@@ -32,6 +32,15 @@ void main() {
         tester.getSemantics(labeledTime).getSemanticsData().value,
         '01:30',
       );
+      expect(
+        tester
+            .getSemantics(
+              find.bySemanticsLabel('It’s your turn. Go to the desk.'),
+            )
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
       expect(find.text('01:30'), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
     },

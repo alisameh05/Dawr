@@ -459,6 +459,8 @@ final class FakeBackend {
   }
 
   Ticket startServing(String queueId) {
+    // A command can arrive after the deadline but before the periodic tick.
+    tick();
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.called);
     final now = _now;

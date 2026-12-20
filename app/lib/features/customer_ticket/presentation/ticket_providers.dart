@@ -37,3 +37,14 @@ final ticketClockProvider = StreamProvider.autoDispose<DateTime>((ref) {
   final clock = ref.watch(clockProvider);
   return Stream.periodic(const Duration(seconds: 1), (_) => clock.now());
 });
+
+final finalTicketProvider = FutureProvider.autoDispose
+    .family<Ticket?, ({CustomerTicketRepository repository, String ticketId})>((
+      ref,
+      key,
+    ) async {
+      final history = await key.repository.listCustomerTicketHistory();
+      return history.items
+          .where((ticket) => ticket.ticketId == key.ticketId)
+          .firstOrNull;
+    }, retry: _manualRetry);

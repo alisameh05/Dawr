@@ -101,6 +101,11 @@ void main() {
       backend.joinQueue('earlier', 'Mona', FakeBackend.primaryCode);
       final join = find.text(m.ticketJoin);
       await tester.enterText(field, 'OO1234');
+      await tester.pump();
+      expect(
+        tester.widget<TextField>(field).style?.fontFamily,
+        'Plus Jakarta Sans',
+      );
       await tester.tap(join);
       await tester.pumpAndSettle();
       expect(find.text(m.ticketInvalid), findsOneWidget);
@@ -150,6 +155,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(m.ticketStatusMissed), findsOneWidget);
       expect(find.text(m.ticketCallInstruction), findsNothing);
+
+      // A later visit must retire the missed notice for this Queue.
+      await tester.enterText(field, FakeBackend.primaryCode);
+      await tester.tap(join);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('A-003'), findsOneWidget);
+      backend.callNext(queue);
+      backend.startServing(queue);
+      backend.complete(queue);
+      await tester.pumpAndSettle();
+      expect(find.text(m.ticketStatusMissed), findsNothing);
     });
   }
 }

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 final RegExp _directivePattern = RegExp(
-  r'''^\s*(?:import|export)\s+['"]([^'"]+)['"]''',
+  r'''(?:^\s*(?:import|export)\s+|\bif\s*\(\s*dart\.library\.[^)]+\)\s*)['"]([^'"]+)['"]''',
   multiLine: true,
 );
 
@@ -25,6 +25,20 @@ List<({String path, String uri})> _collectDirectives() {
 }
 
 void main() {
+  test('AD-11 checks platform alternatives in imports and exports', () {
+    const sample = """
+import 'dart:async'
+    if (dart.library.ui) 'package:flutter/material.dart';
+export 'safe.dart' if (dart.library.io) 'package:dawr/core/data/fake.dart';
+""";
+    expect(_directivePattern.allMatches(sample).map((m) => m.group(1)), [
+      'dart:async',
+      'package:flutter/material.dart',
+      'safe.dart',
+      'package:dawr/core/data/fake.dart',
+    ]);
+  });
+
   test('AD-11 rejects private helpers and domain data dependencies', () {
     expect(
       _allowedLocalImport(

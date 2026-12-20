@@ -31,31 +31,21 @@ class _TicketList extends ConsumerStatefulWidget {
 }
 
 class _TicketListState extends ConsumerState<_TicketList> {
-  Ticket? _missed;
+  final _departed = <String, Ticket>{};
   final _joinKey = GlobalKey();
-
-  // API-23 removes terminal Tickets. Only API-28 can confirm why they left.
-  Future<void> _checkFinalStatus(String id) async {
-    try {
-      final history = await widget.repo.listCustomerTicketHistory();
-      final ticket = history.items.where((t) => t.ticketId == id).firstOrNull;
-      if (mounted && ticket?.status == TicketStatus.missed) {
-        setState(() => _missed = ticket);
-      }
-    } on Exception {
-      // Never infer a missed turn from a missing active snapshot alone.
-    }
-  }
 
   @override
   Widget build(BuildContext context) {
     final active = activeTicketsProvider(widget.repo);
     ref.listen(active, (before, after) {
       if (after is! AsyncData<List<Ticket>>) return;
+      for (final current in after.value) {
+        _departed.remove(current.queueId);
+      }
       for (final old in before?.value ?? const <Ticket>[]) {
         if (old.status == TicketStatus.called &&
-            !after.value.any((t) => t.ticketId == old.ticketId)) {
-          _checkFinalStatus(old.ticketId);
+            !after.value.any((t) => t.queueId == old.queueId)) {
+          _departed[old.queueId] = old;
         }
       }
     });
@@ -65,19 +55,6 @@ class _TicketListState extends ConsumerState<_TicketList> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
       children: [
-        if (_missed case final missed?
-            when tickets.value?.any((t) => t.queueId == missed.queueId) ==
-                false)
-          Semantics(
-            liveRegion: true,
-            child: Wrap(
-              spacing: 8,
-              children: [
-                TicketStatusBadge(missed.status),
-                Text(missed.ticketNumber, textDirection: TextDirection.ltr),
-              ],
-            ),
-          ),
         if (tickets.hasError)
           TicketRetry(
             message: _message(context, tickets.error!),
@@ -85,19 +62,65 @@ class _TicketListState extends ConsumerState<_TicketList> {
           )
         else if (tickets.isLoading)
           const TicketSkeleton()
-        else if (tickets.requireValue.isEmpty)
-          EmptyTickets(action: join)
-        else
-          for (final ticket in tickets.requireValue)
-            _LivePass(
-              key: ValueKey(ticket.ticketId),
+        else ...[
+          for (final old in _departed.values)
+            _FinalStatus(
+              key: ValueKey(old.ticketId),
+              ticket: old,
               repo: widget.repo,
-              ticket: ticket,
             ),
+          if (tickets.requireValue.isEmpty)
+            EmptyTickets(action: join)
+          else
+            for (final ticket in tickets.requireValue)
+              _LivePass(
+                key: ValueKey(ticket.ticketId),
+                repo: widget.repo,
+                ticket: ticket,
+              ),
+        ],
         if (tickets.value?.isEmpty != true ||
             tickets.isLoading ||
             tickets.hasError)
           join,
+      ],
+    );
+  }
+}
+
+// API-23 removes terminal Tickets. Only API-28 can confirm why they left.
+class _FinalStatus extends ConsumerWidget {
+  const _FinalStatus({required this.ticket, required this.repo, super.key});
+  final CustomerTicketRepository repo;
+  final Ticket ticket;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final provider = finalTicketProvider((
+      repository: repo,
+      ticketId: ticket.ticketId,
+    ));
+    final result = ref.watch(provider);
+    if (result.hasError) {
+      return TicketRetry(
+        message: _message(context, result.error!),
+        retry: () => ref.invalidate(provider),
+      );
+    }
+    if (result.isLoading) return const TicketSkeleton();
+    final missed = result.value;
+    if (missed == null || missed.status != TicketStatus.missed) {
+      return const SizedBox.shrink();
+    }
+    return Wrap(
+      spacing: 8,
+      children: [
+        TicketStatusBadge(missed.status),
+        Text(
+          missed.ticketNumber,
+          textDirection: TextDirection.ltr,
+          style: PaperPassTypography.identifier,
+        ),
       ],
     );
   }
@@ -123,10 +146,6 @@ class _LivePass extends ConsumerWidget {
     }
     if (projection.isLoading) return const TicketSkeleton();
     final data = projection.requireValue;
-    if (ticket.status == TicketStatus.waiting &&
-        ticketEstimate(ticket, data) == null) {
-      return const TicketSkeleton();
-    }
     if (ticket.status == TicketStatus.called) ref.watch(ticketClockProvider);
     return PaperPass(
       ticket: ticket,

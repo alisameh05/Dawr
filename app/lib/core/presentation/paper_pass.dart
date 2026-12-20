@@ -6,6 +6,7 @@ import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_typography.dart';
 import 'package:dawr/core/presentation/ticket_grace_indicator.dart';
+import 'package:dawr/core/presentation/ticket_states.dart';
 import 'package:dawr/core/presentation/ticket_status_badge.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -31,6 +32,9 @@ class PaperPass extends StatelessWidget {
     final locale = Localizations.localeOf(context).languageCode;
     final format = PaperPassFormat(locale);
     final estimate = ticketEstimate(ticket, projection);
+    if (ticket.status == TicketStatus.waiting && estimate == null) {
+      return const TicketSkeleton();
+    }
     final called = ticket.status == TicketStatus.called;
     final calledAt = ticket.calledAt;
     final expiresAt = ticket.graceExpiresAt;
@@ -129,26 +133,14 @@ class PaperPass extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (called) ...[
-                        Semantics(
-                          key: ValueKey((ticket.ticketId, calledAt)),
-                          liveRegion: true,
-                          label: messages.ticketCallInstruction,
-                          excludeSemantics: true,
-                          child: Text(
-                            messages.ticketCallInstruction,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: colors.onPass,
-                            ),
-                          ),
-                        ),
-                        if (calledAt != null && expiresAt != null) ...[
-                          const SizedBox(height: PaperPassMetrics.md),
+                        if (calledAt != null && expiresAt != null)
                           TicketGraceIndicator(
+                            key: ValueKey((ticket.ticketId, calledAt)),
                             remaining: expiresAt.difference(now),
                             window: expiresAt.difference(calledAt),
-                          ),
-                        ],
+                          )
+                        else
+                          const TicketCallInstruction(),
                       ],
                       if (estimate != null) ...[
                         if (called) const SizedBox(height: PaperPassMetrics.lg),

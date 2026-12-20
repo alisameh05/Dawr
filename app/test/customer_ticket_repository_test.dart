@@ -1,17 +1,37 @@
 import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/customer_ticket/data/fake_customer_ticket_repository.dart';
+
+import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
 import 'support/customer_ticket_repository_contract.dart';
 
 void main() {
+  test('expiry wins over starting service between clock ticks', () async {
+    final clock = FixedClock(DateTime.utc(2026));
+    final backend = FakeBackend(clock: clock);
+    addTearDown(backend.close);
+    final first = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
+    final called = backend.callNext(first.queueId);
+    clock.time = called.graceExpiresAt!;
+    expect(
+      () => backend.startServing(first.queueId),
+      throwsA(isA<ApiFailure>()),
+    );
+    expect(
+      backend.listCustomerTicketHistory('c1', pageSize: 1).items.single.status,
+      TicketStatus.missed,
+    );
+  });
   defineCustomerTicketRepositoryContract(
     name: 'Fake',
     createFixture: () async {
       final clock = FixedClock(DateTime.utc(2026, 12, 20, 12));
       final backend = FakeBackend(clock: clock);
       return (
+        primaryQrUrl: 'https://dawr-prod.web.app/q/K7M4P9',
         customer: FakeCustomerTicketRepository(
           backend: backend,
           customerUid: 'customer_1',

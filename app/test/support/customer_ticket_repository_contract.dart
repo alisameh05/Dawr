@@ -4,6 +4,7 @@ import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.
 import 'package:flutter_test/flutter_test.dart';
 
 typedef CustomerTicketFixture = ({
+  String primaryQrUrl,
   CustomerTicketRepository customer,
   CustomerTicketRepository otherCustomer,
   Future<CustomerTicketRepository> Function(String uid) createCustomer,
@@ -87,7 +88,11 @@ void defineCustomerTicketRepositoryContract({
         expect(projection.waitingTicketIds, [next.ticketId]);
         final history = await fixture.customer.listCustomerTicketHistory();
         expect(history.items.single.status, TicketStatus.missed);
-        expect(history.items.single.finalizedAt, called.graceExpiresAt);
+        expect(history.items.single.finalizedAt, isNotNull);
+        expect(
+          history.items.single.finalizedAt!.isBefore(called.graceExpiresAt!),
+          isFalse,
+        );
         expect(history.items.single.graceExpiresAt, isNull);
       },
     );
@@ -306,7 +311,7 @@ void defineCustomerTicketRepositoryContract({
     test('issues sequential Tickets shared across Customers', () async {
       final first = await fixture.customer.joinQueue('k7m4p9');
       final second = await fixture.otherCustomer.joinQueue(
-        'https://dawr-prod.web.app/q/K7M4P9',
+        fixture.primaryQrUrl,
       );
       expect((first.ticketNumber, second.ticketNumber), ('A-001', 'A-002'));
     });
