@@ -15,11 +15,11 @@ void main() {
 
   setUpAll(() async {
     for (final (family, file) in [
-      (PaperPassTypography.latinFont, 'PlusJakartaSans.ttf'),
-      (PaperPassTypography.arabicFont, 'Alexandria.ttf'),
+      (PaperPassTypography.latinFont, 'assets/fonts/PlusJakartaSans.ttf'),
+      (PaperPassTypography.arabicFont, 'assets/fonts/Alexandria.ttf'),
+      ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
     ]) {
-      final loader = FontLoader(family)
-        ..addFont(rootBundle.load('assets/fonts/$file'));
+      final loader = FontLoader(family)..addFont(rootBundle.load(file));
       await loader.load();
     }
     await const SvgAssetLoader(DawrLogo.asset).loadBytes(null);
@@ -52,6 +52,29 @@ void main() {
             matchesGoldenFile('$references/buttons_$variant.png'),
           );
           expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('Settings at $variant', (tester) async {
+          await pumpDawrApp(
+            tester,
+            locales: [Locale(language)],
+            brightness: brightness,
+            textScale: scale.toDouble(),
+          );
+
+          await tester.tap(
+            find.text(language == 'ar' ? 'الإعدادات' : 'Settings'),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.text(language == 'ar' ? 'داكن' : 'Dark').hitTestable(),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+          await expectLater(
+            find.byType(Scaffold),
+            matchesGoldenFile('$references/settings_$variant.png'),
+          );
         });
       }
     }

@@ -1,4 +1,3 @@
-import 'package:dawr/app.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,7 +36,7 @@ void main() {
   testWidgets('M1 leaves content visible and keeps turning past the splash', (
     tester,
   ) async {
-    await tester.pumpWidget(const DawrApp());
+    await pumpDawrApp(tester, reduceMotion: false, settle: false);
     final logo = find.bySemanticsLabel('Dawr logo');
     expect(logo, findsOneWidget);
     expect(tester.getSize(logo).width, greaterThanOrEqualTo(32));
@@ -59,12 +58,7 @@ void main() {
   testWidgets('M1 is settled on the first frame with reduced motion', (
     tester,
   ) async {
-    final platform = tester.binding.platformDispatcher;
-    platform.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
-      disableAnimations: true,
-    );
-    addTearDown(platform.clearAccessibilityFeaturesTestValue);
-    await tester.pumpWidget(const DawrApp());
+    await pumpDawrApp(tester, settle: false);
     final logo = find.bySemanticsLabel('Dawr logo');
     final upright = tester.getTopLeft(logo);
     expect(find.text('Virtual Queue Management'), findsOneWidget);
@@ -79,16 +73,10 @@ void main() {
     tester,
   ) async {
     final platform = tester.binding.platformDispatcher;
-    platform.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
-      disableAnimations: true,
-    );
     tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
-    addTearDown(platform.clearAccessibilityFeaturesTestValue);
-    addTearDown(platform.clearPlatformBrightnessTestValue);
     addTearDown(tester.view.resetPadding);
 
-    platform.platformBrightnessTestValue = Brightness.light;
-    await tester.pumpWidget(const DawrApp());
+    await pumpDawrApp(tester);
     expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
     expect(
       SystemChrome.latestStyle?.systemNavigationBarIconBrightness,

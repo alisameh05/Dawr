@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 
 /// The first Flutter surface after the native launch screen.
 class LaunchScreen extends StatelessWidget {
-  const LaunchScreen({super.key});
+  const LaunchScreen({super.key, this.onOpenSettings});
+
+  final VoidCallback? onOpenSettings;
 
   @override
   Widget build(BuildContext context) {
@@ -15,6 +17,26 @@ class LaunchScreen extends StatelessWidget {
         lookupAppLocalizations(const Locale('en'));
 
     return Scaffold(
+      bottomNavigationBar: onOpenSettings == null
+          ? null
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  heightFactor: 1,
+                  child: TextButton(
+                    onPressed: onOpenSettings,
+                    style: TextButton.styleFrom(
+                      foregroundColor: Theme.of(context).colorScheme.onSurface,
+                      textStyle: textTheme.labelLarge,
+                    ),
+                    child: Text(messages.settingsTitle),
+                  ),
+                ),
+              ),
+            ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(

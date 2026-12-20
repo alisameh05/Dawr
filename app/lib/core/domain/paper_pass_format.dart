@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/dawr_language.dart';
 import 'package:intl/intl.dart';
 
 /// Formats display values in the two Dawr locales (DESIGN.md §11).
@@ -11,14 +12,23 @@ final class PaperPassFormat {
   static const _easternArabicIndic = '۰۱۲۳۴۵۶۷۸۹';
   static final _localizedDigits = RegExp('[٠-٩۰-۹]');
   static final _latinDigits = RegExp('[0-9]');
-  static final _arabicTag = RegExp(r'^ar(?:[-_]|$)', caseSensitive: false);
-
-  bool get _isArabic => _arabicTag.hasMatch(languageCode);
+  bool get _isArabic =>
+      DawrLanguage.fromTag(languageCode) == DawrLanguage.arabic;
 
   String get _locale => _isArabic ? 'ar_EG' : 'en';
 
   String count(int count) =>
       _localDigits(NumberFormat.decimalPattern(_locale).format(count));
+
+  /// Displays a whole-minute estimate. The caller determines rounding.
+  String durationMinutes(int minutes) {
+    final unit = _isArabic
+        ? Intl.plural(minutes, few: 'دقائق', other: 'دقيقة', locale: 'ar')
+        : Intl.plural(minutes, one: 'minute', other: 'minutes', locale: 'en');
+    return '${count(minutes)} $unit';
+  }
+
+  String starCount(int stars) => '${count(stars)}/${count(5)}';
 
   /// Uses the locale date data initialized by Flutter's localization delegate.
   String monthDay(DateTime date) =>

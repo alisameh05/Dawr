@@ -83,6 +83,14 @@ abstract final class PaperPassTheme {
         dividerColor: scheme.outlineVariant,
         materialTapTargetSize: MaterialTapTargetSize.padded,
         visualDensity: VisualDensity.standard,
+        radioTheme: RadioThemeData(
+          fillColor: WidgetStateProperty.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) return null;
+            return states.contains(WidgetState.selected)
+                ? scheme.primary
+                : scheme.outline;
+          }),
+        ),
         filledButtonTheme: FilledButtonThemeData(
           style: _buttonStyle(scheme).copyWith(
             backgroundColor: _primaryColor(
@@ -191,6 +199,21 @@ abstract final class PaperPassTheme {
     return inverted
         ? (ring: _white, gap: _charcoal)
         : (ring: _charcoal, gap: _white);
+  }
+
+  /// Applies the shared focus treatment to non-button controls.
+  static Widget focusRing(
+    Color surface,
+    Widget child, {
+    required bool focused,
+  }) {
+    final colors = focusColorsFor(surface);
+    return CustomPaint(
+      foregroundPainter: focused
+          ? _FocusRing(ring: colors.ring, gap: colors.gap)
+          : null,
+      child: child,
+    );
   }
 
   static Widget _focusBackground(
