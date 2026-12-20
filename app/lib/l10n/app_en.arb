@@ -3,5 +3,92 @@
   "appName": "DAWR",
   "alternateAppName": "دور",
   "launchSubtitle": "Virtual Queue Management",
-  "logoLabel": "Dawr logo"
+  "logoLabel": "Dawr logo",
+  "settingsTitle": "Settings",
+  "settingsLanguage": "Language",
+  "languageArabic": "العربية",
+  "languageEnglish": "English",
+  "settingsAppearance": "Appearance",
+  "appearanceSystem": "System",
+  "appearanceLight": "Light",
+  "appearanceDark": "Dark",
+  "settingsSaveFailed": "We couldn’t save this choice on this device. Try again.",
+  "unnamedPlaceholder": "Unnamed",
+  "errorGeneric": "Something went wrong. Please try again.",
+  "errorUnauthenticated": "Sign in to continue.",
+  "errorAppCheckFailed": "Use the official Dawr app on a supported device and try again.",
+  "errorForbiddenRole": "This action is unavailable for your account type.",
+  "errorForbiddenOrgAccess": "You don’t have permission to access this organization or queue.",
+  "errorInvalidInput": "Check the information you entered and try again.",
+  "errorInvalidInputField": "Check the value for {field} and try again.",
+  "@errorInvalidInputField": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "errorNotFound": "We couldn’t find what you requested.",
+  "errorConflictRetry": "Someone else made a change at the same time. Try again in a moment.",
+  "errorInternalError": "We couldn’t complete this action. Check its status before trying again.",
+  "errorServiceUnavailable": "The service is temporarily unavailable. Check your connection and try again shortly.",
+  "errorRateLimited": "Too many attempts. Wait a moment and try again.",
+  "errorRateLimitedSeconds": "{seconds, plural, =1{Too many attempts. Try again in {count} second.} other{Too many attempts. Try again in {count} seconds.}}",
+  "@errorRateLimitedSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "errorRoleImmutable": "This account is already registered with a different role.",
+  "errorReauthRequired": "Confirm your identity to continue.",
+  "errorEmailNotVerified": "Verify your email address before continuing.",
+  "errorOrgMustBeDeleted": "Delete your organization before deleting your account.",
+  "errorAlreadyInOrganization": "You already belong to an organization.",
+  "errorQueuesNotClosed": "Close the affected queues and clear all active tickets before continuing.",
+  "errorStaffCapReached": "Your organization has reached its staff limit.",
+  "errorInviteInvalidOrExpired": "This staff invite is invalid or has expired. Ask an admin for a new invite.",
+  "errorCustomerCannotRedeemInvite": "You need a service provider account to accept a staff invite.",
+  "errorQueueCapReached": "Your organization has reached its limit for active queues.",
+  "errorPrefixAlreadyUsed": "Another queue uses this ticket prefix. Choose a different prefix.",
+  "errorPrefixLockedWhileOpen": "Close the queue before changing its ticket prefix.",
+  "errorQueueCodeInvalid": "This queue code is no longer valid or wasn’t entered correctly. Check the current code and try again.",
+  "errorQueuePaused": "This queue is paused. You can join when it resumes.",
+  "errorQueueClosed": "This queue isn’t accepting new tickets. Try again when it opens.",
+  "errorQueueCapacityReached": "This queue has reached its capacity for this session.",
+  "errorAlreadyInQueue": "You already have a ticket in this queue. Open your ticket.",
+  "errorAlreadyInQueueWithTicket": "You already have a ticket in this queue (reference {ticket}). Open your ticket.",
+  "@errorAlreadyInQueueWithTicket": {
+    "placeholders": {
+      "ticket": {
+        "type": "String"
+      }
+    }
+  },
+  "errorActiveTicketLimitReached": "You’ve reached the active ticket limit. Leave another queue before joining this one.",
+  "errorRejoinCooldownActive": "You recently left this queue. Wait a moment before joining again.",
+  "errorRejoinCooldownSeconds": "{seconds, plural, =1{You recently left this queue. Try joining again in {count} second.} other{You recently left this queue. Try joining again in {count} seconds.}}",
+  "@errorRejoinCooldownSeconds": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "errorTicketAlreadyServing": "Your service has already started. You can no longer leave the queue.",
+  "errorInvalidTicketState": "This action is unavailable for the ticket’s current status. Refresh the ticket to see the latest status.",
+  "errorReviewAlreadySubmitted": "You already submitted a review for this ticket.",
+  "errorReviewWindowExpired": "The time to review this visit has passed.",
+  "errorInvalidQueueTransition": "This change is unavailable for the queue’s current status. Refresh the queue to see the latest status.",
+  "errorServingTicketActive": "Complete the ticket in service before closing the queue and canceling waiting tickets.",
+  "errorQueueEmpty": "There are no waiting tickets to call.",
+  "errorActiveSlotOccupied": "Handle the current ticket before calling another one.",
+  "errorRecallSessionClosed": "You can no longer recall this ticket in the current session."
 }

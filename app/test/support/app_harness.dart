@@ -43,6 +43,7 @@ Future<void> pumpDawrApp(
   Brightness brightness = Brightness.light,
   double textScale = 1,
   bool reduceMotion = true,
+  bool settle = true,
   Size viewport = const Size(390, 884),
 }) async {
   final platform = tester.binding.platformDispatcher;
@@ -75,7 +76,7 @@ Future<void> pumpDawrApp(
       child: const DawrApp(),
     ),
   );
-  await tester.pumpAndSettle();
+  if (settle) await tester.pumpAndSettle();
 }
 
 /// Opens a test screen under the real app's theme, locale and provider scope.

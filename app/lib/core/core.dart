@@ -2,12 +2,15 @@
 library;
 
 export 'package:dawr/core/domain/app_identity.dart';
+export 'package:dawr/core/domain/bilingual_name.dart';
 export 'package:dawr/core/domain/device_services.dart';
+export 'package:dawr/core/domain/error_presenter.dart';
 export 'package:dawr/core/domain/paper_pass_format.dart';
 export 'package:dawr/core/presentation/dawr_buttons.dart';
 export 'package:dawr/core/presentation/dawr_logo.dart';
 export 'package:dawr/core/presentation/device_providers.dart';
 export 'package:dawr/core/presentation/launch_screen.dart';
+export 'package:dawr/core/presentation/localized_copy.dart';
 export 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 export 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 export 'package:dawr/core/presentation/theme/paper_pass_theme.dart';

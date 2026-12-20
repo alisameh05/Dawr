@@ -74,7 +74,8 @@ void main() {
       );
       expect(
         uri == 'package:dawr/core/core.dart' ||
-            uri.startsWith('package:dawr/core/presentation/'),
+            uri.startsWith('package:dawr/core/presentation/') ||
+            uri.startsWith('package:dawr/l10n/'),
         isFalse,
         reason:
             '${entry.path} must import pure Dart core/domain modules rather than Flutter-coupled $uri',

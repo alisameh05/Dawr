@@ -1,13 +1,14 @@
-import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_harness.dart';
 
 void main() {
   testWidgets('launches DawrApp and renders visible Dawr launch marker', (
     WidgetTester tester,
   ) async {
-    await tester.pumpWidget(const DawrApp());
+    await pumpDawrApp(tester);
 
     expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
     expect(find.text('DAWR'), findsOneWidget);
