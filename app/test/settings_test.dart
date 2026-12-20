@@ -36,16 +36,16 @@ void main() {
     tester,
   ) async {
     await pumpDawrApp(tester);
-    expect(find.text('Virtual Queue Management'), findsOneWidget);
+    expect(find.text('Welcome to Dawr'), findsOneWidget);
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Virtual Queue Management'), findsNothing);
+    expect(find.text('Welcome to Dawr'), findsNothing);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('Virtual Queue Management'), findsOneWidget);
+    expect(find.text('Welcome to Dawr'), findsOneWidget);
   });
 
   testWidgets('appearance follows the platform or overrides it live', (
@@ -112,11 +112,11 @@ void main() {
 
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
-      expect(find.text('إدارة طوابير الانتظار'), findsOneWidget);
+      expect(find.text('مرحبًا بك في دور'), findsOneWidget);
 
       await tester.pumpWidget(const SizedBox.shrink());
       await pumpDawrApp(tester, preferences: preferences);
-      expect(find.text('إدارة طوابير الانتظار'), findsOneWidget);
+      expect(find.text('مرحبًا بك في دور'), findsOneWidget);
       expect(Theme.brightnessOf(tester.element(arabicTitle)), Brightness.dark);
       await tester.tap(arabicTitle);
       await tester.pumpAndSettle();

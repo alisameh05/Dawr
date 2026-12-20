@@ -1,0 +1,300 @@
+import 'package:dawr/features/auth/auth.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  final now = DateTime.utc(2026, 12, 20, 12);
+
+  AuthUser makeUser(String uid) => AuthUser(
+    uid: uid,
+    email: '$uid@example.com',
+    emailVerified: true,
+    lastAuthAt: now,
+  );
+
+  UserAccount makeProfile({
+    required String uid,
+    required AccountRole role,
+    String? orgId,
+    MemberRole? memberRole,
+    List<String> assignedQueueIds = const [],
+  }) => UserAccount(
+    uid: uid,
+    role: role,
+    displayName: 'Test User',
+    language: 'en',
+    orgId: orgId,
+    memberRole: memberRole,
+    assignedQueueIds: assignedQueueIds,
+    hasFcmToken: false,
+    createdAt: now,
+    updatedAt: now,
+  );
+
+  group('deriveSessionState', () {
+    test('returns loading while auth or profile stream has not resolved', () {
+      expect(
+        deriveSessionState(
+          authLoading: true,
+          user: null,
+          profileLoading: false,
+          profile: null,
+        ),
+        isA<SessionLoading>(),
+      );
+      expect(
+        deriveSessionState(
+          authLoading: false,
+          user: makeUser('u1'),
+          profileLoading: true,
+          profile: null,
+        ),
+        isA<SessionLoading>(),
+      );
+    });
+
+    test('derives all six settled session states accurately', () {
+      final user = makeUser('u1');
+
+      expect(
+        deriveSessionState(
+          authLoading: false,
+          user: null,
+          profileLoading: false,
+          profile: null,
+        ),
+        isA<SessionSignedOut>(),
+      );
+
+      expect(
+        deriveSessionState(
+          authLoading: false,
+          user: user,
+          profileLoading: false,
+          profile: null,
+        ),
+        isA<SessionNeedsRole>(),
+      );
+
+      // Mismatched profile uid must never grant another user's role.
+      expect(
+        deriveSessionState(
+          authLoading: false,
+          user: user,
+          profileLoading: false,
+          profile: makeProfile(
+            uid: 'other',
+            role: AccountRole.serviceProvider,
+            orgId: 'org_1',
+            memberRole: MemberRole.admin,
+          ),
+        ),
+        isA<SessionNeedsRole>(),
+      );
+
+      expect(
+        deriveSessionState(
+          authLoading: false,
+          user: user,
+          profileLoading: false,
+          profile: makeProfile(uid: 'u1', role: AccountRole.customer),
+        ),
+        isA<SessionCustomer>(),
+      );
+
+      expect(
+        deriveSessionState(
+          authLoading: false,
+          user: user,
+          profileLoading: false,
+          profile: makeProfile(uid: 'u1', role: AccountRole.serviceProvider),
+        ),
+        isA<SessionProviderNeedsOrg>(),
+      );
+
+      // Partial membership without memberRole stays in onboarding.
+      expect(
+        deriveSessionState(
+          authLoading: false,
+          user: user,
+          profileLoading: false,
+          profile: makeProfile(
+            uid: 'u1',
+            role: AccountRole.serviceProvider,
+            orgId: 'org_1',
+          ),
+        ),
+        isA<SessionProviderNeedsOrg>(),
+      );
+
+      expect(
+        deriveSessionState(
+          authLoading: false,
+          user: user,
+          profileLoading: false,
+          profile: makeProfile(
+            uid: 'u1',
+            role: AccountRole.serviceProvider,
+            orgId: 'org_1',
+            memberRole: MemberRole.staff,
+            assignedQueueIds: const ['q1'],
+          ),
+        ),
+        isA<SessionStaff>(),
+      );
+
+      expect(
+        deriveSessionState(
+          authLoading: false,
+          user: user,
+          profileLoading: false,
+          profile: makeProfile(
+            uid: 'u1',
+            role: AccountRole.serviceProvider,
+            orgId: 'org_1',
+            memberRole: MemberRole.admin,
+          ),
+        ),
+        isA<SessionAdmin>(),
+      );
+    });
+  });
+
+  group('resolveRoleRedirect', () {
+    final user = makeUser('u1');
+    final cases = <(String, SessionState, String, List<String>)>[
+      (
+        'signed out',
+        const SessionSignedOut(),
+        AppRoutes.welcome,
+        [AppRoutes.welcome, AppRoutes.settings],
+      ),
+      (
+        'needs role',
+        SessionNeedsRole(user),
+        AppRoutes.roleSelection,
+        [AppRoutes.roleSelection, AppRoutes.settings],
+      ),
+      (
+        'customer',
+        SessionCustomer(
+          user,
+          makeProfile(uid: 'u1', role: AccountRole.customer),
+        ),
+        AppRoutes.customerHome,
+        [
+          AppRoutes.customerHome,
+          AppRoutes.customerDetail,
+          AppRoutes.customerHistory,
+          AppRoutes.customerAccount,
+          AppRoutes.settings,
+        ],
+      ),
+      (
+        'provider needs org',
+        SessionProviderNeedsOrg(
+          user,
+          makeProfile(uid: 'u1', role: AccountRole.serviceProvider),
+        ),
+        AppRoutes.providerOnboarding,
+        [AppRoutes.providerOnboarding, AppRoutes.settings],
+      ),
+      (
+        'staff',
+        SessionStaff(
+          user,
+          makeProfile(
+            uid: 'u1',
+            role: AccountRole.serviceProvider,
+            orgId: 'org_1',
+            memberRole: MemberRole.staff,
+          ),
+        ),
+        AppRoutes.staffDesk,
+        [AppRoutes.staffDesk, AppRoutes.staffDetail, AppRoutes.settings],
+      ),
+      (
+        'admin',
+        SessionAdmin(
+          user,
+          makeProfile(
+            uid: 'u1',
+            role: AccountRole.serviceProvider,
+            orgId: 'org_1',
+            memberRole: MemberRole.admin,
+          ),
+        ),
+        AppRoutes.adminOverview,
+        [
+          AppRoutes.adminOverview,
+          AppRoutes.adminDetail,
+          AppRoutes.adminTeam,
+          AppRoutes.adminAnalytics,
+          AppRoutes.adminReviews,
+          AppRoutes.settings,
+        ],
+      ),
+    ];
+
+    final allRoutes = [
+      AppRoutes.launch,
+      AppRoutes.welcome,
+      AppRoutes.roleSelection,
+      AppRoutes.providerOnboarding,
+      AppRoutes.customerHome,
+      AppRoutes.customerDetail,
+      AppRoutes.customerHistory,
+      AppRoutes.customerAccount,
+      AppRoutes.staffDesk,
+      AppRoutes.staffDetail,
+      AppRoutes.adminOverview,
+      AppRoutes.adminDetail,
+      AppRoutes.adminTeam,
+      AppRoutes.adminAnalytics,
+      AppRoutes.adminReviews,
+      AppRoutes.settings,
+      '/unknown',
+      '/customer-bypass',
+      '/administer',
+    ];
+
+    test('holds loading session on /launch', () {
+      expect(
+        resolveRoleRedirect(
+          session: const SessionLoading(),
+          location: AppRoutes.launch,
+        ),
+        isNull,
+      );
+      expect(
+        resolveRoleRedirect(
+          session: const SessionLoading(),
+          location: AppRoutes.adminOverview,
+        ),
+        AppRoutes.launch,
+      );
+    });
+
+    for (final (name, session, home, allowed) in cases) {
+      test(
+        '$name allows only its own routes and redirects everything else to $home',
+        () {
+          for (final route in allRoutes) {
+            final redirect = resolveRoleRedirect(
+              session: session,
+              location: route,
+            );
+            if (allowed.contains(route)) {
+              expect(redirect, isNull, reason: '$name should allow $route');
+            } else {
+              expect(
+                redirect,
+                home,
+                reason: '$name should redirect $route to $home',
+              );
+            }
+          }
+        },
+      );
+    }
+  });
+}

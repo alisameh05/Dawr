@@ -14,6 +14,7 @@ void main() {
     ) async {
       await pumpDawrApp(
         tester,
+        authRepository: PendingAuthRepository(),
         brightness: brightness,
         locales: [Locale(language)],
       );

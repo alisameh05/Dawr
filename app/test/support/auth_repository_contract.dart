@@ -1,0 +1,398 @@
+import 'package:dawr/core/domain/error_presenter.dart';
+import 'package:dawr/features/auth/auth.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// Controllable [AuthRepository] fixture so SPEC-3.1 in-memory fakes and
+/// SPEC-4.1 Firebase Auth / Cloud Functions adapters share one contract suite.
+typedef AuthRepositoryContractTarget = ({
+  AuthRepository repository,
+  Future<void> Function(Duration duration) advanceClock,
+  Future<void> Function(String uid, UserAccount profile) seedProfile,
+  Future<void> Function(
+    String uid, {
+    String? orgId,
+    MemberRole? memberRole,
+    List<String> assignedQueueIds,
+  })
+  updateMembership,
+  List<String> Function() passwordResetRecipients,
+  Future<void> Function() dispose,
+});
+
+typedef AuthRepositoryFactory = AuthRepositoryContractTarget Function();
+
+/// Runs the shared auth lifecycle contract (auth state, email/Google sign-in,
+/// password reset, re-auth, API-01, API-02, API-03, API-22).
+void defineAuthRepositoryContract({
+  required String name,
+  required AuthRepositoryFactory createRepository,
+}) {
+  group('$name AuthRepository contract', () {
+    late AuthRepositoryContractTarget target;
+    late AuthRepository repo;
+
+    setUp(() {
+      target = createRepository();
+      repo = target.repository;
+    });
+
+    tearDown(() async {
+      await target.dispose();
+    });
+
+    test('emits null when signed out and updates auth state on sign-up, sign-out, and sign-in', () async {
+      final states = <AuthUser?>[];
+      final sub = repo.watchAuthState().listen(states.add);
+      addTearDown(sub.cancel);
+
+      expect(repo.currentUser, isNull);
+      await pumpEventQueue();
+      expect(states.last, isNull);
+
+      final created = await repo.signUpWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
+      expect(created.email, 'nour@example.com');
+      expect(repo.currentUser?.uid, created.uid);
+
+      await repo.signOut();
+      expect(repo.currentUser, isNull);
+
+      final signedIn = await repo.signInWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
+      expect(signedIn.uid, created.uid);
+      await pumpEventQueue();
+      expect(states.where((user) => user?.uid == created.uid), hasLength(2));
+    });
+
+    test(
+      'rejects weak passwords, duplicate email sign-up, and wrong credentials',
+      () async {
+        await expectLater(
+          () => repo.signUpWithEmail(email: 'a@example.com', password: 'short'),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.errorCode,
+              'code',
+              'invalid_input',
+            ),
+          ),
+        );
+
+        await repo.signUpWithEmail(
+          email: 'dup@example.com',
+          password: 'password123',
+        );
+        await repo.signOut();
+
+        await expectLater(
+          () => repo.signUpWithEmail(
+            email: 'dup@example.com',
+            password: 'password123',
+          ),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.errorCode,
+              'code',
+              'invalid_input',
+            ),
+          ),
+        );
+
+        await expectLater(
+          () => repo.signInWithEmail(
+            email: 'dup@example.com',
+            password: 'wrong-password',
+          ),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.errorCode,
+              'code',
+              'unauthenticated',
+            ),
+          ),
+        );
+      },
+    );
+
+    test(
+      'signs in with Google and supports password reset email requests',
+      () async {
+        await repo.sendPasswordResetEmail('  USER@Example.com ');
+        expect(target.passwordResetRecipients(), ['user@example.com']);
+
+        final googleUser = await repo.signInWithGoogle();
+        expect(googleUser.uid, isNotEmpty);
+        expect(googleUser.emailVerified, isTrue);
+        expect(repo.currentUser?.uid, googleUser.uid);
+      },
+    );
+
+    test('API-01 registerUser sets immutable role, is idempotent for same role, and rejects role change', () async {
+      final user = await repo.signInWithGoogle();
+
+      final first = await repo.registerUser(
+        role: AccountRole.customer,
+        displayName: '  Nour Hassan  ',
+        language: 'ar',
+        fcmToken: 'tok_123',
+      );
+      expect(first.requiresTokenRefresh, isTrue);
+      expect(first.user.uid, user.uid);
+      expect(first.user.role, AccountRole.customer);
+      expect(first.user.displayName, 'Nour Hassan');
+      expect(first.user.language, 'ar');
+      expect(first.user.hasFcmToken, isTrue);
+      expect(first.user.orgId, isNull);
+      expect(first.user.memberRole, isNull);
+      expect(first.user.assignedQueueIds, isEmpty);
+
+      final repeat = await repo.registerUser(
+        role: AccountRole.customer,
+        displayName: 'Ignored Name',
+        language: 'en',
+      );
+      expect(repeat.requiresTokenRefresh, isFalse);
+      expect(repeat.user.displayName, 'Nour Hassan');
+
+      await expectLater(
+        () => repo.registerUser(
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'ar',
+        ),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'role_immutable',
+          ),
+        ),
+      );
+    });
+
+    test('API-02 updateUserProfile applies partial updates and clears fcmToken with explicit null', () async {
+      await repo.signInWithGoogle();
+      await repo.registerUser(
+        role: AccountRole.customer,
+        displayName: 'Nour Hassan',
+        language: 'ar',
+        fcmToken: 'tok_abc',
+      );
+
+      await expectLater(
+        () => repo.updateUserProfile(),
+        throwsA(
+          isA<ApiFailure>().having((e) => e.errorCode, 'code', 'invalid_input'),
+        ),
+      );
+
+      final langOnly = await repo.updateUserProfile(language: 'en');
+      expect(langOnly.displayName, 'Nour Hassan');
+      expect(langOnly.language, 'en');
+      expect(langOnly.hasFcmToken, isTrue);
+
+      final cleared = await repo.updateUserProfile(
+        displayName: 'Nour Ali',
+        fcmToken: const ProfileFieldSet(null),
+      );
+      expect(cleared.displayName, 'Nour Ali');
+      expect(cleared.language, 'en');
+      expect(cleared.hasFcmToken, isFalse);
+    });
+
+    test('API-22 watchUserProfile streams live updates and denies reading another user', () async {
+      final user = await repo.signInWithGoogle();
+      final events = <UserAccount?>[];
+      final sub = repo.watchUserProfile(user.uid).listen(events.add);
+      addTearDown(sub.cancel);
+
+      await pumpEventQueue();
+      expect(events.last, isNull);
+
+      await repo.registerUser(
+        role: AccountRole.serviceProvider,
+        displayName: 'Mona Ali',
+        language: 'en',
+      );
+      await pumpEventQueue();
+      expect(events.last?.role, AccountRole.serviceProvider);
+      expect(events.last?.orgId, isNull);
+
+      await target.updateMembership(
+        user.uid,
+        orgId: 'org_1',
+        memberRole: MemberRole.staff,
+        assignedQueueIds: const ['q_reception'],
+      );
+      await pumpEventQueue();
+      expect(events.last?.orgId, 'org_1');
+      expect(events.last?.memberRole, MemberRole.staff);
+      expect(events.last?.assignedQueueIds, ['q_reception']);
+
+      await expectLater(
+        repo.watchUserProfile('other_uid').first,
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'forbidden_role',
+          ),
+        ),
+      );
+    });
+
+    test('API-03 deleteAccount enforces DELETE phrase, 300s reauth window, org guard, and erases account', () async {
+      final user = await repo.signUpWithEmail(
+        email: 'admin@example.com',
+        password: 'password123',
+      );
+      await repo.registerUser(
+        role: AccountRole.serviceProvider,
+        displayName: 'Admin User',
+        language: 'en',
+      );
+
+      await expectLater(
+        () => repo.deleteAccount(confirmPhrase: 'delete'),
+        throwsA(
+          isA<ApiFailure>().having((e) => e.errorCode, 'code', 'invalid_input'),
+        ),
+      );
+
+      await target.updateMembership(
+        user.uid,
+        orgId: 'org_1',
+        memberRole: MemberRole.admin,
+      );
+      await expectLater(
+        () => repo.deleteAccount(confirmPhrase: 'DELETE'),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'org_must_be_deleted',
+          ),
+        ),
+      );
+
+      await target.updateMembership(user.uid, orgId: null, memberRole: null);
+      await target.advanceClock(
+        const Duration(seconds: 300, milliseconds: 500),
+      );
+
+      await expectLater(
+        () => repo.deleteAccount(confirmPhrase: 'DELETE'),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'reauth_required',
+          ),
+        ),
+      );
+
+      await expectLater(
+        () => repo.reauthenticateWithGoogle(),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'unauthenticated',
+          ),
+        ),
+      );
+
+      await repo.reauthenticateWithPassword(password: 'password123');
+      final deleted = await repo.deleteAccount(confirmPhrase: 'DELETE');
+      expect(deleted.deleted, isTrue);
+      expect(repo.currentUser, isNull);
+    });
+
+    test(
+      'reauthenticateWithGoogle refreshes auth window after expiry',
+      () async {
+        await repo.signInWithGoogle();
+        await repo.registerUser(
+          role: AccountRole.customer,
+          displayName: 'Customer User',
+          language: 'en',
+        );
+        await target.advanceClock(const Duration(minutes: 10));
+
+        await expectLater(
+          () => repo.deleteAccount(confirmPhrase: 'DELETE'),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.errorCode,
+              'code',
+              'reauth_required',
+            ),
+          ),
+        );
+
+        await repo.reauthenticateWithGoogle();
+        final deleted = await repo.deleteAccount(confirmPhrase: 'DELETE');
+        expect(deleted.deleted, isTrue);
+      },
+    );
+
+    test('watchAuthState preserves an auth change triggered during the initial event', () async {
+      final events = <AuthUser?>[];
+      var triggered = false;
+      final sub = repo.watchAuthState().listen((user) {
+        events.add(user);
+        if (!triggered) {
+          triggered = true;
+          repo.signInWithGoogle();
+        }
+      });
+      addTearDown(sub.cancel);
+
+      await pumpEventQueue();
+      expect(events.first, isNull);
+      expect(events.last?.uid, isNotNull);
+      expect(events.length, greaterThanOrEqualTo(2));
+    });
+
+    test('unauthenticated mutations throw unauthenticated', () async {
+      await expectLater(
+        () => repo.registerUser(
+          role: AccountRole.customer,
+          displayName: 'Guest',
+          language: 'en',
+        ),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'unauthenticated',
+          ),
+        ),
+      );
+      await expectLater(
+        () => repo.updateUserProfile(displayName: 'Guest'),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'unauthenticated',
+          ),
+        ),
+      );
+      await expectLater(
+        () => repo.deleteAccount(confirmPhrase: 'DELETE'),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'unauthenticated',
+          ),
+        ),
+      );
+    });
+  });
+}

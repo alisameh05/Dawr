@@ -144,7 +144,7 @@ void main() {
         await tester.tap(find.text('Check again'));
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
+        expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);
         expect(find.text('Settings'), findsOneWidget);
       },
     );
@@ -209,7 +209,10 @@ void main() {
               startupConfig: repo,
             );
 
-            expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
+            expect(
+              find.byKey(const Key('dawr_welcome_screen')),
+              findsOneWidget,
+            );
             expect(
               find.text(language == 'ar' ? 'الإعدادات' : 'Settings'),
               findsOneWidget,
@@ -339,7 +342,7 @@ void main() {
             startupConfig: repo,
           );
 
-          expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
+          expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);
           expect(
             find.text(language == 'ar' ? 'الإعدادات' : 'Settings'),
             findsOneWidget,
@@ -401,6 +404,7 @@ void main() {
         final repo = FakeStartupConfigRepository(activated: maintenanceConfig);
         await pumpDawrApp(
           tester,
+          authRepository: PendingAuthRepository(),
           reduceMotion: false,
           settle: false,
           startupConfig: repo,
@@ -438,7 +442,7 @@ void main() {
         startupConfig: _ThrowingStartupConfigRepository(),
       );
 
-      expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
+      expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);
       expect(find.text('Settings'), findsOneWidget);
     });
 
@@ -459,7 +463,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
+        expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);
         expect(find.text('Settings'), findsOneWidget);
       },
     );

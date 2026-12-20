@@ -114,5 +114,49 @@
     }
   },
   "startupUpdateLinkUnavailable": "Download link is unavailable right now. Check again shortly.",
-  "startupUpdateLinkOpenFailed": "We couldn’t open the download link. Open it in your browser and try again."
+  "startupUpdateLinkOpenFailed": "We couldn’t open the download link. Open it in your browser and try again.",
+  "welcomeTitle": "Welcome to Dawr",
+  "welcomeBody": "Join a virtual queue or run your desk in one place.",
+  "continueWithGoogle": "Continue with {provider}",
+  "@continueWithGoogle": {
+    "placeholders": {
+      "provider": {
+        "type": "String"
+      }
+    }
+  },
+  "signInWithEmail": "Sign in with email",
+  "authPlaceholderAction": "Sign-in flows arrive in the next update.",
+  "roleSelectionTitle": "Choose your account type",
+  "roleSelectionBody": "Pick whether you join queues as a customer or manage them as a service provider.",
+  "roleCustomerLabel": "Customer",
+  "roleProviderLabel": "Service Provider",
+  "providerOnboardingTitle": "Set up your workspace",
+  "providerOnboardingBody": "Create an organization or redeem a staff invite to start serving queues.",
+  "createOrganizationAction": "Create organization",
+  "redeemInviteAction": "Join with invite code",
+  "navCustomerHome": "Home",
+  "navCustomerHistory": "History",
+  "navCustomerAccount": "Account",
+  "navAdminOverview": "Overview",
+  "navAdminTeam": "Team",
+  "navAdminAnalytics": "Analytics",
+  "navAdminReviews": "Reviews",
+  "customerHomePlaceholder": "Your active tickets will appear here.",
+  "customerHistoryPlaceholder": "Your past visits will appear here.",
+  "customerAccountPlaceholder": "Manage your language, appearance, and account preferences.",
+  "adminOverviewPlaceholder": "Live queue summaries will appear here.",
+  "adminTeamPlaceholder": "Manage staff members and invitations here.",
+  "adminAnalyticsPlaceholder": "Daily and multi-day queue reports will appear here.",
+  "adminReviewsPlaceholder": "Private post-service reviews will appear here.",
+  "staffRoleBadge": "Staff",
+  "staffDeskTitle": "Staff desk",
+  "staffDeskPlaceholder": "Queue controls for your assigned desk will appear here.",
+  "staffQueueSwitcherLabel": "Switch queue",
+  "staffNoAssignedQueues": "No queues assigned yet.",
+  "openDetailPlaceholder": "Open details",
+  "detailPlaceholderTitle": "Details",
+  "detailPlaceholderBody": "Detailed queue and ticket screens replace this placeholder.",
+  "signOutAction": "Sign out",
+  "navigationLabel": "Primary navigation"
 }

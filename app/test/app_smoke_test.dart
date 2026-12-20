@@ -5,12 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_harness.dart';
 
 void main() {
-  testWidgets('launches DawrApp and renders visible Dawr launch marker', (
+  testWidgets('launches DawrApp and lands on Welcome when signed out', (
     WidgetTester tester,
   ) async {
     await pumpDawrApp(tester);
 
-    expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
+    expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);
     expect(find.text('DAWR'), findsOneWidget);
     expect(find.text('دور'), findsOneWidget);
     expect(find.text('Flutter Demo Home Page'), findsNothing);
