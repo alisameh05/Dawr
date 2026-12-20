@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="288dp" android:height="288dp"
+    android:viewportWidth="288" android:viewportHeight="288">
+    <!-- The 128 dp tile fits completely inside the 192 dp splash mask. -->
+    <path android:fillColor="@color/dawr_coral"
+        android:pathData="M96,80H192Q208,80 208,96V192Q208,208 192,208H96Q80,208 80,192V96Q80,80 96,80Z" />
+    <group android:scaleX="1" android:scaleY="1"
+        android:translateX="94" android:translateY="94">
+        <path android:strokeColor="@color/dawr_logo_charcoal" android:strokeWidth="5"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M16,25H84V42a8,8 0,0 0,0 16V75H16V58a8,8 0,0 0,0 -16Z" />
+        <path android:strokeColor="@color/dawr_logo_charcoal" android:strokeWidth="8"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M49,37Q65,47 62,58Q60,63 37,61" />
+    </group>
+</vector>

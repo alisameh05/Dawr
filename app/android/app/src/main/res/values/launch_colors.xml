@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- DESIGN.md §§2–3 -->
+    <color name="dawr_launch_surface">#FFFFFF</color>
+    <color name="dawr_coral">#FF385C</color>
+    <color name="dawr_logo_charcoal">#222222</color>
+    <bool name="dawr_light_system_bars">true</bool>
+</resources>

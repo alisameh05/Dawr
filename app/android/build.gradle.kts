@@ -14,6 +14,12 @@ rootProject.layout.buildDirectory.value(newBuildDir)
 subprojects {
     val newSubprojectBuildDir: Directory = newBuildDir.dir(project.name)
     project.layout.buildDirectory.value(newSubprojectBuildDir)
+
+    // On Windows a plugin in the Pub cache can live on a different drive.
+    // Kotlin's incremental compiler cannot relativize paths across drives.
+    if (projectDir.toPath().root != rootProject.projectDir.toPath().root) {
+        extra["kotlin.incremental"] = "false"
+    }
 }
 subprojects {
     project.evaluationDependsOn(":app")

@@ -1,0 +1,43 @@
+import 'package:dawr/core/domain/paper_pass_format.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+
+void main() {
+  setUpAll(initializeDateFormatting);
+
+  test('Arabic counts and dates use Arabic-Indic digits and Arabic months', () {
+    const format = PaperPassFormat('ar');
+    expect(format.count(4019), '٤٬٠١٩');
+    expect(format.monthDay(DateTime(2026, 12, 18)), '١٨ ديسمبر');
+  });
+
+  test('English keeps Latin counts and its month-day order', () {
+    const format = PaperPassFormat('en');
+    expect(format.count(4019), '4,019');
+    expect(format.monthDay(DateTime(2026, 12, 18)), 'December 18');
+  });
+
+  test(
+    'regional and cased Arabic tags keep Arabic number and date formats',
+    () {
+      for (final tag in ['ar_EG', 'ar-EG', 'AR']) {
+        final format = PaperPassFormat(tag);
+        expect(format.count(4019), '٤٬٠١٩', reason: tag);
+        expect(
+          format.monthDay(DateTime(2026, 12, 18)),
+          '١٨ ديسمبر',
+          reason: tag,
+        );
+      }
+    },
+  );
+
+  test('identifiers, codes and timers use Latin digits in an LTR isolate', () {
+    for (final language in ['en', 'ar']) {
+      final format = PaperPassFormat(language);
+      expect(format.identifier('A-٠١٤'), '\u2066A-014\u2069');
+      expect(format.identifier('Q1Z8T3'), '\u2066Q1Z8T3\u2069');
+      expect(format.identifier('۰۱:۳۰'), '\u206601:30\u2069');
+    }
+  });
+}

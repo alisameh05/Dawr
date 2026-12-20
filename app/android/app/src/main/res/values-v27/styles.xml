@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="DawrNavigationTheme" parent="@style/DawrWindowTheme">
+        <item name="android:navigationBarColor">@color/dawr_launch_surface</item>
+        <item name="android:windowLightNavigationBar">@bool/dawr_light_system_bars</item>
+    </style>
+</resources>

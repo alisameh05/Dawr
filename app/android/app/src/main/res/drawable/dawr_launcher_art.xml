@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Logo B from DESIGN.md §2 fits the centered 66 dp safe zone. -->
+    <group android:scaleX="0.72" android:scaleY="0.72"
+        android:translateX="18" android:translateY="18">
+        <path android:strokeColor="@color/dawr_logo_charcoal" android:strokeWidth="5"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M16,25H84V42a8,8 0,0 0,0 16V75H16V58a8,8 0,0 0,0 -16Z" />
+        <path android:strokeColor="@color/dawr_logo_charcoal" android:strokeWidth="8"
+            android:strokeLineCap="round" android:strokeLineJoin="round"
+            android:pathData="M49,37Q65,47 62,58Q60,63 37,61" />
+    </group>
+</vector>
