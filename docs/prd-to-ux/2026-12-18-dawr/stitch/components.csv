@@ -1,0 +1,187 @@
+component,study,session,status,evidence_or_blocker
+D01.01,Welcome walkthrough,04,verified,Launch Turn to Welcome EN/AR. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR).
+D01.02,Role chooser,04,verified,Role Open to Role Customer EN/AR. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR).
+D01.03,Role commitment notice,04,verified,Role Customer EN/AR permanence notice. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR).
+D01.04,Sign-in methods,04,verified,Sign In and Register Ready EN/AR. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR). Black Continue with Google with leading G per locale.
+D01.05,Email validation,04,verified,Register Invalid and Reset Invalid EN/AR. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR).
+D01.06,Password length guide,04,verified,Register Ready and Register Invalid EN/AR. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR).
+D01.07,Display name counter,04,verified,Name Missing and Name Ready EN/AR. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR).
+D01.08,OAuth recovery,04,verified,"Google Failed, Google Declined and Google Canceled EN/AR. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR). Retry Google stays coral; Declined and Canceled keep the black Google button."
+D01.09,Password recovery,04,verified,Reset Empty through Reset Inbox including Reset Offline EN/AR. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR). Inbox wording stays neutral.
+D01.10,Session routing,04,verified,Session Check and Session Error EN/AR. Saved role on Role Open. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR).
+D01.11,Privacy link,04,verified,Welcome to Privacy EN/AR with full policy action. Verified 2026-12-20 in Chrome renders at 390×884 (EN/AR).
+D02.01,Impact summary,17,verified,Account Ready node_14561678867183431518|node_5260400132383184420. Waiting and Called turns listed separately from ongoing service.
+D02.02,Ownership blockers,17,verified,Account Owner node_3476343844181952468|node_18418203934037896450. Ownership blocks account deletion.
+D02.03,Organization safeguards,17,verified,Closure Final|Venue Draining node_14795978419648396657|node_222511403440138505|node_12850724446344052275|node_4905465046461865271. Closure checks and Staff impact.
+D02.04,Recent login checkpoint,17,verified,Account Login|Venue Login node_12745431026294107073|node_1593480822289296112|node_15344639090987397352|node_11571936902426608575. Fresh sign-in before confirmation.
+D02.05,Typed confirmation,17,verified,Account Blank|Account Ready node_15955775410654526738|node_6450159696876583443|node_14561678867183431518|node_5260400132383184420. Blank locked field and exact uppercase DELETE.
+D02.06,Staff exit notice,17,verified,Staff Exit node_8735744425796800136|node_5751100484186486778. Membership and desk access end while the venue remains active.
+D02.07,Erasure receipt,17,verified,Account Receipt node_16449986809646960799|node_998138765386467779. Signed-out Welcome with the erasure window and anonymized history.
+D03.01,Provider entry,09,verified,Provider Entry EN/AR separates Admin creation and Staff invitations.
+D03.02,Setup tracker,09,verified,"First Queue EN/AR marks venue complete and Queue current before QR, poster and Staff."
+D03.03,Bilingual venue editor,09,verified,Venue Ready and Venue Edit EN/AR isolate RTL and LTR fields with separate counts.
+D03.04,Category picker,09,verified,Venue Category EN/AR shows all five choices with Clinic checked.
+D03.05,Membership recovery,09,verified,Membership Error EN/AR retries lookup. Venue Uncertain checks membership before another creation attempt.
+D03.06,First Queue prompt,09,verified,First Queue EN/AR confirms Admin access with a direct creation action.
+D03.07,Profile change summary,09,verified,Venue Summary EN/AR compares Nile Clinic to New Nile Clinic and identifies unchanged values.
+D04.01,Staff directory,10,verified,Team Roster EN/AR.
+D04.02,Staff capacity,10,verified,Team Full EN/AR.
+D04.03,Queue assignment,10,verified,Team Assign EN/AR.
+D04.04,Invite channel,10,verified,Invite Empty EN/AR.
+D04.05,Optional invite email,10,verified,Invite Invalid EN/AR.
+D04.06,Shareable invite,10,verified,Invite Issued EN/AR.
+D04.07,Delivery fallback,10,verified,Invite Fallback EN/AR.
+D04.08,Pending invites,10,verified,Team Revoke EN/AR.
+D04.09,Invite redemption,10,verified,Redeem Ready EN/AR.
+D04.10,Wrong role recovery,10,verified,Invite Guard EN/AR.
+D04.11,Remove member,10,verified,Team Remove EN/AR.
+D04.12,Access revoked,10,verified,Membership Removed EN/AR.
+D05.01,Queue directory,11,verified,"Queue Directory EN/AR pairs each name with status, settings, codes and archive eligibility."
+D05.02,Active Queue limit,11,verified,"Queue Empty, Directory and Full EN/AR show zero, two and five of five slots."
+D05.03,Bilingual Queue name,11,verified,"Queue New, Rules and Invalid EN/AR require at least one name and 2–60 characters per filled language."
+D05.04,Prefix & Ticket preview,11,verified,Queue New and Rules EN/AR preview A-001 and LAB-001 in LTR. Invalid identifies Reception as owner of A.
+D05.05,Prefix lock,11,verified,"Queue Open, Paused and Draining EN/AR lock A. Closed Lab in Queue Rules allows LAB."
+D05.06,Default service duration,11,verified,Queue Rules and Invalid EN/AR show service duration 1–120 minutes and reject 121.
+D05.07,Approach threshold,11,verified,Queue Rules and Invalid EN/AR show 1–10 people ahead and reject zero.
+D05.08,Grace setting,11,verified,Queue Rules and Invalid EN/AR show grace of 1–10 minutes and reject 11.
+D05.09,Capacity editor,11,verified,"Queue New, Rules, Invalid and Impact EN/AR show Unlimited, 10–500, rejection of 9 and a reduction below the current count."
+D05.10,Rule change warning,11,verified,"Queue Impact EN/AR names Reception before immediate service, alert, grace and capacity changes. Apply or cancel."
+D05.11,Archive gate,11,verified,"Queue Directory, Archive, Race, Updated and Archived EN/AR show eligibility, confirmation by name, reopening conflict and read-only outcome."
+D06.01,Code display,12,verified,Codes Ready EN/AR keep the SAMPLE QR and K7 DM 3A together under Reception.
+D06.02,Code reading aid,12,verified,"Codes Ready EN/AR read K · 7 · D · M · 3 · A aloud and state the excluded 0, O, 1, I and L."
+D06.03,Raw image save,12,verified,Codes Ready → Codes Saved EN/AR save Reception-QR.png to Pictures › Dawr for Admins only.
+D06.04,File access recovery,12,verified,Save Failed and Save Denied EN/AR retry or choose another location without rotating codes.
+D06.05,Rotation warning,12,verified,"Replace Warning EN/AR name K7DM3A, keep issued Tickets and pair red Replace with Keep current codes."
+D06.06,Code replacement,12,verified,Codes Replaced EN/AR show N8T3Q6 only after confirmation. Replace Uncertain hides codes until checked.
+D06.07,Inactive poster notice,12,verified,"Codes Archived EN/AR grey the Lab SAMPLE QR, strike H4W7QT and remove export actions."
+D07.01,Bilingual print proof,12,verified,"Poster Proof, Long and One Name EN/AR show bilingual names, SAMPLE QR, both instructions and the code."
+D07.02,Export format,12,verified,Poster Proof EN/AR offer Image (PNG) or PDF (A4) with PDF selected.
+D07.03,Destination chooser,12,verified,"Poster Destination EN/AR use a generic sheet for Downloads, folder, print and another app."
+D07.04,Local export progress,12,verified,"Poster Loading EN/AR prepare the proof on device with format, save and share locked."
+D07.05,Canceled share recovery,12,verified,Share Canceled EN/AR keep the proof and state nothing was saved or sent.
+D07.06,Poster access guard,12,verified,"Poster Access, Poster Staff and Poster Empty EN/AR limit export to assigned Queues with a verified pair. SR-02 repaired pre-Session 20: Staff Assigned node_9298783534872535449|node_8688730576315259598 adds Share / save poster without Save QR image or Replace codes."
+D08.01,Join method switch,06,verified,Scan and code tabs mirror. Invalid O retained with all six exclusions and preview disabled. node_1298547734791532960|node_6998704763886374068|node_13774374267207683799|node_9937377763408773032|node_3102928402046943719|node_7085680065837345346
+D08.02,Camera rationale,06,verified,"Permission, startup and denial keep manual entry available. node_11256968881102752690|node_11890569619462247|node_17253442740004567826|node_2149119019423362934|node_13615649479580464324|node_2247630551276713682"
+D08.03,Invalid scan recovery,06,verified,"Check desk sign, rescan or enter code. node_13142855822357955333|node_9767586688270125549"
+D08.04,External scan fallback,06,verified,Both scripts share one static installation guide. node_17164131337273846533
+D08.05,Join confirmation,06,verified,"Explicit decision, pending lock and confirmed pass 22 px below settled Waiting. node_17006059012863090214|node_1135439978188018953|node_15514729013837291267|node_17300868991054655300|node_15830513411658185464|node_14842288397227127348|node_4191811115442576577|node_5814591633340425261"
+D08.06,Availability explanation,06,verified,Separate restrictions and recheck after change. node_712380170218571045|node_479957429135105414|node_1292705892249485857|node_10043183351099867153|node_8047027674260658331|node_17965602956716353413|node_17273698272749348434|node_14103331854479327694|node_5934256381151335167|node_15739584456756021601|node_9552978726067856860|node_15164284526316393278
+D08.07,Duplicate Ticket shortcut,06,verified,Open existing A-014 without joining again. node_1135439978188018085|node_7795149789955515446
+D08.08,Active Ticket limit,06,verified,3/3 active tickets directs the customer to their visits without canceling one. node_15547374930012790470|node_242858134142437566
+D08.09,Uncertain join recovery,06,verified,View active tickets before considering retry. node_2795899394069922520|node_18073186424296177256
+D09.01,Empty Home prompt,02,verified,Home Empty node_1640517841571688098 / node_2220502439735518151 offers scanning and code entry without sample visits.
+D09.02,Active Ticket switcher,02,verified,Home Limit node_8453018291383060771 / node_10241910600634615869 shows all three passes and both calls. Navigation is visual only.
+D09.03,Paper Pass details,02,verified,R-09 Waiting EN node_4191811115442576577 and AR node_5814591633340425261. Venue and Queue above A-014 with position below and mirrored metrics beneath perforation.
+D09.04,Ticket status trail,02,verified,"Serving node_8799825785321872586 / node_2976595678160483382. Waiting, Called and Serving with current stage emphasized and Leave locked."
+D09.05,Queue status ribbon,02,verified,"Open on Waiting, Paused node_1016135417622783842 / node_7900995858443336517, Draining node_17406213221224415969 / node_2176643421255935067, Closed on Canceled node_16504151386886734238 / node_9353993711878118393."
+D09.06,Desk instruction,02,verified,Called node_2142791749922156733 / node_12586848495494339406. Desk direction with a partial 01:30 ring and secondary Leave.
+D09.07,Final status summary,02,verified,Missed and Canceled have separate explanations. Completed eligible node_1865120268435167789 / node_13939943868746879068 offers review. Plain node_2201815031636496393 / node_13464014564958299835 only links to History.
+D09.08,Recalled Ticket return,02,verified,Recalled node_11541739999433037312 / node_8485459892278091045. Called again with a fresh 02:00 ring. No playback tested.
+D09.09,Stale deep link,02,verified,Ticket Unavailable node_3402846700677997559 / node_2591098925551372432 offers Home or History. Account denial uses a separate personal Tickets route.
+D10.01,Leave safeguard,07,verified,Dismiss or keep the place versus explicit cancellation. node_12206599780792917652|node_15507905418048738762|node_1231806768710621136|node_1624911067924908337
+D10.02,Leave eligibility,07,verified,Only the online owner before service can leave. node_4191811115442576577|node_5814591633340425261|node_2142791749922156733|node_12586848495494339406|node_8799825785321872586|node_2976595678160483382|node_3212465095204113840|node_6063836850955478896|node_16340331949145836060|node_17144914645068481346
+D10.03,Cancellation receipt,07,verified,Only confirmed cancellation releases the place. node_10971425299632260683|node_16524528496383981900|node_4736665211777771860|node_16772531610604432032|node_6497505035943276813|node_15280124672287577127
+D10.04,Rejoin cooldown,07,verified,05:00 for Cairo University. Independent Nile Clinic example has 03:42 left. node_6497505035943276813|node_15280124672287577127|node_5934256381151335167|node_15739584456756021601
+D10.05,Service started race,07,verified,Replace cancellation with return to Serving. No cooldown. node_2031041932451182730|node_9240632493411150337|node_8799825785321872586|node_2976595678160483382
+D11.01,Eligibility hint,13,verified,Walk-in Empty EN/AR green Open · 5 waiting · no capacity limit line; Walk-in Full amber 20 of 20 block.
+D11.02,Optional label,13,verified,Walk-in Empty 0/40 optional field; Walk-in Issuing EN 25/40 and AR 18/40 locked label.
+D11.03,Walk-in badge,13,verified,"Grey Walk-in badge with person icon in Desk Called and Walk-in Added rows A-015, A-018, A-020."
+D11.04,Shared numbering proof,13,verified,"Walk-in Added EN/AR: A-015 walk-in, A-016 app ... A-020 walk-in in one A sequence and one line."
+D11.05,Repeat tap protection,13,verified,Walk-in Issuing disabled spinner and Cancel; Walk-in Uncertain Check the line before Issue re-enables.
+D11.06,Long Ticket number,13,verified,Walk-in Long EN/AR A-1000 unbroken with read-aloud aid; A-998 to A-1000 tabular rows.
+D12.01,Assigned Queue switcher,13,verified,Reception ▾ switcher with Open chip in every desk header (Desk Called EN/AR); Closed chip in Midnight Closed.
+D12.02,Empty desk,13,verified,"Desk Empty EN/AR free slot, empty line, disabled Call Next, enabled Add walk-in."
+D12.03,Primary action dock,13,verified,Fixed dock: Desk Called Start Serving/Mark absent/locked Call Next → Desk Serving Complete → Desk Ready Call Next.
+D12.04,Active visitor panel,13,verified,"Desk Called/Serving active card: status chip, coral A-014, Ali, App ticket, ring or stopwatch."
+D12.05,Service stopwatch,13,verified,Desk Serving 04:12 Service time; Service Reminder 31:04; Service Restoring skeleton.
+D12.06,Manual absence action,13,verified,Desk Called separate outlined Mark absent → Absent Confirm red-outline sheet with Keep waiting.
+D12.07,Grace expiry,13,verified,"Desk Missed amber grace-expired banner, View Missed (3), deliberate Call Next."
+D12.08,Concurrent action alert,13,verified,Desk Changed (another operator) and Desk Left (Customer left) amber Updated banners with refreshed slot.
+D12.09,Daily desk totals,13,verified,"Today Waiting/Served/Missed/Walk-ins row on all desk screens; Desk Ready served 12→13, Walk-in Added 4 walk-ins. Session 19 FLOWS.md SR-03: converge with Session 15 Daily Desk (Canceled replaces Walk-ins in Today strip while keeping row badges)."
+D13.01,Long service reminder,13,verified,Service Reminder EN/AR nonblocking amber banner at 31:04.
+D13.02,Reminder action,13,verified,Service Reminder keeps coral Complete in the unchanged dock position.
+D13.03,Auto-close reason,13,verified,Auto Closed reason 4-hour limit vs Midnight Closed reason still serving at 12:00 AM Cairo.
+D13.04,Auto-close receipt,13,verified,"Auto Closed and Midnight Closed receipts: times, excluded from estimates, Customer sees Completed."
+D13.05,Stale completion guard,13,verified,Closed Elsewhere removes obsolete Complete after automatic closure and restores Call Next.
+D14.01,Open session prompt,14,verified,Session Closed EN/AR to Start Confirm EN/AR: new session opens intake and restarts at A-001.
+D14.02,Pause and resume,14,verified,"Pause Confirm to Session Paused (Resume intake) to Session Open; places, A-020 and service kept."
+D14.03,Affected counts,14,verified,"Aligned Waiting/Called/Serving counts in Pause Confirm (5/0/0), Close Empty (0/0/0), Close Choice (2/1/0) and Close Loading skeletons."
+D14.04,Serving blocker,14,verified,Close Blocked EN/AR: Serving A-031 blocks Cancel remaining; Back to A-031 and Finish remaining instead.
+D14.05,Drain progress,14,verified,"Drain Progress EN/AR: Draining chip, 2 left counts, intake stopped, closes by itself, never called Closed."
+D14.06,Cancel receipt,14,verified,"Cancel Confirm to Cancel Receipt EN/AR: 3 canceled, 2 app alerts, walk-in told at the desk."
+D14.07,Cairo day reset,14,verified,Day Reset EN/AR summary with Midnight Closed reuse; Recall Expired shows misses locked after reset.
+D14.08,Remote status conflict,14,verified,"Session Conflict EN/AR: remote Admin pause, tap not sent, refresh before any transition, no replay."
+D15.01,Missed list filter,14,verified,"Waiting | Missed segmented tabs in Missed List, Empty, Loading, Busy, Paused and Conflict."
+D15.02,Empty missed list,14,verified,Missed Empty EN/AR with Missed 0 and no recall control.
+D15.03,Recall eligibility,14,verified,"Recall enabled only with a free desk in Missed List; disabled with reasons in Recall Busy, Recall Paused, Recall Conflict, Recall Expired and Missed Loading."
+D15.04,Recall action,14,verified,"Missed List Recall to Recall Done: Called with fresh 03:00 grace, app alert and Start Serving."
+D15.05,Recall conflict,14,verified,"Recall Conflict EN/AR: another visitor called first, nothing sent, Go to A-015."
+D15.06,Recall count update,14,verified,Recall Done EN/AR: Missed count 3 to 2 highlighted with confirmation line.
+D16.01,Pre-join estimate,03,verified,Preview Open node_17382311309014382559 / node_4226087532165673852. Two waiting plus one at desk. About nine minutes if joining. No issued number.
+D16.02,People ahead explanation,03,verified,Estimate Info node_4221870705761404848 / node_8407723221802019914. Two waiting plus one at the desk. Three minutes each from up to 20 recent visits.
+D16.03,Forecast example,03,verified,Waiting node_4191811115442576577 / node_5814591633340425261. Position 4 with 3 ahead and about 9 minutes.
+D16.04,Estimate explanation,03,verified,Estimate Info node_4221870705761404848 / node_8407723221802019914. Two waiting plus one at the desk. Three minutes each from up to 20 recent visits.
+D16.05,Next up transition,03,verified,Next Up node_16966688223353157223 / node_15783800550158994056. Position 1 with nobody ahead. Wait for the call without a grace timer.
+D16.06,Suspended estimate,03,verified,Paused node_1016135417622783842 / node_7900995858443336517. Place held at position 4 without minutes.
+D17.01,Permission explainer,03,verified,Alerts Intro node_10822087514642517018 / node_6314879080191557405. Approach and call benefits before requesting access. Not now remains available.
+D17.02,Denied permission helper,03,verified,Alerts Denied node_2574006840902889508 / node_8638656303528511714. Foreground only. Home remains primary and device settings optional.
+D17.03,Approaching alert,03,verified,Approach node_11549119925659151975 / node_9772140595028706257. Two ahead with Get ready and six-minute estimate.
+D17.04,Call notification,03,verified,Call Start|Call End|Recall Start|Recall End node_9464504036040925364|node_7611018851904772614|node_2235075925142909094|node_12515056696739549791 / node_12615550577114793450|node_10855196709658225821|node_18431643775924699003|node_10693319662741507260. Ringing status bell at 02:00 settles at 01:59 on each call. Static frames only.
+D17.05,Disruption alerts,03,verified,Alert Missed|Alert Paused|Alert Canceled node_17045693343410415519|node_3725768086237122447|node_1586883856084004036 / node_1467983311260773004|node_17265747384666196377|node_17453997416013019422. Missed and venue cancellation return Home. Pause holds the estimate and saves position. No call timer.
+D17.06,Notification destination,03,verified,Ticket Loading|Delayed Call node_1722255548528111555|node_17273439242184118054 / node_6336530609842548483|node_10092532219111602248. Check Ticket and Queue before displaying remaining grace. Static destination only.
+D17.07,Foreground alert stack,03,verified,Alert Stack node_15584826494716567335 / node_11277339076127442002. Two A-014 calls distinguishable by venue and Queue with separate pass actions.
+D18.01,First load offline,16,verified,Visit Offline and Desk Offline show first sync without fabricated results.
+D18.02,Last synced label,16,verified,Visit Saved and Desk Saved distinguish snapshot times from live values.
+D18.03,Mutation lock,16,verified,Visit Saved and Desk Saved lock changes across both roles.
+D18.04,Reconnection progress,16,verified,Visit Checking and Desk Checking keep status visible while revalidating.
+D18.05,Uncertain command reconciliation,16,verified,Desk Checking → Desk Failed → Desk Replaced checks the previous completion without resending.
+D18.06,Expired timer offline,16,verified,Offline Zero EN/AR (R-09) separates last sync from 00:00 and requires a live result.
+D18.07,Revoked access on return,16,verified,Desk Revoked removes venue data. Visit Expired requires sign-in.
+D19.01,Date segments,15,verified,"Today on Report Error, Last 7 Days on Report Hours and Last 30 Days on Report Archive, EN/AR."
+D19.02,Queue scope,15,verified,Report Scope EN/AR offers All Queues and named active and archived choices.
+D19.03,Served count breakdown,15,verified,Report Math EN/AR shows 120 manual plus 6 automatic closures.
+D19.04,Wait and service pair,15,verified,Report Math EN/AR shows 8 min across all served and 4 min for valid manual service.
+D19.05,Completion formula,15,verified,Report Math EN/AR excludes automatic closures. 120 of 125 eligible outcomes gives 96%.
+D19.06,Missed breakdown,15,verified,Report Math EN/AR shows 3 of 125 missed (2.4%).
+D19.07,Queue comparison,15,verified,"Report Compare EN/AR shows 84 and 42 served, waits 7 and 10 min, completion 95.2% and 97.6%."
+D19.08,Archived Queue label,15,verified,Report Archive EN/AR labels Pharmacy as history only and hides operations.
+D19.09,Empty and unavailable metrics,15,verified,Report Empty vs Report Archive EN/AR distinguishes no activity from unavailable rates.
+D19.10,Staff scope guard,15,verified,Daily Guard EN/AR preserves only the assigned desk. Desk Access hides records after removal.
+D20.01,History introduction,07,verified,"First scan, loading, retry and sign-in are distinct. node_286993517344873893|node_15155352995350614112|node_2255456638367860890|node_2031041932451184422|node_14062221600918374107|node_12834713259683274080|node_6929429018999086215|node_10971090521614308859"
+D20.02,Date grouping,07,verified,Newest first by date within the last 12 months. node_189925759429148514|node_949624063529700251|node_10856866721564374943|node_6652352664324233576
+D20.03,Visit details,07,verified,Nile Clinic A-014 at 11:40 waited eight minutes. node_189925759429148514|node_949624063529700251|node_17489252332547324414|node_9671921271461774329
+D20.04,Outcome labels,07,verified,"Completed, Missed and Canceled labels. No internal closure reason. node_189925759429148514|node_949624063529700251|node_10856866721564374943|node_6652352664324233576"
+D20.05,Review eligibility,07,verified,"Eligible until next day 11:40, reviewed C-002, expired D-021 and automatic B-010 without review. node_189925759429148514|node_949624063529700251|node_17489252332547324414|node_9671921271461774329|node_10856866721564374943|node_6652352664324233576"
+D20.06,Recall routing,07,verified,Cairo A-014 leaves finalized visits and opens a fresh call. node_189925759429148514|node_949624063529700251|node_7303816612988310196|node_4411130662041910772|node_11541739999433037312|node_8485459892278091045
+D21.01,Completion prompt,08,verified,Private review offered on eligible completion and History only. Automatic closure leaves History as the sole action. node_1865120268435167789|node_13939943868746879068|node_2201815031636496393|node_13464014564958299835|node_17489252332547324414|node_9671921271461774329
+D21.02,Optional comment,08,verified,"Optional comment, 300-character limit and filled versus outlined stars. node_10218321127588695459|node_5861319703733410331|node_11129904803889849471|node_10218321127588693535"
+D21.03,Review window,08,verified,24 hours from completion until 19 Dec at 11:40. No action after expiry. node_17489252332547324414|node_9671921271461774329|node_11129904803889849471|node_10218321127588693535|node_4489388602592533982|node_3748249051319390723
+D21.04,Submission safeguard,08,verified,"Inline validation, pending lock and manual status check before retry. node_10189106665238519995|node_8739081785651189687|node_10453461694880929427|node_3874481048687805169|node_2383942688848454638|node_15406832348635697722"
+D21.05,Duplicate prevention,08,verified,Pending send locks input. Confirmed status replaces the form and Reviewed replaces the History action. node_10453461694880929427|node_3874481048687805169|node_7538099095877722527|node_13394951768213281050|node_189925759429148514|node_949624063529700251
+D21.06,Admin review entry,08,verified,"Queue, time and Ticket with gold stars and numeric rating. No customer identity. node_8950962010371505871|node_7682012926930352159|node_146570310249306100|node_17068464413334839460 SR-01 repaired pre-Session 20: Feedback Inbox has the Admin header and 4-tab bar with Reviews selected; AR dates read ديسمبر."
+D21.07,Rating selector filter,08,verified,All ratings or one through five stars. Four selected with Reception. node_913084175634494583|node_5463390477269945575|node_10108290643804108702|node_11059271347380625471
+D21.08,Review Queue filter,08,verified,"All queues, Reception or Lab. Selected Queue remains visible alongside rating. node_12838199522001017261|node_14095368604506511144|node_10108290643804108702|node_11059271347380625471"
+D21.09,No matching feedback,08,verified,Clear filters for no matches. Separate first-use guidance. node_8443507226022499970|node_17556807253462751616|node_2887033414134252934|node_9797289794945271270
+D22.01,First launch language,05,verified,Welcome EN and AR show the device choice before registration.
+D22.02,Language switch preview,05,verified,Settings Saved EN → Applying AR → Saved AR retains A-014. Reverse via Applying EN.
+D22.03,Mixed-direction identifiers,05,verified,Large Visit EN/AR keep B-027 and K7M4Q9 LTR beside mixed scripts.
+D22.04,Date and time formatting,05,verified,Settings Saved EN/AR localize 18 December 2026 at 2:15 PM.
+D22.05,Missing name fallback,05,verified,Large Visit EN/AR retain the supplied Arabic venue and English Queue without invented translations.
+D22.06,Navigation mirroring,05,verified,Settings Saved EN/AR mirror back and Privacy chevrons and pass alignment.
+D22.07,Notification language,05,verified,Settings Saved EN/AR show Two people ahead and أمامك شخصان beside the bell. Preview only.
+D22.08,Large type reflow,05,verified,Large Visit EN/AR wrap both names across two lines at enlarged type with View ticket clear.
+DS.01,Role navigation,18,verified,"Home Active node_369432689314438465|node_14520944573501585135 and Focus Home node_5853404889512732711|node_9901263647025943832. Three labeled destinations with coral marker, filled icon and aria-current; mirrored in RTL; selection visible without color. Align Profile/حسابي wording. Session 19 FLOWS.md SR-05: align Customer Profile tab with Settings Saved bottom navigation."
+DS.02,Provider navigation,18,verified,Admin Overview node_14077013753726778597|node_4142601732616290013 four labeled Admin tabs; Report Error AR node_9000427018229087692 Analytics selected; Staff Desk Ready node_8050497790398384345|node_16074598557847992605 uses Queue switcher and labeled Settings with no Admin tabs. Overview/الرئيسية wording differs. Focus Desk node_138737086072333455|node_9445167671744828659. Feedback Inbox node_8950962010371505871|node_7682012926930352159 now shows the 4-tab bar with Reviews selected (SR-01 repaired). SR-04 Admin Back path on Live Queue stays a Flutter item.
+DS.03,Account settings menu,18,verified,"Settings Saved node_9968741232073033938|node_9054685805064123550: language radiogroup, Privacy, Sign out and separated red Delete account. Session 18 in-place fix: unselected radio #DDDDDD→#606060 and 48dp back button. Session 19 FLOWS.md SR-05: omit Customer A-014 preview for Providers and expose Admin Delete organization."
+DS.04,Content skeleton,18,verified,"Home Loading node_17703187771651072274|node_11004370766390945966, Codes Loading and Close Loading: aria-busy label, no placeholder numbers. Pulse animation needs a reduced-motion static variant in Flutter."
+DS.05,Inline retry,18,verified,Report Error node_1496752697941325891|node_9000427018229087692 role=alert in place with filters kept; Provider Home Error and Settings Retry. 32–36px filter tabs need padded 48dp hit areas in Flutter.
+DS.06,Signed-out recovery,18,verified,"Visit Expired node_2313716916382851667|node_2662608596517979491 and Account Receipt: no navigation or records, single Sign in action."
+DS.07,Permission boundary,18,verified,"Desk Access node_9404085689156220838|node_4633673326666831795, Report Access and Venue Denied withhold records and offer one route out."
+DS.08,Pending action lock,18,verified,"Walk-in Issuing node_17535627111811309744|node_9545146226057743008 and Account Pending node_6056195687746634790|node_9525713793612685582 lock field, submit and cancel with a progress label; no replay. Sign Pending node_10450263125925045038|node_9550403971452214328 now verified with email and Google both locked."
+DS.09,Status with icon and text,18,verified,"Live Ticket Waiting, Admin Overview, Desk Ready and Dark Desk pair every status with icon and localized word. Light pairs 6.2–6.9:1; dark pairs #7FD8A8/#FFC266/#FF8A95 8.3–9.3:1."
+DS.10,Gesture-safe action footer,18,verified,Large Desk node_13602149790862506214|node_1960927505936590104 pins Start serving and separate Mark absent with 16dp clearance and scroll padding; Desk Ready keeps the dock fixed above changing rows. Device insets untested.
+DS.11,Empty state guidance,18,verified,"Home Empty node_1640517841571688098|node_2220502439735518151, Report Empty and Missed Empty give guidance and one valid action without sample records."
+DS.12,Long content expansion,18,verified,Feedback Expanded node_146570310249306100|node_17068464413334839460 Show less with lang=ar comment; Large Visit and Poster Long wrap; Large Desk wraps the long walk-in label. Standard desk rows still truncate (Flutter: two lines plus full TalkBack label).
+DS.13,Reduced motion,18,verified,"Static end states only: Welcome after Launch Turn (M1), Scan Found (M2), Waiting after Reveal Start (M3), Called/Call End (M4), Completed Plain and Desk Ready (M5). Exports lack motion-reduce variants; playback untested. Session 19 FLOWS.md maps M1-M5 and C1-C8 triggers, settled end states and reduced-motion alternatives; prototype and playback remain untested."
+DS.14,Dark surface preview,18,verified,"Dark Ticket node_13814367630991281617|node_4120688640140126550 and Dark Desk node_2547888382215798231|node_2848917753358758795 on #121212 with outlined #222222 pass and AA dark status pairs. Session 18 fix: neutral Waiting, coral Called, 48dp controls, separated Mark absent. Session 20 synced dark status pairs and #606060/#767676 interactive boundaries into DESIGN.md and live node_1575235497603977428. Other states light-only."
+DS.15,Accessible status text,18,verified,"role=status ribbons, role=alert errors, aria-live loading, Large Called labeled progressbar node_17269301642373852843|node_14783440627738124284. Standard grace ring label sits on a role-less div; needs Flutter Semantics."
