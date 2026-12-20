@@ -487,7 +487,7 @@ describe("EV-02 Cairo midnight reset, DST, 400/401 batches, and reopened session
     const midnight = new Date("2026-12-17T22:00:00Z"); // 2026-12-18 00:00 EET
     const joinedAt = new Date("2026-12-17T20:00:00Z");
 
-    // 400-ticket exact boundary
+    // 400-ticket exact single-batch boundary
     const q400 = await seedQueueWithProjection({ status: "open", sessionId: uid("ses400") });
     await seedManyTicketsBatch(400, {
       orgId: q400.orgId,
@@ -497,8 +497,20 @@ describe("EV-02 Cairo midnight reset, DST, 400/401 batches, and reopened session
       statsDateCairo: "2026-12-17",
     });
     const stats400Ref = track(db.doc(`dailyQueueStats/${q400.queueId}_2026-12-17`));
+    const q400Alerts: QueueClosedCanceledAlertEvent[] = [];
 
-    // 401-ticket interrupted reset + reopen protection
+    const summary400 = await executeHourlyMaintenanceSweep({
+      db,
+      now: () => midnight,
+      sendCanceledAlert: (event) => {
+        q400Alerts.push(event);
+      },
+    });
+    expect(summary400.midnightCanceledTickets).toBe(400);
+    expect((await stats400Ref.get()).get("canceledCount")).toBe(400);
+    expect(q400Alerts).toHaveLength(400);
+
+    // 401-ticket interrupted reset + reopen protection (single open Queue so order is deterministic)
     const oldSession = uid("ses401_old");
     const q401 = await seedQueueWithProjection({ status: "open", sessionId: oldSession });
     await seedManyTicketsBatch(401, {
@@ -510,16 +522,14 @@ describe("EV-02 Cairo midnight reset, DST, 400/401 batches, and reopened session
     });
     const stats401Ref = track(db.doc(`dailyQueueStats/${q401.queueId}_2026-12-17`));
 
-    // Wrap runTransaction to simulate interruption right before batch #2 of q401
-    let q401BatchAttempts = 0;
+    // Wrap runTransaction to interrupt right after q401 batch 1 commits (tx 1 = gate, tx 2 = batch 1).
+    const q401Alerts: QueueClosedCanceledAlertEvent[] = [];
     const realRunTx = db.runTransaction.bind(db);
     const interruptingDb = new Proxy(db, {
       get(target, prop, receiver) {
         if (prop === "runTransaction") {
           return async <T>(fn: (tx: FirebaseFirestore.Transaction) => Promise<T>): Promise<T> => {
-            q401BatchAttempts += 1;
-            // Let both gate transactions (1,2), q400 batch (3), and q401 batch 1 (4) commit; fail attempt 5.
-            if (q401BatchAttempts === 5) {
+            if (q401Alerts.length === 400) {
               throw new Error("Simulated interruption on batch 2 for secret@example.com");
             }
             return realRunTx(fn);
@@ -529,7 +539,6 @@ describe("EV-02 Cairo midnight reset, DST, 400/401 batches, and reopened session
       },
     }) as Firestore;
 
-    const alerts: QueueClosedCanceledAlertEvent[] = [];
     const logs: StructuredLogEntry[] = [];
     const logger = createStructuredLogger({
       component: "maintenance-test",
@@ -542,16 +551,15 @@ describe("EV-02 Cairo midnight reset, DST, 400/401 batches, and reopened session
         logger,
         now: () => midnight,
         sendCanceledAlert: (event) => {
-          alerts.push(event);
+          q401Alerts.push(event);
         },
       }),
     ).rejects.toThrow(/Simulated interruption/);
 
     // Log scrubbed PII
     expect(JSON.stringify(logs)).not.toContain("secret@example.com");
-    expect((await stats400Ref.get()).get("canceledCount")).toBe(400);
     expect((await stats401Ref.get()).get("canceledCount")).toBe(400);
-    expect(alerts).toHaveLength(800);
+    expect(q401Alerts).toHaveLength(400);
 
     // Staff reopens q401 with a brand-new session BEFORE the interrupted sweep replays!
     const reopenedSession = uid("ses401_new");
@@ -604,7 +612,7 @@ describe("EV-02 Cairo midnight reset, DST, 400/401 batches, and reopened session
       db,
       now: () => new Date(midnight.getTime() + 10 * 60_000),
       sendCanceledAlert: (event) => {
-        alerts.push(event);
+        q401Alerts.push(event);
       },
     });
 
@@ -612,7 +620,7 @@ describe("EV-02 Cairo midnight reset, DST, 400/401 batches, and reopened session
     expect(replay.midnightCanceledTickets).toBe(1);
     expect(replay.midnightResetQueues).toBe(0);
     expect((await stats401Ref.get()).get("canceledCount")).toBe(401);
-    expect(alerts).toHaveLength(801);
+    expect(q401Alerts).toHaveLength(401);
 
     // Reopened session completely protected!
     expect((await q401.queueRef.get()).get("status")).toBe("open");
