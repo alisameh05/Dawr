@@ -202,7 +202,7 @@ async function seedQueue(params: {
   });
   if (params.fallbackCode !== undefined) {
     await db.doc(`queueCodes/${params.fallbackCode}`).set({
-      code: params.fallbackCode,
+      fallbackCode: params.fallbackCode,
       queueId: params.queueId,
       orgId: params.orgId,
       createdAt: NOW_TS,
@@ -360,9 +360,15 @@ describe("API-03 + Notification Dispatcher EV-03 emulator integration", () => {
     expect(serializedLogs).not.toContain("English Crossing");
     const dispatchedLatencies = logs
       .filter((e) => e.event === "queue_alert_dispatched")
-      .map((e) => Number(e.context["latencyMs"]));
+      .map((e) => Number(e.context["latencyMs"]))
+      .sort((a, b) => a - b);
     expect(dispatchedLatencies).toHaveLength(2);
-    expect(Math.max(...dispatchedLatencies)).toBeLessThan(5_000);
+    const p95Index = Math.max(0, Math.ceil(dispatchedLatencies.length * 0.95) - 1);
+    const p95LatencyMs = dispatchedLatencies[p95Index]!;
+    console.info(
+      `[NFR-04 emulator+fake-FCM only, not device delivery] count=${dispatchedLatencies.length} p95LatencyMs=${p95LatencyMs} maxLatencyMs=${dispatchedLatencies[dispatchedLatencies.length - 1]} totalCommandMs=${totalMs}`,
+    );
+    expect(p95LatencyMs).toBeLessThan(5_000);
   });
 
   it("excludes Walk-ins, skips missing tokens, and keeps API-03 committed when tokens are stale or FCM fails", async () => {

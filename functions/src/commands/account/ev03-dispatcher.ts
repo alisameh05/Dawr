@@ -1,15 +1,14 @@
-import type { Firestore } from "firebase-admin/firestore";
+import type { DocumentSnapshot, Firestore } from "firebase-admin/firestore";
 import {
   dispatchQueueAlerts,
-  type FcmMessagingLike,
   type NotificationBatchResult,
+  type NotificationDispatcherDeps,
   type QueueAlertInput,
 } from "../../integrations";
 import {
   createStructuredLogger,
   LANGUAGES,
   type Language,
-  type StructuredLogger,
 } from "../../shared";
 import type { Ev03ApproachingTurnCandidate } from "./types";
 
@@ -17,23 +16,35 @@ const USERS_COLLECTION = "users";
 const USER_PRIVATE_COLLECTION = "userPrivate";
 const QUEUES_COLLECTION = "queues";
 
-export interface Ev03AlertDispatcherDeps {
+export interface Ev03AlertDispatcherDeps extends NotificationDispatcherDeps {
   readonly db: Firestore;
-  readonly messaging?: FcmMessagingLike;
-  readonly logger?: StructuredLogger;
-  readonly clock?: () => number;
-  readonly generateEventId?: () => string;
+  readonly operation?: string;
 }
 
-function emptyBatchResult(): NotificationBatchResult {
+function emptyBatchResult(failedCount = 0): NotificationBatchResult {
   return {
     results: [],
     sentCount: 0,
     skippedCount: 0,
     staleTokenCount: 0,
-    failedCount: 0,
+    failedCount,
     maxLatencyMs: 0,
   };
+}
+
+function indexExistingDocs(
+  snaps: readonly DocumentSnapshot[],
+): Map<string, Record<string, unknown>> {
+  const byId = new Map<string, Record<string, unknown>>();
+  for (const snap of snaps) {
+    if (snap.exists) {
+      const data = snap.data();
+      if (data !== undefined) {
+        byId.set(snap.id, data);
+      }
+    }
+  }
+  return byId;
 }
 
 function readLanguage(value: unknown): Language {
@@ -55,7 +66,9 @@ function readNullableString(value: unknown): string | null {
 export function createEv03AlertDispatcher(
   deps: Ev03AlertDispatcherDeps,
 ): (candidates: readonly Ev03ApproachingTurnCandidate[]) => Promise<NotificationBatchResult> {
-  const logger = deps.logger ?? createStructuredLogger({ component: "command-api-account" });
+  const { db, operation = "deleteAccount", ...dispatcherDeps } = deps;
+  const logger =
+    dispatcherDeps.logger ?? createStructuredLogger({ component: "command-api-account" });
 
   return async (
     candidates: readonly Ev03ApproachingTurnCandidate[],
@@ -73,57 +86,22 @@ export function createEv03AlertDispatcher(
 
     try {
       const [userSnaps, privateSnaps, queueSnaps] = await Promise.all([
-        deps.db.getAll(...uniqueUids.map((uid) => deps.db.doc(`${USERS_COLLECTION}/${uid}`))),
-        deps.db.getAll(
-          ...uniqueUids.map((uid) => deps.db.doc(`${USER_PRIVATE_COLLECTION}/${uid}`)),
-        ),
-        deps.db.getAll(...uniqueQueueIds.map((qId) => deps.db.doc(`${QUEUES_COLLECTION}/${qId}`))),
+        db.getAll(...uniqueUids.map((uid) => db.doc(`${USERS_COLLECTION}/${uid}`))),
+        db.getAll(...uniqueUids.map((uid) => db.doc(`${USER_PRIVATE_COLLECTION}/${uid}`))),
+        db.getAll(...uniqueQueueIds.map((qId) => db.doc(`${QUEUES_COLLECTION}/${qId}`))),
       ]);
 
-      usersById = new Map();
-      for (const snap of userSnaps) {
-        if (snap.exists) {
-          const data = snap.data();
-          if (data !== undefined) {
-            usersById.set(snap.id, data);
-          }
-        }
-      }
-
-      privateById = new Map();
-      for (const snap of privateSnaps) {
-        if (snap.exists) {
-          const data = snap.data();
-          if (data !== undefined) {
-            privateById.set(snap.id, data);
-          }
-        }
-      }
-
-      queuesById = new Map();
-      for (const snap of queueSnaps) {
-        if (snap.exists) {
-          const data = snap.data();
-          if (data !== undefined) {
-            queuesById.set(snap.id, data);
-          }
-        }
-      }
+      usersById = indexExistingDocs(userSnaps);
+      privateById = indexExistingDocs(privateSnaps);
+      queuesById = indexExistingDocs(queueSnaps);
     } catch {
       logger.warn("queue_alert_recipient_lookup_failed", {
-        operation: "deleteAccount",
+        operation,
         eventType: "turn_approaching",
         count: candidates.length,
         reason: "recipient_lookup_error",
       });
-      return {
-        results: [],
-        sentCount: 0,
-        skippedCount: 0,
-        staleTokenCount: 0,
-        failedCount: candidates.length,
-        maxLatencyMs: 0,
-      };
+      return emptyBatchResult(candidates.length);
     }
 
     const alerts: QueueAlertInput[] = [];
@@ -134,7 +112,6 @@ export function createEv03AlertDispatcher(
           eventType: "turn_approaching",
           queueId: candidate.queueId,
           ticketId: candidate.ticketId,
-          status: "skipped_missing_token",
           reason: "recipient_account_missing",
         });
         continue;
@@ -162,10 +139,8 @@ export function createEv03AlertDispatcher(
 
     const skippedMissingAccountCount = candidates.length - alerts.length;
     const dispatched = await dispatchQueueAlerts(alerts, {
-      ...(deps.messaging !== undefined ? { messaging: deps.messaging } : {}),
+      ...dispatcherDeps,
       logger,
-      ...(deps.clock !== undefined ? { clock: deps.clock } : {}),
-      ...(deps.generateEventId !== undefined ? { generateEventId: deps.generateEventId } : {}),
     });
 
     if (skippedMissingAccountCount === 0) {

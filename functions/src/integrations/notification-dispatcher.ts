@@ -3,6 +3,7 @@ import { getMessaging } from "firebase-admin/messaging";
 import {
   createStructuredLogger,
   isLowercaseUuidV4,
+  toIsoUtcString,
   type Language,
   type StructuredLogger,
 } from "../shared";
@@ -22,7 +23,7 @@ export type QueueAlertEventType = (typeof QUEUE_ALERT_EVENT_TYPES)[number];
 export const QUEUE_CLOSE_CANCEL_REASONS = ["manual_close", "midnight_reset"] as const;
 export type QueueCloseCancelReason = (typeof QUEUE_CLOSE_CANCEL_REASONS)[number];
 
-const UTC_ISO_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+const UTC_ISO_SECONDS_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const SAFE_FCM_ERROR_CODE_PATTERN = /^messaging\/[a-z0-9-]+$/;
 const STALE_TOKEN_ERROR_CODE = "messaging/registration-token-not-registered";
 
@@ -292,6 +293,14 @@ function truncateCodePoints(value: string, maxLength: number): string {
   return `${codePoints.slice(0, maxLength - 1).join("")}…`;
 }
 
+function isValidUtcIsoSeconds(value: string): boolean {
+  if (!UTC_ISO_SECONDS_PATTERN.test(value)) {
+    return false;
+  }
+  const parsed = new Date(value);
+  return !Number.isNaN(parsed.getTime()) && toIsoUtcString(parsed) === value;
+}
+
 /**
  * Pure builder for localized EV-03–07 FCM HTTP v1 single-device payloads (EXT-02, TR-09, TR-18).
  * Guarantees string-only `data`, `dawr_queue_alerts` channel, high Android priority, and < 4096 UTF-8 bytes.
@@ -314,13 +323,20 @@ export function buildQueueAlertMessage(
 
   let graceExpiresAt = "";
   if (input.eventType === "turn_called") {
-    if (!UTC_ISO_PATTERN.test(input.graceExpiresAt)) {
-      throw new Error("turn_called alert requires an ISO 8601 UTC graceExpiresAt timestamp.");
+    if (!isValidUtcIsoSeconds(input.graceExpiresAt)) {
+      throw new Error("turn_called alert requires a valid YYYY-MM-DDTHH:mm:ssZ graceExpiresAt timestamp.");
     }
     if (!Number.isInteger(input.graceTimerMinutes) || input.graceTimerMinutes < 1) {
       throw new Error("turn_called alert requires a positive integer graceTimerMinutes.");
     }
     graceExpiresAt = input.graceExpiresAt;
+  }
+
+  if (
+    input.eventType === "queue_closed_canceled" &&
+    !QUEUE_CLOSE_CANCEL_REASONS.includes(input.reason)
+  ) {
+    throw new Error("queue_closed_canceled alert requires a valid reason.");
   }
 
   const ticketNumber = sanitizeInlineText(input.ticketNumber);
@@ -389,7 +405,26 @@ function readSafeFcmErrorCode(err: unknown): string {
 }
 
 function resolveDefaultMessaging(): FcmMessagingLike {
-  return getMessaging() as unknown as FcmMessagingLike;
+  const messaging = getMessaging();
+  return {
+    send: (message) => messaging.send({
+      token: message.token,
+      notification: { ...message.notification },
+      android: {
+        priority: message.android.priority,
+        notification: { ...message.android.notification },
+      },
+      data: {
+        eventType: message.data.eventType,
+        eventId: message.data.eventId,
+        ticketId: message.data.ticketId,
+        queueId: message.data.queueId,
+        ticketNumber: message.data.ticketNumber,
+        graceExpiresAt: message.data.graceExpiresAt,
+        ...(message.data.reason !== undefined ? { reason: message.data.reason } : {}),
+      },
+    }),
+  };
 }
 
 /**
@@ -406,40 +441,47 @@ export async function sendQueueAlert(
   const startedAt = clock();
 
   const candidateEventId = input.eventId ?? generateEventId();
-  const baseContext = {
+  const safeEventId = isLowercaseUuidV4(candidateEventId) ? candidateEventId : undefined;
+  const baseLogContext = {
     eventType: input.eventType,
-    eventId: candidateEventId,
+    ...(safeEventId !== undefined ? { eventId: safeEventId } : {}),
     queueId: input.queueId,
     ticketId: input.ticketId,
   };
 
-  if (input.recipient.isWalkIn || input.recipient.customerUid === null) {
-    const latencyMs = Math.max(0, clock() - startedAt);
-    return {
-      status: "skipped_walk_in",
-      ...baseContext,
-      latencyMs,
-      reason: "walk_in_recipient",
-    };
+  const finish = (
+    status: NotificationDispatchStatus,
+    reason?: string,
+  ): NotificationDispatchResult => ({
+    status,
+    eventType: input.eventType,
+    eventId: safeEventId ?? "",
+    queueId: input.queueId,
+    ticketId: input.ticketId,
+    latencyMs: Math.max(0, clock() - startedAt),
+    ...(reason !== undefined ? { reason } : {}),
+  });
+
+  if (
+    input.recipient.isWalkIn ||
+    typeof input.recipient.customerUid !== "string" ||
+    input.recipient.customerUid.trim().length === 0
+  ) {
+    return finish("skipped_walk_in", "walk_in_recipient");
   }
 
   const trimmedToken = typeof input.recipient.fcmToken === "string"
     ? input.recipient.fcmToken.trim()
     : "";
   if (trimmedToken.length === 0) {
-    const latencyMs = Math.max(0, clock() - startedAt);
+    const result = finish("skipped_missing_token", "missing_fcm_token");
     logger.info("queue_alert_skipped", {
-      ...baseContext,
-      status: "skipped_missing_token",
-      latencyMs,
-      reason: "missing_fcm_token",
+      ...baseLogContext,
+      status: result.status,
+      latencyMs: result.latencyMs,
+      reason: result.reason,
     });
-    return {
-      status: "skipped_missing_token",
-      ...baseContext,
-      latencyMs,
-      reason: "missing_fcm_token",
-    };
+    return result;
   }
 
   let message: QueueAlertMessage;
@@ -455,67 +497,49 @@ export async function sendQueueAlert(
       candidateEventId,
     );
   } catch {
-    const latencyMs = Math.max(0, clock() - startedAt);
+    const result = finish("failed", "invalid_alert_payload");
     logger.error("queue_alert_build_failed", {
-      ...baseContext,
-      status: "failed",
-      latencyMs,
-      reason: "invalid_alert_payload",
+      ...baseLogContext,
+      status: result.status,
+      latencyMs: result.latencyMs,
+      reason: result.reason,
     });
-    return {
-      status: "failed",
-      ...baseContext,
-      latencyMs,
-      reason: "invalid_alert_payload",
-    };
+    return result;
   }
 
   try {
     const messaging = deps.messaging ?? resolveDefaultMessaging();
     await messaging.send(message);
-    const latencyMs = Math.max(0, clock() - startedAt);
+    const result = finish("sent");
     logger.info("queue_alert_dispatched", {
-      ...baseContext,
-      status: "sent",
-      latencyMs,
+      ...baseLogContext,
+      status: result.status,
+      latencyMs: result.latencyMs,
     });
-    return {
-      status: "sent",
-      ...baseContext,
-      latencyMs,
-    };
+    return result;
   } catch (err) {
-    const latencyMs = Math.max(0, clock() - startedAt);
     const errorCode = readSafeFcmErrorCode(err);
     if (errorCode === STALE_TOKEN_ERROR_CODE) {
+      const result = finish("stale_token", "registration_token_not_registered");
       logger.warn("queue_alert_stale_token", {
-        ...baseContext,
-        status: "stale_token",
+        ...baseLogContext,
+        status: result.status,
         errorCode,
-        latencyMs,
-        reason: "registration_token_not_registered",
+        latencyMs: result.latencyMs,
+        reason: result.reason,
       });
-      return {
-        status: "stale_token",
-        ...baseContext,
-        latencyMs,
-        reason: "registration_token_not_registered",
-      };
+      return result;
     }
 
+    const result = finish("failed", "fcm_send_error");
     logger.error("queue_alert_dispatch_failed", {
-      ...baseContext,
-      status: "failed",
+      ...baseLogContext,
+      status: result.status,
       errorCode,
-      latencyMs,
-      reason: "fcm_send_error",
+      latencyMs: result.latencyMs,
+      reason: result.reason,
     });
-    return {
-      status: "failed",
-      ...baseContext,
-      latencyMs,
-      reason: "fcm_send_error",
-    };
+    return result;
   }
 }
 

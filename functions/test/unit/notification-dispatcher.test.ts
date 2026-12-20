@@ -344,13 +344,16 @@ describe("notification dispatcher", () => {
     expect(logs.some((e) => e.event === "queue_alert_dispatch_failed" && e.context["errorCode"] === "messaging/internal-error")).toBe(true);
   });
 
-  it("rejects invalid eventId or turn_called grace parameters without sending", async () => {
+  it("rejects invalid eventId, graceExpiresAt, graceTimerMinutes, or cancellation reason without sending or leaking eventId", async () => {
+    const logs: StructuredLogEntry[] = [];
+    const logger = createStructuredLogger({ component: "Test", sink: (entry) => logs.push(entry) });
     const send = vi.fn(async () => "msg_id");
     const messaging: FcmMessagingLike = { send };
+    const leakedEventId = "secret_token_accidentally_in_eventId";
     const invalidEventId = await sendQueueAlert(
       {
         eventType: "queue_paused",
-        eventId: "NOT-A-UUID",
+        eventId: leakedEventId,
         ticketId: "tkt_1",
         queueId: "que_1",
         ticketNumber: "A-001",
@@ -358,7 +361,7 @@ describe("notification dispatcher", () => {
         queueNameEn: "Desk",
         recipient: { customerUid: "usr_1", isWalkIn: false, language: "en", fcmToken: "tok_1" },
       },
-      { messaging },
+      { messaging, logger },
     );
     const invalidGrace = await sendQueueAlert(
       {
@@ -372,11 +375,70 @@ describe("notification dispatcher", () => {
         graceExpiresAt: "not-a-timestamp",
         recipient: { customerUid: "usr_1", isWalkIn: false, language: "en", fcmToken: "tok_1" },
       },
-      { messaging },
+      { messaging, logger },
+    );
+    const impossibleDate = await sendQueueAlert(
+      {
+        eventType: "turn_called",
+        ticketId: "tkt_1",
+        queueId: "que_1",
+        ticketNumber: "A-001",
+        queueNameAr: "مكتب",
+        queueNameEn: "Desk",
+        graceTimerMinutes: 3,
+        graceExpiresAt: "2026-02-30T10:00:00Z",
+        recipient: { customerUid: "usr_1", isWalkIn: false, language: "en", fcmToken: "tok_1" },
+      },
+      { messaging, logger },
+    );
+    const fractionalSeconds = await sendQueueAlert(
+      {
+        eventType: "turn_called",
+        ticketId: "tkt_1",
+        queueId: "que_1",
+        ticketNumber: "A-001",
+        queueNameAr: "مكتب",
+        queueNameEn: "Desk",
+        graceTimerMinutes: 3,
+        graceExpiresAt: "2026-12-17T10:00:00.123Z",
+        recipient: { customerUid: "usr_1", isWalkIn: false, language: "en", fcmToken: "tok_1" },
+      },
+      { messaging, logger },
+    );
+    const invalidReason = await sendQueueAlert(
+      {
+        eventType: "queue_closed_canceled",
+        ticketId: "tkt_1",
+        queueId: "que_1",
+        ticketNumber: "A-001",
+        queueNameAr: "مكتب",
+        queueNameEn: "Desk",
+        reason: "unexpected" as "manual_close",
+        recipient: { customerUid: "usr_1", isWalkIn: false, language: "en", fcmToken: "tok_1" },
+      },
+      { messaging, logger },
+    );
+    const blankUid = await sendQueueAlert(
+      {
+        eventType: "queue_paused",
+        ticketId: "tkt_1",
+        queueId: "que_1",
+        ticketNumber: "A-001",
+        queueNameAr: "مكتب",
+        queueNameEn: "Desk",
+        recipient: { customerUid: "   ", isWalkIn: false, language: "en", fcmToken: "tok_1" },
+      },
+      { messaging, logger },
     );
 
     expect(invalidEventId.status).toBe("failed");
+    expect(invalidEventId.eventId).toBe("");
     expect(invalidGrace.status).toBe("failed");
+    expect(impossibleDate.status).toBe("failed");
+    expect(fractionalSeconds.status).toBe("failed");
+    expect(invalidReason.status).toBe("failed");
+    expect(blankUid.status).toBe("skipped_walk_in");
+    expect(JSON.stringify(logs)).not.toContain(leakedEventId);
     expect(send).not.toHaveBeenCalled();
   });
 });
