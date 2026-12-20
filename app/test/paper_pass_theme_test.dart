@@ -1,7 +1,8 @@
-import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_harness.dart';
 
 void main() {
   for (final (brightness, language, canvas, font, lineHeight) in [
@@ -11,13 +12,11 @@ void main() {
     testWidgets('launch follows $brightness and $language typography', (
       tester,
     ) async {
-      final platform = tester.binding.platformDispatcher;
-      platform.platformBrightnessTestValue = brightness;
-      platform.localesTestValue = [Locale(language)];
-      addTearDown(platform.clearPlatformBrightnessTestValue);
-      addTearDown(platform.clearLocalesTestValue);
-
-      await tester.pumpWidget(const DawrApp());
+      await pumpDawrApp(
+        tester,
+        brightness: brightness,
+        locales: [Locale(language)],
+      );
       final context = tester.element(
         find.byKey(const Key('dawr_launch_marker')),
       );

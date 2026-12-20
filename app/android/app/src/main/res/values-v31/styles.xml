@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="LaunchTheme" parent="@style/DawrWindowTheme">
+    <style name="LaunchTheme" parent="@style/DawrNavigationTheme">
         <item name="android:windowSplashScreenBackground">@color/dawr_launch_surface</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/dawr_splash_tile</item>
         <item name="android:windowBackground">@color/dawr_launch_surface</item>

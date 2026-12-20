@@ -74,71 +74,76 @@ abstract final class PaperPassTheme {
     ),
   );
 
-  static ThemeData _theme(
-    ColorScheme scheme,
-    PaperPassColors colors,
-  ) => ThemeData(
-    useMaterial3: true,
-    colorScheme: scheme,
-    extensions: [colors],
-    scaffoldBackgroundColor: scheme.surface,
-    dividerColor: scheme.outlineVariant,
-    materialTapTargetSize: MaterialTapTargetSize.padded,
-    visualDensity: VisualDensity.standard,
-    filledButtonTheme: FilledButtonThemeData(
-      style: _buttonStyle(scheme).copyWith(
-        backgroundColor: _primaryColor(scheme.primary, colors.primaryPressed),
-        foregroundColor: _primaryColor(
-          scheme.onPrimary,
-          colors.onPrimaryPressed,
+  static ThemeData _theme(ColorScheme scheme, PaperPassColors colors) =>
+      ThemeData(
+        useMaterial3: true,
+        colorScheme: scheme,
+        extensions: [colors],
+        scaffoldBackgroundColor: scheme.surface,
+        dividerColor: scheme.outlineVariant,
+        materialTapTargetSize: MaterialTapTargetSize.padded,
+        visualDensity: VisualDensity.standard,
+        filledButtonTheme: FilledButtonThemeData(
+          style: _buttonStyle(scheme).copyWith(
+            backgroundColor: _primaryColor(
+              scheme.primary,
+              colors.primaryPressed,
+            ),
+            foregroundColor: _primaryColor(
+              scheme.onPrimary,
+              colors.onPrimaryPressed,
+            ),
+            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+            // Switch both colors together so the label stays legible on press.
+            animationDuration: Duration.zero,
+          ),
         ),
-        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-        // Switch both colors together so the label stays legible on press.
-        animationDuration: Duration.zero,
-      ),
-    ),
-    outlinedButtonTheme: OutlinedButtonThemeData(
-      style: _buttonStyle(scheme).copyWith(
-        backgroundColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.disabled) ? null : scheme.surface,
+        outlinedButtonTheme: OutlinedButtonThemeData(
+          style: _buttonStyle(scheme).copyWith(
+            backgroundColor: enabledValue(scheme.surface),
+            foregroundColor: enabledValue(scheme.onSurface),
+            side: enabledValue(BorderSide(color: scheme.outline)),
+          ),
         ),
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.disabled) ? null : scheme.onSurface,
+        textButtonTheme: TextButtonThemeData(style: _buttonStyle(scheme)),
+        iconButtonTheme: IconButtonThemeData(
+          style: _buttonStyle(scheme).copyWith(
+            padding: const WidgetStatePropertyAll(
+              EdgeInsets.all(PaperPassMetrics.sm),
+            ),
+          ),
         ),
-        side: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.disabled)
-              ? null
-              : BorderSide(color: scheme.outline),
+        appBarTheme: const AppBarThemeData(
+          elevation: 0,
+          scrolledUnderElevation: 0,
+          surfaceTintColor: Colors.transparent,
         ),
-      ),
-    ),
-    appBarTheme: const AppBarThemeData(
-      elevation: 0,
-      scrolledUnderElevation: 0,
-      surfaceTintColor: Colors.transparent,
-    ),
-    cardTheme: CardThemeData(
-      color: scheme.surface,
-      elevation: 0,
-      surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(
-          Radius.circular(PaperPassMetrics.largeRadius),
+        cardTheme: CardThemeData(
+          color: scheme.surface,
+          elevation: 0,
+          surfaceTintColor: Colors.transparent,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(
+              Radius.circular(PaperPassMetrics.largeRadius),
+            ),
+          ),
         ),
-      ),
-    ),
-    bottomSheetTheme: BottomSheetThemeData(
-      backgroundColor: scheme.surface,
-      surfaceTintColor: Colors.transparent,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(PaperPassMetrics.passRadius),
+        bottomSheetTheme: BottomSheetThemeData(
+          backgroundColor: scheme.surface,
+          surfaceTintColor: Colors.transparent,
+          shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(
+              top: Radius.circular(PaperPassMetrics.passRadius),
+            ),
+          ),
         ),
-      ),
-    ),
-  );
+      );
+
+  /// Lets Material supply the component's default when disabled.
+  static WidgetStateProperty<T?> enabledValue<T>(T value) =>
+      WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled) ? null : value,
+      );
 
   static WidgetStateProperty<Color?> _primaryColor(Color idle, Color pressed) =>
       WidgetStateProperty.resolveWith((states) {
@@ -194,14 +199,55 @@ abstract final class PaperPassTheme {
     Widget? child,
   ) {
     if (!states.contains(WidgetState.focused)) return child!;
-    final surface =
-        context.findAncestorWidgetOfExactType<Material>()?.color ??
-        Theme.of(context).colorScheme.surface;
-    final colors = focusColorsFor(surface);
-    return CustomPaint(
-      foregroundPainter: _FocusRing(ring: colors.ring, gap: colors.gap),
+    final colors = focusColorsFor(_focusSurface(context));
+    final painter = _FocusRing(ring: colors.ring, gap: colors.gap);
+    final button = context.widget;
+    if ((button is ButtonStyleButton && button.clipBehavior == Clip.none) ||
+        Overlay.maybeOf(context) == null) {
+      return CustomPaint(foregroundPainter: painter, child: child);
+    }
+
+    // A default Material button clips its layer builders to the button shape.
+    // Paint in the route's overlay so the offset ring stays visible.
+    return OverlayPortal.overlayChildLayoutBuilder(
+      controller: OverlayPortalController()..show(),
+      overlayChildBuilder: (_, layout) => IgnorePointer(
+        child: Align(
+          alignment: Alignment.topLeft,
+          child: Transform(
+            transform: layout.childPaintTransform,
+            child: SizedBox(
+              width: layout.childSize.width,
+              height: layout.childSize.height,
+              child: CustomPaint(painter: painter),
+            ),
+          ),
+        ),
+      ),
       child: child,
     );
+  }
+
+  static Color _focusSurface(BuildContext context) {
+    Color? surface;
+    context.visitAncestorElements((ancestor) {
+      final color = switch (ancestor.widget) {
+        Material(:final color, :final type)
+            when type != MaterialType.transparency =>
+          color,
+        ColoredBox(:final color) => color,
+        DecoratedBox(
+          decoration: BoxDecoration(:final color),
+          position: DecorationPosition.background,
+        ) =>
+          color,
+        _ => null,
+      };
+      if (color == null || color.a != 1) return true;
+      surface = color;
+      return false;
+    });
+    return surface ?? Theme.of(context).colorScheme.surface;
   }
 }
 

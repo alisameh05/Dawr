@@ -1,3 +1,4 @@
+import 'package:dawr/core/presentation/theme/paper_pass_theme.dart';
 import 'package:flutter/material.dart';
 
 class DawrPrimaryButton extends StatelessWidget {
@@ -62,15 +63,8 @@ class DawrDestructiveButton extends StatelessWidget {
       focusNode: focusNode,
       clipBehavior: Clip.none,
       style: ButtonStyle(
-        foregroundColor: WidgetStateProperty.resolveWith(
-          (states) =>
-              states.contains(WidgetState.disabled) ? null : scheme.error,
-        ),
-        side: WidgetStateProperty.resolveWith(
-          (states) => states.contains(WidgetState.disabled)
-              ? null
-              : BorderSide(color: scheme.error),
-        ),
+        foregroundColor: PaperPassTheme.enabledValue(scheme.error),
+        side: PaperPassTheme.enabledValue(BorderSide(color: scheme.error)),
       ),
       child: Text(label, textAlign: TextAlign.center),
     );

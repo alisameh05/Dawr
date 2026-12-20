@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/app_harness.dart';
+
 void main() {
   for (final (language, direction, subtitle) in [
     ('ar', TextDirection.rtl, 'إدارة طوابير الانتظار'),
@@ -11,12 +13,10 @@ void main() {
     testWidgets('launch uses $direction and localized copy for $language', (
       tester,
     ) async {
-      final platform = tester.binding.platformDispatcher;
-      platform.localesTestValue = [Locale(language), const Locale('ar', 'EG')];
-      addTearDown(platform.clearLocalesTestValue);
-
-      await tester.pumpWidget(const DawrApp());
-      await tester.pumpAndSettle();
+      await pumpDawrApp(
+        tester,
+        locales: [Locale(language), const Locale('ar', 'EG')],
+      );
 
       final caption = find.text(subtitle);
       expect(caption, findsOneWidget);
@@ -25,6 +25,8 @@ void main() {
         find.bySemanticsLabel(language == 'ar' ? 'شعار دور' : 'Dawr logo'),
         findsOneWidget,
       );
+      expect(find.bySemanticsLabel(RegExp('DAWR')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp(r'(^|\n)دور($|\n)')), findsWidgets);
       expect(
         tester.getCenter(find.text('DAWR')).dx,
         lessThan(tester.getCenter(find.text('دور')).dx),

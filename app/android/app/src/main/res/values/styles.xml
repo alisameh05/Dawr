@@ -1,16 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="LaunchTheme" parent="@style/DawrWindowTheme">
+    <style name="LaunchTheme" parent="@style/DawrNavigationTheme">
         <item name="android:windowBackground">@drawable/launch_background</item>
     </style>
-    <style name="NormalTheme" parent="@style/DawrWindowTheme">
+    <style name="NormalTheme" parent="@style/DawrNavigationTheme">
         <item name="android:windowBackground">@color/dawr_launch_surface</item>
     </style>
 
     <style name="DawrWindowTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:statusBarColor">@color/dawr_launch_surface</item>
-        <item name="android:navigationBarColor">@color/dawr_launch_surface</item>
         <item name="android:windowLightStatusBar">@bool/dawr_light_system_bars</item>
-        <item name="android:windowLightNavigationBar">@bool/dawr_light_system_bars</item>
     </style>
+
+    <!-- Keep the platform navigation bar contrast on API 26. -->
+    <style name="DawrNavigationTheme" parent="@style/DawrWindowTheme" />
 </resources>

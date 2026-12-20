@@ -17,6 +17,21 @@ void main() {
     expect(format.monthDay(DateTime(2026, 12, 18)), 'December 18');
   });
 
+  test(
+    'regional and cased Arabic tags keep Arabic number and date formats',
+    () {
+      for (final tag in ['ar_EG', 'ar-EG', 'AR']) {
+        final format = PaperPassFormat(tag);
+        expect(format.count(4019), '٤٬٠١٩', reason: tag);
+        expect(
+          format.monthDay(DateTime(2026, 12, 18)),
+          '١٨ ديسمبر',
+          reason: tag,
+        );
+      }
+    },
+  );
+
   test('identifiers, codes and timers use Latin digits in an LTR isolate', () {
     for (final language in ['en', 'ar']) {
       final format = PaperPassFormat(language);

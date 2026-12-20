@@ -1,7 +1,6 @@
 import 'package:dawr/core/presentation/dawr_logo.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
-import 'package:dawr/l10n/generated/app_localizations_en.dart';
 import 'package:flutter/material.dart';
 
 /// The first Flutter surface after the native launch screen.
@@ -11,7 +10,9 @@ class LaunchScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
-    final messages = AppLocalizations.of(context) ?? AppLocalizationsEn();
+    final messages =
+        AppLocalizations.of(context) ??
+        lookupAppLocalizations(const Locale('en'));
 
     return Scaffold(
       body: SafeArea(
@@ -27,19 +28,17 @@ class LaunchScreen extends StatelessWidget {
               children: <Widget>[
                 _LaunchMark(label: messages.logoLabel),
                 const SizedBox(height: PaperPassMetrics.md),
-                ExcludeSemantics(
-                  child: Wrap(
-                    spacing: PaperPassMetrics.sm,
-                    alignment: WrapAlignment.center,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      Text(messages.appName, style: textTheme.headlineLarge),
-                      Text(
-                        messages.alternateAppName,
-                        style: textTheme.titleMedium,
-                      ),
-                    ],
-                  ),
+                Wrap(
+                  spacing: PaperPassMetrics.sm,
+                  alignment: WrapAlignment.center,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(messages.appName, style: textTheme.headlineLarge),
+                    Text(
+                      messages.alternateAppName,
+                      style: textTheme.titleMedium,
+                    ),
+                  ],
                 ),
                 const SizedBox(height: PaperPassMetrics.sm),
                 Text(

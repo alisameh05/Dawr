@@ -11,8 +11,11 @@ final class PaperPassFormat {
   static const _easternArabicIndic = '۰۱۲۳۴۵۶۷۸۹';
   static final _localizedDigits = RegExp('[٠-٩۰-۹]');
   static final _latinDigits = RegExp('[0-9]');
+  static final _arabicTag = RegExp(r'^ar(?:[-_]|$)', caseSensitive: false);
 
-  String get _locale => languageCode == 'ar' ? 'ar_EG' : 'en';
+  bool get _isArabic => _arabicTag.hasMatch(languageCode);
+
+  String get _locale => _isArabic ? 'ar_EG' : 'en';
 
   String count(int count) =>
       _localDigits(NumberFormat.decimalPattern(_locale).format(count));
@@ -33,7 +36,7 @@ final class PaperPassFormat {
     return '\u2066$latin\u2069';
   }
 
-  String _localDigits(String value) => languageCode == 'ar'
+  String _localDigits(String value) => _isArabic
       ? value.replaceAllMapped(_latinDigits, (match) {
           return _arabicIndic[_latin.indexOf(match[0]!)];
         })
