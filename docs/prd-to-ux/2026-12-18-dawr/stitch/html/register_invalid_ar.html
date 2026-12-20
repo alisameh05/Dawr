@@ -1,0 +1,226 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="overflow-x-hidden"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Register Invalid AR</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'coral': '#FF385C',
+        'on-coral': '#121212',
+        'coral-pressed': '#E31C5F',
+        'on-coral-pressed': '#FFFFFF',
+        'pass-surface': '#181818',
+        'on-pass-surface': '#FFFFFF',
+        'pass-muted': '#BDBDBD',
+        'pass-divider': '#3A3A3A',
+        'mint': '#E8F7EF',
+        'on-mint': '#116747',
+        'cream': '#FFF4DB',
+        'on-cream': '#854600',
+        'star-gold': '#C27803',
+        'destructive': '#AC2334',
+        'on-destructive': '#FFFFFF',
+        'divider': '#DDDDDD',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#222222',
+        'light-on-surface-muted': '#606060',
+        'light-surface-group': '#F7F7F7',
+        'light-primary': '#FF385C',
+        'light-on-primary': '#121212',
+        'dark-surface': '#121212',
+        'dark-on-surface': '#F5F5F5',
+        'dark-on-surface-muted': '#B3B3B3',
+        'dark-surface-group': '#222222',
+        'dark-primary': '#FF385C',
+        'dark-on-primary': '#121212',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'pass': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'page-margin': '20px',
+        'lg': '24px',
+        'xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Alexandria"', 'sans-serif'],
+        'title': ['"Alexandria"', 'sans-serif'],
+        'label': ['"Alexandria"', 'sans-serif'],
+        'body': ['"Alexandria"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-ticket': ['76px', { lineHeight: '80px', letterSpacing: '-1.5px', fontWeight: '800' }],
+        'display-ticket-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'headline-lg': ['24px', { lineHeight: '32px', fontWeight: '700' }],
+        'ar-headline-lg': ['24px', { lineHeight: '36px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '26px', fontWeight: '700' }],
+        'ar-title-md': ['18px', { lineHeight: '28px', fontWeight: '700' }],
+        'label-lg': ['16px', { lineHeight: '23px', fontWeight: '600' }],
+        'ar-label-lg': ['16px', { lineHeight: '26px', fontWeight: '600' }],
+        'body-md': ['16px', { lineHeight: '23px', fontWeight: '400' }],
+        'ar-body-md': ['16px', { lineHeight: '26px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'ar-body-sm': ['14px', { lineHeight: '22px', fontWeight: '400' }],
+        'label-sm': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+        'ar-label-sm': ['13px', { lineHeight: '21px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased overflow-x-hidden">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between px-page-margin pt-md pb-lg" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header: Dawr Brand Lockup + Language Switch (Mirrored RTL) -->
+    <header class="flex items-center justify-between min-h-[48px]">
+      <div class="inline-flex items-center gap-sm" aria-label="دور">
+        <svg width="36" height="24" viewBox="0 0 36 24" fill="none" xmlns="http://www.w3.org/2000/svg" dir="ltr" role="img" aria-label="شعار دور">
+          <path d="M4 0H32C34.2091 0 36 1.79086 36 4V8.5C34.067 8.5 32.5 10.067 32.5 12C32.5 13.933 34.067 15.5 36 15.5V20C36 22.2091 34.2091 24 32 24H4C1.79086 24 0 22.2091 0 20V15.5C1.933 15.5 3.5 13.933 3.5 12C3.5 10.067 1.933 8.5 0 8.5V4C0 1.79086 1.79086 0 4 0Z" fill="#FF385C"></path>
+          <text x="18" y="16.5" text-anchor="middle" fill="#121212" font-family="Alexandria, sans-serif" font-size="14" font-weight="700">د</text>
+        </svg>
+        <span class="font-body text-ar-title-md text-light-on-surface">دور</span>
+      </div>
+
+      <div class="inline-flex items-center rounded-full border border-divider bg-light-surface-group p-xs" role="group" aria-label="اللغة">
+        <button type="button" class="px-sm py-xs rounded-full bg-light-surface font-body text-ar-label-sm text-light-on-surface border border-divider" aria-pressed="true">العربية</button>
+        <button type="button" class="px-sm py-xs rounded-full font-display text-label-sm text-light-on-surface-muted">English</button>
+      </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col justify-center gap-md py-md">
+      <div class="flex flex-col gap-xs">
+        <h1 data-design-text-token="ar-headline-lg" class="font-body text-ar-headline-lg text-light-on-surface text-balance">
+          اعمل حسابك
+        </h1>
+        <p data-design-text-token="ar-body-sm" class="font-body text-ar-body-sm text-light-on-surface-muted">
+          نوع الحساب بيكون ثابت أول ما تنشئ حسابك.
+        </p>
+      </div>
+
+      <!-- Locked Customer Role Pill -->
+      <div class="w-full rounded-lg border border-coral bg-light-surface px-md py-sm flex items-center justify-between gap-sm">
+        <div class="flex items-center gap-sm">
+          <div class="w-[32px] h-[32px] rounded-full bg-coral text-on-coral flex items-center justify-center shrink-0">
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">confirmation_number</span>
+          </div>
+          <div class="flex flex-col">
+            <span data-design-text-token="ar-label-lg" class="font-body text-ar-label-lg text-light-on-surface">عميل</span>
+            <span data-design-text-token="ar-body-sm" class="font-body text-ar-body-sm text-light-on-surface-muted">نوع حساب دائم</span>
+          </div>
+        </div>
+        <span class="material-symbols-outlined text-[20px] text-coral shrink-0" aria-hidden="true">check_circle</span>
+      </div>
+
+      <!-- Registration Form with Inline Validation Errors -->
+      <form class="flex flex-col gap-md" onsubmit="return false;">
+        <!-- Valid Display Name -->
+        <div class="flex flex-col gap-xs">
+          <div class="flex items-center justify-between">
+            <label for="reg-inv-name-ar" data-design-text-token="ar-label-lg" class="font-body text-ar-label-lg text-light-on-surface">
+              الاسم
+            </label>
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums" dir="ltr">4/50</span>
+          </div>
+          <input id="reg-inv-name-ar" type="text" dir="ltr" value="Nour" readonly class="w-full min-h-[48px] px-md rounded-lg border border-divider bg-light-surface font-display text-body-md text-light-on-surface text-right focus:outline-none focus-visible:ring-2 focus-visible:ring-coral">
+          <span class="font-body text-ar-body-sm text-light-on-surface-muted">
+            من <span dir="ltr" class="inline-block tabular-nums">2–50</span> حرف
+          </span>
+        </div>
+
+        <!-- Malformed Email -->
+        <div class="flex flex-col gap-xs">
+          <label for="reg-inv-email-ar" data-design-text-token="ar-label-lg" class="font-body text-ar-label-lg text-light-on-surface">
+            البريد الإلكتروني
+          </label>
+          <input id="reg-inv-email-ar" type="email" dir="ltr" value="nour@" aria-invalid="true" readonly class="w-full min-h-[48px] px-md rounded-lg border-2 border-destructive bg-light-surface font-display text-body-md text-light-on-surface text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-coral">
+          <span class="inline-flex items-center gap-xs font-body text-ar-body-sm text-destructive" role="alert">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">error</span>
+            أدخل بريد إلكتروني صحيح
+          </span>
+        </div>
+
+        <!-- Short Password (No reveal toggle) -->
+        <div class="flex flex-col gap-xs">
+          <label for="reg-inv-pass-ar" data-design-text-token="ar-label-lg" class="font-body text-ar-label-lg text-light-on-surface">
+            كلمة المرور
+          </label>
+          <input id="reg-inv-pass-ar" type="password" dir="ltr" value="••••" aria-invalid="true" readonly class="w-full min-h-[48px] px-md rounded-lg border-2 border-destructive bg-light-surface font-display text-body-md text-light-on-surface tracking-widest text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-coral">
+          <span class="inline-flex items-center gap-xs font-body text-ar-body-sm text-destructive" role="alert">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">error</span>
+            <span>كلمة المرور لازم تكون <span dir="ltr" class="inline-block tabular-nums">8</span> أحرف على الأقل</span>
+          </span>
+        </div>
+      </form>
+    </main>
+
+    <!-- Footer Actions (Disabled Create) -->
+    <footer class="flex flex-col gap-sm">
+      <button type="button" disabled aria-disabled="true" class="w-full min-h-[48px] px-lg py-sm rounded-lg border border-divider bg-light-surface-group text-light-on-surface-muted cursor-not-allowed inline-flex items-center justify-center">
+        <span data-design-text-token="ar-label-lg" class="font-body text-ar-label-lg">إنشاء حساب عميل</span>
+      </button>
+
+      <button style="background:#000;color:#fff;border-color:#000;gap:10px" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="w-full min-h-[48px] px-lg py-sm rounded-lg border border-divider bg-light-surface text-light-on-surface hover:bg-light-surface-group active:bg-light-surface-group transition-colors duration-state-change ease-state-change inline-flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-on-surface">
+        <img alt aria-hidden="true" width="22" height="22" style="flex:none" src="data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNDAiIGhlaWdodD0iNDAiIHZpZXdCb3g9IjkgOSAyMiAyMiIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPG1hc2sgaWQ9Im1hc2swXzEyOThfMTI1MTkiIHN0eWxlPSJtYXNrLXR5cGU6YWxwaGEiIG1hc2tVbml0cz0idXNlclNwYWNlT25Vc2UiIHg9IjEwIiB5PSIxMCIgd2lkdGg9IjIwIiBoZWlnaHQ9IjIwIj4KPHBhdGggZD0iTTI5LjM5ODcgMTguMTgxNEgxOS45ODQ5VjIyLjA0NDVIMjUuMzU5OEMyNS4xMjg2IDIzLjI5NCAyNC40Mjk0IDI0LjM1OTYgMjMuMzY3NiAyNS4wNzEyQzIyLjQ3NDYgMjUuNjcxNiAyMS4zMjY2IDI2LjAyMTEgMTkuOTg0OSAyNi4wMjExQzE3LjM4NjQgMjYuMDIxMSAxNS4xODIzIDI0LjI2NjYgMTQuMzk0NyAyMS45MDA0QzE0LjE5NTIgMjEuMjk4OSAxNC4wODUzIDIwLjY1OTkgMTQuMDg1MyAxOS45OTgzQzE0LjA4NTMgMTkuMzM2NyAxNC4xOTUyIDE4LjY5NjYgMTQuMzk0NyAxOC4wOTYyQzE1LjE4MjMgMTUuNzMxMSAxNy4zODY0IDEzLjk3NTUgMTkuOTg0OSAxMy45NzU1QzIxLjQ1MjQgMTMuOTc1NSAyMi43NjcgMTQuNDgxNiAyMy44MDM5IDE1LjQ3MTNMMjYuNjY1MyAxMi42MDU3QzI0LjkzNiAxMC45OTA4IDIyLjY3ODYgMTAgMTkuOTg0OSAxMEMxNi4wODMyIDEwIDEyLjcwNSAxMi4yNDE0IDExLjA2MTggMTUuNTA3NkMxMC4zODMgMTYuODU5MiAxMCAxOC4zODM0IDEwIDE5Ljk5OTRDMTAgMjEuNjE1NSAxMC4zODMgMjMuMTM5NiAxMS4wNjE4IDI0LjQ5MTNDMTIuNzA1IDI3Ljc1OTcgMTYuMDgzMiAzMCAxOS45ODQ5IDMwQzIyLjY3OTcgMzAgMjQuOTQ4NSAyOS4xMTM3IDI2LjYwMTggMjcuNTg2MUMyOC40ODg3IDI1Ljg0NTIgMjkuNTczMiAyMy4yNzAyIDI5LjU3MzIgMjAuMjI3NUMyOS41NzMyIDE5LjUxODIgMjkuNTEzMSAxOC44MzUgMjkuMzk4NyAxOC4xODI1VjE4LjE4MTRaIiBmaWxsPSIjRTk0RkZGIi8+CjwvbWFzaz4KPGcgbWFzaz0idXJsKCNtYXNrMF8xMjk4XzEyNTE5KSI+CjxnIGZpbHRlcj0idXJsKCNmaWx0ZXIwX2ZfMTI5OF8xMjUxOSkiPgo8ZyBjbGlwLXBhdGg9InVybCgjcGFpbnQwX2FuZ3VsYXJfMTI5OF8xMjUxOV9jbGlwX3BhdGgpIiBkYXRhLWZpZ21hLXNraXAtcGFyc2U9InRydWUiPjxnIHRyYW5zZm9ybT0ibWF0cml4KDAuMDA4MDQxMjkgLTAuMDA4MDUxODYgMC4wMDgwNDEyOCAwLjAwODA1MTg2IDE5LjY4MTkgMTkuNzkyNykiPjxmb3JlaWduT2JqZWN0IHg9Ii0yMTA1LjY0IiB5PSItMjEwNS42NCIgd2lkdGg9IjQyMTEuMjkiIGhlaWdodD0iNDIxMS4yOSI+PGRpdiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94aHRtbCIgc3R5bGU9ImJhY2tncm91bmQ6Y29uaWMtZ3JhZGllbnQoZnJvbSA5MGRlZyxyZ2JhKDI1NSwgNzAsIDY1LCAxKSAwZGVnLHJnYmEoMjU1LCA3MCwgNjUsIDEpIDQuMTQ1NTVkZWcscmdiYSg0OSwgMTM0LCAyNTUsIDEpIDM5LjE1NGRlZyxyZ2JhKDQ5LCAxMzQsIDI1NSwgMSkgNzIuMDA0NGRlZyxyZ2JhKDAsIDE2NSwgMTgzLCAxKSA5Ni43NDYzZGVnLHJnYmEoMTQsIDE4OCwgOTUsIDEpIDEyMC44OTdkZWcscmdiYSgxNCwgMTg4LCA5NSwgMSkgMTU0LjcyMmRlZyxyZ2JhKDEwOCwgMTk2LCAwLCAxKSAxNzkuMTM2ZGVnLHJnYmEoMjU1LCAyMDQsIDAsIDEpIDIwMy41ODhkZWcscmdiYSgyNTUsIDIxMSwgMjAsIDEpIDIyNi45MTVkZWcscmdiYSgyNTUsIDIwNCwgMCwgMSkgMjUxLjY4OGRlZyxyZ2JhKDI1NSwgMTA2LCA0MywgMSkgMjczLjEyOWRlZyxyZ2JhKDI1MywgNzAsIDY1LCAxKSAyODkuMzA1ZGVnLHJnYmEoMjU1LCA3MCwgNjUsIDEpIDM1OS41OTNkZWcscmdiYSgyNTUsIDcwLCA2NSwgMSkgMzYwZGVnKTtoZWlnaHQ6MTAwJTt3aWR0aDoxMDAlO29wYWNpdHk6MSI+PC9kaXY+PC9mb3JlaWduT2JqZWN0PjwvZz48L2c+PHBhdGggZD0iTTcuMjU5MjIgMTkuNzkyN0M3LjI1OTIyIDEyLjY3NTkgMTMuMDIwOSA2LjkwNjY4IDIwLjEyODMgNi45MDY2OEMyNy4yMzU3IDYuOTA2NjggMzIuOTk3MyAxMi42NzU5IDMyLjk5NzMgMTkuNzkyN0MzMi45OTczIDI2LjkwOTQgMjcuMjM1NyAzMi42Nzg2IDIwLjEyODMgMzIuNjc4NkMxMy4wMjA5IDMyLjY3ODYgNy4yNTkyMSAyNi45MDk0IDcuMjU5MjIgMTkuNzkyN1oiIGRhdGEtZmlnbWEtZ3JhZGllbnQtZmlsbD0ieyYjMzQ7dHlwZSYjMzQ7OiYjMzQ7R1JBRElFTlRfQU5HVUxBUiYjMzQ7LCYjMzQ7c3RvcHMmIzM0OzpbeyYjMzQ7Y29sb3ImIzM0Ozp7JiMzNDtyJiMzNDs6MS4wLCYjMzQ7ZyYjMzQ7OjAuMjc0NTA5ODE3MzYxODMxNjcsJiMzNDtiJiMzNDs6MC4yNTQ5MDE5NzUzOTMyOTUyOSwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjAxMTUxNTQxNzEzNjI1MTkyNn0seyYjMzQ7Y29sb3ImIzM0Ozp7JiMzNDtyJiMzNDs6MC4xOTIxNTY4NjYxOTI4MTc2OSwmIzM0O2cmIzM0OzowLjUyNTQ5MDIyNDM2MTQxOTY4LCYjMzQ7YiYjMzQ7OjEuMCwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjEwODc2MTIyMTE3MDQyNTQyfSx7JiMzNDtjb2xvciYjMzQ7OnsmIzM0O3ImIzM0OzowLjE5MjE1Njg2NjE5MjgxNzY5LCYjMzQ7ZyYjMzQ7OjAuNTI1NDkwMjI0MzYxNDE5NjgsJiMzNDtiJiMzNDs6MS4wLCYjMzQ7YSYjMzQ7OjEuMH0sJiMzNDtwb3NpdGlvbiYjMzQ7OjAuMjAwMDEyMjk2NDM4MjE3MTZ9LHsmIzM0O2NvbG9yJiMzNDs6eyYjMzQ7ciYjMzQ7OjAuMCwmIzM0O2cmIzM0OzowLjY0NzA1ODg0NDU2NjM0NTIxLCYjMzQ7YiYjMzQ7OjAuNzE3NjQ3MDc1NjUzMDc2MTcsJiMzNDthJiMzNDs6MS4wfSwmIzM0O3Bvc2l0aW9uJiMzNDs6MC4yNjg3Mzk2MTA5MTA0MTU2NX0seyYjMzQ7Y29sb3ImIzM0Ozp7JiMzNDtyJiMzNDs6MC4wNTQ5MDE5NjEyMzcxOTIxNTQsJiMzNDtnJiMzNDs6MC43MzcyNTQ5MTc2MjE2MTI1NSwmIzM0O2ImIzM0OzowLjM3MjU0OTAyNzIwNDUxMzU1LCYjMzQ7YSYjMzQ7OjEuMH0sJiMzNDtwb3NpdGlvbiYjMzQ7OjAuMzM1ODI1MDg1NjM5OTUzNjF9LHsmIzM0O2NvbG9yJiMzNDs6eyYjMzQ7ciYjMzQ7OjAuMDU0OTAxOTYxMjM3MTkyMTU0LCYjMzQ7ZyYjMzQ7OjAuNzM3MjU0OTE3NjIxNjEyNTUsJiMzNDtiJiMzNDs6MC4zNzI1NDkwMjcyMDQ1MTM1NSwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjQyOTc4MzM0NDI2ODc5ODgzfSx7JiMzNDtjb2xvciYjMzQ7OnsmIzM0O3ImIzM0OzowLjQyNTI4NzgxMjk0ODIyNjkzLCYjMzQ7ZyYjMzQ7OjAuNzcyMzE0NDI5MjgzMTQyMDksJiMzNDtiJiMzNDs6MC4wLCYjMzQ7YSYjMzQ7OjEuMH0sJiMzNDtwb3NpdGlvbiYjMzQ7OjAuNDk3NjAxMzMwMjgwMzAzOTZ9LHsmIzM0O2NvbG9yJiMzNDs6eyYjMzQ7ciYjMzQ7OjEuMCwmIzM0O2cmIzM0OzowLjgwMDAwMDAxMTkyMDkyODk2LCYjMzQ7YiYjMzQ7OjAuMCwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjU2NTUyMzMyNjM5Njk0MjE0fSx7JiMzNDtjb2xvciYjMzQ7OnsmIzM0O3ImIzM0OzoxLjAsJiMzNDtnJiMzNDs6MC44Mjc0NTA5OTA2NzY4Nzk4OCwmIzM0O2ImIzM0OzowLjA3ODQzMTM3NTMyNDcyNjEwNSwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjYzMDMxOTU5NTMzNjkxNDA2fSx7JiMzNDtjb2xvciYjMzQ7OnsmIzM0O3ImIzM0OzoxLjAsJiMzNDtnJiMzNDs6MC44MDAwMDAwMTE5MjA5Mjg5NiwmIzM0O2ImIzM0OzowLjAsJiMzNDthJiMzNDs6MS4wfSwmIzM0O3Bvc2l0aW9uJiMzNDs6MC42OTkxMzIwODQ4NDY0OTY1OH0seyYjMzQ7Y29sb3ImIzM0Ozp7JiMzNDtyJiMzNDs6MS4wLCYjMzQ7ZyYjMzQ7OjAuNDE4NDIxMjM4NjYwODEyMzgsJiMzNDtiJiMzNDs6MC4xNjkxNzMxODEwNTY5NzYzMiwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjc1ODY5MDI5NzYwMzYwNzE4fSx7JiMzNDtjb2xvciYjMzQ7OnsmIzM0O3ImIzM0OzowLjk5MjE1Njg2MzIxMjU4NTQ1LCYjMzQ7ZyYjMzQ7OjAuMjc0NTA5ODE3MzYxODMxNjcsJiMzNDtiJiMzNDs6MC4yNTQ5MDE5NzUzOTMyOTUyOSwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjgwMzYyNDA5MzUzMjU2MjI2fSx7JiMzNDtjb2xvciYjMzQ7OnsmIzM0O3ImIzM0OzoxLjAsJiMzNDtnJiMzNDs6MC4yNzQ1MDk4MTczNjE4MzE2NywmIzM0O2ImIzM0OzowLjI1NDkwMTk3NTM5MzI5NTI5LCYjMzQ7YSYjMzQ7OjEuMH0sJiMzNDtwb3NpdGlvbiYjMzQ7OjAuOTk4ODcwMzEzMTY3NTcyMDJ9XSwmIzM0O3N0b3BzVmFyJiMzNDs6W3smIzM0O2NvbG9yJiMzNDs6eyYjMzQ7ciYjMzQ7OjEuMCwmIzM0O2cmIzM0OzowLjI3NDUwOTgxNzM2MTgzMTY3LCYjMzQ7YiYjMzQ7OjAuMjU0OTAxOTc1MzkzMjk1MjksJiMzNDthJiMzNDs6MS4wfSwmIzM0O3Bvc2l0aW9uJiMzNDs6MC4wMTE1MTU0MTcxMzYyNTE5MjZ9LHsmIzM0O2NvbG9yJiMzNDs6eyYjMzQ7ciYjMzQ7OjAuMTkyMTU2ODY2MTkyODE3NjksJiMzNDtnJiMzNDs6MC41MjU0OTAyMjQzNjE0MTk2OCwmIzM0O2ImIzM0OzoxLjAsJiMzNDthJiMzNDs6MS4wfSwmIzM0O3Bvc2l0aW9uJiMzNDs6MC4xMDg3NjEyMjExNzA0MjU0Mn0seyYjMzQ7Y29sb3ImIzM0Ozp7JiMzNDtyJiMzNDs6MC4xOTIxNTY4NjYxOTI4MTc2OSwmIzM0O2cmIzM0OzowLjUyNTQ5MDIyNDM2MTQxOTY4LCYjMzQ7YiYjMzQ7OjEuMCwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjIwMDAxMjI5NjQzODIxNzE2fSx7JiMzNDtjb2xvciYjMzQ7OnsmIzM0O3ImIzM0OzowLjAsJiMzNDtnJiMzNDs6MC42NDcwNTg4NDQ1NjYzNDUyMSwmIzM0O2ImIzM0OzowLjcxNzY0NzA3NTY1MzA3NjE3LCYjMzQ7YSYjMzQ7OjEuMH0sJiMzNDtwb3NpdGlvbiYjMzQ7OjAuMjY4NzM5NjEwOTEwNDE1NjV9LHsmIzM0O2NvbG9yJiMzNDs6eyYjMzQ7ciYjMzQ7OjAuMDU0OTAxOTYxMjM3MTkyMTU0LCYjMzQ7ZyYjMzQ7OjAuNzM3MjU0OTE3NjIxNjEyNTUsJiMzNDtiJiMzNDs6MC4zNzI1NDkwMjcyMDQ1MTM1NSwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjMzNTgyNTA4NTYzOTk1MzYxfSx7JiMzNDtjb2xvciYjMzQ7OnsmIzM0O3ImIzM0OzowLjA1NDkwMTk2MTIzNzE5MjE1NCwmIzM0O2cmIzM0OzowLjczNzI1NDkxNzYyMTYxMjU1LCYjMzQ7YiYjMzQ7OjAuMzcyNTQ5MDI3MjA0NTEzNTUsJiMzNDthJiMzNDs6MS4wfSwmIzM0O3Bvc2l0aW9uJiMzNDs6MC40Mjk3ODMzNDQyNjg3OTg4M30seyYjMzQ7Y29sb3ImIzM0Ozp7JiMzNDtyJiMzNDs6MC40MjUyODc4MTI5NDgyMjY5MywmIzM0O2cmIzM0OzowLjc3MjMxNDQyOTI4MzE0MjA5LCYjMzQ7YiYjMzQ7OjAuMCwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjQ5NzYwMTMzMDI4MDMwMzk2fSx7JiMzNDtjb2xvciYjMzQ7OnsmIzM0O3ImIzM0OzoxLjAsJiMzNDtnJiMzNDs6MC44MDAwMDAwMTE5MjA5Mjg5NiwmIzM0O2ImIzM0OzowLjAsJiMzNDthJiMzNDs6MS4wfSwmIzM0O3Bvc2l0aW9uJiMzNDs6MC41NjU1MjMzMjYzOTY5NDIxNH0seyYjMzQ7Y29sb3ImIzM0Ozp7JiMzNDtyJiMzNDs6MS4wLCYjMzQ7ZyYjMzQ7OjAuODI3NDUwOTkwNjc2ODc5ODgsJiMzNDtiJiMzNDs6MC4wNzg0MzEzNzUzMjQ3MjYxMDUsJiMzNDthJiMzNDs6MS4wfSwmIzM0O3Bvc2l0aW9uJiMzNDs6MC42MzAzMTk1OTUzMzY5MTQwNn0seyYjMzQ7Y29sb3ImIzM0Ozp7JiMzNDtyJiMzNDs6MS4wLCYjMzQ7ZyYjMzQ7OjAuODAwMDAwMDExOTIwOTI4OTYsJiMzNDtiJiMzNDs6MC4wLCYjMzQ7YSYjMzQ7OjEuMH0sJiMzNDtwb3NpdGlvbiYjMzQ7OjAuNjk5MTMyMDg0ODQ2NDk2NTh9LHsmIzM0O2NvbG9yJiMzNDs6eyYjMzQ7ciYjMzQ7OjEuMCwmIzM0O2cmIzM0OzowLjQxODQyMTIzODY2MDgxMjM4LCYjMzQ7YiYjMzQ7OjAuMTY5MTczMTgxMDU2OTc2MzIsJiMzNDthJiMzNDs6MS4wfSwmIzM0O3Bvc2l0aW9uJiMzNDs6MC43NTg2OTAyOTc2MDM2MDcxOH0seyYjMzQ7Y29sb3ImIzM0Ozp7JiMzNDtyJiMzNDs6MC45OTIxNTY4NjMyMTI1ODU0NSwmIzM0O2cmIzM0OzowLjI3NDUwOTgxNzM2MTgzMTY3LCYjMzQ7YiYjMzQ7OjAuMjU0OTAxOTc1MzkzMjk1MjksJiMzNDthJiMzNDs6MS4wfSwmIzM0O3Bvc2l0aW9uJiMzNDs6MC44MDM2MjQwOTM1MzI1NjIyNn0seyYjMzQ7Y29sb3ImIzM0Ozp7JiMzNDtyJiMzNDs6MS4wLCYjMzQ7ZyYjMzQ7OjAuMjc0NTA5ODE3MzYxODMxNjcsJiMzNDtiJiMzNDs6MC4yNTQ5MDE5NzUzOTMyOTUyOSwmIzM0O2EmIzM0OzoxLjB9LCYjMzQ7cG9zaXRpb24mIzM0OzowLjk5ODg3MDMxMzE2NzU3MjAyfV0sJiMzNDt0cmFuc2Zvcm0mIzM0Ozp7JiMzNDttMDAmIzM0OzoxNi4wODI1NzEwMjk2NjMwODYsJiMzNDttMDEmIzM0OzoxNi4wODI1NjkxMjIzMTQ0NTMsJiMzNDttMDImIzM0OzozLjU5OTMzNDcxNjc5Njg3NTAsJiMzNDttMTAmIzM0OzotMTYuMTAzNzIxNjE4NjUyMzQ0LCYjMzQ7bTExJiMzNDs6MTYuMTAzNzIxNjE4NjUyMzQ0LCYjMzQ7bTEyJiMzNDs6MTkuNzkyNjY1NDgxNTY3MzgzfSwmIzM0O29wYWNpdHkmIzM0OzoxLjAsJiMzNDtibGVuZE1vZGUmIzM0OzomIzM0O05PUk1BTCYjMzQ7LCYjMzQ7dmlzaWJsZSYjMzQ7OnRydWV9Ii8+CjwvZz4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjFfZl8xMjk4XzEyNTE5KSI+CjxlbGxpcHNlIGN4PSIyMC4wNDk2IiBjeT0iMjAuMjQxMyIgcng9IjUuMzk2MzQiIHJ5PSIyLjgzNTM3IiB0cmFuc2Zvcm09InJvdGF0ZSgyNC40NDczIDIwLjA0OTYgMjAuMjQxMykiIGZpbGw9IiMzMTg2RkYiLz4KPC9nPgo8ZyBmaWx0ZXI9InVybCgjZmlsdGVyMl9mXzEyOThfMTI1MTkpIj4KPGVsbGlwc2UgY3g9IjMzLjM1MzgiIGN5PSIxOC4yMTU1IiByeD0iNy40MzkxOCIgcnk9IjMuMDkzNTciIGZpbGw9IiMzMTg2RkYiLz4KPC9nPgo8ZyBmaWx0ZXI9InVybCgjZmlsdGVyM19mXzEyOThfMTI1MTkpIj4KPGVsbGlwc2UgY3g9IjI1LjI3NDQiIGN5PSIxNi4yMTk1IiByeD0iNy40MDg1NCIgcnk9IjIuMzc4MDUiIGZpbGw9IiNGRjQ2NDEiLz4KPC9nPgo8ZyBmaWx0ZXI9InVybCgjZmlsdGVyNF9mXzEyOThfMTI1MTkpIj4KPGVsbGlwc2UgY3g9IjI5LjU0MjciIGN5PSIxMi45MjY4IiByeD0iNy40MDg1NCIgcnk9IjIuMzc4MDUiIGZpbGw9IiNGRjVCOEIiLz4KPC9nPgo8ZyBmaWx0ZXI9InVybCgjZmlsdGVyNV9mXzEyOThfMTI1MTkpIj4KPGVsbGlwc2UgY3g9IjI0LjQ4MTciIGN5PSIxOS44NzgiIHJ4PSI4LjUwNjEiIHJ5PSIzLjEwOTc2IiBmaWxsPSIjMzE4NkZGIi8+CjwvZz4KPGcgZmlsdGVyPSJ1cmwoI2ZpbHRlcjZfZl8xMjk4XzEyNTE5KSI+CjxlbGxpcHNlIGN4PSIyNS4xODQyIiBjeT0iMTQuMDE5NyIgcng9IjQuNTM4ODIiIHJ5PSIyLjM3ODA1IiB0cmFuc2Zvcm09InJvdGF0ZSgtMjguNjU5OSAyNS4xODQyIDE0LjAxOTcpIiBmaWxsPSIjRkY0NjQxIi8+CjwvZz4KPC9nPgo8ZGVmcz4KPGZpbHRlciBpZD0iZmlsdGVyMF9mXzEyOThfMTI1MTkiIHg9IjUuMjU5MjIiIHk9IjQuOTA2NjgiIHdpZHRoPSIyOS43MzgxIiBoZWlnaHQ9IjI5Ljc3MiIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiPgo8ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIxIiByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfMTI5OF8xMjUxOSIvPgo8L2ZpbHRlcj4KPGNsaXBQYXRoIGlkPSJwYWludDBfYW5ndWxhcl8xMjk4XzEyNTE5X2NsaXBfcGF0aCI+PHBhdGggZD0iTTcuMjU5MjIgMTkuNzkyN0M3LjI1OTIyIDEyLjY3NTkgMTMuMDIwOSA2LjkwNjY4IDIwLjEyODMgNi45MDY2OEMyNy4yMzU3IDYuOTA2NjggMzIuOTk3MyAxMi42NzU5IDMyLjk5NzMgMTkuNzkyN0MzMi45OTczIDI2LjkwOTQgMjcuMjM1NyAzMi42Nzg2IDIwLjEyODMgMzIuNjc4NkMxMy4wMjA5IDMyLjY3ODYgNy4yNTkyMSAyNi45MDk0IDcuMjU5MjIgMTkuNzkyN1oiLz48L2NsaXBQYXRoPjxmaWx0ZXIgaWQ9ImZpbHRlcjFfZl8xMjk4XzEyNTE5IiB4PSIxMi45OTc3IiB5PSIxNC44MjgiIHdpZHRoPSIxNC4xMDM4IiBoZWlnaHQ9IjEwLjgyNjUiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMSIgcmVzdWx0PSJlZmZlY3QxX2ZvcmVncm91bmRCbHVyXzEyOThfMTI1MTkiLz4KPC9maWx0ZXI+CjxmaWx0ZXIgaWQ9ImZpbHRlcjJfZl8xMjk4XzEyNTE5IiB4PSIyMy45MTQ2IiB5PSIxMy4xMjE5IiB3aWR0aD0iMTguODc4NCIgaGVpZ2h0PSIxMC4xODcxIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiI+CjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+CjxmZUJsZW5kIG1vZGU9Im5vcm1hbCIgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+CjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjEiIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl8xMjk4XzEyNTE5Ii8+CjwvZmlsdGVyPgo8ZmlsdGVyIGlkPSJmaWx0ZXIzX2ZfMTI5OF8xMjUxOSIgeD0iMTUuODY1OSIgeT0iMTEuODQxNSIgd2lkdGg9IjE4LjgxNzEiIGhlaWdodD0iOC43NTYxIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiI+CjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+CjxmZUJsZW5kIG1vZGU9Im5vcm1hbCIgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+CjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjEiIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl8xMjk4XzEyNTE5Ii8+CjwvZmlsdGVyPgo8ZmlsdGVyIGlkPSJmaWx0ZXI0X2ZfMTI5OF8xMjUxOSIgeD0iMjAuMTM0MSIgeT0iOC41NDg3OCIgd2lkdGg9IjE4LjgxNzEiIGhlaWdodD0iOC43NTYxIiBmaWx0ZXJVbml0cz0idXNlclNwYWNlT25Vc2UiIGNvbG9yLWludGVycG9sYXRpb24tZmlsdGVycz0ic1JHQiI+CjxmZUZsb29kIGZsb29kLW9wYWNpdHk9IjAiIHJlc3VsdD0iQmFja2dyb3VuZEltYWdlRml4Ii8+CjxmZUJsZW5kIG1vZGU9Im5vcm1hbCIgaW49IlNvdXJjZUdyYXBoaWMiIGluMj0iQmFja2dyb3VuZEltYWdlRml4IiByZXN1bHQ9InNoYXBlIi8+CjxmZUdhdXNzaWFuQmx1ciBzdGREZXZpYXRpb249IjEiIHJlc3VsdD0iZWZmZWN0MV9mb3JlZ3JvdW5kQmx1cl8xMjk4XzEyNTE5Ii8+CjwvZmlsdGVyPgo8ZmlsdGVyIGlkPSJmaWx0ZXI1X2ZfMTI5OF8xMjUxOSIgeD0iMTMuOTc1NiIgeT0iMTQuNzY4MyIgd2lkdGg9IjIxLjAxMjIiIGhlaWdodD0iMTAuMjE5NSIgZmlsdGVyVW5pdHM9InVzZXJTcGFjZU9uVXNlIiBjb2xvci1pbnRlcnBvbGF0aW9uLWZpbHRlcnM9InNSR0IiPgo8ZmVGbG9vZCBmbG9vZC1vcGFjaXR5PSIwIiByZXN1bHQ9IkJhY2tncm91bmRJbWFnZUZpeCIvPgo8ZmVCbGVuZCBtb2RlPSJub3JtYWwiIGluPSJTb3VyY2VHcmFwaGljIiBpbjI9IkJhY2tncm91bmRJbWFnZUZpeCIgcmVzdWx0PSJzaGFwZSIvPgo8ZmVHYXVzc2lhbkJsdXIgc3RkRGV2aWF0aW9uPSIxIiByZXN1bHQ9ImVmZmVjdDFfZm9yZWdyb3VuZEJsdXJfMTI5OF8xMjUxOSIvPgo8L2ZpbHRlcj4KPGZpbHRlciBpZD0iZmlsdGVyNl9mXzEyOThfMTI1MTkiIHg9IjE5LjA0MDQiIHk9IjkuMDA0MTkiIHdpZHRoPSIxMi4yODc4IiBoZWlnaHQ9IjEwLjAzMDkiIGZpbHRlclVuaXRzPSJ1c2VyU3BhY2VPblVzZSIgY29sb3ItaW50ZXJwb2xhdGlvbi1maWx0ZXJzPSJzUkdCIj4KPGZlRmxvb2QgZmxvb2Qtb3BhY2l0eT0iMCIgcmVzdWx0PSJCYWNrZ3JvdW5kSW1hZ2VGaXgiLz4KPGZlQmxlbmQgbW9kZT0ibm9ybWFsIiBpbj0iU291cmNlR3JhcGhpYyIgaW4yPSJCYWNrZ3JvdW5kSW1hZ2VGaXgiIHJlc3VsdD0ic2hhcGUiLz4KPGZlR2F1c3NpYW5CbHVyIHN0ZERldmlhdGlvbj0iMSIgcmVzdWx0PSJlZmZlY3QxX2ZvcmVncm91bmRCbHVyXzEyOThfMTI1MTkiLz4KPC9maWx0ZXI+CjwvZGVmcz4KPC9zdmc+Cg==">
+        <span data-design-text-token="ar-label-lg" class="font-body text-ar-label-lg">المتابعة عبر <span dir="ltr" class="font-display">Google</span></span>
+      </button>
+
+      <div class="flex items-center justify-between pt-xs">
+        <a href="#signin" data-design-text-token="ar-label-lg" class="font-body text-ar-label-lg text-light-on-surface underline underline-offset-4">
+          تسجيل الدخول
+        </a>
+        <a href="#privacy" data-design-text-token="ar-body-sm" class="font-body text-ar-body-sm text-light-on-surface-muted underline underline-offset-4">
+          سياسة الخصوصية
+        </a>
+      </div>
+    </footer>
+
+  </div>
+
+
+</body></html>

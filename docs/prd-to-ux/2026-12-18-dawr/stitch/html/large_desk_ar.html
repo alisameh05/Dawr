@@ -1,0 +1,259 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="overflow-x-hidden"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Large Desk AR</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'coral': '#FF385C',
+        'on-coral': '#121212',
+        'coral-pressed': '#E31C5F',
+        'on-coral-pressed': '#FFFFFF',
+        'pass-surface': '#181818',
+        'on-pass-surface': '#FFFFFF',
+        'pass-muted': '#BDBDBD',
+        'pass-divider': '#3A3A3A',
+        'mint': '#E8F7EF',
+        'on-mint': '#116747',
+        'cream': '#FFF4DB',
+        'on-cream': '#854600',
+        'star-gold': '#C27803',
+        'destructive': '#AC2334',
+        'on-destructive': '#FFFFFF',
+        'divider': '#DDDDDD',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#222222',
+        'light-on-surface-muted': '#606060',
+        'light-surface-group': '#F7F7F7',
+        'light-primary': '#FF385C',
+        'light-on-primary': '#121212',
+        'dark-surface': '#121212',
+        'dark-on-surface': '#F5F5F5',
+        'dark-on-surface-muted': '#B3B3B3',
+        'dark-surface-group': '#222222',
+        'dark-primary': '#FF385C',
+        'dark-on-primary': '#121212',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'pass': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'page-margin': '20px',
+        'lg': '24px',
+        'xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Alexandria"', 'sans-serif'],
+        'title': ['"Alexandria"', 'sans-serif'],
+        'label': ['"Alexandria"', 'sans-serif'],
+        'body': ['"Alexandria"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-ticket': ['76px', { lineHeight: '80px', letterSpacing: '-1.5px', fontWeight: '800' }],
+        'display-ticket-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'headline-lg': ['24px', { lineHeight: '32px', fontWeight: '700' }],
+        'ar-headline-lg': ['24px', { lineHeight: '36px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '26px', fontWeight: '700' }],
+        'ar-title-md': ['18px', { lineHeight: '28px', fontWeight: '700' }],
+        'label-lg': ['16px', { lineHeight: '23px', fontWeight: '600' }],
+        'ar-label-lg': ['16px', { lineHeight: '26px', fontWeight: '600' }],
+        'body-md': ['16px', { lineHeight: '23px', fontWeight: '400' }],
+        'ar-body-md': ['16px', { lineHeight: '26px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'ar-body-sm': ['14px', { lineHeight: '22px', fontWeight: '400' }],
+        'label-sm': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+        'ar-label-sm': ['13px', { lineHeight: '21px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+    .large-scroll::-webkit-scrollbar {
+      width: 6px;
+    }
+    .large-scroll::-webkit-scrollbar-track {
+      background: #F7F7F7;
+    }
+    .large-scroll::-webkit-scrollbar-thumb {
+      background: #9E9E9E;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased overflow-x-hidden">
+  <div class="relative h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col">
+
+    <!-- Scrollable Content Area -->
+    <div class="large-scroll flex-1 overflow-y-auto pb-[220px]">
+
+      <!-- Header -->
+      <header class="px-page-margin pt-md pb-sm border-b border-divider flex flex-col gap-sm">
+        <div class="flex items-start justify-between gap-sm">
+          <div class="flex items-start gap-sm min-w-0 flex-1">
+            <svg width="32" height="22" viewBox="0 0 36 24" fill="none" xmlns="http://www.w3.org/2000/svg" dir="ltr" role="img" aria-label="شعار دور" class="shrink-0 mt-2">
+              <path d="M4 0H32C34.2091 0 36 1.79086 36 4V8.5C34.067 8.5 32.5 10.067 32.5 12C32.5 13.933 34.067 15.5 36 15.5V20C36 22.2091 34.2091 24 32 24H4C1.79086 24 0 22.2091 0 20V15.5C1.933 15.5 3.5 13.933 3.5 12C3.5 10.067 1.933 8.5 0 8.5V4C0 1.79086 1.79086 0 4 0Z" fill="#FF385C"></path>
+              <text x="18" y="16.5" text-anchor="middle" fill="#121212" font-family="Alexandria, sans-serif" font-size="14" font-weight="700">د</text>
+            </svg>
+            <h1 class="font-body text-[32px] leading-[42px] font-bold text-light-on-surface break-words">
+              عيادة النيل
+            </h1>
+          </div>
+          <button type="button" aria-label="الإعدادات" class="min-h-[48px] min-w-[48px] rounded-lg border border-divider bg-light-surface px-3 py-2 inline-flex items-center gap-1.5 text-light-on-surface hover:bg-light-surface-group shrink-0">
+            <span class="material-symbols-outlined text-[24px]" aria-hidden="true">settings</span>
+            <span class="font-body text-[22px] leading-[28px] font-semibold">الإعدادات</span>
+          </button>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-sm">
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-light-surface-group border border-divider px-3 py-1">
+            <span class="material-symbols-outlined text-[22px] text-light-on-surface-muted" aria-hidden="true">badge</span>
+            <span class="font-body text-[24px] leading-[32px] font-semibold text-light-on-surface">موظف</span>
+          </span>
+        </div>
+      </header>
+
+      <main class="px-page-margin pt-md flex flex-col gap-md">
+
+        <!-- Queue Switcher & Mint Open Chip (wraps to two lines) -->
+        <section class="flex flex-wrap items-center gap-sm">
+          <button type="button" class="min-h-[48px] rounded-lg bg-light-surface-group border border-divider px-4 py-2 inline-flex items-center gap-xs text-light-on-surface">
+            <span class="font-body text-[28px] leading-[38px] font-bold text-light-on-surface">الاستقبال</span>
+            <span class="material-symbols-outlined text-[26px] text-light-on-surface-muted" aria-hidden="true">expand_more</span>
+          </button>
+
+          <span class="inline-flex items-center gap-2 rounded-full bg-mint border border-on-mint/20 px-4 py-1.5">
+            <span class="material-symbols-outlined text-[24px] text-on-mint" aria-hidden="true">check_circle</span>
+            <span class="font-body text-[26px] leading-[34px] font-semibold text-on-mint">مفتوح</span>
+          </span>
+        </section>
+
+        <!-- Today Counts: 2x2 Grid -->
+        <section aria-label="إحصائيات اليوم" class="grid grid-cols-2 gap-sm">
+          <div class="rounded-lg bg-light-surface-group border border-divider p-3 flex flex-col items-start">
+            <span class="font-body text-[34px] leading-[44px] font-bold text-light-on-surface">٥</span>
+            <span class="font-body text-[24px] leading-[32px] font-semibold text-light-on-surface-muted">في الانتظار</span>
+          </div>
+          <div class="rounded-lg bg-light-surface-group border border-divider p-3 flex flex-col items-start">
+            <span class="font-body text-[34px] leading-[44px] font-bold text-light-on-surface">١٢</span>
+            <span class="font-body text-[24px] leading-[32px] font-semibold text-light-on-surface-muted">تمت خدمتهم</span>
+          </div>
+          <div class="rounded-lg bg-light-surface-group border border-divider p-3 flex flex-col items-start">
+            <span class="font-body text-[34px] leading-[44px] font-bold text-light-on-surface">٣</span>
+            <span class="font-body text-[24px] leading-[32px] font-semibold text-light-on-surface-muted">فاتهم الدور</span>
+          </div>
+          <div class="rounded-lg bg-light-surface-group border border-divider p-3 flex flex-col items-start">
+            <span class="font-body text-[34px] leading-[44px] font-bold text-light-on-surface">٢</span>
+            <span class="font-body text-[24px] leading-[32px] font-semibold text-light-on-surface-muted">ملغاة</span>
+          </div>
+        </section>
+
+        <!-- Active Visitor Card -->
+        <section aria-label="الزائر الحالي" class="rounded-lg bg-light-surface border border-divider p-md flex flex-col gap-sm shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-sm">
+            <span class="inline-flex items-center gap-2 rounded-full bg-coral px-3 py-1">
+              <span class="material-symbols-outlined text-[24px] text-on-coral" aria-hidden="true">notifications_active</span>
+              <span class="font-body text-[24px] leading-[32px] font-semibold text-on-coral">تم النداء</span>
+            </span>
+            <span dir="ltr" class="font-display text-[28px] leading-[36px] font-bold text-light-on-surface tabular-nums">
+              02:47
+            </span>
+          </div>
+
+          <p dir="ltr" class="font-display text-[64px] leading-[72px] font-extrabold text-coral tabular-nums whitespace-nowrap self-start">
+            A-020
+          </p>
+
+          <div class="flex flex-wrap items-center gap-sm">
+            <span class="rounded-full bg-light-surface-group border border-divider px-3 py-1 font-body text-[22px] leading-[30px] font-semibold text-light-on-surface">
+              حضور مباشر
+            </span>
+          </div>
+
+          <p class="font-body text-[28px] leading-[38px] font-bold text-light-on-surface break-words">
+            نور – استلام شهادة التخرج والمستندات
+          </p>
+        </section>
+
+        <!-- Waiting List (scrolls under the dock with bottom padding) -->
+        <section aria-label="قائمة الانتظار" class="flex flex-col gap-sm">
+          <h2 class="font-body text-[26px] leading-[36px] font-semibold text-light-on-surface-muted">
+            التالي في الدور
+          </h2>
+          <div class="rounded-lg bg-light-surface border border-divider divide-y divide-divider">
+            <div class="p-md flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <span dir="ltr" class="font-display text-[28px] leading-[36px] font-bold text-light-on-surface tabular-nums">A-021</span>
+                <span dir="ltr" class="rounded-full bg-light-surface-group border border-divider px-3 py-0.5 font-display text-[22px] leading-[30px] font-semibold text-light-on-surface-muted tabular-nums">#1</span>
+              </div>
+              <p class="font-body text-[26px] leading-[36px] text-light-on-surface break-words">أحمد محمود</p>
+            </div>
+            <div class="p-md flex flex-col gap-xs">
+              <div class="flex items-center justify-between gap-sm">
+                <span dir="ltr" class="font-display text-[28px] leading-[36px] font-bold text-light-on-surface tabular-nums">A-022</span>
+                <span dir="ltr" class="rounded-full bg-light-surface-group border border-divider px-3 py-0.5 font-display text-[22px] leading-[30px] font-semibold text-light-on-surface-muted tabular-nums">#2</span>
+              </div>
+              <p class="font-body text-[26px] leading-[36px] text-light-on-surface break-words">منى سامي</p>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+
+    <!-- Pinned Bottom Action Dock (16dp clearance above Android gesture navigation) -->
+    <div class="absolute inset-x-0 bottom-0 bg-light-surface/95 backdrop-blur-sm border-t border-divider px-page-margin pt-sm pb-4 flex flex-col gap-xs shadow-lg">
+      <button type="button" class="w-full min-h-[48px] rounded-lg bg-coral text-on-coral font-body text-[28px] leading-[38px] font-bold px-md py-2.5 text-center">
+        بدء الخدمة
+      </button>
+      <button type="button" class="w-full min-h-[48px] rounded-lg border-2 border-destructive bg-light-surface text-destructive font-body text-[28px] leading-[38px] font-bold px-md py-2.5 text-center">
+        غير حاضر
+      </button>
+    </div>
+
+  </div>
+
+
+</body></html>
