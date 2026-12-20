@@ -18,6 +18,7 @@ import {
   AccountLifecycleService,
   createFirebaseAuthBoundary,
 } from "./account-service";
+import { createEv03AlertDispatcher } from "./ev03-dispatcher";
 import type { CallerAuthSession } from "./types";
 
 const ACCOUNT_CALLABLE_OPTIONS: CallableOptions = {
@@ -36,10 +37,15 @@ function getAccountLifecycleService(): AccountLifecycleService {
     return cachedService;
   }
   const app = getApps()[0] ?? initializeApp();
+  const db = getFirestore(app);
+  const dispatchEv03 = createEv03AlertDispatcher({ db, logger });
   cachedService = new AccountLifecycleService({
-    db: getFirestore(app),
+    db,
     auth: createFirebaseAuthBoundary(getAuth(app)),
     logger,
+    onApproachingTurnEligible: async (candidates) => {
+      await dispatchEv03(candidates);
+    },
   });
   return cachedService;
 }

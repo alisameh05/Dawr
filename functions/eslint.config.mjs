@@ -57,6 +57,13 @@ export default tseslint.config(
       "no-restricted-imports": [
         "error",
         {
+          paths: [
+            {
+              name: "firebase-admin",
+              message:
+                "AD-11: integrations/ may only consume shared/ internally and must not write Firestore domain state or import commands/timers/scheduled.",
+            },
+          ],
           patterns: [
             {
               group: [
@@ -66,8 +73,8 @@ export default tseslint.config(
                 "**/timers/**",
                 "**/scheduled",
                 "**/scheduled/**",
-                "firebase-admin",
-                "firebase-admin/firestore",
+                "firebase-admin/*",
+                "!firebase-admin/messaging",
                 "@google-cloud/firestore",
                 "firebase-functions/v2/https",
                 "firebase-functions/v2/scheduler",

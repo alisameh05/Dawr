@@ -1142,19 +1142,13 @@ describe("API-01..API-03 Account Lifecycle Callables on isolated demo-dawr emula
     expect(stats2["completedCount"]).toBe(5);
     expect(stats2["missedCount"]).toBe(1);
 
-    // EV-03 eligibility: tkt_other_1 (peopleAhead=0 <= 1) eligible; tkt_walkin_2 (peopleAhead=1, walk-in) excluded; tkt_other_3 (peopleAhead=2 > 1) not eligible
-    expect(capturedEv03).toEqual([
-      {
-        ticketId: "tkt_other_1",
-        queueId: "que_del_1",
-        orgId: "org_del",
-        customerUid: "usr_other_1",
-        ticketNumber: "A-002",
-        peopleAhead: 0,
-      },
-    ]);
+    // EV-03 strict threshold crossing (alertThreshold=1, active slot occupied before):
+    // tkt_other_1 started at 1 (0 waiting + 1 active) <= 1 so did NOT cross;
+    // tkt_walkin_2 crossed (3 -> 1) but is a Walk-in so excluded;
+    // tkt_other_3 stayed above threshold (4 -> 2).
+    expect(capturedEv03).toEqual([]);
     expect((await db.doc("tickets/tkt_other_1").get()).data()?.["approachingAlertSent"]).toBe(
-      true,
+      false,
     );
     expect((await db.doc("tickets/tkt_walkin_2").get()).data()?.["approachingAlertSent"]).toBe(
       false,
