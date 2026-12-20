@@ -1,0 +1,635 @@
+import 'dart:async';
+
+import 'package:dawr/core/domain/device_services.dart';
+import 'package:dawr/core/domain/error_presenter.dart';
+import 'package:dawr/core/domain/ticket_models.dart';
+
+/// In-memory state shared by the fake Customer and Queue repositories.
+final class FakeBackend {
+  FakeBackend({required this._clock}) {
+    final now = _now;
+    for (final (orgId, nameAr, nameEn, category, queueCount) in const [
+      (
+        'org_university',
+        'شؤون الطلاب - كلية الهندسة',
+        'Engineering Student Affairs Office',
+        OrganizationCategory.universityOffice,
+        1,
+      ),
+      (
+        'org_registrar',
+        'الإدارة المركزية لشؤون التعليم والطلاب للمعاهد والبرامج الدولية',
+        'Central Office for Student Affairs, International Programs and Institutes',
+        OrganizationCategory.universityOffice,
+        1,
+      ),
+      ('org_clinic', 'عيادة النيل', null, OrganizationCategory.clinic, 1),
+      (
+        'org_services',
+        null,
+        'City Services',
+        OrganizationCategory.serviceCenter,
+        1,
+      ),
+    ]) {
+      _organizations[orgId] = Organization(
+        orgId: orgId,
+        nameAr: nameAr,
+        nameEn: nameEn,
+        category: category,
+        adminUid: 'admin_$orgId',
+        activeQueueCount: queueCount,
+        staffCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      );
+    }
+    _seedQueue(
+      queueId: primaryQueueId,
+      orgId: 'org_university',
+      nameAr: 'شباك الشهادات',
+      nameEn: 'Certificates Window',
+      prefix: 'A',
+      code: primaryCode,
+      capacityCap: 100,
+    );
+    _seedQueue(
+      queueId: 'que_registrar',
+      orgId: 'org_registrar',
+      nameAr: 'شباك القيد وتسجيل المقررات وإصدار الإفادات للطلاب',
+      nameEn: 'Enrollment, Course Registration and Student Records',
+      prefix: 'B',
+      code: longNameCode,
+    );
+    _seedQueue(
+      queueId: 'que_clinic',
+      orgId: 'org_clinic',
+      nameAr: 'شباك الاستقبال',
+      nameEn: null,
+      prefix: 'C',
+      code: arabicOnlyCode,
+      capacityCap: 10,
+    );
+    _seedQueue(
+      queueId: 'que_service',
+      orgId: 'org_services',
+      nameAr: null,
+      nameEn: 'Customer Service Desk',
+      prefix: 'D',
+      code: englishOnlyCode,
+    );
+  }
+
+  static const primaryCode = 'K7M4P9';
+  static const primaryQueueId = 'que_certificates';
+  static const longNameCode = 'N8R5T2';
+  static const arabicOnlyCode = 'C4H7W2';
+  static const englishOnlyCode = 'B8S5Y3';
+  static const _hostingOrigin = 'https://dawr-prod.web.app';
+
+  final Clock _clock;
+  final _organizations = <String, Organization>{};
+  final _queues = <String, _QueueState>{};
+  final _tickets = <String, Ticket>{};
+  final _cooldowns = <(String, String), DateTime>{};
+  final _attemptWindows =
+      <(String, _QueueCommand), ({DateTime expiresAt, int count})>{};
+  final _activeChanges =
+      StreamController<({String uid, List<Ticket> tickets})>.broadcast();
+  final _projectionChanges =
+      StreamController<PublicQueueProjection>.broadcast();
+  int _nextTicketNumber = 0;
+  int _nextSessionNumber = 1;
+
+  DateTime get _now => _clock.now().toUtc();
+
+  void _seedQueue({
+    required String queueId,
+    required String orgId,
+    required String? nameAr,
+    required String? nameEn,
+    required String prefix,
+    required String code,
+    int? capacityCap,
+  }) {
+    final now = _now;
+    _queues[queueId] = _QueueState(
+      QueueConfig(
+        queueId: queueId,
+        orgId: orgId,
+        nameAr: nameAr,
+        nameEn: nameEn,
+        prefix: prefix,
+        fallbackCode: code,
+        qrUrl: '$_hostingOrigin/q/$code',
+        status: QueueStatus.open,
+        archived: false,
+        defaultServiceMinutes: 5,
+        alertThreshold: 3,
+        graceTimerMinutes: 3,
+        capacityCap: capacityCap,
+        effectiveAvgServiceMinutes: 5,
+        currentSessionId: 'ses_${queueId}_1',
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+  }
+
+  QueuePreview lookupQueue(String customerUid, String codeOrUrl) {
+    final queue = _beginAttempt(customerUid, codeOrUrl, _QueueCommand.lookup);
+    final projection = _projection(queue);
+    return QueuePreview(
+      queueId: projection.queueId,
+      orgId: projection.orgId,
+      orgNameAr: projection.orgNameAr,
+      orgNameEn: projection.orgNameEn,
+      queueNameAr: projection.queueNameAr,
+      queueNameEn: projection.queueNameEn,
+      status: projection.status,
+      waitingCount: projection.waitingTicketIds.length,
+      hasActiveTicket: projection.activeTicketStatus != null,
+      effectiveAvgServiceMinutes: projection.effectiveAvgServiceMinutes,
+      capacityCap: projection.capacityCap,
+      countedSessionTickets: projection.countedSessionTickets,
+      existingTicketId: _existingTicketId(
+        _activeTickets(customerUid),
+        projection.queueId,
+      ),
+    );
+  }
+
+  Ticket joinQueue(String customerUid, String displayLabel, String codeOrUrl) {
+    final queue = _beginAttempt(customerUid, codeOrUrl, _QueueCommand.join);
+    final config = queue.config;
+    final activeTickets = _activeTickets(customerUid);
+    final existingTicketId = _existingTicketId(activeTickets, config.queueId);
+    if (existingTicketId != null) {
+      throw ApiFailure(
+        errorCode: 'already_in_queue',
+        params: {'existingTicketId': existingTicketId},
+      );
+    }
+    switch (queue.status) {
+      case QueueStatus.paused:
+        throw const ApiFailure(errorCode: 'queue_paused');
+      case QueueStatus.draining || QueueStatus.closed:
+        throw const ApiFailure(errorCode: 'queue_closed');
+      case QueueStatus.open:
+        break;
+    }
+    final now = _now;
+    final cooldown = _cooldowns[(customerUid, config.queueId)];
+    if (cooldown != null && cooldown.isAfter(now)) {
+      throw ApiFailure(
+        errorCode: 'rejoin_cooldown_active',
+        params: {'retryAfterSeconds': _remainingSeconds(cooldown, now)},
+      );
+    }
+    if (activeTickets.length >= 3) {
+      throw const ApiFailure(errorCode: 'active_ticket_limit_reached');
+    }
+    final cap = config.capacityCap;
+    if (cap != null && queue.countedSessionTickets >= cap) {
+      throw const ApiFailure(errorCode: 'queue_capacity_reached');
+    }
+    final organization = _organizations[config.orgId]!;
+    final sequence = ++queue.lastSequenceNumber;
+    final ticket = Ticket(
+      ticketId: 'tkt_${(++_nextTicketNumber).toString().padLeft(10, '0')}',
+      queueId: config.queueId,
+      orgId: config.orgId,
+      sessionId: queue.sessionId!,
+      orgNameAr: organization.nameAr,
+      orgNameEn: organization.nameEn,
+      queueNameAr: config.nameAr,
+      queueNameEn: config.nameEn,
+      ticketNumber: '${config.prefix}-${sequence.toString().padLeft(3, '0')}',
+      sequenceNumber: sequence,
+      isWalkIn: false,
+      customerUid: customerUid,
+      displayLabel: displayLabel,
+      status: TicketStatus.waiting,
+      joinedAt: now,
+    );
+    queue.countedSessionTickets++;
+    queue.waitingTicketIds.add(ticket.ticketId);
+    _saveTicket(queue, ticket);
+    return ticket;
+  }
+
+  ({Ticket ticket, DateTime cooldownUntil}) cancelTicket(
+    String customerUid,
+    String ticketId,
+  ) {
+    if (!RegExp(r'^[^\s/]{1,128}$').hasMatch(ticketId)) {
+      throw const ApiFailure(
+        errorCode: 'invalid_input',
+        params: {'field': 'ticketId'},
+      );
+    }
+    final ticket = _tickets[ticketId];
+    if (ticket == null ||
+        ticket.customerUid != customerUid ||
+        ticket.isWalkIn) {
+      throw const ApiFailure(errorCode: 'not_found');
+    }
+    if (ticket.status == TicketStatus.serving) {
+      throw const ApiFailure(errorCode: 'ticket_already_serving');
+    }
+    if (ticket.status != TicketStatus.waiting &&
+        ticket.status != TicketStatus.called) {
+      throw const ApiFailure(errorCode: 'invalid_ticket_state');
+    }
+    final queue = _queueById(ticket.queueId);
+    final now = _now;
+    final cooldownUntil = now.add(const Duration(minutes: 5));
+    _cooldowns[(customerUid, ticket.queueId)] = cooldownUntil;
+    final canceled = ticket.copyWith(
+      status: TicketStatus.canceled,
+      finalizedAt: now,
+    );
+
+    queue.countedSessionTickets--;
+    if (ticket.status == TicketStatus.called) {
+      _finishSlot(queue, canceled);
+    } else {
+      queue.waitingTicketIds.remove(ticketId);
+      _closeIfDrained(queue);
+      _saveTicket(queue, canceled);
+    }
+    return (ticket: canceled, cooldownUntil: cooldownUntil);
+  }
+
+  Stream<List<Ticket>> watchCustomerActiveTickets(String customerUid) =>
+      Stream.multi((controller) {
+        final subscription = _activeChanges.stream
+            .where((event) => event.uid == customerUid)
+            .listen(
+              (event) => controller.add(event.tickets),
+              onDone: controller.close,
+            );
+        controller.onCancel = subscription.cancel;
+        controller.add(_activeTickets(customerUid));
+      }, isBroadcast: true);
+
+  Stream<PublicQueueProjection> watchPublicQueueProjection(String queueId) =>
+      Stream.multi((controller) {
+        final queue = _queues[queueId];
+        if (queue == null) {
+          controller.addError(const ApiFailure(errorCode: 'not_found'));
+          controller.close();
+          return;
+        }
+        final subscription = _projectionChanges.stream
+            .where((projection) => projection.queueId == queueId)
+            .listen(controller.add, onDone: controller.close);
+        controller.onCancel = subscription.cancel;
+        controller.add(_projection(queue));
+      }, isBroadcast: true);
+
+  List<Ticket> _activeTickets(String uid) {
+    final tickets = _tickets.values
+        .where((ticket) => ticket.customerUid == uid && ticket.status.isActive)
+        .toList();
+    tickets.sort((a, b) {
+      final byDate = a.joinedAt.compareTo(b.joinedAt);
+      return byDate != 0 ? byDate : a.ticketId.compareTo(b.ticketId);
+    });
+    return List.unmodifiable(tickets);
+  }
+
+  PublicQueueProjection _projection(_QueueState queue) {
+    final config = queue.config;
+    final organization = _organizations[config.orgId]!;
+    final slot = _activeSlot(queue);
+    return PublicQueueProjection(
+      queueId: config.queueId,
+      orgId: config.orgId,
+      orgNameAr: organization.nameAr,
+      orgNameEn: organization.nameEn,
+      queueNameAr: config.nameAr,
+      queueNameEn: config.nameEn,
+      status: queue.status,
+      sessionId: queue.sessionId,
+      effectiveAvgServiceMinutes: config.effectiveAvgServiceMinutes,
+      capacityCap: config.capacityCap,
+      countedSessionTickets: queue.countedSessionTickets,
+      waitingTicketIds: queue.waitingTicketIds,
+      nowServingNumber: slot?.ticketNumber,
+      activeTicketStatus: switch (slot?.status) {
+        TicketStatus.called => ActiveTicketStatus.called,
+        TicketStatus.serving => ActiveTicketStatus.serving,
+        _ => null,
+      },
+      updatedAt: queue.updatedAt,
+    );
+  }
+
+  Ticket? _activeSlot(_QueueState queue) => _tickets[queue.activeTicketId];
+
+  _QueueState _queueById(String queueId) =>
+      _queues[queueId] ?? (throw const ApiFailure(errorCode: 'not_found'));
+
+  /// Simulates a Staff Call Next in the shared fake state.
+  Ticket callNext(String queueId) {
+    final queue = _queueById(queueId);
+    if (queue.status != QueueStatus.open &&
+        queue.status != QueueStatus.draining) {
+      throw const ApiFailure(errorCode: 'invalid_queue_transition');
+    }
+    if (queue.activeTicketId != null) {
+      throw const ApiFailure(errorCode: 'active_slot_occupied');
+    }
+    if (queue.waitingTicketIds.isEmpty) {
+      throw const ApiFailure(errorCode: 'queue_empty');
+    }
+    final now = _now;
+    final ticket = _tickets[queue.waitingTicketIds.removeAt(0)]!.copyWith(
+      status: TicketStatus.called,
+      calledAt: now,
+      graceExpiresAt: now.add(
+        Duration(minutes: queue.config.graceTimerMinutes),
+      ),
+    );
+    queue.activeTicketId = ticket.ticketId;
+    _saveTicket(queue, ticket);
+    return ticket;
+  }
+
+  void _saveTicket(_QueueState queue, Ticket ticket) {
+    _tickets[ticket.ticketId] = ticket;
+    _publishActiveTickets(ticket.customerUid);
+    _publishProjection(queue);
+  }
+
+  void _publishActiveTickets(String? uid) {
+    if (uid != null) {
+      _activeChanges.add((uid: uid, tickets: _activeTickets(uid)));
+    }
+  }
+
+  void _publishProjection(_QueueState queue) {
+    queue.updatedAt = _now;
+    _projectionChanges.add(_projection(queue));
+  }
+
+  String? _existingTicketId(List<Ticket> activeTickets, String queueId) {
+    for (final ticket in activeTickets) {
+      if (ticket.queueId == queueId) return ticket.ticketId;
+    }
+    return null;
+  }
+
+  _QueueState _beginAttempt(
+    String customerUid,
+    String codeOrUrl,
+    _QueueCommand command,
+  ) {
+    final input = codeOrUrl.trim();
+    if (input.length > 256) {
+      throw const ApiFailure(
+        errorCode: 'invalid_input',
+        params: {'field': 'codeOrUrl'},
+      );
+    }
+    final key = (customerUid, command);
+    final now = _now;
+    final window = _attemptWindows[key];
+    if (window == null || !window.expiresAt.isAfter(now)) {
+      _attemptWindows[key] = (
+        expiresAt: now.add(const Duration(minutes: 1)),
+        count: 1,
+      );
+    } else {
+      if (window.count >= command.attemptLimit) {
+        throw ApiFailure(
+          errorCode: 'rate_limited',
+          params: {
+            'retryAfterSeconds': _remainingSeconds(window.expiresAt, now),
+          },
+        );
+      }
+      _attemptWindows[key] = (
+        expiresAt: window.expiresAt,
+        count: window.count + 1,
+      );
+    }
+    return _lookupQueue(input);
+  }
+
+  int _remainingSeconds(DateTime future, DateTime now) =>
+      (future.difference(now).inMicroseconds / Duration.microsecondsPerSecond)
+          .ceil();
+
+  _QueueState _lookupQueue(String input) {
+    var code = input.toUpperCase();
+    final uri = Uri.tryParse(input);
+    if (uri != null &&
+        uri.scheme == 'https' &&
+        uri.hasAuthority &&
+        uri.origin == _hostingOrigin &&
+        uri.userInfo.isEmpty &&
+        !uri.hasQuery &&
+        !uri.hasFragment) {
+      final match = RegExp(r'^/q/([a-zA-Z0-9]{6})/?$').firstMatch(uri.path);
+      code = match?.group(1)?.toUpperCase() ?? '';
+    }
+    for (final queue in _queues.values) {
+      if (!queue.config.archived && queue.config.fallbackCode == code) {
+        return queue;
+      }
+    }
+    throw const ApiFailure(errorCode: 'queue_code_invalid');
+  }
+
+  /// Simulates the clock-driven Auto-Skip worker.
+  void tick() {
+    final now = _now;
+    for (final queue in _queues.values) {
+      final ticket = _activeSlot(queue);
+      if (ticket?.status == TicketStatus.called &&
+          !ticket!.graceExpiresAt!.isAfter(now)) {
+        _finishSlot(
+          queue,
+          ticket.copyWith(status: TicketStatus.missed, finalizedAt: now),
+        );
+      }
+    }
+  }
+
+  Ticket startServing(String queueId) {
+    final queue = _queueById(queueId);
+    final ticket = _requireSlot(queue, TicketStatus.called);
+    final now = _now;
+    final serving = ticket.copyWith(
+      status: TicketStatus.serving,
+      servingStartedAt: now,
+      waitDurationSeconds: now.difference(ticket.joinedAt).inSeconds,
+    );
+    _saveTicket(queue, serving);
+    return serving;
+  }
+
+  Ticket complete(String queueId) {
+    final queue = _queueById(queueId);
+    final ticket = _requireSlot(queue, TicketStatus.serving);
+    final now = _now;
+    final completed = ticket.copyWith(
+      status: TicketStatus.completed,
+      completedAt: now,
+      finalizedAt: now,
+      serviceDurationSeconds: now
+          .difference(ticket.servingStartedAt!)
+          .inSeconds,
+    );
+    _finishSlot(queue, completed);
+    return completed;
+  }
+
+  Ticket _requireSlot(_QueueState queue, TicketStatus status) {
+    final ticket = _activeSlot(queue);
+    if (ticket == null || ticket.status != status) {
+      throw const ApiFailure(errorCode: 'invalid_ticket_state');
+    }
+    return ticket;
+  }
+
+  void _finishSlot(_QueueState queue, Ticket ticket) {
+    queue.activeTicketId = null;
+    _closeIfDrained(queue);
+    _saveTicket(queue, ticket);
+  }
+
+  void _closeIfDrained(_QueueState queue) {
+    if (queue.status == QueueStatus.draining &&
+        queue.activeTicketId == null &&
+        queue.waitingTicketIds.isEmpty) {
+      queue.status = QueueStatus.closed;
+    }
+  }
+
+  /// Simulates Staff opening, pausing, resuming or closing a Queue.
+  void setQueueStatus(String queueId, QueueStatus status) {
+    final queue = _queueById(queueId);
+    final previous = queue.status;
+    if (previous == status) return;
+    switch ((previous, status)) {
+      case (QueueStatus.closed, QueueStatus.open):
+        queue.sessionId = 'ses_${queueId}_${++_nextSessionNumber}';
+        queue.lastSequenceNumber = 0;
+        queue.countedSessionTickets = 0;
+      case (QueueStatus.open, QueueStatus.paused):
+      case (QueueStatus.paused, QueueStatus.open):
+      case (QueueStatus.open || QueueStatus.paused, QueueStatus.draining):
+        break;
+      case (_, QueueStatus.closed):
+        _cancelRemaining(queue);
+      default:
+        throw const ApiFailure(errorCode: 'invalid_queue_transition');
+    }
+    queue.status = status;
+    _closeIfDrained(queue);
+    _publishProjection(queue);
+  }
+
+  void _cancelRemaining(_QueueState queue) {
+    final slot = _activeSlot(queue);
+    if (slot?.status == TicketStatus.serving) {
+      throw const ApiFailure(errorCode: 'serving_ticket_active');
+    }
+    final now = _now;
+    final remaining = [
+      for (final id in queue.waitingTicketIds) _tickets[id]!,
+      ?slot,
+    ];
+    queue.waitingTicketIds.clear();
+    queue.activeTicketId = null;
+    queue.countedSessionTickets -= remaining.length;
+    for (final ticket in remaining) {
+      _tickets[ticket.ticketId] = ticket.copyWith(
+        status: TicketStatus.canceled,
+        finalizedAt: now,
+      );
+    }
+    for (final uid in remaining.map((ticket) => ticket.customerUid).toSet()) {
+      _publishActiveTickets(uid);
+    }
+  }
+
+  /// Returns finalized Tickets with a stable date and Ticket ID boundary.
+  ({List<Ticket> items, bool hasMore}) listCustomerTicketHistory(
+    String customerUid, {
+    required int pageSize,
+    ({DateTime finalizedAt, String ticketId})? after,
+  }) {
+    final cutoff = _now.subtract(const Duration(days: 365));
+    final items =
+        _tickets.values.where((ticket) {
+          final finalizedAt = ticket.finalizedAt;
+          if (ticket.customerUid != customerUid ||
+              finalizedAt == null ||
+              !finalizedAt.isAfter(cutoff)) {
+            return false;
+          }
+          return after == null ||
+              _compareHistory(
+                    finalizedAt,
+                    ticket.ticketId,
+                    after.finalizedAt,
+                    after.ticketId,
+                  ) >
+                  0;
+        }).toList()..sort(
+          (a, b) => _compareHistory(
+            a.finalizedAt!,
+            a.ticketId,
+            b.finalizedAt!,
+            b.ticketId,
+          ),
+        );
+    return (
+      items: items.take(pageSize).toList(),
+      hasMore: items.length > pageSize,
+    );
+  }
+
+  int _compareHistory(
+    DateTime firstAt,
+    String firstId,
+    DateTime secondAt,
+    String secondId,
+  ) {
+    final byDate = secondAt.compareTo(firstAt);
+    return byDate != 0 ? byDate : secondId.compareTo(firstId);
+  }
+
+  Future<void> close() async {
+    await Future.wait([_activeChanges.close(), _projectionChanges.close()]);
+  }
+}
+
+enum _QueueCommand {
+  lookup(10),
+  join(5);
+
+  const _QueueCommand(this.attemptLimit);
+
+  final int attemptLimit;
+}
+
+final class _QueueState {
+  _QueueState(this.config)
+    : status = config.status,
+      sessionId = config.currentSessionId,
+      updatedAt = config.updatedAt;
+
+  final QueueConfig config;
+  QueueStatus status;
+  String? sessionId;
+  DateTime updatedAt;
+  final waitingTicketIds = <String>[];
+  String? activeTicketId;
+  int lastSequenceNumber = 0;
+  int countedSessionTickets = 0;
+}
