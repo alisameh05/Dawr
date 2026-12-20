@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dawr/core/core.dart';
+import 'package:dawr/core/data/fake_startup_config_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -74,6 +75,57 @@ void main() {
           await expectLater(
             find.byType(Scaffold),
             matchesGoldenFile('$references/settings_$variant.png'),
+          );
+        });
+
+        testWidgets('Maintenance gate at $variant', (tester) async {
+          await pumpDawrApp(
+            tester,
+            locales: [Locale(language)],
+            brightness: brightness,
+            textScale: scale.toDouble(),
+            build: const BuildInformation(number: 1),
+            startupConfig: FakeStartupConfigRepository(
+              activated: const StartupConfig(
+                maintenanceEnabled: true,
+                maintenanceMessageAr:
+                    'التطبيق تحت الصيانة حالياً، سنعود قريباً.',
+                maintenanceMessageEn: 'DAWR is currently under maintenance. Please check back shortly.',
+                minSupportedBuildNumber: 4,
+                updateDownloadUrl:
+                    'https://github.com/alisameh05/Dawr/releases/latest',
+              ),
+            ),
+          );
+          expect(tester.takeException(), isNull);
+          await expectLater(
+            find.byType(Scaffold),
+            matchesGoldenFile('$references/maintenance_$variant.png'),
+          );
+        });
+
+        testWidgets('Update required gate at $variant', (tester) async {
+          await pumpDawrApp(
+            tester,
+            locales: [Locale(language)],
+            brightness: brightness,
+            textScale: scale.toDouble(),
+            build: const BuildInformation(number: 1),
+            startupConfig: FakeStartupConfigRepository(
+              activated: const StartupConfig(
+                maintenanceEnabled: false,
+                maintenanceMessageAr: 'صيانة',
+                maintenanceMessageEn: 'Maintenance',
+                minSupportedBuildNumber: 4,
+                updateDownloadUrl:
+                    'https://github.com/alisameh05/Dawr/releases/latest',
+              ),
+            ),
+          );
+          expect(tester.takeException(), isNull);
+          await expectLater(
+            find.byType(Scaffold),
+            matchesGoldenFile('$references/update_required_$variant.png'),
           );
         });
       }

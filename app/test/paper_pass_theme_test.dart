@@ -83,6 +83,7 @@ void main() {
         ('coral marker on group', scheme.primary, scheme.surfaceContainer),
         ('rating star on canvas', colors.star, scheme.surface),
         ('rating star on group', colors.star, scheme.surfaceContainer),
+        ('warning icon on group', colors.onWarning, scheme.surfaceContainer),
       ]) {
         expect(
           _contrast(foreground, background),

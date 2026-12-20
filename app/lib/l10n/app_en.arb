@@ -90,5 +90,29 @@
   "errorServingTicketActive": "Complete the ticket in service before closing the queue and canceling waiting tickets.",
   "errorQueueEmpty": "There are no waiting tickets to call.",
   "errorActiveSlotOccupied": "Handle the current ticket before calling another one.",
-  "errorRecallSessionClosed": "You can no longer recall this ticket in the current session."
+  "errorRecallSessionClosed": "You can no longer recall this ticket in the current session.",
+  "startupMaintenanceBadge": "Maintenance",
+  "startupMaintenanceTitle": "Under maintenance",
+  "startupQueueSafeNote": "Your place in any active queue is safe.",
+  "startupCheckAgain": "Check again",
+  "startupChecking": "Checking…",
+  "startupStillMaintenance": "Still under maintenance. Checked just now.",
+  "startupUpdateBadge": "Update required",
+  "startupUpdateTitle": "Update required",
+  "startupUpdateBody": "This version of Dawr is no longer supported. Update to continue using the app.",
+  "startupInstalledBuild": "Installed build",
+  "startupMinimumBuild": "Minimum build",
+  "startupOfficialDownloadLabel": "Official download link",
+  "startupOpensInBrowserNote": "Opens in your browser to download the latest build.",
+  "startupUpdateButton": "Update app",
+  "startupUpdateStillRequired": "This build is still outdated (minimum {minBuild}). Checked just now.",
+  "@startupUpdateStillRequired": {
+    "placeholders": {
+      "minBuild": {
+        "type": "String"
+      }
+    }
+  },
+  "startupUpdateLinkUnavailable": "Download link is unavailable right now. Check again shortly.",
+  "startupUpdateLinkOpenFailed": "We couldn’t open the download link. Open it in your browser and try again."
 }

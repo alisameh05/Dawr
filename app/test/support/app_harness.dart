@@ -39,6 +39,8 @@ Future<void> pumpDawrApp(
   Clock? clock,
   PreferencesStore? preferences,
   BuildInformation build = const BuildInformation(number: 1),
+  StartupConfigRepository? startupConfig,
+  ExternalLinkLauncher? linkLauncher,
   List<Locale> locales = const [Locale('en')],
   Brightness brightness = Brightness.light,
   double textScale = 1,
@@ -72,6 +74,10 @@ Future<void> pumpDawrApp(
           preferences ?? MemoryPreferences(),
         ),
         buildInformationProvider.overrideWithValue(build),
+        if (startupConfig != null)
+          startupConfigRepositoryProvider.overrideWithValue(startupConfig),
+        if (linkLauncher != null)
+          externalLinkLauncherProvider.overrideWithValue(linkLauncher),
       ],
       child: const DawrApp(),
     ),

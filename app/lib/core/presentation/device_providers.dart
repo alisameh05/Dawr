@@ -8,8 +8,16 @@ final preferencesStoreProvider = Provider<PreferencesStore>(
   (ref) => DevicePreferencesStore(),
 );
 
-// The startup gate will supply installed package metadata. This initial
-// build has no version check and uses the scaffold's bundled build number.
+final buildInformationReaderProvider = Provider<BuildInformationReader>(
+  (ref) => const PackageInfoBuildInformationReader(),
+);
+
+/// Installed build metadata populated by [main] from [buildInformationReaderProvider]
+/// and overridden directly in widget tests.
 final buildInformationProvider = Provider<BuildInformation>(
   (ref) => const BuildInformation(number: 1),
+);
+
+final externalLinkLauncherProvider = Provider<ExternalLinkLauncher>(
+  (ref) => const UrlLauncherLinkLauncher(),
 );
