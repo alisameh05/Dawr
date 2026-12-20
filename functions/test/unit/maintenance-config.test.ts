@@ -32,6 +32,7 @@ describe("EV-02 hourlyMaintenanceSweep configuration (SC-07, AD-03, TR-05, TR-11
       __endpoint: {
         platform?: string;
         region?: string[];
+        serviceAccountEmail?: string;
         maxInstances?: number;
         scheduleTrigger?: {
           schedule?: string;
@@ -42,6 +43,7 @@ describe("EV-02 hourlyMaintenanceSweep configuration (SC-07, AD-03, TR-05, TR-11
 
     expect(endpoint.platform).toBe("gcfv2");
     expect(endpoint.region).toEqual(["europe-west3"]);
+    expect(endpoint.serviceAccountEmail).toBe("dawr-worker-sa@");
     expect(endpoint.maxInstances).toBe(1);
     expect(endpoint.scheduleTrigger?.schedule).toBe("0 * * * *");
     expect(endpoint.scheduleTrigger?.timeZone).toBe("Africa/Cairo");

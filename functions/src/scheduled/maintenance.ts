@@ -8,6 +8,7 @@ import {
 } from "firebase-admin/firestore";
 import type { ScheduleOptions } from "firebase-functions/v2/scheduler";
 import {
+  createDawrError,
   createStructuredLogger,
   DAWR_REGION,
   DAWR_TIME_ZONE,
@@ -221,10 +222,10 @@ function buildAutoClosedTicketUpdate(params: {
 async function autoCloseStuckTicket(params: {
   readonly db: Firestore;
   readonly ticketId: string;
-  readonly thresholdMs: number;
+  readonly cutoffMs: number;
   readonly nowTs: Timestamp;
 }): Promise<boolean> {
-  const { db, ticketId, thresholdMs, nowTs } = params;
+  const { db, ticketId, cutoffMs, nowTs } = params;
   return db.runTransaction(async (tx) => {
     const ticketRef = db.doc(`tickets/${ticketId}`);
     const ticketSnap = await tx.get(ticketRef);
@@ -236,7 +237,7 @@ async function autoCloseStuckTicket(params: {
       return false;
     }
     const servingStartedAt = toDateFromTimestampLike(ticket["servingStartedAt"]);
-    if (servingStartedAt === null || servingStartedAt.getTime() > thresholdMs) {
+    if (servingStartedAt === null || servingStartedAt.getTime() > cutoffMs) {
       return false;
     }
 
@@ -245,7 +246,9 @@ async function autoCloseStuckTicket(params: {
     const statsDateCairo =
       typeof ticket["statsDateCairo"] === "string" ? ticket["statsDateCairo"] : null;
     if (queueId === null || orgId === null || statsDateCairo === null) {
-      throw new Error("Serving Ticket is missing required relationship or statsDateCairo fields.");
+      throw createDawrError("internal_error", {
+        message: "Serving Ticket is missing required relationship or statsDateCairo fields.",
+      });
     }
 
     const queueRef = db.doc(`queues/${queueId}`);
@@ -268,8 +271,9 @@ async function autoCloseStuckTicket(params: {
       const queue = queueSnap.data() ?? {};
       const clearActiveSlot = queue["activeTicketId"] === ticketId;
       const projection = projectionSnap?.data();
+      const projectionExists = projectionSnap?.exists === true && projection !== undefined;
       const waitingIds =
-        projection && Array.isArray(projection["waitingTicketIds"])
+        projectionExists && Array.isArray(projection["waitingTicketIds"])
           ? projection["waitingTicketIds"].filter((id): id is string => typeof id === "string")
           : [];
       const hasActiveTicket =
@@ -278,7 +282,10 @@ async function autoCloseStuckTicket(params: {
         queue["activeTicketId"] !== undefined;
       const queueStatus = queue["status"];
       const nextQueueStatus =
-        queueStatus === "draining" && !hasActiveTicket && waitingIds.length === 0
+        queueStatus === "draining" &&
+        projectionExists &&
+        !hasActiveTicket &&
+        waitingIds.length === 0
           ? "closed"
           : queueStatus;
 
@@ -330,15 +337,15 @@ async function sweepStuckServingTickets(params: {
   readonly nowTs: Timestamp;
 }): Promise<number> {
   const { db, nowMs, nowTs } = params;
-  const thresholdMs = nowMs - STUCK_SERVING_THRESHOLD_MS;
-  const thresholdTs = Timestamp.fromMillis(thresholdMs);
+  const cutoffMs = nowMs - STUCK_SERVING_THRESHOLD_MS;
+  const cutoffTs = Timestamp.fromMillis(cutoffMs);
   let totalAutoClosed = 0;
 
   while (true) {
     const snap = await db
       .collection("tickets")
       .where("status", "==", "serving")
-      .where("servingStartedAt", "<=", thresholdTs)
+      .where("servingStartedAt", "<=", cutoffTs)
       .orderBy("servingStartedAt", "asc")
       .limit(MAINTENANCE_BATCH_LIMIT)
       .get();
@@ -352,7 +359,7 @@ async function sweepStuckServingTickets(params: {
       const closed = await autoCloseStuckTicket({
         db,
         ticketId: doc.id,
-        thresholdMs,
+        cutoffMs,
         nowTs,
       });
       if (closed) {
@@ -414,9 +421,21 @@ async function gateMidnightQueue(params: {
         const statsDateCairo =
           typeof activeTicket["statsDateCairo"] === "string"
             ? activeTicket["statsDateCairo"]
-            : dateCairo;
+            : null;
         const ticketOrgId =
-          typeof activeTicket["orgId"] === "string" ? activeTicket["orgId"] : orgId ?? "";
+          typeof activeTicket["orgId"] === "string" ? activeTicket["orgId"] : null;
+        const ticketQueueId =
+          typeof activeTicket["queueId"] === "string" ? activeTicket["queueId"] : null;
+        if (
+          statsDateCairo === null ||
+          ticketOrgId === null ||
+          (orgId !== null && ticketOrgId !== orgId) ||
+          ticketQueueId !== queueId
+        ) {
+          throw createDawrError("internal_error", {
+            message: "Serving Ticket is missing valid relationship or statsDateCairo fields.",
+          });
+        }
         const statsRef = db.doc(`dailyQueueStats/${queueId}_${statsDateCairo}`);
         const statsSnap = await tx.get(statsRef);
 
@@ -699,19 +718,15 @@ async function cancelSessionTicketsInBatches(params: {
       for (const alert of batchResult.alerts) {
         try {
           await sendCanceledAlert(alert);
-        } catch (err) {
-          logger.warn(
-            "ev07_alert_dispatch_failed",
-            {
-              orgId: alert.orgId,
-              queueId: alert.queueId,
-              ticketId: alert.ticketId,
-              operation: "hourlyMaintenanceSweep",
-              reason: "midnight_reset",
-              errorCode: "internal_error",
-            },
-            err instanceof Error ? err.message : "Failed to dispatch EV-07 midnight alert.",
-          );
+        } catch {
+          logger.warn("ev07_alert_dispatch_failed", {
+            orgId: alert.orgId,
+            queueId: alert.queueId,
+            ticketId: alert.ticketId,
+            operation: "hourlyMaintenanceSweep",
+            reason: "midnight_reset",
+            errorCode: "internal_error",
+          });
         }
       }
     }
@@ -904,13 +919,26 @@ async function purgeSoftDeletedOrganizations(params: {
     }
     const orgId = orgDoc.id;
 
-    // QR-17: Delete archived Queues belonging to this soft-deleted Org.
+    // QR-17: Delete archived Queues belonging to this soft-deleted Org first.
     const queueResult = await deleteByQueryInBatches({
       db,
       query: db.collection("queues").where("orgId", "==", orgId),
       shouldDelete: (queueData) => queueData["archived"] === true,
     });
     queues += queueResult.deleted;
+
+    if (queueResult.skipped > 0) {
+      logger.warn(
+        "deleted_org_has_unarchived_queues",
+        {
+          orgId,
+          operation: "hourlyMaintenanceSweep",
+          count: queueResult.skipped,
+        },
+        "Skipped purging Org stats/reviews and clearing purgeChildrenAt because unarchived Queues remain.",
+      );
+      continue;
+    }
 
     // QR-33: Delete dailyQueueStats belonging to this soft-deleted Org.
     const statsResult = await deleteByQueryInBatches({
@@ -925,19 +953,6 @@ async function purgeSoftDeletedOrganizations(params: {
       query: db.collection("reviews").where("orgId", "==", orgId),
     });
     reviews += reviewsResult.deleted;
-
-    if (queueResult.skipped > 0) {
-      logger.warn(
-        "deleted_org_has_unarchived_queues",
-        {
-          orgId,
-          operation: "hourlyMaintenanceSweep",
-          count: queueResult.skipped,
-        },
-        "Skipped clearing purgeChildrenAt because unarchived Queues remain.",
-      );
-      continue;
-    }
 
     // Preserve the minimal DB-03 audit stub; clear purgeChildrenAt so we don't re-scan.
     await orgDoc.ref.update({
@@ -1116,15 +1131,11 @@ export async function executeHourlyMaintenanceSweep(
       purgedIdempotencyKeys,
     };
   } catch (err) {
-    logger.error(
-      "maintenance_sweep_failed",
-      {
-        operation: "hourlyMaintenanceSweep",
-        dateCairo,
-        errorCode: "internal_error",
-      },
-      err instanceof Error ? err.message : "Hourly maintenance sweep failed.",
-    );
+    logger.error("maintenance_sweep_failed", {
+      operation: "hourlyMaintenanceSweep",
+      dateCairo,
+      errorCode: "internal_error",
+    });
     throw err;
   }
 }

@@ -528,4 +528,68 @@ describe("EV-01 autoSkipGraceTimer emulator integration (AD-02, DR-11, DR-12, TR
     expect(dupRes.status).toBe(204);
     expect((await seeded.statsRef.get()).get("missedCount")).toBe(1);
   });
+
+  it("rejects premature delivery retryably without skipping, then succeeds at exact grace expiry and +15s boundary (NFR-05)", async () => {
+    const earlySeed = await seedCalledQueue();
+    const dispatched: TicketMissedAlertEvent[] = [];
+    let caught: unknown;
+    try {
+      await executeAutoSkipGraceTimer(
+        {
+          db,
+          now: () => new Date(earlySeed.graceExpiresAt.getTime() - 10_000),
+          sendMissedAlert: (event) => {
+            dispatched.push(event);
+          },
+        },
+        earlySeed.payload,
+      );
+    } catch (err) {
+      caught = err;
+    }
+    expect(caught).toMatchObject({
+      code: "aborted",
+      details: { errorCode: "conflict_retry" },
+    });
+    expect((await earlySeed.ticketRef.get()).get("status")).toBe("called");
+    expect(dispatched).toHaveLength(0);
+
+    // Exact expiry (delta = 0ms) succeeds
+    const exactRes = await executeAutoSkipGraceTimer(
+      {
+        db,
+        now: () => earlySeed.graceExpiresAt,
+        sendMissedAlert: (event) => {
+          dispatched.push(event);
+        },
+      },
+      earlySeed.payload,
+    );
+    expect(exactRes).toMatchObject({ outcome: "missed" });
+    expect(dispatched).toHaveLength(1);
+
+    // Exact +15s boundary (delta = 15000ms) succeeds
+    const plus15Seed = await seedCalledQueue();
+    const plus15At = new Date(plus15Seed.graceExpiresAt.getTime() + 15_000);
+    const plus15Res = await executeAutoSkipGraceTimer(
+      { db, now: () => plus15At },
+      plus15Seed.payload,
+    );
+    expect(plus15Res).toMatchObject({ outcome: "missed" });
+    expect(
+      Math.abs(plus15At.getTime() - plus15Seed.graceExpiresAt.getTime()),
+    ).toBe(15_000);
+  });
+
+  it("keeps a draining Queue open if its public projection is missing", async () => {
+    const seeded = await seedCalledQueue({ queueStatus: "draining", waitingTicketIds: [] });
+    await seeded.projRef.delete();
+
+    const res = await executeAutoSkipGraceTimer(
+      { db, now: () => seeded.graceExpiresAt },
+      seeded.payload,
+    );
+    expect(res).toMatchObject({ outcome: "missed", queueClosed: false });
+    expect((await seeded.queueRef.get()).get("status")).toBe("draining");
+  });
 });

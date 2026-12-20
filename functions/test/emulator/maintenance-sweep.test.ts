@@ -817,4 +817,41 @@ describe("EV-02 retention purges (standard deletes, exact boundaries, >400 batch
     expect(summary.purgedCooldowns).toBe(405);
     expect((await db.collection("rejoinCooldowns").get()).empty).toBe(true);
   });
+
+  it("preserves stats, reviews, and purgeChildrenAt when a soft-deleted Org still has an unarchived Queue", async () => {
+    const midnight = new Date("2026-12-17T22:00:00Z");
+    const exactNow = Timestamp.fromMillis(midnight.getTime());
+    const orgId = uid("org_anom");
+    const orgRef = track(db.doc(`organizations/${orgId}`));
+    const unarchQueueRef = track(db.doc(`queues/${uid("q_unarch")}`));
+    const statRef = track(db.doc(`dailyQueueStats/${uid("s_anom")}`));
+    const reviewRef = track(db.doc(`reviews/${uid("r_anom")}`));
+
+    await orgRef.set({
+      orgId,
+      deletedAt: Timestamp.fromMillis(midnight.getTime() - RETENTION_30_DAYS_MS),
+      purgeChildrenAt: exactNow,
+    });
+    await unarchQueueRef.set({ orgId, archived: false, status: "closed" });
+    await statRef.set({ orgId, purgeAt: Timestamp.fromMillis(midnight.getTime() + RETENTION_365_DAYS_MS) });
+    await reviewRef.set({ orgId, rating: 5 });
+
+    const logs: StructuredLogEntry[] = [];
+    const logger = createStructuredLogger({
+      component: "maintenance-test",
+      sink: (entry) => logs.push(entry),
+    });
+
+    const summary = await executeHourlyMaintenanceSweep({ db, logger, now: () => midnight });
+    expect(summary.purgedDeletedOrgQueues).toBe(0);
+    expect(summary.purgedDeletedOrgStats).toBe(0);
+    expect(summary.purgedDeletedOrgReviews).toBe(0);
+    expect(summary.purgedDeletedOrgsCleared).toBe(0);
+
+    expect((await unarchQueueRef.get()).exists).toBe(true);
+    expect((await statRef.get()).exists).toBe(true);
+    expect((await reviewRef.get()).exists).toBe(true);
+    expect((await orgRef.get()).get("purgeChildrenAt")).not.toBeNull();
+    expect(logs.some((e) => e.event === "deleted_org_has_unarchived_queues")).toBe(true);
+  });
 });

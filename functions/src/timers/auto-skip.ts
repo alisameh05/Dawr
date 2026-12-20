@@ -18,7 +18,6 @@ import {
 export const AUTO_SKIP_QUEUE_NAME = "autoSkipGraceTimer" as const;
 export const AUTO_SKIP_DISPATCH_DEADLINE_SECONDS = 60 as const;
 export const WORKER_SERVICE_ACCOUNT = "dawr-worker-sa@" as const;
-export const INVOKER_SERVICE_ACCOUNT = "dawr-invoker-sa@" as const;
 
 const RETENTION_365_DAYS_MS = 365 * 24 * 60 * 60 * 1000;
 const UTC_ISO_PATTERN = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.(\d{1,3}))?Z$/;
@@ -38,10 +37,6 @@ export const AUTO_SKIP_WORKER_OPTIONS: TaskQueueOptions = {
   invoker: "private",
   retryConfig: AUTO_SKIP_RETRY_CONFIG,
 };
-
-export const AUTO_SKIP_ENQUEUE_CONFIG = {
-  dispatchDeadlineSeconds: AUTO_SKIP_DISPATCH_DEADLINE_SECONDS,
-} as const;
 
 export interface AutoSkipTaskPayload {
   readonly orgId: string;
@@ -215,6 +210,22 @@ function buildInitialMissedStats(params: {
   };
 }
 
+function noopOutcome(
+  payload: AutoSkipTaskPayload,
+  reason: AutoSkipNoopReason,
+): { readonly result: AutoSkipResult; readonly alertEvent: null } {
+  return {
+    result: {
+      outcome: "noop",
+      reason,
+      ticketId: payload.ticketId,
+      queueId: payload.queueId,
+      orgId: payload.orgId,
+    },
+    alertEvent: null,
+  };
+}
+
 /**
  * Executes an idempotent EV-01 Auto-Skip Grace Timer transition inside a single
  * Firestore transaction (AD-02, DR-11, DR-12, TR-04), emitting EV-05 after commit.
@@ -246,97 +257,42 @@ export async function executeAutoSkipGraceTimer(
     );
 
     if (!ticketSnap?.exists) {
-      return {
-        result: {
-          outcome: "noop",
-          reason: "ticket_not_found",
-          ticketId: payload.ticketId,
-          queueId: payload.queueId,
-          orgId: payload.orgId,
-        },
-        alertEvent: null,
-      };
+      return noopOutcome(payload, "ticket_not_found");
     }
 
     const ticket = ticketSnap.data() as TicketDoc;
     if (ticket.orgId !== payload.orgId) {
-      return {
-        result: {
-          outcome: "noop",
-          reason: "org_mismatch",
-          ticketId: payload.ticketId,
-          queueId: payload.queueId,
-          orgId: payload.orgId,
-        },
-        alertEvent: null,
-      };
+      return noopOutcome(payload, "org_mismatch");
     }
     if (ticket.queueId !== payload.queueId) {
-      return {
-        result: {
-          outcome: "noop",
-          reason: "queue_mismatch",
-          ticketId: payload.ticketId,
-          queueId: payload.queueId,
-          orgId: payload.orgId,
-        },
-        alertEvent: null,
-      };
+      return noopOutcome(payload, "queue_mismatch");
     }
 
     const status = ticket.status as TicketStatus | undefined;
     if (status !== "called") {
-      return {
-        result: {
-          outcome: "noop",
-          reason: "not_called",
-          ticketId: payload.ticketId,
-          queueId: payload.queueId,
-          orgId: payload.orgId,
-        },
-        alertEvent: null,
-      };
+      return noopOutcome(payload, "not_called");
     }
 
     if (ticket.callNonce !== payload.callNonce) {
-      return {
-        result: {
-          outcome: "noop",
-          reason: "nonce_mismatch",
-          ticketId: payload.ticketId,
-          queueId: payload.queueId,
-          orgId: payload.orgId,
-        },
-        alertEvent: null,
-      };
+      return noopOutcome(payload, "nonce_mismatch");
     }
 
     const storedGrace = toDateFromTimestampLike(ticket.graceExpiresAt);
     if (storedGrace === null || !sameUtcSecond(storedGrace, payload.graceExpiresAtDate)) {
-      return {
-        result: {
-          outcome: "noop",
-          reason: "grace_expiry_mismatch",
-          ticketId: payload.ticketId,
-          queueId: payload.queueId,
-          orgId: payload.orgId,
-        },
-        alertEvent: null,
-      };
+      return noopOutcome(payload, "grace_expiry_mismatch");
     }
 
     const queue = queueSnap?.data() as QueueDoc | undefined;
     if (!queueSnap?.exists || !queue || queue.orgId !== payload.orgId) {
-      return {
-        result: {
-          outcome: "noop",
-          reason: "queue_mismatch",
-          ticketId: payload.ticketId,
-          queueId: payload.queueId,
-          orgId: payload.orgId,
-        },
-        alertEvent: null,
-      };
+      return noopOutcome(payload, "queue_mismatch");
+    }
+
+    const finalizedAt = now();
+    if (finalizedAt.getTime() < storedGrace.getTime()) {
+      // Retry via Cloud Tasks rather than acknowledging early and dropping the timer.
+      throw createDawrError("conflict_retry", {
+        message: "Grace timer has not expired yet.",
+      });
     }
 
     const statsDateCairo = typeof ticket.statsDateCairo === "string" ? ticket.statsDateCairo : null;
@@ -354,22 +310,25 @@ export async function executeAutoSkipGraceTimer(
     }
 
     const projection = projectionSnap?.data() as ProjectionDoc | undefined;
+    const projectionExists = projectionSnap?.exists === true && projection !== undefined;
     const waitingTicketIds =
-      projection && Array.isArray(projection.waitingTicketIds)
+      projectionExists && Array.isArray(projection.waitingTicketIds)
         ? projection.waitingTicketIds.filter((id): id is string => typeof id === "string")
         : [];
 
     const statsRef = db.doc(`dailyQueueStats/${payload.queueId}_${statsDateCairo}`);
     const statsSnap = await tx.get(statsRef);
 
-    const finalizedAt = now();
     const updatedAt = Timestamp.fromDate(finalizedAt);
     const purgeAt = Timestamp.fromMillis(updatedAt.toMillis() + RETENTION_365_DAYS_MS);
 
     const clearActiveSlot = queue.activeTicketId === payload.ticketId;
     const hasActiveTicket = !clearActiveSlot && queue.activeTicketId !== null && queue.activeTicketId !== undefined;
     const nextQueueStatus: QueueStatus =
-      queueStatus === "draining" && !hasActiveTicket && waitingTicketIds.length === 0
+      queueStatus === "draining" &&
+      projectionExists &&
+      !hasActiveTicket &&
+      waitingTicketIds.length === 0
         ? "closed"
         : (queueStatus as QueueStatus);
 
@@ -455,18 +414,14 @@ export async function executeAutoSkipGraceTimer(
   if (txOutcome.alertEvent !== null && sendMissedAlert !== undefined) {
     try {
       await sendMissedAlert(txOutcome.alertEvent);
-    } catch (err) {
-      logger.warn(
-        "ev05_alert_dispatch_failed",
-        {
-          orgId: txOutcome.alertEvent.orgId,
-          queueId: txOutcome.alertEvent.queueId,
-          ticketId: txOutcome.alertEvent.ticketId,
-          operation: "autoSkipGraceTimer",
-          errorCode: "internal_error",
-        },
-        err instanceof Error ? err.message : "Failed to dispatch EV-05 missed alert.",
-      );
+    } catch {
+      logger.warn("ev05_alert_dispatch_failed", {
+        orgId: txOutcome.alertEvent.orgId,
+        queueId: txOutcome.alertEvent.queueId,
+        ticketId: txOutcome.alertEvent.ticketId,
+        operation: "autoSkipGraceTimer",
+        errorCode: "internal_error",
+      });
     }
   }
 

@@ -55,6 +55,7 @@ describe("EV-01 autoSkipGraceTimer configuration (SC-07, AD-02, TR-04)", () => {
 
     expect(endpoint.platform).toBe("gcfv2");
     expect(endpoint.region).toEqual(["europe-west3"]);
+    expect(endpoint.serviceAccountEmail).toBe("dawr-worker-sa@");
     expect(endpoint.maxInstances).toBe(2);
     expect(endpoint.timeoutSeconds).toBe(60);
     expect(endpoint.taskQueueTrigger?.invoker).toEqual(["private"]);
@@ -70,7 +71,7 @@ describe("EV-01 autoSkipGraceTimer configuration (SC-07, AD-02, TR-04)", () => {
 });
 
 describe("parseAutoSkipPayload", () => {
-  it("accepts a valid EV-01 payload and normalizes graceExpiresAtMs", () => {
+  it("accepts a valid EV-01 payload and parses graceExpiresAtDate", () => {
     const parsed = parseAutoSkipPayload(VALID_PAYLOAD);
     expect(parsed).toEqual({
       orgId: VALID_PAYLOAD.orgId,
