@@ -272,6 +272,13 @@ Evaluated over the first **90 days** from v1 launch:
 - Users can switch between Arabic and English at any time from the onboarding screen or Settings without signing out; layout direction (RTL/LTR), navigation arrows, icons, date/time formatting, and notification templates update immediately.
 - Every Organization and Queue supports optional dual-language names (Arabic and English). When displaying a name to a user, the app shows the name matching the user's selected app language and falls back gracefully to the other filled language if only one was provided.
 
+### Appearance
+
+**R-23 (P1): Light and dark appearance across the entire app.**
+- On first launch, the app follows the device's light or dark setting.
+- Users can choose System, Light or Dark from Settings at any time without signing out; every screen updates immediately.
+- The choice is stored on the device and survives sign-out. Colors, contrast and status pairs for both appearances follow [DESIGN.md](DESIGN.md) §3.
+
 ## Rules and permissions
 
 ### Roles and permissions matrix
