@@ -426,8 +426,27 @@ class RoleTabPlaceholderScreen extends ConsumerWidget {
                       const SizedBox(height: PaperPassMetrics.lg),
                       DawrDestructiveButton(
                         label: messages.signOutAction,
-                        onPressed: () =>
-                            ref.read(authRepositoryProvider).signOut(),
+                        onPressed: () async {
+                          try {
+                            await ref.read(authRepositoryProvider).signOut();
+                          } on ApiFailure catch (failure) {
+                            if (!context.mounted) return;
+                            final copy = errorPresenterFor(
+                              AppLocalizations.of(context)!,
+                            ).present(failure);
+                            ScaffoldMessenger.of(context)
+                                .showSnackBar(SnackBar(content: Text(copy)));
+                          } catch (_) {
+                            if (!context.mounted) return;
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  AppLocalizations.of(context)!.errorGeneric,
+                                ),
+                              ),
+                            );
+                          }
+                        },
                       ),
                     ],
                   ],

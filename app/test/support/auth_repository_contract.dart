@@ -280,7 +280,9 @@ void defineAuthRepositoryContract({
       );
 
       await target.updateMembership(user.uid, orgId: null, memberRole: null);
-      await target.advanceClock(const Duration(seconds: 301));
+      await target.advanceClock(
+        const Duration(seconds: 300, milliseconds: 500),
+      );
 
       await expectLater(
         () => repo.deleteAccount(confirmPhrase: 'DELETE'),
@@ -289,6 +291,17 @@ void defineAuthRepositoryContract({
             (e) => e.errorCode,
             'code',
             'reauth_required',
+          ),
+        ),
+      );
+
+      await expectLater(
+        () => repo.reauthenticateWithGoogle(),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'unauthenticated',
           ),
         ),
       );
@@ -326,6 +339,24 @@ void defineAuthRepositoryContract({
         expect(deleted.deleted, isTrue);
       },
     );
+
+    test('watchAuthState preserves an auth change triggered during the initial event', () async {
+      final events = <AuthUser?>[];
+      var triggered = false;
+      final sub = repo.watchAuthState().listen((user) {
+        events.add(user);
+        if (!triggered) {
+          triggered = true;
+          repo.signInWithGoogle();
+        }
+      });
+      addTearDown(sub.cancel);
+
+      await pumpEventQueue();
+      expect(events.first, isNull);
+      expect(events.last?.uid, isNotNull);
+      expect(events.length, greaterThanOrEqualTo(2));
+    });
 
     test('unauthenticated mutations throw unauthenticated', () async {
       await expectLater(

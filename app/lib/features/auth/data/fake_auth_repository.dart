@@ -49,10 +49,15 @@ final class FakeAuthRepository implements AuthRepository {
   AuthUser? get currentUser => _currentUser;
 
   @override
-  Stream<AuthUser?> watchAuthState() async* {
-    yield _currentUser;
-    yield* _authController.stream;
-  }
+  Stream<AuthUser?> watchAuthState() => Stream<AuthUser?>.multi((controller) {
+    final subscription = _authController.stream.listen(
+      controller.add,
+      onError: controller.addError,
+      onDone: controller.close,
+    );
+    controller.onCancel = subscription.cancel;
+    controller.add(_currentUser);
+  });
 
   @override
   Future<AuthUser> signUpWithEmail({
@@ -152,6 +157,9 @@ final class FakeAuthRepository implements AuthRepository {
   @override
   Future<void> reauthenticateWithGoogle() async {
     final user = _requireSignedIn();
+    if (user.hasPasswordProvider) {
+      throw const ApiFailure(errorCode: 'unauthenticated');
+    }
     final refreshed = user.copyWith(lastAuthAt: _clock.now());
     _usersByUid[user.uid] = refreshed;
     _setCurrentUser(refreshed);
@@ -268,8 +276,8 @@ final class FakeAuthRepository implements AuthRepository {
       throw const ApiFailure(errorCode: 'org_must_be_deleted');
     }
 
-    final ageSeconds = _clock.now().difference(user.lastAuthAt).inSeconds;
-    if (ageSeconds > AuthContractLimits.maxReauthAgeSeconds) {
+    final age = _clock.now().difference(user.lastAuthAt);
+    if (age > const Duration(seconds: AuthContractLimits.maxReauthAgeSeconds)) {
       throw const ApiFailure(errorCode: 'reauth_required');
     }
 
@@ -286,20 +294,31 @@ final class FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Stream<UserAccount?> watchUserProfile(String uid) async* {
-    final user = _currentUser;
-    if (user == null) {
-      throw const ApiFailure(errorCode: 'unauthenticated');
-    }
-    if (user.uid != uid) {
-      throw const ApiFailure(errorCode: 'forbidden_role');
-    }
+  Stream<UserAccount?> watchUserProfile(String uid) =>
+      Stream<UserAccount?>.multi((controller) {
+        final user = _currentUser;
+        if (user == null) {
+          controller.addError(const ApiFailure(errorCode: 'unauthenticated'));
+          unawaited(controller.close());
+          return;
+        }
+        if (user.uid != uid) {
+          controller.addError(const ApiFailure(errorCode: 'forbidden_role'));
+          unawaited(controller.close());
+          return;
+        }
 
-    yield _profiles[uid];
-    yield* _profileController.stream
-        .where((event) => event.uid == uid)
-        .map((event) => event.profile);
-  }
+        final subscription = _profileController.stream
+            .where((event) => event.uid == uid)
+            .map((event) => event.profile)
+            .listen(
+              controller.add,
+              onError: controller.addError,
+              onDone: controller.close,
+            );
+        controller.onCancel = subscription.cancel;
+        controller.add(_profiles[uid]);
+      });
 
   /// Replaces or clears the stored profile and notifies live listeners.
   void setUserProfile(String uid, UserAccount? profile) {

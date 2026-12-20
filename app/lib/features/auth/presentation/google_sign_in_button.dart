@@ -36,6 +36,11 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
     final localeTag = Localizations.localeOf(context).toLanguageTag();
     final provider = PaperPassFormat(localeTag).identifier('Google');
     final enabled = widget.onPressed != null;
+    final icon = SvgPicture.asset(
+      GoogleSignInButton.iconAsset,
+      width: 20,
+      height: 20,
+    );
 
     final button = Material(
       color: enabled
@@ -64,18 +69,16 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 ExcludeSemantics(
-                  child: SvgPicture.asset(
-                    GoogleSignInButton.iconAsset,
-                    width: 20,
-                    height: 20,
-                  ),
+                  child: enabled ? icon : Opacity(opacity: 0.38, child: icon),
                 ),
                 const SizedBox(width: GoogleSignInButton._gap),
                 Flexible(
                   child: Text(
                     messages.continueWithGoogle(provider),
                     style: theme.textTheme.labelLarge?.copyWith(
-                      color: GoogleSignInButton._foreground,
+                      color: GoogleSignInButton._foreground.withValues(
+                        alpha: enabled ? 1 : 0.38,
+                      ),
                     ),
                     textAlign: TextAlign.center,
                   ),

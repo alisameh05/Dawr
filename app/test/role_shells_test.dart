@@ -634,6 +634,69 @@ void main() {
       },
     );
 
+    testWidgets(
+      'profile stream error holds signed-in user on launch instead of role selection',
+      (tester) async {
+        final user = makeUser('err_profile');
+        final repo = _ErrorProfileAuthRepository(authUser: user);
+        await pumpDawrApp(tester, authRepository: repo);
+
+        expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
+        expect(find.byKey(const Key('dawr_role_selection')), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'failed signOut on RoleSelectionScreen shows localized error feedback',
+      (tester) async {
+        final user = makeUser('signout_fail');
+        final repo = _FailingSignOutAuthRepository(authUser: user);
+        await pumpDawrApp(tester, authRepository: repo);
+        expect(find.byKey(const Key('dawr_role_selection')), findsOneWidget);
+
+        await tester.tap(find.text('Sign out'));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'The service is temporarily unavailable. Check your connection and try again shortly.',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets('disabled GoogleSignInButton dims icon and label together', (
+      tester,
+    ) async {
+      await pumpDawrApp(
+        tester,
+        authRepository: FakeAuthRepository(clock: FixedClock(now)),
+      );
+      await pushDawrScreen(
+        tester,
+        const Scaffold(
+          body: Center(child: GoogleSignInButton(onPressed: null)),
+        ),
+      );
+
+      final opacity = tester.widget<Opacity>(
+        find.descendant(
+          of: find.byKey(const Key('google_sign_in_button')),
+          matching: find.byType(Opacity),
+        ),
+      );
+      expect(opacity.opacity, 0.38);
+
+      final label = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const Key('google_sign_in_button')),
+          matching: find.byType(Text),
+        ),
+      );
+      expect(label.style?.color?.a, closeTo(0.38, 0.01));
+    });
+
     testWidgets('cross-role deep links redirect to caller home', (
       tester,
     ) async {
@@ -769,6 +832,134 @@ final class _DelayedProfileAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signUpWithEmail({
+    required String email,
+    required String password,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<UserAccount> updateUserProfile({
+    String? displayName,
+    String? language,
+    ProfileFieldUpdate<String?> fcmToken = const ProfileFieldUnchanged(),
+  }) => throw UnimplementedError();
+}
+
+final class _ErrorProfileAuthRepository implements AuthRepository {
+  _ErrorProfileAuthRepository({required this.authUser});
+
+  final AuthUser authUser;
+
+  @override
+  AuthUser? get currentUser => authUser;
+
+  @override
+  Stream<AuthUser?> watchAuthState() => Stream.value(authUser);
+
+  @override
+  Stream<UserAccount?> watchUserProfile(String uid) =>
+      Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
+
+  @override
+  Future<DeleteAccountResult> deleteAccount({required String confirmPhrase}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> reauthenticateWithGoogle() => throw UnimplementedError();
+
+  @override
+  Future<void> reauthenticateWithPassword({required String password}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RegisterUserResult> registerUser({
+    required AccountRole role,
+    required String displayName,
+    required String language,
+    String? fcmToken,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) =>
+      throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signInWithEmail({
+    required String email,
+    required String password,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signInWithGoogle() => throw UnimplementedError();
+
+  @override
+  Future<void> signOut() => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signUpWithEmail({
+    required String email,
+    required String password,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<UserAccount> updateUserProfile({
+    String? displayName,
+    String? language,
+    ProfileFieldUpdate<String?> fcmToken = const ProfileFieldUnchanged(),
+  }) => throw UnimplementedError();
+}
+
+final class _FailingSignOutAuthRepository implements AuthRepository {
+  _FailingSignOutAuthRepository({required this.authUser});
+
+  final AuthUser authUser;
+
+  @override
+  AuthUser? get currentUser => authUser;
+
+  @override
+  Stream<AuthUser?> watchAuthState() => Stream.value(authUser);
+
+  @override
+  Stream<UserAccount?> watchUserProfile(String uid) => Stream.value(null);
+
+  @override
+  Future<void> signOut() async =>
+      throw const ApiFailure(errorCode: 'service_unavailable');
+
+  @override
+  Future<DeleteAccountResult> deleteAccount({required String confirmPhrase}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> reauthenticateWithGoogle() => throw UnimplementedError();
+
+  @override
+  Future<void> reauthenticateWithPassword({required String password}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RegisterUserResult> registerUser({
+    required AccountRole role,
+    required String displayName,
+    required String language,
+    String? fcmToken,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) =>
+      throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signInWithEmail({
+    required String email,
+    required String password,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signInWithGoogle() => throw UnimplementedError();
 
   @override
   Future<AuthUser> signUpWithEmail({

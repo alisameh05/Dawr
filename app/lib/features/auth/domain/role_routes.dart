@@ -65,14 +65,14 @@ String? resolveRoleRedirect({
   if (location == AppRoutes.settings) return null;
 
   final home = homeRouteForSession(session);
-  final allowed = switch (session) {
-    SessionLoading() => false,
-    SessionSignedOut() => location == AppRoutes.welcome,
-    SessionNeedsRole() => location == AppRoutes.roleSelection,
-    SessionCustomer() => AppRoutes._customerRoutes.contains(location),
-    SessionProviderNeedsOrg() => location == AppRoutes.providerOnboarding,
-    SessionStaff() => AppRoutes._staffRoutes.contains(location),
-    SessionAdmin() => AppRoutes._adminRoutes.contains(location),
+  return switch (session) {
+    SessionSignedOut() when location == AppRoutes.welcome => null,
+    SessionNeedsRole() when location == AppRoutes.roleSelection => null,
+    SessionCustomer() when AppRoutes._customerRoutes.contains(location) => null,
+    SessionProviderNeedsOrg() when location == AppRoutes.providerOnboarding =>
+      null,
+    SessionStaff() when AppRoutes._staffRoutes.contains(location) => null,
+    SessionAdmin() when AppRoutes._adminRoutes.contains(location) => null,
+    _ => home,
   };
-  return allowed ? null : home;
 }

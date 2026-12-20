@@ -43,7 +43,11 @@ final sessionStateProvider = Provider<SessionState>((ref) {
   return deriveSessionState(
     authLoading: !authAsync.hasValue && authAsync.isLoading,
     user: user,
-    profileLoading: user != null && (profileAsync.isLoading || hasStaleProfile),
+    profileLoading:
+        user != null &&
+        (profileAsync.isLoading ||
+            hasStaleProfile ||
+            (profileAsync.hasError && profileAsync.value == null)),
     profile: profileAsync.value,
   );
 });

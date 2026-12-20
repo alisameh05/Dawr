@@ -4,6 +4,22 @@ import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+Future<void> _signOutWithFeedback(BuildContext context, WidgetRef ref) async {
+  try {
+    await ref.read(authRepositoryProvider).signOut();
+  } on ApiFailure catch (failure) {
+    if (!context.mounted) return;
+    final copy = errorPresenterFor(AppLocalizations.of(context)!)
+        .present(failure);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(copy)));
+  } catch (_) {
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(AppLocalizations.of(context)!.errorGeneric)),
+    );
+  }
+}
+
 /// Placeholder shown after sign-in until API-01 role registration completes
 /// (replaced by full flow in SPEC-3.2).
 class RoleSelectionScreen extends ConsumerWidget {
@@ -19,7 +35,7 @@ class RoleSelectionScreen extends ConsumerWidget {
       title: messages.roleSelectionTitle,
       body: messages.roleSelectionBody,
       onOpenSettings: onOpenSettings,
-      onSignOut: () => ref.read(authRepositoryProvider).signOut(),
+      onSignOut: () => _signOutWithFeedback(context, ref),
       actions: [
         DawrPrimaryButton(
           label: messages.roleCustomerLabel,
@@ -54,7 +70,7 @@ class ProviderOnboardingScreen extends ConsumerWidget {
       title: messages.providerOnboardingTitle,
       body: messages.providerOnboardingBody,
       onOpenSettings: onOpenSettings,
-      onSignOut: () => ref.read(authRepositoryProvider).signOut(),
+      onSignOut: () => _signOutWithFeedback(context, ref),
       actions: [
         DawrPrimaryButton(
           label: messages.createOrganizationAction,
