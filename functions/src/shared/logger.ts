@@ -22,6 +22,8 @@ const SAFE_LOG_CONTEXT_KEYS = new Set<string>([
   "retryAfterSeconds",
   "emailSent",
   "dateCairo",
+  "eventType",
+  "eventId",
   "reason",
   "replayed",
 ]);

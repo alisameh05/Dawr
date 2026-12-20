@@ -293,7 +293,8 @@ describe("API-03 deleteAccount gates & Queue/EV-03 reconciliation", () => {
       nextWaitingTicketIds: ["tkt_w1", "tkt_w2", "tkt_w3"],
       nextCountedSessionTickets: 3,
       ev03CandidateIdsWithPeopleAhead: [
-        { ticketId: "tkt_w1", peopleAhead: 0 },
+        // tkt_w1 started at 1 (0 waiting + 1 active) <= threshold 1, so it did not cross.
+        // tkt_w2 moved from 3 (2 waiting + 1 active) -> 1 (1 waiting + 0 active).
         { ticketId: "tkt_w2", peopleAhead: 1 },
       ],
     });
@@ -314,6 +315,38 @@ describe("API-03 deleteAccount gates & Queue/EV-03 reconciliation", () => {
     expect(drained.nextWaitingTicketIds).toEqual([]);
     expect(drained.nextCountedSessionTickets).toBe(0);
     expect(drained.ev03CandidateIdsWithPeopleAhead).toEqual([]);
+  });
+
+  it("counts occupied active slot and skips non-crossing positions on EV-03 reconciliation", () => {
+    const slotClearedOnly = computeQueueReconciliationAfterCancellations({
+      queueStatus: "open",
+      currentSessionId: "ses_1",
+      countedSessionTickets: 5,
+      activeTicketId: "tkt_active",
+      activeTicketNumber: "A-001",
+      activeTicketStatus: "called",
+      waitingTicketIds: ["tkt_1", "tkt_2", "tkt_3", "tkt_4"],
+      alertThreshold: 2,
+      canceledTickets: [{ ticketId: "tkt_active", sessionId: "ses_1" }],
+    });
+    // Before: tkt_1=1, tkt_2=2, tkt_3=3, tkt_4=4 (with occupied active slot)
+    // After:  tkt_1=0, tkt_2=1, tkt_3=2, tkt_4=3 -> only tkt_3 crosses >2 to <=2
+    expect(slotClearedOnly.ev03CandidateIdsWithPeopleAhead).toEqual([
+      { ticketId: "tkt_3", peopleAhead: 2 },
+    ]);
+
+    const behindCanceled = computeQueueReconciliationAfterCancellations({
+      queueStatus: "open",
+      currentSessionId: "ses_1",
+      countedSessionTickets: 4,
+      activeTicketId: "tkt_active",
+      activeTicketNumber: "A-001",
+      activeTicketStatus: "serving",
+      waitingTicketIds: ["tkt_1", "tkt_2", "tkt_tail"],
+      alertThreshold: 2,
+      canceledTickets: [{ ticketId: "tkt_tail", sessionId: "ses_1" }],
+    });
+    expect(behindCanceled.ev03CandidateIdsWithPeopleAhead).toEqual([]);
   });
 
   it("extracts typed Queue reconciliation input and rejects invalid stored Queue status", () => {

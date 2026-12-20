@@ -202,15 +202,28 @@ export function computeQueueReconciliationAfterCancellations(
     });
   }
 
+  const beforeActiveOffset = input.activeTicketId !== null ? 1 : 0;
+  const afterActiveOffset = hasRemainingActive ? 1 : 0;
+  const beforeIndexById = new Map<string, number>();
+  for (let i = 0; i < input.waitingTicketIds.length; i++) {
+    const id = input.waitingTicketIds[i];
+    if (id !== undefined && !beforeIndexById.has(id)) {
+      beforeIndexById.set(id, i);
+    }
+  }
+
   const ev03CandidateIdsWithPeopleAhead: Ev03CandidateOffset[] = [];
-  const activeOffset = hasRemainingActive ? 1 : 0;
   for (let i = 0; i < nextWaitingTicketIds.length; i++) {
-    const peopleAhead = i + activeOffset;
+    const peopleAhead = i + afterActiveOffset;
     if (peopleAhead > input.alertThreshold) {
       break;
     }
     const ticketId = nextWaitingTicketIds[i];
-    if (ticketId !== undefined) {
+    if (ticketId === undefined) {
+      continue;
+    }
+    const beforeIndex = beforeIndexById.get(ticketId);
+    if (beforeIndex !== undefined && beforeIndex + beforeActiveOffset > input.alertThreshold) {
       ev03CandidateIdsWithPeopleAhead.push({ ticketId, peopleAhead });
     }
   }
