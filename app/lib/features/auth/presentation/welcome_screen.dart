@@ -77,7 +77,7 @@ class WelcomeScreen extends ConsumerWidget {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       const SizedBox(height: PaperPassMetrics.lg),
-                      DawrLogo(size: 56, semanticLabel: messages.logoLabel),
+                      const DawrLogo(size: 56),
                       const SizedBox(height: PaperPassMetrics.md),
                       Wrap(
                         spacing: PaperPassMetrics.sm,

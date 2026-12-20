@@ -15,18 +15,47 @@ final initialRouteProvider = Provider<String>((ref) => AppRoutes.launch);
 final appRouterProvider = Provider<GoRouter>((ref) {
   final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
   final refreshNotifier = _RouterRefreshNotifier();
-  ref.listen<SessionState>(sessionStateProvider, (_, _) {
+  final initialRoute = ref.read(initialRouteProvider);
+  String? pendingLocation = initialRoute == AppRoutes.launch
+      ? null
+      : initialRoute;
+
+  late final GoRouter router;
+  ref.listen<SessionState>(sessionStateProvider, (previous, next) {
+    if (next is SessionLoading) {
+      refreshNotifier.refresh();
+      return;
+    }
+    final nextHome = homeRouteForSession(next);
+    final prevHome = previous == null ? null : homeRouteForSession(previous);
+    if (previous is SessionLoading && pendingLocation != null) {
+      final target = pendingLocation!;
+      pendingLocation = null;
+      final resolved = resolveRoleRedirect(session: next, location: target);
+      router.go(resolved ?? target);
+      return;
+    }
+    if (prevHome != null && prevHome != nextHome) {
+      // Replace the full stack on role/membership change so popping from
+      // /settings or a detail screen can never return to a revoked shell.
+      router.go(nextHome);
+      return;
+    }
     refreshNotifier.refresh();
   });
 
-  final router = GoRouter(
+  router = GoRouter(
     navigatorKey: rootNavigatorKey,
-    initialLocation: ref.read(initialRouteProvider),
+    initialLocation: initialRoute,
     refreshListenable: refreshNotifier,
-    redirect: (_, state) => resolveRoleRedirect(
-      session: ref.read(sessionStateProvider),
-      location: state.uri.path,
-    ),
+    redirect: (_, state) {
+      final session = ref.read(sessionStateProvider);
+      final location = state.uri.path;
+      if (session is SessionLoading && location != AppRoutes.launch) {
+        pendingLocation = location;
+      }
+      return resolveRoleRedirect(session: session, location: location);
+    },
     routes: [
       GoRoute(
         path: AppRoutes.launch,

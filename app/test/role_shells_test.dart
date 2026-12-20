@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:ui' show Tristate;
 
+import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -303,11 +306,17 @@ void main() {
             expect(find.text(forbidden), findsNothing);
           }
 
-          // Queue switcher is visible, keeps identifiers LTR-isolated, and switches selection.
+          // Queue switcher is visible, keeps identifiers LTR-isolated, exposes selected semantics, and switches selection.
           final switcher = find.byKey(const Key('staff_queue_switcher'));
           expect(switcher, findsOneWidget);
           await tester.tap(switcher);
           await tester.pumpAndSettle();
+          final activeTile = tester
+              .getSemantics(
+                find.widgetWithText(ListTile, '\u2066q_reception\u2069'),
+              )
+              .getSemanticsData();
+          expect(activeTile.flagsCollection.isSelected, Tristate.isTrue);
           await tester.tap(find.text('\u2066q_lab\u2069'));
           await tester.pumpAndSettle();
           expect(
@@ -420,6 +429,211 @@ void main() {
       );
     }
 
+    testWidgets(
+      'GoogleSignInButton paints dark focus ring on light surface and Welcome omits duplicate logo label',
+      (tester) async {
+        await pumpDawrApp(
+          tester,
+          brightness: Brightness.light,
+          authRepository: FakeAuthRepository(clock: FixedClock(now)),
+        );
+        expect(find.bySemanticsLabel('Dawr logo'), findsNothing);
+
+        final button = find.byKey(const Key('google_sign_in_button'));
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+
+        expect(button, findsOneWidget);
+        expect(
+          PaperPassTheme.focusColorsFor(Colors.white).ring,
+          const Color(0xFF222222),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    for (final language in ['en', 'ar']) {
+      testWidgets(
+        'cross-role deep links for all six session states redirect to own home ($language)',
+        (tester) async {
+          final user = makeUser('dl_$language');
+          final cases = <(String, AuthUser?, UserAccount?, String, Key)>[
+            (
+              'signed out',
+              null,
+              null,
+              AppRoutes.adminOverview,
+              const Key('dawr_welcome_screen'),
+            ),
+            (
+              'needs role',
+              user,
+              null,
+              AppRoutes.customerHome,
+              const Key('dawr_role_selection'),
+            ),
+            (
+              'customer',
+              user,
+              makeProfile(uid: user.uid, role: AccountRole.customer),
+              AppRoutes.staffDesk,
+              const Key('dawr_customer_shell'),
+            ),
+            (
+              'provider needs org',
+              user,
+              makeProfile(uid: user.uid, role: AccountRole.serviceProvider),
+              AppRoutes.adminTeam,
+              const Key('dawr_provider_onboarding'),
+            ),
+            (
+              'staff',
+              user,
+              makeProfile(
+                uid: user.uid,
+                role: AccountRole.serviceProvider,
+                orgId: 'org_1',
+                memberRole: MemberRole.staff,
+              ),
+              AppRoutes.adminAnalytics,
+              const Key('dawr_staff_shell'),
+            ),
+            (
+              'admin',
+              user,
+              makeProfile(
+                uid: user.uid,
+                role: AccountRole.serviceProvider,
+                orgId: 'org_1',
+                memberRole: MemberRole.admin,
+              ),
+              AppRoutes.customerHistory,
+              const Key('dawr_admin_shell'),
+            ),
+          ];
+
+          for (final (name, authUser, profile, deepLink, expectedKey)
+              in cases) {
+            final repo = FakeAuthRepository(
+              clock: FixedClock(now),
+              initialUser: authUser,
+              initialProfile: profile,
+            );
+            await pumpDawrApp(
+              tester,
+              locales: [Locale(language)],
+              authRepository: repo,
+              initialLocation: deepLink,
+            );
+            expect(
+              find.byKey(expectedKey),
+              findsOneWidget,
+              reason: '$name ($language) deep-link $deepLink',
+            );
+            await tester.pumpWidget(const SizedBox.shrink());
+          }
+        },
+      );
+
+      testWidgets(
+        'authorized cold-start deep link /customer/history is preserved after loading ($language)',
+        (tester) async {
+          final user = makeUser('deep_ok_$language');
+          final repo = FakeAuthRepository(
+            clock: FixedClock(now),
+            initialUser: user,
+            initialProfile: makeProfile(
+              uid: user.uid,
+              role: AccountRole.customer,
+            ),
+          );
+          await pumpDawrApp(
+            tester,
+            locales: [Locale(language)],
+            authRepository: repo,
+            initialLocation: AppRoutes.customerHistory,
+          );
+          expect(find.byKey(const Key('dawr_customer_shell')), findsOneWidget);
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('dawr_nav_tab_1')))
+                .getSemanticsData()
+                .flagsCollection
+                .isSelected,
+            Tristate.isTrue,
+          );
+        },
+      );
+
+      testWidgets(
+        'removing Staff membership while Settings is open replaces stack so Back cannot return to Staff ($language)',
+        (tester) async {
+          final staff = makeUser('staff_settings_$language');
+          final repo = FakeAuthRepository(
+            clock: FixedClock(now),
+            initialUser: staff,
+            initialProfile: makeProfile(
+              uid: staff.uid,
+              role: AccountRole.serviceProvider,
+              orgId: 'org_1',
+              memberRole: MemberRole.staff,
+              assignedQueueIds: const ['q_reception'],
+            ),
+          );
+          await pumpDawrApp(
+            tester,
+            locales: [Locale(language)],
+            authRepository: repo,
+          );
+          expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
+
+          await tester.tap(
+            find.text(language == 'ar' ? 'الإعدادات' : 'Settings'),
+          );
+          await tester.pumpAndSettle();
+          expect(
+            find.text(language == 'ar' ? 'اللغة' : 'Language'),
+            findsOneWidget,
+          );
+
+          repo.updateMembership(staff.uid, orgId: null, memberRole: null);
+          await tester.pumpAndSettle();
+          expect(
+            find.byKey(const Key('dawr_provider_onboarding')),
+            findsOneWidget,
+          );
+          expect(find.byType(BackButton), findsNothing);
+          expect(find.byKey(const Key('dawr_staff_shell')), findsNothing);
+        },
+      );
+    }
+
+    testWidgets(
+      'signing in from signed-out with existing profile stays on launch without flashing role selection',
+      (tester) async {
+        final user = makeUser('no_flash');
+        final profile = makeProfile(uid: user.uid, role: AccountRole.customer);
+        final repo = _DelayedProfileAuthRepository(
+          authUser: user,
+          profile: profile,
+        );
+        await pumpDawrApp(tester, authRepository: repo);
+        expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);
+
+        repo.emitSignIn();
+        await tester.pump();
+        await tester.pump();
+        expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
+        expect(find.byKey(const Key('dawr_role_selection')), findsNothing);
+
+        repo.emitProfile();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('dawr_customer_shell')), findsOneWidget);
+        await repo.dispose();
+      },
+    );
+
     testWidgets('cross-role deep links redirect to caller home', (
       tester,
     ) async {
@@ -480,4 +694,92 @@ void main() {
       },
     );
   });
+}
+
+final class _DelayedProfileAuthRepository implements AuthRepository {
+  _DelayedProfileAuthRepository({
+    required this.authUser,
+    required this.profile,
+  });
+
+  final AuthUser authUser;
+  final UserAccount profile;
+  final _authController = StreamController<AuthUser?>.broadcast();
+  final _profileController = StreamController<UserAccount?>.broadcast();
+  AuthUser? _current;
+
+  @override
+  AuthUser? get currentUser => _current;
+
+  @override
+  Stream<AuthUser?> watchAuthState() async* {
+    yield _current;
+    yield* _authController.stream;
+  }
+
+  @override
+  Stream<UserAccount?> watchUserProfile(String uid) =>
+      _profileController.stream;
+
+  void emitSignIn() {
+    _current = authUser;
+    _authController.add(authUser);
+  }
+
+  void emitProfile() {
+    _profileController.add(profile);
+  }
+
+  Future<void> dispose() async {
+    await _authController.close();
+    await _profileController.close();
+  }
+
+  @override
+  Future<DeleteAccountResult> deleteAccount({required String confirmPhrase}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> reauthenticateWithGoogle() => throw UnimplementedError();
+
+  @override
+  Future<void> reauthenticateWithPassword({required String password}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RegisterUserResult> registerUser({
+    required AccountRole role,
+    required String displayName,
+    required String language,
+    String? fcmToken,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) =>
+      throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signInWithEmail({
+    required String email,
+    required String password,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signInWithGoogle() => throw UnimplementedError();
+
+  @override
+  Future<void> signOut() => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signUpWithEmail({
+    required String email,
+    required String password,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<UserAccount> updateUserProfile({
+    String? displayName,
+    String? language,
+    ProfileFieldUpdate<String?> fcmToken = const ProfileFieldUnchanged(),
+  }) => throw UnimplementedError();
 }

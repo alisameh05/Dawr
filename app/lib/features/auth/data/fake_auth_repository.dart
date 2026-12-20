@@ -263,7 +263,8 @@ final class FakeAuthRepository implements AuthRepository {
     final profile = _profiles[user.uid];
     if (profile != null &&
         profile.memberRole == MemberRole.admin &&
-        profile.orgId != null) {
+        profile.orgId != null &&
+        profile.orgId!.isNotEmpty) {
       throw const ApiFailure(errorCode: 'org_must_be_deleted');
     }
 

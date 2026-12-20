@@ -115,7 +115,7 @@
   },
   "startupUpdateLinkUnavailable": "Download link is unavailable right now. Check again shortly.",
   "startupUpdateLinkOpenFailed": "We couldn’t open the download link. Open it in your browser and try again.",
-  "welcomeTitle": "Welcome to DAWR",
+  "welcomeTitle": "Welcome to Dawr",
   "welcomeBody": "Join a virtual queue or run your desk in one place.",
   "continueWithGoogle": "Continue with {provider}",
   "@continueWithGoogle": {

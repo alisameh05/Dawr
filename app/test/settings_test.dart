@@ -36,16 +36,16 @@ void main() {
     tester,
   ) async {
     await pumpDawrApp(tester);
-    expect(find.text('Welcome to DAWR'), findsOneWidget);
+    expect(find.text('Welcome to Dawr'), findsOneWidget);
 
     await tester.tap(find.text('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Welcome to DAWR'), findsNothing);
+    expect(find.text('Welcome to Dawr'), findsNothing);
 
     await tester.tap(find.byTooltip('Back'));
     await tester.pumpAndSettle();
-    expect(find.text('Welcome to DAWR'), findsOneWidget);
+    expect(find.text('Welcome to Dawr'), findsOneWidget);
   });
 
   testWidgets('appearance follows the platform or overrides it live', (

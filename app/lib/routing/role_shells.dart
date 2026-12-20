@@ -151,9 +151,14 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
               for (final queueId in queueIds)
                 ListTile(
                   minTileHeight: PaperPassMetrics.minimumTarget,
+                  selected: queueId == activeQueueId,
                   title: Text(
                     format.identifier(queueId),
-                    style: theme.textTheme.labelLarge,
+                    style: PaperPassTypography.identifier.copyWith(
+                      color: theme.colorScheme.onSurface,
+                      fontSize: 16,
+                      height: 23 / 16,
+                    ),
                   ),
                   trailing: queueId == activeQueueId
                       ? Icon(
@@ -286,7 +291,13 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
                               activeQueueId == null
                                   ? messages.staffQueueSwitcherLabel
                                   : format.identifier(activeQueueId),
-                              style: theme.textTheme.labelLarge,
+                              style: activeQueueId == null
+                                  ? theme.textTheme.labelLarge
+                                  : PaperPassTypography.identifier.copyWith(
+                                      color: scheme.onSurface,
+                                      fontSize: 16,
+                                      height: 23 / 16,
+                                    ),
                             ),
                           ),
                           const SizedBox(width: PaperPassMetrics.xs),

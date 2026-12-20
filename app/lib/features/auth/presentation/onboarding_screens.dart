@@ -104,7 +104,7 @@ class _OnboardingScaffold extends StatelessWidget {
         title: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            DawrLogo(size: 32, semanticLabel: messages.logoLabel),
+            const DawrLogo(size: 32),
             const SizedBox(width: PaperPassMetrics.sm),
             Flexible(child: Text(messages.appName)),
           ],

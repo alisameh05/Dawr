@@ -22,9 +22,20 @@ abstract final class AppRoutes {
   static const String adminAnalytics = '/admin/analytics';
   static const String adminReviews = '/admin/reviews';
 
-  static const String _customerPrefix = '/customer/';
-  static const String _staffPrefix = '/staff/';
-  static const String _adminPrefix = '/admin/';
+  static const Set<String> _customerRoutes = {
+    customerHome,
+    customerDetail,
+    customerHistory,
+    customerAccount,
+  };
+  static const Set<String> _staffRoutes = {staffDesk, staffDetail};
+  static const Set<String> _adminRoutes = {
+    adminOverview,
+    adminDetail,
+    adminTeam,
+    adminAnalytics,
+    adminReviews,
+  };
 }
 
 /// Returns the home destination for [session].
@@ -58,29 +69,10 @@ String? resolveRoleRedirect({
     SessionLoading() => false,
     SessionSignedOut() => location == AppRoutes.welcome,
     SessionNeedsRole() => location == AppRoutes.roleSelection,
-    SessionCustomer() => _isKnownCustomerRoute(location),
+    SessionCustomer() => AppRoutes._customerRoutes.contains(location),
     SessionProviderNeedsOrg() => location == AppRoutes.providerOnboarding,
-    SessionStaff() => _isKnownStaffRoute(location),
-    SessionAdmin() => _isKnownAdminRoute(location),
+    SessionStaff() => AppRoutes._staffRoutes.contains(location),
+    SessionAdmin() => AppRoutes._adminRoutes.contains(location),
   };
   return allowed ? null : home;
 }
-
-bool _isKnownCustomerRoute(String location) =>
-    location.startsWith(AppRoutes._customerPrefix) &&
-    (location == AppRoutes.customerHome ||
-        location == AppRoutes.customerDetail ||
-        location == AppRoutes.customerHistory ||
-        location == AppRoutes.customerAccount);
-
-bool _isKnownStaffRoute(String location) =>
-    location.startsWith(AppRoutes._staffPrefix) &&
-    (location == AppRoutes.staffDesk || location == AppRoutes.staffDetail);
-
-bool _isKnownAdminRoute(String location) =>
-    location.startsWith(AppRoutes._adminPrefix) &&
-    (location == AppRoutes.adminOverview ||
-        location == AppRoutes.adminDetail ||
-        location == AppRoutes.adminTeam ||
-        location == AppRoutes.adminAnalytics ||
-        location == AppRoutes.adminReviews);

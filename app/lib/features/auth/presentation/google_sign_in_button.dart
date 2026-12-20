@@ -90,7 +90,7 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
     return KeyedSubtree(
       key: const Key('google_sign_in_button'),
       child: PaperPassTheme.focusRing(
-        GoogleSignInButton._background,
+        theme.colorScheme.surface,
         button,
         focused: _focused,
       ),
