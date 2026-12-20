@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsRole;
 
 import 'package:dawr/core/core.dart';
+import 'package:dawr/core/data/fake_startup_config_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -10,7 +12,7 @@ import 'support/app_harness.dart';
 final class _RecordingLinkLauncher implements ExternalLinkLauncher {
   _RecordingLinkLauncher({this.result = true});
 
-  final bool result;
+  bool result;
   final List<Uri> launched = [];
 
   @override
@@ -194,25 +196,35 @@ void main() {
       );
     }
 
-    for (final buildNumber in [4, 5]) {
-      testWidgets('allows entry when installed build is $buildNumber (>= 4)', (
-        tester,
-      ) async {
-        final repo = FakeStartupConfigRepository(activated: updateConfig);
-        await pumpDawrApp(
-          tester,
-          build: BuildInformation(number: buildNumber),
-          startupConfig: repo,
-        );
+    for (final language in ['en', 'ar']) {
+      for (final buildNumber in [4, 5]) {
+        testWidgets(
+          'allows entry when installed build is $buildNumber (>= 4) in $language',
+          (tester) async {
+            final repo = FakeStartupConfigRepository(activated: updateConfig);
+            await pumpDawrApp(
+              tester,
+              locales: [Locale(language)],
+              build: BuildInformation(number: buildNumber),
+              startupConfig: repo,
+            );
 
-        expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
-        expect(find.text('Settings'), findsOneWidget);
-        expect(find.text('Update app'), findsNothing);
-      });
+            expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
+            expect(
+              find.text(language == 'ar' ? 'الإعدادات' : 'Settings'),
+              findsOneWidget,
+            );
+            expect(
+              find.text(language == 'ar' ? 'تحديث التطبيق' : 'Update app'),
+              findsNothing,
+            );
+          },
+        );
+      }
     }
 
     testWidgets(
-      'disables Update app with inline alert when download URL is invalid',
+      'disables Update app, hides untrusted URL, and alerts when URL is invalid',
       (tester) async {
         const badUrlConfig = StartupConfig(
           maintenanceEnabled: false,
@@ -231,6 +243,8 @@ void main() {
           find.widgetWithText(FilledButton, 'Update app'),
         );
         expect(button.onPressed, isNull);
+        expect(find.text('Official download link'), findsNothing);
+        expect(find.text('http://insecure.example.com/dawr.apk'), findsNothing);
         expect(
           find.text(
             'Download link is unavailable right now. Check again shortly.',
@@ -240,39 +254,43 @@ void main() {
       },
     );
 
-    testWidgets('shows inline alert when launching external update URL fails', (
-      tester,
-    ) async {
-      final launcher = _RecordingLinkLauncher(result: false);
-      await pumpDawrApp(
-        tester,
-        build: const BuildInformation(number: 1),
-        startupConfig: FakeStartupConfigRepository(activated: updateConfig),
-        linkLauncher: launcher,
-      );
+    testWidgets(
+      'shows alert role on launch failure and clears it on retry success',
+      (tester) async {
+        final launcher = _RecordingLinkLauncher(result: false);
+        await pumpDawrApp(
+          tester,
+          build: const BuildInformation(number: 1),
+          startupConfig: FakeStartupConfigRepository(activated: updateConfig),
+          linkLauncher: launcher,
+        );
 
-      await tester.tap(find.widgetWithText(FilledButton, 'Update app'));
-      await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(FilledButton, 'Update app'));
+        await tester.pumpAndSettle();
 
-      expect(
-        find.text(
-          'We couldn’t open the download link. Open it in your browser and try again.',
-        ),
-        findsOneWidget,
-      );
-      expect(
-        tester
+        const alertText =
+            'We couldn’t open the download link. Open it in your browser and try again.';
+        expect(find.text(alertText), findsOneWidget);
+        final textSemantics = tester
+            .getSemantics(find.text(alertText))
+            .getSemanticsData();
+        expect(textSemantics.flagsCollection.isLiveRegion, isTrue);
+        final roleSemantics = tester
             .getSemantics(
-              find.text(
-                'We couldn’t open the download link. Open it in your browser and try again.',
+              find.byWidgetPredicate(
+                (w) =>
+                    w is Semantics && w.properties.role == SemanticsRole.alert,
               ),
             )
-            .getSemanticsData()
-            .flagsCollection
-            .isLiveRegion,
-        isTrue,
-      );
-    });
+            .getSemanticsData();
+        expect(roleSemantics.role, SemanticsRole.alert);
+
+        launcher.result = true;
+        await tester.tap(find.widgetWithText(FilledButton, 'Update app'));
+        await tester.pumpAndSettle();
+        expect(find.text(alertText), findsNothing);
+      },
+    );
 
     testWidgets('reflows cleanly in dark mode, Arabic RTL, and 2x text scale', (
       tester,
@@ -354,7 +372,62 @@ void main() {
           expect(find.byType(Navigator), findsNothing);
         },
       );
+      testWidgets(
+        'honors cached update-required config when fetch fails ($language)',
+        (tester) async {
+          final repo = FakeStartupConfigRepository(
+            cached: updateConfig,
+            failFetch: true,
+          );
+          await pumpDawrApp(
+            tester,
+            locales: [Locale(language)],
+            build: const BuildInformation(number: 1),
+            startupConfig: repo,
+          );
+
+          expect(
+            find.text(language == 'ar' ? 'تحديث التطبيق' : 'Update app'),
+            findsOneWidget,
+          );
+          expect(find.byType(Navigator), findsNothing);
+        },
+      );
     }
+
+    testWidgets(
+      'settles Logo B upright when clearing maintenance with animations enabled',
+      (tester) async {
+        final repo = FakeStartupConfigRepository(activated: maintenanceConfig);
+        await pumpDawrApp(
+          tester,
+          reduceMotion: false,
+          settle: false,
+          startupConfig: repo,
+        );
+        // Advance partway through the 600ms launch animation as maintenance blocks.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(
+          find.text(maintenanceConfig.maintenanceMessageEn),
+          findsOneWidget,
+        );
+
+        repo.setActivated(StartupConfig.defaults);
+        await tester.tap(find.text('Check again'));
+        await tester.pumpAndSettle();
+
+        final rotation = tester.widget<RotationTransition>(
+          find
+              .ancestor(
+                of: find.bySemanticsLabel('Dawr logo'),
+                matching: find.byType(RotationTransition),
+              )
+              .first,
+        );
+        expect(rotation.turns.value, 1.0);
+      },
+    );
 
     testWidgets('unexpected repository throw falls back to safe launch', (
       tester,

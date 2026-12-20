@@ -647,3 +647,4 @@ None — initial version 1.0.
 |---|---|---|
 | 1.0 | 2026-12-17 | Initial full architecture document created from PRD.md and TRD.md v1.0 following four-round architecture interview |
 | 1.1 | 2026-12-19 | Updated `AD-07`, `Command API`, and `Flow 4` for `API-07` two-phase commit + post-commit `EXT-03` delivery replay (GitHub `#36` under `SPEC-2.1`) |
+| 1.2 | 2026-12-20 | Added `package_info_plus` and `url_launcher` to the technology stack table for the `API-31` startup build gate and external HTTPS update links (GitHub `#67` under `SPEC-3.1`) |

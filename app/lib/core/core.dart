@@ -1,7 +1,6 @@
 /// Public exports for shared core utilities and the baseline launch surface.
 library;
 
-export 'package:dawr/core/data/fake_startup_config_repository.dart';
 export 'package:dawr/core/domain/app_identity.dart';
 export 'package:dawr/core/domain/bilingual_name.dart';
 export 'package:dawr/core/domain/device_services.dart';

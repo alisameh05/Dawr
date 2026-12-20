@@ -7,12 +7,18 @@ import 'support/startup_config_repository_contract.dart';
 void main() {
   defineStartupConfigRepositoryContract(
     name: 'FakeStartupConfigRepository',
-    createRepository: ({activated, cached, failFetch = false}) =>
-        FakeStartupConfigRepository(
-          activated: activated,
-          cached: cached,
-          failFetch: failFetch,
-        ),
+    createRepository: ({activated, cached, failFetch = false}) {
+      final repo = FakeStartupConfigRepository(
+        activated: activated,
+        cached: cached,
+        failFetch: failFetch,
+      );
+      return (
+        repository: repo,
+        setFailFetch: repo.setFailFetch,
+        setActivated: repo.setActivated,
+      );
+    },
   );
 
   group('FakeStartupConfigRepository live scenario updates', () {

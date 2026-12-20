@@ -17,6 +17,10 @@ class LaunchMotionScope extends InheritedWidget {
   static Animation<double>? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<LaunchMotionScope>()?.turns;
 
+  /// Non-registering check safe to call outside `build`/`didChangeDependencies`.
+  static bool hasScope(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<LaunchMotionScope>() != null;
+
   @override
   bool updateShouldNotify(LaunchMotionScope oldWidget) =>
       turns != oldWidget.turns;
@@ -137,7 +141,7 @@ class _LaunchMarkState extends State<_LaunchMark>
     // visible while Android dismisses its native splash.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted &&
-          LaunchMotionScope.maybeOf(context) == null &&
+          !LaunchMotionScope.hasScope(context) &&
           _turn.isDismissed) {
         _turn.forward();
       }

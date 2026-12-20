@@ -2,13 +2,20 @@ import 'package:dawr/core/domain/startup_config.dart';
 import 'package:dawr/core/domain/startup_config_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-/// Factory supplied by each [StartupConfigRepository] implementation so
-/// SPEC-3.1 fakes and SPEC-4.1 Firebase Remote Config adapters share one suite.
-typedef StartupConfigRepositoryFactory = StartupConfigRepository Function({
-  StartupConfig? activated,
-  StartupConfig? cached,
-  bool failFetch,
+/// Controllable [StartupConfigRepository] instance so SPEC-3.1 fakes and
+/// SPEC-4.1 Firebase Remote Config adapters share one contract suite.
+typedef StartupConfigRepositoryContractTarget = ({
+  StartupConfigRepository repository,
+  void Function(bool failFetch) setFailFetch,
+  void Function(StartupConfig? activated) setActivated,
 });
+
+typedef StartupConfigRepositoryFactory =
+    StartupConfigRepositoryContractTarget Function({
+      StartupConfig? activated,
+      StartupConfig? cached,
+      bool failFetch,
+    });
 
 /// Runs the API-31 fallback contract against any [StartupConfigRepository].
 void defineStartupConfigRepositoryContract({
@@ -32,47 +39,42 @@ void defineStartupConfigRepositoryContract({
 
   group('$name StartupConfigRepository contract', () {
     test('returns activated values ahead of cached and defaults', () async {
-      final repo = createRepository(
+      final target = createRepository(
         activated: activatedConfig,
         cached: cachedConfig,
       );
 
-      expect(await repo.fetchStartupConfig(), activatedConfig);
+      expect(await target.repository.fetchStartupConfig(), activatedConfig);
     });
 
     test('falls back to cached values when initial fetch fails', () async {
-      final repo = createRepository(
+      final target = createRepository(
         activated: activatedConfig,
         cached: cachedConfig,
         failFetch: true,
       );
 
-      expect(await repo.fetchStartupConfig(), cachedConfig);
+      expect(await target.repository.fetchStartupConfig(), cachedConfig);
     });
 
-    test(
-      'retains previously activated values as cached fallback on later failure',
-      () async {
-        final repo = createRepository(
-          activated: activatedConfig,
-          cached: cachedConfig,
-        );
-        expect(await repo.fetchStartupConfig(), activatedConfig);
+    test('retains previously activated values on the same instance after later failure', () async {
+      final target = createRepository(
+        activated: activatedConfig,
+        cached: cachedConfig,
+      );
+      expect(await target.repository.fetchStartupConfig(), activatedConfig);
 
-        final offlineRepo = createRepository(
-          cached: activatedConfig,
-          failFetch: true,
-        );
-        expect(await offlineRepo.fetchStartupConfig(), activatedConfig);
-      },
-    );
+      target.setActivated(null);
+      target.setFailFetch(true);
+      expect(await target.repository.fetchStartupConfig(), activatedConfig);
+    });
 
     test(
       'falls back to bundled defaults when offline without cached values',
       () async {
-        final repo = createRepository(failFetch: true);
+        final target = createRepository(failFetch: true);
 
-        final config = await repo.fetchStartupConfig();
+        final config = await target.repository.fetchStartupConfig();
 
         expect(config, StartupConfig.defaults);
         expect(config.maintenanceEnabled, isFalse);
@@ -87,10 +89,13 @@ void defineStartupConfigRepositoryContract({
       'falls back to cached values then defaults when no values are activated',
       () async {
         final withCache = createRepository(cached: cachedConfig);
-        expect(await withCache.fetchStartupConfig(), cachedConfig);
+        expect(await withCache.repository.fetchStartupConfig(), cachedConfig);
 
         final empty = createRepository();
-        expect(await empty.fetchStartupConfig(), StartupConfig.defaults);
+        expect(
+          await empty.repository.fetchStartupConfig(),
+          StartupConfig.defaults,
+        );
       },
     );
   });

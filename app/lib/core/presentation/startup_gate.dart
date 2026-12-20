@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/domain/startup_config.dart';
 import 'package:dawr/core/presentation/dawr_buttons.dart';
@@ -34,11 +36,12 @@ class _StartupGateState extends ConsumerState<StartupGate>
   );
   bool _wasPaused = false;
   bool _recheckRequested = false;
+  bool? _recheckWasMaintenance;
   bool _showRecheckFeedback = false;
-  bool _lastBlocked = false;
-  bool _lastWasMaintenance = false;
+  bool _launchTurnStoppedWhileBlocked = false;
   bool _linkOpenFailed = false;
-  String? _lastDownloadUrl;
+  int _linkLaunchEpoch = 0;
+  String? _lastUrl;
 
   @override
   void initState() {
@@ -59,8 +62,8 @@ class _StartupGateState extends ConsumerState<StartupGate>
 
   @override
   void dispose() {
-    _launchTurn.dispose();
     WidgetsBinding.instance.removeObserver(this);
+    _launchTurn.dispose();
     super.dispose();
   }
 
@@ -70,28 +73,38 @@ class _StartupGateState extends ConsumerState<StartupGate>
       _wasPaused = true;
     } else if (state == AppLifecycleState.resumed && _wasPaused) {
       _wasPaused = false;
-      if (_lastBlocked) {
+      final config = ref.read(startupConfigProvider).value;
+      if (config == null) return;
+      final decision = evaluateStartupGate(
+        config: config,
+        installedBuildNumber: ref.read(buildInformationProvider).number,
+      );
+      if (decision is! StartupGateAllowed) {
         _recheck(userInitiated: false);
       }
     }
   }
 
-  void _recheck({required bool userInitiated}) {
+  void _recheck({required bool userInitiated, bool? fromMaintenance}) {
     setState(() {
       _recheckRequested = userInitiated;
-      if (!userInitiated) {
-        _showRecheckFeedback = false;
-      }
+      _recheckWasMaintenance = fromMaintenance;
+      _showRecheckFeedback = false;
       _linkOpenFailed = false;
+      _linkLaunchEpoch++;
     });
     ref.invalidate(startupConfigProvider);
   }
 
   Future<void> _openUpdateLink(Uri uri) async {
+    final epoch = ++_linkLaunchEpoch;
+    if (_linkOpenFailed) {
+      setState(() => _linkOpenFailed = false);
+    }
     final opened = await ref
         .read(externalLinkLauncherProvider)
         .openExternalHttps(uri);
-    if (!mounted) return;
+    if (!mounted || epoch != _linkLaunchEpoch) return;
     if (!opened) {
       setState(() => _linkOpenFailed = true);
     }
@@ -99,7 +112,7 @@ class _StartupGateState extends ConsumerState<StartupGate>
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<AsyncValue<StartupConfig>>(startupConfigProvider, (prev, next) {
+    ref.listen<AsyncValue<StartupConfig>>(startupConfigProvider, (_, next) {
       if (next.isLoading || next.isRefreshing) return;
       final config = next.value ?? StartupConfig.defaults;
       final decision = evaluateStartupGate(
@@ -109,19 +122,27 @@ class _StartupGateState extends ConsumerState<StartupGate>
       final isBlocked = decision is! StartupGateAllowed;
       final isMaintenance = decision is MaintenanceGateBlocked;
       final sameGate =
-          _lastBlocked && isBlocked && _lastWasMaintenance == isMaintenance;
-      final urlChanged = config.updateDownloadUrl != _lastDownloadUrl;
+          _recheckWasMaintenance != null &&
+          isBlocked &&
+          _recheckWasMaintenance == isMaintenance;
+      final urlChanged = config.updateDownloadUrl != _lastUrl;
 
       setState(() {
-        if (isBlocked) _launchTurn.stop();
+        if (isBlocked) {
+          _launchTurn.stop();
+          _launchTurnStoppedWhileBlocked = true;
+        } else if (_launchTurnStoppedWhileBlocked) {
+          _launchTurn.value = 1;
+          _launchTurnStoppedWhileBlocked = false;
+        }
         _showRecheckFeedback = _recheckRequested && sameGate;
         _recheckRequested = false;
-        _lastBlocked = isBlocked;
-        _lastWasMaintenance = isMaintenance;
+        _recheckWasMaintenance = null;
         if (urlChanged || !isBlocked) {
           _linkOpenFailed = false;
+          _linkLaunchEpoch++;
         }
-        _lastDownloadUrl = config.updateDownloadUrl;
+        _lastUrl = config.updateDownloadUrl;
       });
     });
 
@@ -139,9 +160,6 @@ class _StartupGateState extends ConsumerState<StartupGate>
       config: config,
       installedBuildNumber: build.number,
     );
-    _lastBlocked = decision is! StartupGateAllowed;
-    _lastWasMaintenance = decision is MaintenanceGateBlocked;
-    _lastDownloadUrl = config.updateDownloadUrl;
 
     final isChecking = configAsync.isRefreshing || configAsync.isLoading;
     return switch (decision) {
@@ -149,7 +167,8 @@ class _StartupGateState extends ConsumerState<StartupGate>
         config: decision.config,
         isChecking: isChecking,
         showStillBlocked: _showRecheckFeedback,
-        onCheckAgain: () => _recheck(userInitiated: true),
+        onCheckAgain: () =>
+            _recheck(userInitiated: true, fromMaintenance: true),
       ),
       UpdateGateBlocked() => UpdateRequiredScreen(
         decision: decision,
@@ -157,7 +176,8 @@ class _StartupGateState extends ConsumerState<StartupGate>
         showStillBlocked: _showRecheckFeedback,
         linkOpenFailed: _linkOpenFailed,
         onOpenUpdate: _openUpdateLink,
-        onCheckAgain: () => _recheck(userInitiated: true),
+        onCheckAgain: () =>
+            _recheck(userInitiated: true, fromMaintenance: false),
       ),
       StartupGateAllowed() => LaunchMotionScope(
         turns: _launchTurns,
@@ -255,7 +275,6 @@ class UpdateRequiredScreen extends StatelessWidget {
     final localeTag = Localizations.localeOf(context).toLanguageTag();
     final format = PaperPassFormat(localeTag);
     final updateUri = decision.config.updateUri;
-    final rawUrl = decision.config.updateDownloadUrl.trim();
     final installedLabel = format.identifier(
       decision.installedBuildNumber.toString(),
     );
@@ -306,9 +325,9 @@ class UpdateRequiredScreen extends StatelessWidget {
             ),
             textAlign: TextAlign.center,
           ),
-          const SizedBox(height: PaperPassMetrics.md),
+          const SizedBox(height: PaperPassMetrics.sm),
           Divider(height: 1, color: scheme.outlineVariant),
-          const SizedBox(height: PaperPassMetrics.md),
+          const SizedBox(height: PaperPassMetrics.sm),
           if (largeText)
             Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -342,10 +361,10 @@ class UpdateRequiredScreen extends StatelessWidget {
                 ),
               ],
             ),
-          if (rawUrl.isNotEmpty) ...[
-            const SizedBox(height: PaperPassMetrics.md),
+          if (updateUri != null) ...[
+            const SizedBox(height: PaperPassMetrics.sm),
             Divider(height: 1, color: scheme.outlineVariant),
-            const SizedBox(height: PaperPassMetrics.md),
+            const SizedBox(height: PaperPassMetrics.sm),
             Text(
               messages.startupOfficialDownloadLabel,
               style: theme.textTheme.labelSmall?.copyWith(
@@ -356,13 +375,12 @@ class UpdateRequiredScreen extends StatelessWidget {
             const SizedBox(height: PaperPassMetrics.xs),
             Directionality(
               textDirection: TextDirection.ltr,
-              child: Text(
-                rawUrl,
+              child: SelectableText(
+                updateUri.toString(),
                 style: theme.textTheme.bodySmall?.copyWith(
                   color: scheme.onSurface,
                 ),
                 textAlign: TextAlign.center,
-                softWrap: true,
               ),
             ),
             const SizedBox(height: PaperPassMetrics.xs),
@@ -466,7 +484,7 @@ class _StartupGateScaffold extends StatelessWidget {
                       ),
                       Padding(
                         padding: const EdgeInsets.symmetric(
-                          vertical: PaperPassMetrics.lg,
+                          vertical: PaperPassMetrics.md,
                         ),
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
@@ -475,8 +493,8 @@ class _StartupGateScaffold extends StatelessWidget {
                             Center(
                               child: ExcludeSemantics(
                                 child: Container(
-                                  width: 88,
-                                  height: 88,
+                                  width: 72,
+                                  height: 72,
                                   decoration: BoxDecoration(
                                     color: scheme.surfaceContainer,
                                     shape: BoxShape.circle,
@@ -486,18 +504,18 @@ class _StartupGateScaffold extends StatelessWidget {
                                   ),
                                   child: Icon(
                                     heroIcon,
-                                    size: 40,
+                                    size: 36,
                                     color: heroIconColor,
                                   ),
                                 ),
                               ),
                             ),
-                            const SizedBox(height: PaperPassMetrics.md),
+                            const SizedBox(height: PaperPassMetrics.sm),
                             Center(
                               child: Container(
                                 padding: const EdgeInsets.symmetric(
                                   horizontal: PaperPassMetrics.md,
-                                  vertical: PaperPassMetrics.xs + 2,
+                                  vertical: PaperPassMetrics.xs,
                                 ),
                                 decoration: BoxDecoration(
                                   color: passColors.warning,
@@ -529,7 +547,7 @@ class _StartupGateScaffold extends StatelessWidget {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: PaperPassMetrics.md),
+                            const SizedBox(height: PaperPassMetrics.sm),
                             Semantics(
                               header: true,
                               child: Text(
@@ -541,7 +559,7 @@ class _StartupGateScaffold extends StatelessWidget {
                             const SizedBox(height: PaperPassMetrics.md),
                             bodyCard,
                             if (inlineStatus != null) ...[
-                              const SizedBox(height: PaperPassMetrics.md),
+                              const SizedBox(height: PaperPassMetrics.sm),
                               inlineStatus!,
                             ],
                           ],
@@ -600,29 +618,29 @@ class _BuildMetric extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          label,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
+    return MergeSemantics(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+            textAlign: TextAlign.center,
           ),
-          textAlign: TextAlign.center,
-        ),
-        const SizedBox(height: PaperPassMetrics.xs),
-        Directionality(
-          textDirection: TextDirection.ltr,
-          child: Text(
+          const SizedBox(height: PaperPassMetrics.xs),
+          Text(
             value,
             style: PaperPassTypography.identifier.copyWith(
               color: scheme.onSurface,
               fontSize: 18,
+              height: 26 / 18,
             ),
             textAlign: TextAlign.center,
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
@@ -640,9 +658,11 @@ class _InlineStatus extends StatelessWidget {
     final color = isAlert ? scheme.error : scheme.onSurfaceVariant;
     final icon = isAlert
         ? Icons.error_outline_rounded
-        : Icons.check_circle_outline_rounded;
+        : Icons.info_outline_rounded;
     return Semantics(
-      liveRegion: true,
+      role: isAlert ? SemanticsRole.alert : SemanticsRole.status,
+      container: true,
+      explicitChildNodes: true,
       child: Container(
         padding: const EdgeInsets.symmetric(
           horizontal: PaperPassMetrics.md,
@@ -663,9 +683,12 @@ class _InlineStatus extends StatelessWidget {
             Icon(icon, size: 18, color: color),
             const SizedBox(width: PaperPassMetrics.sm),
             Expanded(
-              child: Text(
-                text,
-                style: theme.textTheme.bodySmall?.copyWith(color: color),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  text,
+                  style: theme.textTheme.bodySmall?.copyWith(color: color),
+                ),
               ),
             ),
           ],

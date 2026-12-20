@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:dawr/core/core.dart';
+import 'package:dawr/core/data/fake_startup_config_repository.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -77,7 +78,7 @@ void main() {
           );
         });
 
-        testWidgets('Startup gates at $variant', (tester) async {
+        testWidgets('Maintenance gate at $variant', (tester) async {
           await pumpDawrApp(
             tester,
             locales: [Locale(language)],
@@ -101,8 +102,9 @@ void main() {
             find.byType(Scaffold),
             matchesGoldenFile('$references/maintenance_$variant.png'),
           );
+        });
 
-          await tester.pumpWidget(const SizedBox.shrink());
+        testWidgets('Update required gate at $variant', (tester) async {
           await pumpDawrApp(
             tester,
             locales: [Locale(language)],

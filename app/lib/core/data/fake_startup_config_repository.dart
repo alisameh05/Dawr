@@ -8,15 +8,11 @@ final class FakeStartupConfigRepository implements StartupConfigRepository {
     this._activated,
     this._cached,
     this._failFetch = false,
-    this.delay = Duration.zero,
   });
 
   StartupConfig? _activated;
   StartupConfig? _cached;
   bool _failFetch;
-
-  /// Optional simulated fetch latency for loading-state tests.
-  final Duration delay;
 
   void setActivated(StartupConfig? config) => _activated = config;
 
@@ -26,9 +22,6 @@ final class FakeStartupConfigRepository implements StartupConfigRepository {
 
   @override
   Future<StartupConfig> fetchStartupConfig() async {
-    if (delay > Duration.zero) {
-      await Future<void>.delayed(delay);
-    }
     if (!_failFetch) {
       final activated = _activated;
       if (activated != null) {

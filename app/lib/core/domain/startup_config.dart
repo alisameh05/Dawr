@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/bilingual_name.dart';
 import 'package:dawr/core/domain/dawr_language.dart';
 
 /// Launch-time maintenance and minimum build settings (API-31, TR-22).
@@ -29,12 +30,14 @@ final class StartupConfig {
   /// Returns the trimmed message for [languageTag], falling back to the other
   /// filled language and then the bundled default if both are blank.
   String messageFor(String languageTag) {
-    final ar = _nonBlank(maintenanceMessageAr);
-    final en = _nonBlank(maintenanceMessageEn);
-    return switch (DawrLanguage.fromTag(languageTag)) {
-      DawrLanguage.arabic => ar ?? en ?? defaults.maintenanceMessageAr,
-      DawrLanguage.english => en ?? ar ?? defaults.maintenanceMessageEn,
+    final fallback = switch (DawrLanguage.fromTag(languageTag)) {
+      DawrLanguage.arabic => defaults.maintenanceMessageAr,
+      DawrLanguage.english => defaults.maintenanceMessageEn,
     };
+    return BilingualName(
+      arabic: maintenanceMessageAr,
+      english: maintenanceMessageEn,
+    ).resolve(languageTag, unnamed: fallback);
   }
 
   /// Parses [updateDownloadUrl] only when it is an absolute HTTPS URL with host.
@@ -46,11 +49,6 @@ final class StartupConfig {
       return null;
     }
     return parsed;
-  }
-
-  static String? _nonBlank(String value) {
-    final trimmed = value.trim();
-    return trimmed.isEmpty ? null : trimmed;
   }
 
   @override
