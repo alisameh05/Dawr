@@ -22,10 +22,27 @@ Dawr feels like a welcoming, well-run service desk. A Customer glancing at a pho
 
 ## 2. Brand mark: Ticket د
 
-- A coral `#FF385C` rounded ticket, 36 × 24 units, with a 3.5-unit half-circle notch on each side. It holds an upright Arabic **د** in `#121212`, Alexandria 700.
-- The mark **never mirrors** in RTL and is never rotated once settled. Only the M1 launch motion tilts it (−24° → upright).
-- Ship the mark as a vector path, not live text, so it does not depend on font loading. Final lettering is still open (§13).
+The mark is **Logo B** from the design review board: a hand-drawn **د** folded inside the outline of a paper ticket with a half-circle notch on each side. It is line art, not a filled shape. It replaces the filled coral ticket with a typed د that appears in the Stitch screens.
+
+```svg
+<svg viewBox="0 0 100 100" fill="none" stroke="currentColor" stroke-width="8"
+     stroke-linecap="round" stroke-linejoin="round">
+<path stroke-width="5" d="M16 25H84V42a8 8 0 0 0 0 16V75H16V58a8 8 0 0 0 0-16Z"/>
+<path d="M49 37Q65 47 62 58Q60 63 37 61"/>
+</svg>
+```
+
+- **Geometry:** 100 × 100 viewBox. The ticket outline uses a 5-unit stroke and the د an 8-unit stroke, both with round caps and joins. Ship it as a vector asset; it needs no font.
+- The mark **never mirrors** in RTL and is never rotated once settled. Only the M1 launch motion turns it, then it settles upright.
 - Expose one semantic label ("Dawr logo" / "شعار دور"). Use none where the screen title already says Dawr.
+
+| Where | Treatment |
+| --- | --- |
+| **Launcher icon** (adaptive) | Coral tile: `#FF385C` background layer with the art in `#222222` on the foreground layer. Keep the art inside the 66 dp safe zone of the 108 dp canvas so every Android mask leaves it whole. |
+| **Themed icon** (Android 13+) | The line art alone, single color, so the system can tint it. |
+| **Notification small icon** | The line art alone in white on transparent, as Android requires. |
+| **Launch screen** (Android 12+ splash API) | The coral tile centered on `#FFFFFF`, with a `#121212` night variant so a phone in dark mode does not flash white (§3). The M1 turn plays in the app after the splash, not in it. |
+| **Inside the app** (headers, Welcome, empty states) | The line art alone in coral `#FF385C`, no tile, on light and dark surfaces (3.52:1 on white and 5.33:1 on `#121212`, above the 3:1 needed for graphics). Render it at least 32 dp wide so the outline stays visible. |
 
 ## 3. Color
 
@@ -58,7 +75,9 @@ The **Continue with Google** button is black `#000000` with white text and the m
 
 ### Dark
 
-Build dark tokens from this table. **Do not invert light screens.** Stitch only drew two dark pairs (Dark Ticket, Dark Desk).
+v1 ships dark mode on every screen. The app follows Android's light or dark setting by default, and Settings offers **Appearance: System / Light / Dark** (§10, PRD R-23). The choice is stored on the device and survives sign-out.
+
+Build dark tokens from this table. **Do not invert light screens.** Stitch only drew two dark pairs (Dark Ticket, Dark Desk); every other screen takes its dark look from these tokens and is checked in dark as well as light (§12).
 
 | Token | Hex | Notes |
 | --- | --- | --- |
@@ -93,6 +112,7 @@ The extension holds `primaryPressed`, the pass tokens, the success/warning pairs
 
 - **English:** Plus Jakarta Sans. **Arabic:** Alexandria. Match their apparent size and weight.
 - **Ticket identifiers, codes and timers** are Latin and LTR in both locales. Set them in Plus Jakarta Sans with tabular figures so digits stay still as they change.
+- **Counts, durations and dates in Arabic** use Arabic-Indic digits in Alexandria (§11).
 - Weights: 400 (body), 600 (labels), 700 (titles and headlines), 800 (Ticket number).
 - Bundle the font files in the app. Do not fetch fonts at runtime, because the app must render offline.
 
@@ -179,18 +199,19 @@ Build these once as shared primitives in `core/` and reuse them across features.
 
 ## 10. Navigation
 
-- **Customer** (DS.01): a bottom `NavigationBar` with Home, History and Profile. The selected tab has a coral top marker, a filled icon and a dark label, so it is recognizable without color. Detail screens hide the bar.
-- **Admin** (DS.02): four tabs: Overview, Team, Analytics and Reviews.
+- **Customer** (DS.01): a bottom `NavigationBar` with Home / الرئيسية, History / السجل and Account / حسابي. The selected tab has a coral top marker, a filled icon and a dark label, so it is recognizable without color. Detail screens hide the bar.
+- **Admin** (DS.02): four tabs: Overview / نظرة عامة, Team, Analytics and Reviews. Stitch labels the Admin Arabic tab الرئيسية and the Customer English tab Profile; use the labels here.
 - **Staff**: no tab bar. A Queue switcher and a labeled Settings button instead. Admin tabs never appear for Staff.
-- **Settings** (DS.03): Language as a radiogroup, Privacy, Sign out, and a separated destructive Delete account.
+- **Settings** (DS.03): Language and Appearance (System / النظام, Light / فاتح, Dark / داكن) as radiogroups, Privacy, Sign out, and a separated destructive Delete account. Changing either applies immediately without signing out.
 - Back arrows mirror in RTL. Large headings may condense on scroll but keep the current screen or Queue name.
 
 ## 11. Bilingual and RTL
 
 - Arabic RTL and English LTR. Use the OS locale on first launch. Language is switchable on Welcome and in Settings without signing out.
 - Mirror layout, alignment, reading order, navigation and directional icons. Keep the brand mark and Latin identifiers unmirrored.
-- Isolate identifiers (A-014, six-character codes, timers) in LTR inside Arabic text.
-- Arabic dates use Arabic month names in RTL order, with only the digits isolated, e.g. "18 ديسمبر".
+- Isolate identifiers (A-014, six-character codes, timers) in LTR inside Arabic text. They always use Latin digits.
+- **Every other number in Arabic uses Arabic-Indic digits**, for all roles: positions, people ahead, minutes, desk and report totals, star counts and dates. For example ترتيبك ٤, حوالي ٩ دقائق and ٤ نجوم. Format every number through one shared locale-aware formatter, and cover it with a test that expects Arabic-Indic output, because default `ar` digit settings differ between packages. Stitch's Staff and Admin Arabic screens show Latin counts; follow this rule instead.
+- Arabic dates use Arabic month names and Arabic-Indic digits in RTL order, e.g. "١٨ ديسمبر".
 - Long venue, Queue, walk-in and comment text wraps rather than truncates, and the full text reaches TalkBack.
 
 ## 12. Accessibility
@@ -200,15 +221,18 @@ Build these once as shared primitives in `core/` and reuse them across features.
 - **Focus:** one treatment for every role, set in the theme: a 3 dp `#222222` ring, offset 2 dp with a white gap, inverted on charcoal or coral. Focus and selection stay visually distinct.
 - **Large text:** at 200% the Ticket number stays on one line, titles and instructions wrap, counts reflow into a 2 × 2 grid and content scrolls under a pinned dock.
 - **Live regions:** status changes announce once with text. Errors use alert semantics.
+- **Both themes:** check every screen in light and dark, in Arabic RTL and English LTR, and at large text. Golden tests cover each combination the screen's ticket touches.
 
 ## 13. Open decisions
 
-These are unresolved in the Stitch pack. Settle each before the ticket that depends on it.
+None. Record new ones here and settle each before the ticket that depends on it.
 
-1. **Final mark artwork.** The د lettering is a concept, not final art.
-2. **Numerals for counts in Arabic.** Customer screens use Arabic-Indic digits (ترتيبك ٤). Standard desk and report screens use Latin. Pick one policy per locale. Identifiers and timers stay Latin either way.
-3. **Navigation strings.** English "Profile" against Arabic "حسابي", and English "Overview" against Arabic "الرئيسية" (نظرة عامة would match).
-4. **Dark mode coverage.** Only Dark Ticket and Dark Desk were drawn. Every other screen gets dark mode from the §3 tokens.
+Decided on 2026-12-20:
+
+- **Arabic numerals:** Arabic-Indic digits for every count, duration and date in all roles; Latin only for identifiers, codes and timers (§11).
+- **Tab labels:** Account / حسابي for Customers and Overview / نظرة عامة for Admins (§10).
+- **Dark mode:** every screen in v1, following the phone by default with a System / Light / Dark switch in Settings (§3, §10).
+- **Logo:** Logo B line art. Coral tile with charcoal art for the launcher and launch screen (on white, or `#121212` in dark); coral line art without a tile inside the app (§2).
 
 ## 14. Using Stitch screens during implementation
 

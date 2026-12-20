@@ -348,7 +348,7 @@ The waves above use whole units as the gate. After `/to-tickets`, you can start 
   - Responsive phone + tablet layout without a separate tablet UI (`TR-17`).
 - **Primary Testing Seam:** Flutter unit tests (Adaptive ETA, bilingual fallback, error mapping, offline lock, stream-diff dedup) + widget tests verifying theme scaling, RTL mirroring, and `go_router` role guards against Fake repositories.
 - **Suggested Tracer-Bullet Tickets (`/to-tickets`):**
-  1. `DESIGN.md` Material 3 light/dark theme, Arabic/English typography & reusable DAWR primitives (`DESIGN.md` §9)
+  1. `DESIGN.md` Material 3 light/dark theme with a System/Light/Dark switch persisted on device (`R-23`), Arabic/English typography, launcher icon & splash, and reusable DAWR primitives (`DESIGN.md` §2, §3, §9)
   2. Bilingual `ar`/`en` localization, `Shared Preferences` switcher, dual-name fallback & `ErrorDetails` mapper
   3. Domain models, deterministic Adaptive ETA math, `OfflineGuard`, `StreamDiffAlertEngine` + bundled chime
   4. `go_router` role guards, abstract repository contracts & stateful Fake In-Memory Repositories (+ Dev Scenario Panel)
