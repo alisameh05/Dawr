@@ -14,6 +14,7 @@ void main() {
     ) async {
       await pumpDawrApp(
         tester,
+        authRepository: PendingAuthRepository(),
         locales: [Locale(language), const Locale('ar', 'EG')],
       );
 
@@ -36,7 +37,12 @@ void main() {
   testWidgets('M1 leaves content visible and keeps turning past the splash', (
     tester,
   ) async {
-    await pumpDawrApp(tester, reduceMotion: false, settle: false);
+    await pumpDawrApp(
+      tester,
+      authRepository: PendingAuthRepository(),
+      reduceMotion: false,
+      settle: false,
+    );
     final logo = find.bySemanticsLabel('Dawr logo');
     expect(logo, findsOneWidget);
     expect(tester.getSize(logo).width, greaterThanOrEqualTo(32));
@@ -58,7 +64,11 @@ void main() {
   testWidgets('M1 is settled on the first frame with reduced motion', (
     tester,
   ) async {
-    await pumpDawrApp(tester, settle: false);
+    await pumpDawrApp(
+      tester,
+      authRepository: PendingAuthRepository(),
+      settle: false,
+    );
     final logo = find.bySemanticsLabel('Dawr logo');
     final upright = tester.getTopLeft(logo);
     expect(find.text('Virtual Queue Management'), findsOneWidget);
@@ -76,7 +86,7 @@ void main() {
     tester.view.padding = const FakeViewPadding(top: 24, bottom: 48);
     addTearDown(tester.view.resetPadding);
 
-    await pumpDawrApp(tester);
+    await pumpDawrApp(tester, authRepository: PendingAuthRepository());
     expect(SystemChrome.latestStyle?.statusBarIconBrightness, Brightness.dark);
     expect(
       SystemChrome.latestStyle?.systemNavigationBarIconBrightness,

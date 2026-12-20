@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/routing/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -41,6 +43,8 @@ Future<void> pumpDawrApp(
   BuildInformation build = const BuildInformation(number: 1),
   StartupConfigRepository? startupConfig,
   ExternalLinkLauncher? linkLauncher,
+  AuthRepository? authRepository,
+  String? initialLocation,
   List<Locale> locales = const [Locale('en')],
   Brightness brightness = Brightness.light,
   double textScale = 1,
@@ -78,6 +82,10 @@ Future<void> pumpDawrApp(
           startupConfigRepositoryProvider.overrideWithValue(startupConfig),
         if (linkLauncher != null)
           externalLinkLauncherProvider.overrideWithValue(linkLauncher),
+        if (authRepository != null)
+          authRepositoryProvider.overrideWithValue(authRepository),
+        if (initialLocation != null)
+          initialRouteProvider.overrideWithValue(initialLocation),
       ],
       child: const DawrApp(),
     ),
@@ -90,4 +98,65 @@ Future<void> pushDawrScreen(WidgetTester tester, Widget screen) async {
   final navigator = tester.state<NavigatorState>(find.byType(Navigator));
   unawaited(navigator.push<void>(MaterialPageRoute(builder: (_) => screen)));
   await tester.pumpAndSettle();
+}
+
+/// Auth stub whose streams never emit so tests can exercise `/launch` directly.
+final class PendingAuthRepository implements AuthRepository {
+  @override
+  AuthUser? get currentUser => null;
+
+  @override
+  Stream<AuthUser?> watchAuthState() => Stream<AuthUser?>.multi((_) {});
+
+  @override
+  Future<DeleteAccountResult> deleteAccount({required String confirmPhrase}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<void> reauthenticateWithGoogle() => throw UnimplementedError();
+
+  @override
+  Future<void> reauthenticateWithPassword({required String password}) =>
+      throw UnimplementedError();
+
+  @override
+  Future<RegisterUserResult> registerUser({
+    required AccountRole role,
+    required String displayName,
+    required String language,
+    String? fcmToken,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) =>
+      throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signInWithEmail({
+    required String email,
+    required String password,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signInWithGoogle() => throw UnimplementedError();
+
+  @override
+  Future<void> signOut() => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> signUpWithEmail({
+    required String email,
+    required String password,
+  }) => throw UnimplementedError();
+
+  @override
+  Future<UserAccount> updateUserProfile({
+    String? displayName,
+    String? language,
+    ProfileFieldUpdate<String?> fcmToken = const ProfileFieldUnchanged(),
+  }) => throw UnimplementedError();
+
+  @override
+  Stream<UserAccount?> watchUserProfile(String uid) =>
+      Stream<UserAccount?>.multi((_) {});
 }

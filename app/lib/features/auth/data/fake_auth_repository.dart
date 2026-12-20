@@ -1,0 +1,410 @@
+import 'dart:async';
+
+import 'package:dawr/core/domain/device_services.dart';
+import 'package:dawr/core/domain/error_presenter.dart';
+import 'package:dawr/features/auth/domain/auth_models.dart';
+import 'package:dawr/features/auth/domain/auth_repository.dart';
+
+/// Stateful in-memory [AuthRepository] for isolated frontend development,
+/// contract tests, and app-seam widget tests (AD-11, SPEC-3.1.4).
+final class FakeAuthRepository implements AuthRepository {
+  FakeAuthRepository({
+    Clock? clock,
+    AuthUser? initialUser,
+    UserAccount? initialProfile,
+  }) : _clock = clock ?? const _UtcClock() {
+    if (initialUser != null) {
+      _currentUser = initialUser;
+      _usersByUid[initialUser.uid] = initialUser;
+      if (initialUser.email != null) {
+        _uidByEmail[initialUser.email!.toLowerCase()] = initialUser.uid;
+      }
+    }
+    if (initialProfile != null) {
+      _profiles[initialProfile.uid] = initialProfile;
+    }
+  }
+
+  final Clock _clock;
+  final Map<String, AuthUser> _usersByUid = {};
+  final Map<String, String> _uidByEmail = {};
+  final Map<String, String> _passwordsByUid = {};
+  final Map<String, UserAccount> _profiles = {};
+  final List<String> _passwordResetRecipients = [];
+
+  final _authController = StreamController<AuthUser?>.broadcast();
+  final _profileController =
+      StreamController<({String uid, UserAccount? profile})>.broadcast();
+
+  AuthUser? _currentUser;
+  int _nextUid = 1;
+  bool _disposed = false;
+
+  static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  List<String> get passwordResetRecipients =>
+      List.unmodifiable(_passwordResetRecipients);
+
+  @override
+  AuthUser? get currentUser => _currentUser;
+
+  @override
+  Stream<AuthUser?> watchAuthState() async* {
+    yield _currentUser;
+    yield* _authController.stream;
+  }
+
+  @override
+  Future<AuthUser> signUpWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    final normalizedEmail = _validateEmail(email);
+    if (password.length < AuthContractLimits.minPasswordLength) {
+      throw const ApiFailure(
+        errorCode: 'invalid_input',
+        params: {'field': 'password'},
+      );
+    }
+    if (_uidByEmail.containsKey(normalizedEmail)) {
+      throw const ApiFailure(
+        errorCode: 'invalid_input',
+        params: {'field': 'email'},
+      );
+    }
+
+    final uid = _allocateUid('usr_email');
+    final user = AuthUser(
+      uid: uid,
+      email: normalizedEmail,
+      emailVerified: false,
+      lastAuthAt: _clock.now(),
+      hasPasswordProvider: true,
+    );
+    _usersByUid[uid] = user;
+    _uidByEmail[normalizedEmail] = uid;
+    _passwordsByUid[uid] = password;
+    _setCurrentUser(user);
+    return user;
+  }
+
+  @override
+  Future<AuthUser> signInWithEmail({
+    required String email,
+    required String password,
+  }) async {
+    final normalizedEmail = _validateEmail(email);
+    final uid = _uidByEmail[normalizedEmail];
+    if (uid == null || _passwordsByUid[uid] != password) {
+      throw const ApiFailure(errorCode: 'unauthenticated');
+    }
+    final refreshed = _usersByUid[uid]!.copyWith(lastAuthAt: _clock.now());
+    _usersByUid[uid] = refreshed;
+    _setCurrentUser(refreshed);
+    return refreshed;
+  }
+
+  @override
+  Future<AuthUser> signInWithGoogle() async {
+    const email = 'google.user@example.com';
+    final existingUid = _uidByEmail[email];
+    if (existingUid != null && _usersByUid.containsKey(existingUid)) {
+      final refreshed = _usersByUid[existingUid]!.copyWith(
+        lastAuthAt: _clock.now(),
+      );
+      _usersByUid[existingUid] = refreshed;
+      _setCurrentUser(refreshed);
+      return refreshed;
+    }
+
+    final uid = _allocateUid('usr_google');
+    final user = AuthUser(
+      uid: uid,
+      email: email,
+      emailVerified: true,
+      displayName: 'Dawr User',
+      lastAuthAt: _clock.now(),
+      hasPasswordProvider: false,
+    );
+    _usersByUid[uid] = user;
+    _uidByEmail[email] = uid;
+    _setCurrentUser(user);
+    return user;
+  }
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) async {
+    final normalized = _validateEmail(email);
+    _passwordResetRecipients.add(normalized);
+  }
+
+  @override
+  Future<void> reauthenticateWithPassword({required String password}) async {
+    final user = _requireSignedIn();
+    if (_passwordsByUid[user.uid] != password) {
+      throw const ApiFailure(errorCode: 'unauthenticated');
+    }
+    final refreshed = user.copyWith(lastAuthAt: _clock.now());
+    _usersByUid[user.uid] = refreshed;
+    _setCurrentUser(refreshed);
+  }
+
+  @override
+  Future<void> reauthenticateWithGoogle() async {
+    final user = _requireSignedIn();
+    final refreshed = user.copyWith(lastAuthAt: _clock.now());
+    _usersByUid[user.uid] = refreshed;
+    _setCurrentUser(refreshed);
+  }
+
+  @override
+  Future<void> signOut() async {
+    _setCurrentUser(null);
+  }
+
+  @override
+  Future<RegisterUserResult> registerUser({
+    required AccountRole role,
+    required String displayName,
+    required String language,
+    String? fcmToken,
+  }) async {
+    final user = _requireSignedIn();
+    final existing = _profiles[user.uid];
+    if (existing != null) {
+      if (existing.role != role) {
+        throw const ApiFailure(errorCode: 'role_immutable');
+      }
+      return RegisterUserResult(user: existing, requiresTokenRefresh: false);
+    }
+
+    final trimmedName = displayName.trim();
+    if (trimmedName.isEmpty) {
+      throw const ApiFailure(
+        errorCode: 'invalid_input',
+        params: {'field': 'displayName'},
+      );
+    }
+    final normalizedLanguage = _validateLanguage(language);
+    final now = _clock.now();
+    final account = UserAccount(
+      uid: user.uid,
+      role: role,
+      displayName: trimmedName,
+      language: normalizedLanguage,
+      orgId: null,
+      memberRole: null,
+      assignedQueueIds: const [],
+      hasFcmToken: fcmToken != null && fcmToken.isNotEmpty,
+      createdAt: now,
+      updatedAt: now,
+    );
+    _setProfile(user.uid, account);
+    return RegisterUserResult(user: account, requiresTokenRefresh: true);
+  }
+
+  @override
+  Future<UserAccount> updateUserProfile({
+    String? displayName,
+    String? language,
+    ProfileFieldUpdate<String?> fcmToken = const ProfileFieldUnchanged(),
+  }) async {
+    final user = _requireSignedIn();
+    final existing = _profiles[user.uid];
+    if (existing == null) {
+      throw const ApiFailure(errorCode: 'not_found');
+    }
+    if (displayName == null &&
+        language == null &&
+        fcmToken is ProfileFieldUnchanged<String?>) {
+      throw const ApiFailure(errorCode: 'invalid_input');
+    }
+
+    String? nextName;
+    if (displayName != null) {
+      nextName = displayName.trim();
+      if (nextName.isEmpty) {
+        throw const ApiFailure(
+          errorCode: 'invalid_input',
+          params: {'field': 'displayName'},
+        );
+      }
+    }
+
+    final nextLanguage = language != null ? _validateLanguage(language) : null;
+    final nextHasFcm = switch (fcmToken) {
+      ProfileFieldUnchanged<String?>() => existing.hasFcmToken,
+      ProfileFieldSet<String?>(value: final token) =>
+        token != null && token.isNotEmpty,
+    };
+
+    final updated = existing.copyWith(
+      displayName: nextName,
+      language: nextLanguage,
+      hasFcmToken: nextHasFcm,
+      updatedAt: _clock.now(),
+    );
+    _setProfile(user.uid, updated);
+    return updated;
+  }
+
+  @override
+  Future<DeleteAccountResult> deleteAccount({
+    required String confirmPhrase,
+  }) async {
+    final user = _requireSignedIn();
+    if (confirmPhrase != AuthContractLimits.deleteConfirmPhrase) {
+      throw const ApiFailure(
+        errorCode: 'invalid_input',
+        params: {'field': 'confirmPhrase'},
+      );
+    }
+
+    final profile = _profiles[user.uid];
+    if (profile != null &&
+        profile.memberRole == MemberRole.admin &&
+        profile.orgId != null) {
+      throw const ApiFailure(errorCode: 'org_must_be_deleted');
+    }
+
+    final ageSeconds = _clock.now().difference(user.lastAuthAt).inSeconds;
+    if (ageSeconds > AuthContractLimits.maxReauthAgeSeconds) {
+      throw const ApiFailure(errorCode: 'reauth_required');
+    }
+
+    _profiles.remove(user.uid);
+    _emitProfile(user.uid, null);
+    _usersByUid.remove(user.uid);
+    _passwordsByUid.remove(user.uid);
+    if (user.email != null) {
+      _uidByEmail.remove(user.email!.toLowerCase());
+    }
+    _setCurrentUser(null);
+
+    return DeleteAccountResult(deleted: true, canceledTicketIds: const []);
+  }
+
+  @override
+  Stream<UserAccount?> watchUserProfile(String uid) async* {
+    final user = _currentUser;
+    if (user == null) {
+      throw const ApiFailure(errorCode: 'unauthenticated');
+    }
+    if (user.uid != uid) {
+      throw const ApiFailure(errorCode: 'forbidden_role');
+    }
+
+    yield _profiles[uid];
+    yield* _profileController.stream
+        .where((event) => event.uid == uid)
+        .map((event) => event.profile);
+  }
+
+  /// Replaces or clears the stored profile and notifies live listeners.
+  void setUserProfile(String uid, UserAccount? profile) {
+    if (profile == null) {
+      _profiles.remove(uid);
+      _emitProfile(uid, null);
+      return;
+    }
+    _setProfile(uid, profile);
+  }
+
+  /// Simulates live membership changes (including Staff removal, assignment
+  /// updates, or Organization deletion) so the app re-routes immediately.
+  void updateMembership(
+    String uid, {
+    String? orgId,
+    MemberRole? memberRole,
+    List<String> assignedQueueIds = const [],
+  }) {
+    final existing = _profiles[uid];
+    if (existing == null) return;
+    _setProfile(
+      uid,
+      existing.copyWith(
+        orgId: orgId,
+        memberRole: memberRole,
+        assignedQueueIds: assignedQueueIds,
+        updatedAt: _clock.now(),
+      ),
+    );
+  }
+
+  /// Signs in an existing or synthetic user immediately for tests / demos.
+  void setActiveSession({AuthUser? user, UserAccount? profile}) {
+    if (user != null) {
+      _usersByUid[user.uid] = user;
+      if (user.email != null) {
+        _uidByEmail[user.email!.toLowerCase()] = user.uid;
+      }
+    }
+    if (profile != null) {
+      _setProfile(profile.uid, profile);
+    }
+    _setCurrentUser(user);
+  }
+
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    await _authController.close();
+    await _profileController.close();
+  }
+
+  AuthUser _requireSignedIn() {
+    final user = _currentUser;
+    if (user == null) {
+      throw const ApiFailure(errorCode: 'unauthenticated');
+    }
+    return user;
+  }
+
+  String _allocateUid(String prefix) => '${prefix}_${_nextUid++}';
+
+  String _validateEmail(String email) {
+    final normalized = email.trim().toLowerCase();
+    if (!_emailPattern.hasMatch(normalized)) {
+      throw const ApiFailure(
+        errorCode: 'invalid_input',
+        params: {'field': 'email'},
+      );
+    }
+    return normalized;
+  }
+
+  String _validateLanguage(String language) {
+    if (language != 'ar' && language != 'en') {
+      throw const ApiFailure(
+        errorCode: 'invalid_input',
+        params: {'field': 'language'},
+      );
+    }
+    return language;
+  }
+
+  void _setCurrentUser(AuthUser? user) {
+    _currentUser = user;
+    if (!_disposed) {
+      _authController.add(user);
+    }
+  }
+
+  void _setProfile(String uid, UserAccount profile) {
+    _profiles[uid] = profile;
+    _emitProfile(uid, profile);
+  }
+
+  void _emitProfile(String uid, UserAccount? profile) {
+    if (!_disposed) {
+      _profileController.add((uid: uid, profile: profile));
+    }
+  }
+}
+
+final class _UtcClock implements Clock {
+  const _UtcClock();
+
+  @override
+  DateTime now() => DateTime.now().toUtc();
+}

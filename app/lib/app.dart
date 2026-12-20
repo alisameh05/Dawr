@@ -1,6 +1,7 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/settings/settings.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
+import 'package:dawr/routing/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,7 +47,9 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final preferences = ref.watch(displayPreferencesProvider).value;
-    return MaterialApp(
+    final router = ref.watch(appRouterProvider);
+    return MaterialApp.router(
+      routerConfig: router,
       onGenerateTitle: (context) => AppLocalizations.of(context)!.appName,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
@@ -84,13 +87,6 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
           ),
         );
       },
-      home: Builder(
-        builder: (context) => LaunchScreen(
-          onOpenSettings: () => Navigator.of(context).push<void>(
-            MaterialPageRoute(builder: (_) => const SettingsScreen()),
-          ),
-        ),
-      ),
     );
   }
 }
