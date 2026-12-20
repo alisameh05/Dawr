@@ -1,0 +1,98 @@
+import 'dart:io';
+
+import 'package:dawr/core/core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_harness.dart';
+
+void main() {
+  // The Windows and Linux engines rasterize these bundled fonts differently.
+  // Exact platform references preserve sensitivity to small visual changes.
+  final references = 'goldens/${Platform.operatingSystem}';
+
+  setUpAll(() async {
+    for (final (family, file) in [
+      (PaperPassTypography.latinFont, 'PlusJakartaSans.ttf'),
+      (PaperPassTypography.arabicFont, 'Alexandria.ttf'),
+    ]) {
+      final loader = FontLoader(family)
+        ..addFont(rootBundle.load('assets/fonts/$file'));
+      await loader.load();
+    }
+    await const SvgAssetLoader(DawrLogo.asset).loadBytes(null);
+  });
+
+  for (final brightness in Brightness.values) {
+    for (final language in ['en', 'ar']) {
+      for (final scale in [1, 2]) {
+        final variant = '${brightness.name}_${language}_${scale}x';
+        testWidgets('Paper Pass launch and buttons at $variant', (
+          tester,
+        ) async {
+          await pumpDawrApp(
+            tester,
+            locales: [Locale(language)],
+            brightness: brightness,
+            textScale: scale.toDouble(),
+          );
+
+          await expectLater(
+            find.byType(Scaffold),
+            matchesGoldenFile('$references/launch_$variant.png'),
+          );
+
+          await pushDawrScreen(tester, const _ButtonPreview());
+          await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+          await tester.pumpAndSettle();
+          await expectLater(
+            find.byType(Scaffold),
+            matchesGoldenFile('$references/buttons_$variant.png'),
+          );
+          expect(tester.takeException(), isNull);
+        });
+      }
+    }
+  }
+}
+
+class _ButtonPreview extends StatelessWidget {
+  const _ButtonPreview();
+
+  @override
+  Widget build(BuildContext context) {
+    final arabic = Localizations.localeOf(context).languageCode == 'ar';
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                DawrPrimaryButton(
+                  label: arabic ? 'انضم إلى الطابور' : 'Join the queue',
+                  onPressed: _noop,
+                ),
+                const SizedBox(height: PaperPassMetrics.md),
+                DawrSecondaryButton(
+                  label: arabic ? 'العودة' : 'Go back',
+                  onPressed: _noop,
+                ),
+                const SizedBox(height: PaperPassMetrics.lg),
+                DawrDestructiveButton(
+                  label: arabic ? 'غادر الطابور' : 'Leave the queue',
+                  onPressed: _noop,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  static void _noop() {}
+}

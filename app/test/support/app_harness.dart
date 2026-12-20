@@ -1,0 +1,86 @@
+import 'dart:async';
+
+import 'package:dawr/app.dart';
+import 'package:dawr/core/core.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final class FixedClock implements Clock {
+  FixedClock(this.time);
+
+  DateTime time;
+
+  @override
+  DateTime now() => time;
+}
+
+final class MemoryPreferences implements PreferencesStore {
+  MemoryPreferences([Map<String, String> initial = const {}])
+    : _values = Map.of(initial);
+
+  final Map<String, String> _values;
+
+  @override
+  Future<String?> readString(String key) async => _values[key];
+
+  @override
+  Future<void> writeString(String key, String? value) async {
+    if (value == null) {
+      _values.remove(key);
+    } else {
+      _values[key] = value;
+    }
+  }
+}
+
+Future<void> pumpDawrApp(
+  WidgetTester tester, {
+  Clock? clock,
+  PreferencesStore? preferences,
+  BuildInformation build = const BuildInformation(number: 1),
+  List<Locale> locales = const [Locale('en')],
+  Brightness brightness = Brightness.light,
+  double textScale = 1,
+  bool reduceMotion = true,
+  Size viewport = const Size(390, 884),
+}) async {
+  final platform = tester.binding.platformDispatcher;
+  platform.localesTestValue = locales;
+  platform.platformBrightnessTestValue = brightness;
+  platform.textScaleFactorTestValue = textScale;
+  platform.accessibilityFeaturesTestValue = FakeAccessibilityFeatures(
+    disableAnimations: reduceMotion,
+  );
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = viewport;
+  addTearDown(platform.clearLocalesTestValue);
+  addTearDown(platform.clearPlatformBrightnessTestValue);
+  addTearDown(platform.clearTextScaleFactorTestValue);
+  addTearDown(platform.clearAccessibilityFeaturesTestValue);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetPhysicalSize);
+
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        clockProvider.overrideWithValue(
+          clock ?? FixedClock(DateTime.utc(2026)),
+        ),
+        preferencesStoreProvider.overrideWithValue(
+          preferences ?? MemoryPreferences(),
+        ),
+        buildInformationProvider.overrideWithValue(build),
+      ],
+      child: const DawrApp(),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Opens a test screen under the real app's theme, locale and provider scope.
+Future<void> pushDawrScreen(WidgetTester tester, Widget screen) async {
+  final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+  unawaited(navigator.push<void>(MaterialPageRoute(builder: (_) => screen)));
+  await tester.pumpAndSettle();
+}

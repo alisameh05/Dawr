@@ -27,7 +27,7 @@ Run these commands from `app/` in order (each step must exit `0`):
 
 ```bash
 cd app
-flutter pub get
+flutter pub get --enforce-lockfile
 dart format --output=none --set-exit-if-changed .
 dart analyze --fatal-infos
 flutter test
@@ -37,17 +37,21 @@ flutter build apk --debug
 - **Debug APK artifact path:** `app/build/app/outputs/flutter-apk/app-debug.apk`
 - **Reproducibility:** `app/pubspec.lock` and the Gradle wrapper (`app/android/gradlew`, `app/android/gradlew.bat`, `app/android/gradle/wrapper/`) are committed. `app/android/local.properties` and `app/build/` remain gitignored.
 
+### Paper Pass tests
+
+Use `test/support/app_harness.dart` to pump `DawrApp` with a test clock, preferences and build number. Plain `flutter test` compares the launch and button images in all eight locale, appearance and text-scale combinations. Windows and Linux use separate pixel-exact references because their Flutter engines rasterize the bundled fonts differently. Run `flutter test --update-goldens test/paper_pass_golden_test.dart` on both platforms when the visuals intentionally change.
+
 ## Feature-First Architecture & `AD-11` Boundaries
 
 ```text
 lib/
-├── main.dart                     # Thin entrypoint calling runApp(const DawrApp())
+├── main.dart                     # Runs DawrApp inside the root ProviderScope
 ├── app.dart                      # Root DawrApp widget
 ├── core/
 │   ├── core.dart                 # Public core exports
-│   ├── data/                     # Shared data helpers (reserved for SPEC-3.1 / 4.1)
+│   ├── data/                     # Shared device adapters
 │   ├── domain/                   # Pure Dart domain constants/logic (no Flutter/Firebase)
-│   └── presentation/             # Shared launch/shell widgets
+│   └── presentation/             # Shared theme, buttons and launch widgets
 └── features/
     ├── auth/                     # auth.dart + data/ domain/ presentation/
     ├── organization/             # organization.dart + data/ domain/ presentation/

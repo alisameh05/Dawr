@@ -1,41 +1,50 @@
-import 'package:dawr/core/domain/app_identity.dart';
+import 'package:dawr/core/presentation/dawr_logo.dart';
+import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
+import 'package:dawr/l10n/generated/app_localizations.dart';
+import 'package:dawr/l10n/generated/app_localizations_en.dart';
 import 'package:flutter/material.dart';
 
-/// Minimal launch surface verifying the Flutter Android baseline before
-/// product screens and the design system are implemented.
+/// The first Flutter surface after the native launch screen.
 class LaunchScreen extends StatelessWidget {
   const LaunchScreen({super.key});
-
-  static const String _baselineSubtitle = 'Virtual Queue Management';
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final messages = AppLocalizations.of(context) ?? AppLocalizationsEn();
 
     return Scaffold(
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.symmetric(
+              horizontal: PaperPassMetrics.pageMargin,
+              vertical: PaperPassMetrics.lg,
+            ),
             child: Column(
               key: const Key('dawr_launch_marker'),
               mainAxisSize: MainAxisSize.min,
               children: <Widget>[
-                Text(
-                  AppIdentity.englishName,
-                  style: textTheme.displaySmall,
-                  textAlign: TextAlign.center,
+                _LaunchMark(label: messages.logoLabel),
+                const SizedBox(height: PaperPassMetrics.md),
+                ExcludeSemantics(
+                  child: Wrap(
+                    spacing: PaperPassMetrics.sm,
+                    alignment: WrapAlignment.center,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(messages.appName, style: textTheme.headlineLarge),
+                      Text(
+                        messages.alternateAppName,
+                        style: textTheme.titleMedium,
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: PaperPassMetrics.sm),
                 Text(
-                  AppIdentity.arabicName,
-                  style: textTheme.headlineMedium,
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  _baselineSubtitle,
-                  style: textTheme.bodyLarge,
+                  messages.launchSubtitle,
+                  style: textTheme.bodyMedium,
                   textAlign: TextAlign.center,
                 ),
               ],
@@ -45,4 +54,51 @@ class LaunchScreen extends StatelessWidget {
       ),
     );
   }
+}
+
+class _LaunchMark extends StatefulWidget {
+  const _LaunchMark({required this.label});
+
+  final String label;
+
+  @override
+  State<_LaunchMark> createState() => _LaunchMarkState();
+}
+
+class _LaunchMarkState extends State<_LaunchMark>
+    with SingleTickerProviderStateMixin {
+  late final _turn = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 600),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    // Paint the upright mark first and leave time for the turn to remain
+    // visible while Android dismisses its native splash.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _turn.isDismissed) _turn.forward();
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _turn.value = 1;
+    }
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RotationTransition(
+    turns: _turn.drive(CurveTween(curve: Curves.easeInOutCubic)),
+    child: DawrLogo(size: 64, semanticLabel: widget.label),
+  );
 }
