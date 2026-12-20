@@ -1,0 +1,652 @@
+file,title,locale,scope,node_id,requirements,coverage_screen_state
+html/absent_confirm_ar.html,Absent Confirm AR,ar,R-12 (S13),node_9728103677791427580,R-12,Live Queue: Populated
+html/absent_confirm_en.html,Absent Confirm EN,en,R-12 (S13),node_4343809441495010538,R-12,Live Queue: Populated
+html/account_blank_ar.html,Account Blank AR,ar,R-02 (S17),node_6450159696876583443,R-02,Delete Account: Empty
+html/account_blank_en.html,Account Blank EN,en,R-02 (S17),node_15955775410654526738,R-02,Delete Account: Empty
+html/account_ready_ar.html,Account Ready AR,ar,R-02 (S17),node_5260400132383184420,R-02,Delete Account: Edge cases|Delete Account: Populated
+html/account_ready_en.html,Account Ready EN,en,R-02 (S17),node_14561678867183431518,R-02,Delete Account: Edge cases|Delete Account: Populated
+html/account_receipt_ar.html,Account Receipt AR,ar,R-02 (S17),node_998138765386467779,R-02,Delete Account: Populated
+html/account_receipt_en.html,Account Receipt EN,en,R-02 (S17),node_16449986809646960799,R-02,Delete Account: Populated
+html/account_checking_ar.html,Account Checking AR,ar,R-02 (S17),node_15784792765177792805,R-02,Delete Account: Loading
+html/account_checking_en.html,Account Checking EN,en,R-02 (S17),node_7472206633534669539,R-02,Delete Account: Loading
+html/account_login_ar.html,Account Login AR,ar,R-02 (S17),node_1593480822289296112,R-02,Delete Account: Error
+html/account_login_en.html,Account Login EN,en,R-02 (S17),node_12745431026294107073,R-02,Delete Account: Error
+html/account_owner_ar.html,Account Owner AR,ar,R-02 (S17),node_18418203934037896450,R-02,Delete Account: Permission-denied
+html/account_owner_en.html,Account Owner EN,en,R-02 (S17),node_3476343844181952468,R-02,Delete Account: Permission-denied
+html/account_pending_ar.html,Account Pending AR,ar,R-02 (S17),node_9525713793612685582,R-02,Delete Account: Loading
+html/account_pending_en.html,Account Pending EN,en,R-02 (S17),node_6056195687746634790,R-02,Delete Account: Loading
+html/account_uncertain_ar.html,Account Uncertain AR,ar,R-02 (S17),node_15845755993601153946,R-02,Delete Account: Error
+html/account_uncertain_en.html,Account Uncertain EN,en,R-02 (S17),node_1975066225325774670,R-02,Delete Account: Error
+html/admin_overview_ar.html,Admin Overview AR,ar,R-03 (S09),node_4142601732616290013,R-03,Provider Home: Populated
+html/admin_overview_en.html,Admin Overview EN,en,R-03 (S09),node_14077013753726778597,R-03,Provider Home: Populated
+html/alert_canceled_ar.html,Alert Canceled AR,ar,R-17 (S03),node_17453997416013019422,R-17,Live Ticket: Edge cases
+html/alert_canceled_en.html,Alert Canceled EN,en,R-17 (S03),node_1586883856084004036,R-17,Live Ticket: Edge cases
+html/alert_missed_ar.html,Alert Missed AR,ar,R-17 (S03),node_1467983311260773004,R-17,Live Ticket: Edge cases
+html/alert_missed_en.html,Alert Missed EN,en,R-17 (S03),node_17045693343410415519,R-17,Live Ticket: Edge cases
+html/alert_paused_ar.html,Alert Paused AR,ar,R-17 (S03),node_17265747384666196377,R-17,Live Ticket: Edge cases
+html/alert_paused_en.html,Alert Paused EN,en,R-17 (S03),node_3725768086237122447,R-17,Live Ticket: Edge cases
+html/alert_stack_ar.html,Alert Stack AR,ar,R-17 (S03),node_11277339076127442002,R-17,Live Ticket: Populated
+html/alert_stack_en.html,Alert Stack EN,en,R-17 (S03),node_15584826494716567335,R-17,Live Ticket: Populated
+html/alerts_denied_ar.html,Alerts Denied AR,ar,R-17 (S03),node_8638656303528511714,R-17,Notification permission: Permission-denied
+html/alerts_denied_en.html,Alerts Denied EN,en,R-17 (S03),node_2574006840902889508,R-17,Notification permission: Permission-denied
+html/alerts_enabled_ar.html,Alerts Enabled AR,ar,R-17 (S03),node_12677832280870373753,R-17,Notification permission: Populated
+html/alerts_enabled_en.html,Alerts Enabled EN,en,R-17 (S03),node_8043989713093355822,R-17,Notification permission: Populated
+html/alerts_failed_ar.html,Alerts Failed AR,ar,R-17 (S03),node_10293607066571769545,R-17,Notification permission: Error
+html/alerts_failed_en.html,Alerts Failed EN,en,R-17 (S03),node_15343757084434481009,R-17,Notification permission: Error
+html/alerts_intro_ar.html,Alerts Intro AR,ar,R-17 (S03),node_6314879080191557405,R-17,Notification permission: Empty
+html/alerts_intro_en.html,Alerts Intro EN,en,R-17 (S03),node_10822087514642517018,R-17,Notification permission: Empty
+html/alerts_pending_ar.html,Alerts Pending AR,ar,R-17 (S03),node_15975699490841414601,R-17,Notification permission: Loading
+html/alerts_pending_en.html,Alerts Pending EN,en,R-17 (S03),node_6163884553092156875,R-17,Notification permission: Loading
+html/alerts_recheck_ar.html,Alerts Recheck AR,ar,R-17 (S03),node_3900329245978876394,R-17,Notification permission: Edge cases
+html/alerts_recheck_en.html,Alerts Recheck EN,en,R-17 (S03),node_6558143907901599217,R-17,Notification permission: Edge cases
+html/approach_ar.html,Approach AR,ar,"R-16, R-17 (S03)",node_9772140595028706257,R-16|R-17,Live Ticket: Permission-denied|Live Ticket: Populated
+html/approach_en.html,Approach EN,en,"R-16, R-17 (S03)",node_11549119925659151975,R-16|R-17,Live Ticket: Permission-denied|Live Ticket: Populated
+html/auto_closed_ar.html,Auto Closed AR,ar,R-13 (S13),node_17828195954473024410,R-13,Live Queue: Edge cases
+html/auto_closed_en.html,Auto Closed EN,en,R-13 (S13),node_2879745081772901161,R-13,Live Queue: Edge cases
+html/call_end_ar.html,Call End AR,ar,R-17 (S03),node_10855196709658225821,R-17,Live Ticket: Populated
+html/call_end_en.html,Call End EN,en,R-17 (S03),node_7611018851904772614,R-17,Live Ticket: Populated
+html/call_start_ar.html,Call Start AR,ar,R-17 (S03),node_12615550577114793450,R-17,Live Ticket: Populated
+html/call_start_en.html,Call Start EN,en,R-17 (S03),node_9464504036040925364,R-17,Live Ticket: Populated
+html/called_ar.html,Called AR,ar,"R-09, R-10, R-16, R-17 (S02)",node_12586848495494339406,R-09|R-10|R-16|R-17,Leave confirmation: Populated|Live Ticket: Edge cases|Live Ticket: Populated
+html/called_en.html,Called EN,en,"R-09, R-10, R-16, R-17 (S02)",node_2142791749922156733,R-09|R-10|R-16|R-17,Leave confirmation: Populated|Live Ticket: Edge cases|Live Ticket: Populated
+html/camera_denied_ar.html,Camera Denied AR,ar,R-08 (S06),node_2247630551276713682,R-08,Scan or enter code: Permission-denied
+html/camera_denied_en.html,Camera Denied EN,en,R-08 (S06),node_13615649479580464324,R-08,Scan or enter code: Permission-denied
+html/camera_intro_ar.html,Camera Intro AR,ar,R-08 (S06),node_11890569619462247,R-08,Join preview: Empty|Scan or enter code: Empty
+html/camera_intro_en.html,Camera Intro EN,en,R-08 (S06),node_11256968881102752690,R-08,Join preview: Empty|Scan or enter code: Empty
+html/camera_opening_ar.html,Camera Opening AR,ar,R-08 (S06),node_2149119019423362934,R-08,Scan or enter code: Loading
+html/camera_opening_en.html,Camera Opening EN,en,R-08 (S06),node_17253442740004567826,R-08,Scan or enter code: Loading
+html/cancel_confirm_ar.html,Cancel Confirm AR,ar,R-14 (S14),node_16038082591637339482,R-14,Close Queue: Populated
+html/cancel_confirm_en.html,Cancel Confirm EN,en,R-14 (S14),node_5866290180089515858,R-14,Close Queue: Populated
+html/cancel_receipt_ar.html,Cancel Receipt AR,ar,R-14 (S14),node_7584578409107710018,R-14,Close Queue: Populated
+html/cancel_receipt_en.html,Cancel Receipt EN,en,R-14 (S14),node_5363313121085237951,R-14,Close Queue: Populated
+html/canceled_ar.html,Canceled AR,ar,R-09 (S02),node_9353993711878118393,R-09,Live Ticket: Edge cases
+html/canceled_en.html,Canceled EN,en,R-09 (S02),node_16504151386886734238,R-09,Live Ticket: Edge cases
+html/clinic_preview_ar.html,Clinic Preview AR,ar,R-08 (S06),node_1135439978188018953,R-08,Join preview: Populated
+html/clinic_preview_en.html,Clinic Preview EN,en,R-08 (S06),node_17006059012863090214,R-08,Join preview: Populated
+html/close_access_ar.html,Close Access AR,ar,R-14 (S14),node_16269704690680816068,R-14,Close Queue: Permission-denied
+html/close_access_en.html,Close Access EN,en,R-14 (S14),node_8846501134786728887,R-14,Close Queue: Permission-denied
+html/close_blocked_ar.html,Close Blocked AR,ar,R-14 (S14),node_119885496052386375,R-14,Close Queue: Error
+html/close_blocked_en.html,Close Blocked EN,en,R-14 (S14),node_15551376111963344372,R-14,Close Queue: Error
+html/close_choice_ar.html,Close Choice AR,ar,R-14 (S14),node_5691560016914436556,R-14,Close Queue: Populated
+html/close_choice_en.html,Close Choice EN,en,R-14 (S14),node_6168667041664097468,R-14,Close Queue: Populated
+html/close_empty_ar.html,Close Empty AR,ar,R-14 (S14),node_1046825435395586471,R-14,Close Queue: Empty
+html/close_empty_en.html,Close Empty EN,en,R-14 (S14),node_4482993689822746298,R-14,Close Queue: Empty
+html/close_loading_ar.html,Close Loading AR,ar,R-14 (S14),node_2030504113144780399,R-14,Close Queue: Loading
+html/close_loading_en.html,Close Loading EN,en,R-14 (S14),node_4315496952656517195,R-14,Close Queue: Loading
+html/close_offline_ar.html,Close Offline AR,ar,R-14 (S14),node_8947657622528218114,R-14,Close Queue: Permission-denied
+html/close_offline_en.html,Close Offline EN,en,R-14 (S14),node_16733205287299769289,R-14,Close Queue: Permission-denied
+html/closed_elsewhere_ar.html,Closed Elsewhere AR,ar,R-13 (S13),node_4229446538526730463,R-13,Live Queue: Error
+html/closed_elsewhere_en.html,Closed Elsewhere EN,en,R-13 (S13),node_4884873814573136638,R-13,Live Queue: Error
+html/closure_final_ar.html,Closure Final AR,ar,R-02 (S17),node_222511403440138505,R-02,Delete Organization: Populated
+html/closure_final_en.html,Closure Final EN,en,R-02 (S17),node_14795978419648396657,R-02,Delete Organization: Populated
+html/closure_unknown_ar.html,Closure Unknown AR,ar,R-02 (S17),node_1757969088382179922,R-02,Delete Organization: Error
+html/closure_unknown_en.html,Closure Unknown EN,en,R-02 (S17),node_4150798037847103694,R-02,Delete Organization: Error
+html/code_invalid_ar.html,Code Invalid AR,ar,R-08 (S06),node_7085680065837345346,R-08,Scan or enter code: Error
+html/code_invalid_en.html,Code Invalid EN,en,R-08 (S06),node_3102928402046943719,R-08,Scan or enter code: Error
+html/code_ready_ar.html,Code Ready AR,ar,R-08 (S06),node_9937377763408773032,R-08,Scan or enter code: Populated
+html/code_ready_en.html,Code Ready EN,en,R-08 (S06),node_13774374267207683799,R-08,Scan or enter code: Populated
+html/codes_archived_ar.html,Codes Archived AR,ar,R-06 (S12),node_7646722625908906514,R-06,Queue codes: Edge cases
+html/codes_archived_en.html,Codes Archived EN,en,R-06 (S12),node_10564400706163785726,R-06,Queue codes: Edge cases
+html/codes_empty_ar.html,Codes Empty AR,ar,R-06 (S12),node_3663904811067767969,R-06,Queue codes: Empty
+html/codes_empty_en.html,Codes Empty EN,en,R-06 (S12),node_5432253091215716483,R-06,Queue codes: Empty
+html/codes_loading_ar.html,Codes Loading AR,ar,R-06 (S12),node_668474115107865816,R-06,Queue codes: Loading
+html/codes_loading_en.html,Codes Loading EN,en,R-06 (S12),node_18292205857382747238,R-06,Queue codes: Loading
+html/codes_ready_ar.html,Codes Ready AR,ar,R-06 (S12),node_6186039012596661920,R-06,Queue codes: Populated
+html/codes_ready_en.html,Codes Ready EN,en,R-06 (S12),node_9379118733280231858,R-06,Queue codes: Populated
+html/codes_replaced_ar.html,Codes Replaced AR,ar,R-06 (S12),node_14211377382352525771,R-06,Queue codes: Edge cases
+html/codes_replaced_en.html,Codes Replaced EN,en,R-06 (S12),node_14680878641979383614,R-06,Queue codes: Edge cases
+html/codes_saved_ar.html,Codes Saved AR,ar,R-06 (S12),node_15707987513229140743,R-06,Queue codes: Populated
+html/codes_saved_en.html,Codes Saved EN,en,R-06 (S12),node_1519459573848711744,R-06,Queue codes: Populated
+html/completed_eligible_ar.html,Completed Eligible AR,ar,"R-09, R-10, R-21 (S02)",node_13939943868746879068,R-09|R-10|R-21,Leave confirmation: Edge cases|Live Ticket: Edge cases|Review form: Empty
+html/completed_eligible_en.html,Completed Eligible EN,en,"R-09, R-10, R-21 (S02)",node_1865120268435167789,R-09|R-10|R-21,Leave confirmation: Edge cases|Live Ticket: Edge cases|Review form: Empty
+html/completed_plain_ar.html,Completed Plain AR,ar,"R-09, R-10, R-21 (S02)",node_13464014564958299835,R-09|R-10|R-21,Leave confirmation: Edge cases|Live Ticket: Edge cases|Review form: Permission-denied
+html/completed_plain_en.html,Completed Plain EN,en,"R-09, R-10, R-21 (S02)",node_2201815031636496393,R-09|R-10|R-21,Leave confirmation: Edge cases|Live Ticket: Edge cases|Review form: Permission-denied
+html/customer_redirect_ar.html,Customer Redirect AR,ar,R-03 (S09),node_13334469459094031567,R-03,Provider Home: Permission-denied
+html/customer_redirect_en.html,Customer Redirect EN,en,R-03 (S09),node_16433176678621026918,R-03,Provider Home: Permission-denied
+html/daily_desk_ar.html,Daily Desk AR,ar,R-19 (S15),node_13244476694888082962,R-19,Live Queue: Populated
+html/daily_desk_en.html,Daily Desk EN,en,R-19 (S15),node_5412793233548028648,R-19,Live Queue: Populated
+html/daily_guard_ar.html,Daily Guard AR,ar,R-19 (S15),node_3146868014270968828,R-19,Live Queue: Permission-denied
+html/daily_guard_en.html,Daily Guard EN,en,R-19 (S15),node_3825902998432133624,R-19,Live Queue: Permission-denied
+html/daily_loading_ar.html,Daily Loading AR,ar,R-19 (S15),node_14462006327113464837,R-19,Live Queue: Loading
+html/daily_loading_en.html,Daily Loading EN,en,R-19 (S15),node_10426272676030831490,R-19,Live Queue: Loading
+html/daily_missed_ar.html,Daily Missed AR,ar,R-19 (S15),node_8776196811920969190,R-19,Live Queue: Edge cases
+html/daily_missed_en.html,Daily Missed EN,en,R-19 (S15),node_12299417466632150680,R-19,Live Queue: Edge cases
+html/daily_quiet_ar.html,Daily Quiet AR,ar,R-19 (S15),node_10804554869871713183,R-19,Live Queue: Empty
+html/daily_quiet_en.html,Daily Quiet EN,en,R-19 (S15),node_860541231878325473,R-19,Live Queue: Empty
+html/daily_recalled_ar.html,Daily Recalled AR,ar,R-19 (S15),node_8023213628964179789,R-19,Live Queue: Edge cases
+html/daily_recalled_en.html,Daily Recalled EN,en,R-19 (S15),node_5053801628985072572,R-19,Live Queue: Edge cases
+html/daily_reset_ar.html,Daily Reset AR,ar,R-19 (S15),node_11325587855692124538,R-19,Live Queue: Edge cases
+html/daily_reset_en.html,Daily Reset EN,en,R-19 (S15),node_773953515024957702,R-19,Live Queue: Edge cases
+html/daily_stale_ar.html,Daily Stale AR,ar,"R-18, R-19 (S15)",node_1278818113112025982,R-18|R-19,Live Queue: Error|Provider Home and Live Queue: Populated
+html/daily_stale_en.html,Daily Stale EN,en,"R-18, R-19 (S15)",node_3659613320662434896,R-18|R-19,Live Queue: Error|Provider Home and Live Queue: Populated
+html/dark_desk_ar.html,Dark Desk AR,ar,DS / S18,node_2848917753358758795,,
+html/dark_desk_en.html,Dark Desk EN,en,DS / S18,node_2547888382215798231,,
+html/dark_ticket_ar.html,Dark Ticket AR,ar,DS / S18,node_4120688640140126550,,
+html/dark_ticket_en.html,Dark Ticket EN,en,DS / S18,node_13814367630991281617,,
+html/live_ticket_waiting_reference_ar.html,Dawr Customer Live Ticket — Arabic (RTL),ar,R-09 (Waiting reference),node_5814591633340425261,R-08|R-09|R-10|R-16|R-17,Join preview: Populated|Leave confirmation: Populated|Live Ticket: Empty|Live Ticket: Populated
+html/live_ticket_waiting_reference_en.html,Dawr Customer Live Ticket — English (LTR),en,R-09 (Waiting reference),node_4191811115442576577,R-08|R-09|R-10|R-16|R-17,Join preview: Populated|Leave confirmation: Populated|Live Ticket: Empty|Live Ticket: Populated
+html/day_reset_ar.html,Day Reset AR,ar,R-14 (S14),node_1865765925676330282,R-14,Live Queue: Edge cases
+html/day_reset_en.html,Day Reset EN,en,R-14 (S14),node_7857496876814779690,R-14,Live Queue: Edge cases
+html/delayed_call_ar.html,Delayed Call AR,ar,R-17 (S03),node_10092532219111602248,R-17,Live Ticket: Error
+html/delayed_call_en.html,Delayed Call EN,en,R-17 (S03),node_17273439242184118054,R-17,Live Ticket: Error
+html/desk_access_ar.html,Desk Access AR,ar,"R-12, R-13, R-14, R-18, R-19 (S13)",node_4633673326666831795,R-12|R-13|R-14|R-18|R-19,Live Queue: Permission-denied|Provider Home and Live Queue: Permission-denied
+html/desk_access_en.html,Desk Access EN,en,"R-12, R-13, R-14, R-18, R-19 (S13)",node_9404085689156220838,R-12|R-13|R-14|R-18|R-19,Live Queue: Permission-denied|Provider Home and Live Queue: Permission-denied
+html/desk_called_ar.html,Desk Called AR,ar,R-12 (S13),node_9948725596034011597,R-12,Live Queue: Populated
+html/desk_called_en.html,Desk Called EN,en,R-12 (S13),node_5415087401859756276,R-12,Live Queue: Populated
+html/desk_changed_ar.html,Desk Changed AR,ar,R-12 (S13),node_3834982144141238686,R-12,Live Queue: Error
+html/desk_changed_en.html,Desk Changed EN,en,R-12 (S13),node_15720125386782713854,R-12,Live Queue: Error
+html/desk_checking_ar.html,Desk Checking AR,ar,R-18 (S16),node_12831582570228008859,R-18,Provider Home and Live Queue: Loading
+html/desk_checking_en.html,Desk Checking EN,en,R-18 (S16),node_16512352615528057746,R-18,Provider Home and Live Queue: Loading
+html/desk_empty_ar.html,Desk Empty AR,ar,"R-12, R-13 (S13)",node_15082708242831148123,R-12|R-13,Live Queue: Empty
+html/desk_empty_en.html,Desk Empty EN,en,"R-12, R-13 (S13)",node_9039110933373587669,R-12|R-13,Live Queue: Empty
+html/desk_failed_ar.html,Desk Failed AR,ar,R-18 (S16),node_5088553814488702356,R-18,Provider Home and Live Queue: Error
+html/desk_failed_en.html,Desk Failed EN,en,R-18 (S16),node_12937069092372226691,R-18,Provider Home and Live Queue: Error
+html/desk_left_ar.html,Desk Left AR,ar,R-12 (S13),node_17812338002728852086,R-12,Live Queue: Error
+html/desk_left_en.html,Desk Left EN,en,R-12 (S13),node_11875351835073626467,R-12,Live Queue: Error
+html/desk_loading_ar.html,Desk Loading AR,ar,R-12 (S13),node_8433003701516391309,R-12,Live Queue: Loading
+html/desk_loading_en.html,Desk Loading EN,en,R-12 (S13),node_16394966561941514536,R-12,Live Queue: Loading
+html/desk_missed_ar.html,Desk Missed AR,ar,R-12 (S13),node_17478862275982547965,R-12,Live Queue: Edge cases
+html/desk_missed_en.html,Desk Missed EN,en,R-12 (S13),node_8311916045293899340,R-12,Live Queue: Edge cases
+html/desk_offline_ar.html,Desk Offline AR,ar,R-18 (S16),node_3609823115885335240,R-18,Provider Home and Live Queue: Empty
+html/desk_offline_en.html,Desk Offline EN,en,R-18 (S16),node_16468704560289247961,R-18,Provider Home and Live Queue: Empty
+html/desk_ready_ar.html,Desk Ready AR,ar,R-12 (S13),node_16074598557847992605,R-12,Live Queue: Populated
+html/desk_ready_en.html,Desk Ready EN,en,R-12 (S13),node_8050497790398384345,R-12,Live Queue: Populated
+html/desk_replaced_ar.html,Desk Replaced AR,ar,R-18 (S16),node_9623410749575884076,R-18,Provider Home and Live Queue: Edge cases
+html/desk_replaced_en.html,Desk Replaced EN,en,R-18 (S16),node_17314123499695605886,R-18,Provider Home and Live Queue: Edge cases
+html/desk_revoked_ar.html,Desk Revoked AR,ar,R-18 (S16),node_396576373895575659,R-18,Provider Home and Live Queue: Permission-denied
+html/desk_revoked_en.html,Desk Revoked EN,en,R-18 (S16),node_16555137336135955687,R-18,Provider Home and Live Queue: Permission-denied
+html/desk_saved_ar.html,Desk Saved AR,ar,R-18 (S16),node_16506070612961499957,R-18,Provider Home and Live Queue: Populated
+html/desk_saved_en.html,Desk Saved EN,en,R-18 (S16),node_5846878325129066495,R-18,Provider Home and Live Queue: Populated
+html/desk_serving_ar.html,Desk Serving AR,ar,"R-12, R-13 (S13)",node_613214110308566032,R-12|R-13,Live Queue: Empty|Live Queue: Populated
+html/desk_serving_en.html,Desk Serving EN,en,"R-12, R-13 (S13)",node_5393528009913072388,R-12|R-13,Live Queue: Empty|Live Queue: Populated
+html/drain_progress_ar.html,Drain Progress AR,ar,R-14 (S14),node_7524813578087227628,R-14,Close Queue: Edge cases
+html/drain_progress_en.html,Drain Progress EN,en,R-14 (S14),node_10253261011078655443,R-14,Close Queue: Edge cases
+html/draining_ar.html,Draining AR,ar,R-09 (S02),node_2176643421255935067,R-09,Live Ticket: Edge cases
+html/draining_en.html,Draining EN,en,R-09 (S02),node_17406213221224415969,R-09,Live Ticket: Edge cases
+html/estimate_cold_ar.html,Estimate Cold AR,ar,R-16 (S03),node_10132464598394692354,R-16,Live Ticket: Empty
+html/estimate_cold_en.html,Estimate Cold EN,en,R-16 (S03),node_319980874349336628,R-16,Live Ticket: Empty
+html/estimate_info_ar.html,Estimate Info AR,ar,R-16 (S03),node_8407723221802019914,R-16,Live Ticket: Edge cases|Live Ticket: Populated
+html/estimate_info_en.html,Estimate Info EN,en,R-16 (S03),node_4221870705761404848,R-16,Live Ticket: Edge cases|Live Ticket: Populated
+html/estimate_offline_ar.html,Estimate Offline AR,ar,R-16 (S03),node_15177870784622449349,R-16,Live Ticket: Error
+html/estimate_offline_en.html,Estimate Offline EN,en,R-16 (S03),node_16589646113476953150,R-16,Live Ticket: Error
+html/feedback_access_ar.html,Feedback Access AR,ar,R-21 (S08),node_17113639986966348429,R-21,Admin Reviews: Permission-denied
+html/feedback_access_en.html,Feedback Access EN,en,R-21 (S08),node_7407201987108953174,R-21,Admin Reviews: Permission-denied
+html/feedback_empty_ar.html,Feedback Empty AR,ar,R-21 (S08),node_17556807253462751616,R-21,Admin Reviews: Empty
+html/feedback_empty_en.html,Feedback Empty EN,en,R-21 (S08),node_8443507226022499970,R-21,Admin Reviews: Empty
+html/feedback_error_ar.html,Feedback Error AR,ar,R-21 (S08),node_9611481300855260261,R-21,Admin Reviews: Error
+html/feedback_error_en.html,Feedback Error EN,en,R-21 (S08),node_13646695086478809426,R-21,Admin Reviews: Error
+html/feedback_expanded_ar.html,Feedback Expanded AR,ar,R-21 (S08),node_17068464413334839460,R-21,Admin Reviews: Edge cases
+html/feedback_expanded_en.html,Feedback Expanded EN,en,R-21 (S08),node_146570310249306100,R-21,Admin Reviews: Edge cases
+html/feedback_filtered_ar.html,Feedback Filtered AR,ar,R-21 (S08),node_11059271347380625471,R-21,Admin Reviews: Populated
+html/feedback_filtered_en.html,Feedback Filtered EN,en,R-21 (S08),node_10108290643804108702,R-21,Admin Reviews: Populated
+html/feedback_inbox_ar.html,Feedback Inbox AR,ar,R-21 (S08),node_7682012926930352159,R-21,Admin Reviews: Edge cases|Admin Reviews: Populated
+html/feedback_inbox_en.html,Feedback Inbox EN,en,R-21 (S08),node_8950962010371505871,R-21,Admin Reviews: Edge cases|Admin Reviews: Populated
+html/feedback_loading_ar.html,Feedback Loading AR,ar,R-21 (S08),node_3641213825435063773,R-21,Admin Reviews: Loading
+html/feedback_loading_en.html,Feedback Loading EN,en,R-21 (S08),node_7380209982842216911,R-21,Admin Reviews: Loading
+html/feedback_none_ar.html,Feedback None AR,ar,R-21 (S08),node_9797289794945271270,R-21,Admin Reviews: Empty
+html/feedback_none_en.html,Feedback None EN,en,R-21 (S08),node_2887033414134252934,R-21,Admin Reviews: Empty
+html/feedback_queue_ar.html,Feedback Queue AR,ar,R-21 (S08),node_14095368604506511144,R-21,Admin Reviews: Populated
+html/feedback_queue_en.html,Feedback Queue EN,en,R-21 (S08),node_12838199522001017261,R-21,Admin Reviews: Populated
+html/feedback_rating_ar.html,Feedback Rating AR,ar,R-21 (S08),node_5463390477269945575,R-21,Admin Reviews: Populated
+html/feedback_rating_en.html,Feedback Rating EN,en,R-21 (S08),node_913084175634494583,R-21,Admin Reviews: Populated
+html/first_queue_ar.html,First Queue AR,ar,R-03 (S09),node_18238640946630084946,R-03,Organization profile: Populated|Provider Home: Populated
+html/first_queue_en.html,First Queue EN,en,R-03 (S09),node_8333103422198593969,R-03,Organization profile: Populated|Provider Home: Populated
+html/focus_desk_ar.html,Focus Desk AR,ar,DS / S18,node_9445167671744828659,,
+html/focus_desk_en.html,Focus Desk EN,en,DS / S18,node_138737086072333455,,
+html/focus_home_ar.html,Focus Home AR,ar,DS / S18,node_9901263647025943832,,
+html/focus_home_en.html,Focus Home EN,en,DS / S18,node_5853404889512732711,,
+html/google_canceled_ar.html,Google Canceled AR,ar,R-01 (S04),node_640311497160357710,R-01,Sign-in and registration: Edge cases
+html/google_canceled_en.html,Google Canceled EN,en,R-01 (S04),node_1253389592791723199,R-01,Sign-in and registration: Edge cases
+html/google_declined_ar.html,Google Declined AR,ar,R-01 (S04),node_14491961147692977819,R-01,Sign-in and registration: Permission-denied
+html/google_declined_en.html,Google Declined EN,en,R-01 (S04),node_4906536476502933524,R-01,Sign-in and registration: Permission-denied
+html/google_failed_ar.html,Google Failed AR,ar,R-01 (S04),node_16552235820875189338,R-01,Sign-in and registration: Error
+html/google_failed_en.html,Google Failed EN,en,R-01 (S04),node_3093850069001012828,R-01,Sign-in and registration: Error
+html/google_pending_ar.html,Google Pending AR,ar,R-01 (S04),node_16439880595408244088,R-01,Sign-in and registration: Loading
+html/google_pending_en.html,Google Pending EN,en,R-01 (S04),node_15651340930362754259,R-01,Sign-in and registration: Loading
+html/history_access_ar.html,History Access AR,ar,R-20 (S07),node_10971090521614308859,R-20,History: Permission-denied
+html/history_access_en.html,History Access EN,en,R-20 (S07),node_6929429018999086215,R-20,History: Permission-denied
+html/history_detail_ar.html,History Detail AR,ar,"R-20, R-21 (S07)",node_9671921271461774329,R-20|R-21,History: Populated|Review form: Empty
+html/history_detail_en.html,History Detail EN,en,"R-20, R-21 (S07)",node_17489252332547324414,R-20|R-21,History: Populated|Review form: Empty
+html/history_empty_ar.html,History Empty AR,ar,R-20 (S07),node_15155352995350614112,R-20,History: Empty
+html/history_empty_en.html,History Empty EN,en,R-20 (S07),node_286993517344873893,R-20,History: Empty
+html/history_error_ar.html,History Error AR,ar,R-20 (S07),node_12834713259683274080,R-20,History: Error
+html/history_error_en.html,History Error EN,en,R-20 (S07),node_14062221600918374107,R-20,History: Error
+html/history_loading_ar.html,History Loading AR,ar,R-20 (S07),node_2031041932451184422,R-20,History: Loading
+html/history_loading_en.html,History Loading EN,en,R-20 (S07),node_2255456638367860890,R-20,History: Loading
+html/history_older_ar.html,History Older AR,ar,"R-20, R-21 (S07)",node_6652352664324233576,R-20|R-21,History: Edge cases|History: Populated|Review form: Edge cases|Review form: Permission-denied
+html/history_older_en.html,History Older EN,en,"R-20, R-21 (S07)",node_10856866721564374943,R-20|R-21,History: Edge cases|History: Populated|Review form: Edge cases|Review form: Permission-denied
+html/history_recall_ar.html,History Recall AR,ar,R-20 (S07),node_4411130662041910772,R-20,History: Edge cases
+html/history_recall_en.html,History Recall EN,en,R-20 (S07),node_7303816612988310196,R-20,History: Edge cases
+html/history_visits_ar.html,History Visits AR,ar,"R-20, R-21 (S07)",node_949624063529700251,R-20|R-21,History: Edge cases|History: Populated|Review form: Edge cases|Review form: Permission-denied
+html/history_visits_en.html,History Visits EN,en,"R-20, R-21 (S07)",node_189925759429148514,R-20|R-21,History: Edge cases|History: Populated|Review form: Edge cases|Review form: Permission-denied
+html/home_access_ar.html,Home Access AR,ar,R-09 (S02),node_4478164405122084227,R-09,Customer Home: Permission-denied
+html/home_access_en.html,Home Access EN,en,R-09 (S02),node_9564929281924718707,R-09,Customer Home: Permission-denied
+html/home_active_ar.html,Home Active AR,ar,R-09 (S02),node_14520944573501585135,R-09,Customer Home: Populated
+html/home_active_en.html,Home Active EN,en,R-09 (S02),node_369432689314438465,R-09,Customer Home: Populated
+html/home_empty_ar.html,Home Empty AR,ar,R-09 (S02),node_2220502439735518151,R-09,Customer Home: Empty
+html/home_empty_en.html,Home Empty EN,en,R-09 (S02),node_1640517841571688098,R-09,Customer Home: Empty
+html/home_limit_ar.html,Home Limit AR,ar,R-09 (S02),node_10241910600634615869,R-09,Customer Home: Edge cases
+html/home_limit_en.html,Home Limit EN,en,R-09 (S02),node_8453018291383060771,R-09,Customer Home: Edge cases
+html/home_loading_ar.html,Home Loading AR,ar,R-09 (S02),node_11004370766390945966,R-09,Customer Home: Loading
+html/home_loading_en.html,Home Loading EN,en,R-09 (S02),node_17703187771651072274,R-09,Customer Home: Loading
+html/home_offline_ar.html,Home Offline AR,ar,"R-09, R-18 (S02)",node_2235729801817667991,R-09|R-18,Customer Home and Live Ticket: Populated|Customer Home: Error
+html/home_offline_en.html,Home Offline EN,en,"R-09, R-18 (S02)",node_14831145504739107453,R-09|R-18,Customer Home and Live Ticket: Populated|Customer Home: Error
+html/install_bilingual_bi.html,Install Bilingual,bi,R-08 (S06),node_17164131337273846533,R-08,Scan or enter code: Edge cases
+html/invite_empty_ar.html,Invite Empty AR,ar,R-04 (S10),node_7856661069915203970,R-04,Invite Staff: Empty
+html/invite_empty_en.html,Invite Empty EN,en,R-04 (S10),node_12589377439676011367,R-04,Invite Staff: Empty
+html/invite_fallback_ar.html,Invite Fallback AR,ar,R-04 (S10),node_3085748321276106966,R-04,Invite Staff: Error
+html/invite_fallback_en.html,Invite Fallback EN,en,R-04 (S10),node_16703294847219710920,R-04,Invite Staff: Error
+html/invite_guard_ar.html,Invite Guard AR,ar,"R-01, R-04 (S04)",node_8423763360181294695,R-01|R-04,Join Organization: Permission-denied|Welcome: Edge cases
+html/invite_guard_en.html,Invite Guard EN,en,"R-01, R-04 (S04)",node_5566729675135691339,R-01|R-04,Join Organization: Permission-denied|Welcome: Edge cases
+html/invite_invalid_ar.html,Invite Invalid AR,ar,R-04 (S10),node_3971659468425208310,R-04,Invite Staff: Error
+html/invite_invalid_en.html,Invite Invalid EN,en,R-04 (S10),node_6355496301453921576,R-04,Invite Staff: Error
+html/invite_issued_ar.html,Invite Issued AR,ar,R-04 (S10),node_4214482231907546985,R-04,Invite Staff: Populated
+html/invite_issued_en.html,Invite Issued EN,en,R-04 (S10),node_7315737565737226804,R-04,Invite Staff: Populated
+html/invite_limit_ar.html,Invite Limit AR,ar,R-04 (S10),node_10174849680518374823,R-04,Invite Staff: Edge cases
+html/invite_limit_en.html,Invite Limit EN,en,R-04 (S10),node_7528370139684289164,R-04,Invite Staff: Edge cases
+html/invite_no_queue_ar.html,Invite No Queue AR,ar,R-04 (S10),node_5282853450378969136,R-04,Invite Staff: Empty
+html/invite_no_queue_en.html,Invite No Queue EN,en,R-04 (S10),node_16952100197980148776,R-04,Invite Staff: Empty
+html/invite_pending_ar.html,Invite Pending AR,ar,R-04 (S10),node_14288256169421947912,R-04,Invite Staff: Loading
+html/invite_pending_en.html,Invite Pending EN,en,R-04 (S10),node_5450027873178849198,R-04,Invite Staff: Loading
+html/join_access_ar.html,Join Access AR,ar,R-08 (S06),node_1583444239188271583,R-08,Join preview: Permission-denied
+html/join_access_en.html,Join Access EN,en,R-08 (S06),node_2876974211417655834,R-08,Join preview: Permission-denied
+html/join_closed_ar.html,Join Closed AR,ar,R-08 (S06),node_17965602956716353413,R-08,Join preview: Error
+html/join_closed_en.html,Join Closed EN,en,R-08 (S06),node_8047027674260658331,R-08,Join preview: Error
+html/join_cooldown_ar.html,Join Cooldown AR,ar,R-08 (S06),node_15739584456756021601,R-08,Join preview: Error
+html/join_cooldown_en.html,Join Cooldown EN,en,R-08 (S06),node_5934256381151335167,R-08,Join preview: Error
+html/join_draining_ar.html,Join Draining AR,ar,R-08 (S06),node_10043183351099867153,R-08,Join preview: Error
+html/join_draining_en.html,Join Draining EN,en,R-08 (S06),node_1292705892249485857,R-08,Join preview: Error
+html/join_duplicate_ar.html,Join Duplicate AR,ar,R-08 (S06),node_7795149789955515446,R-08,Join preview: Edge cases
+html/join_duplicate_en.html,Join Duplicate EN,en,R-08 (S06),node_1135439978188018085,R-08,Join preview: Edge cases
+html/join_full_ar.html,Join Full AR,ar,R-08 (S06),node_14103331854479327694,R-08,Join preview: Error
+html/join_full_en.html,Join Full EN,en,R-08 (S06),node_17273698272749348434,R-08,Join preview: Error
+html/join_limit_ar.html,Join Limit AR,ar,R-08 (S06),node_242858134142437566,R-08,Join preview: Error
+html/join_limit_en.html,Join Limit EN,en,R-08 (S06),node_15547374930012790470,R-08,Join preview: Error
+html/join_offline_ar.html,Join Offline AR,ar,R-08 (S06),node_11729438465599186325,R-08,Join preview: Permission-denied
+html/join_offline_en.html,Join Offline EN,en,R-08 (S06),node_8479335475058842121,R-08,Join preview: Permission-denied
+html/join_pending_ar.html,Join Pending AR,ar,R-08 (S06),node_17300868991054655300,R-08,Join preview: Loading|Join preview: Populated
+html/join_pending_en.html,Join Pending EN,en,R-08 (S06),node_15514729013837291267,R-08,Join preview: Loading|Join preview: Populated
+html/join_race_ar.html,Join Race AR,ar,R-08 (S06),node_15164284526316393278,R-08,Join preview: Error
+html/join_race_en.html,Join Race EN,en,R-08 (S06),node_9552978726067856860,R-08,Join preview: Error
+html/join_uncertain_ar.html,Join Uncertain AR,ar,R-08 (S06),node_18073186424296177256,R-08,Join preview: Edge cases
+html/join_uncertain_en.html,Join Uncertain EN,en,R-08 (S06),node_2795899394069922520,R-08,Join preview: Edge cases
+html/language_recovery_ar.html,Language Recovery AR,ar,R-22 (S05),node_10412474436651636323,R-22,Welcome: Error
+html/language_recovery_en.html,Language Recovery EN,en,R-22 (S05),node_16838929712802268683,R-22,Welcome: Error
+html/language_resolving_ar.html,Language Resolving AR,ar,R-22 (S05),node_1667609544804239416,R-22,Welcome: Loading
+html/language_resolving_en.html,Language Resolving EN,en,R-22 (S05),node_14331601926997417082,R-22,Welcome: Loading
+html/large_called_ar.html,Large Called AR,ar,DS / S18,node_14783440627738124284,,
+html/large_called_en.html,Large Called EN,en,DS / S18,node_17269301642373852843,,
+html/large_desk_ar.html,Large Desk AR,ar,DS / S18,node_1960927505936590104,,
+html/large_desk_en.html,Large Desk EN,en,DS / S18,node_13602149790862506214,,
+html/large_visit_ar.html,Large Visit AR,ar,R-22 (S05),node_4293554041704355469,R-22,Settings: Edge cases
+html/large_visit_en.html,Large Visit EN,en,R-22 (S05),node_17717470723280972767,R-22,Settings: Edge cases
+html/launch_turn_ar.html,Launch Turn AR,ar,R-01 (S04),node_640911210968640223,R-01,Welcome: Empty
+html/launch_turn_en.html,Launch Turn EN,en,R-01 (S04),node_16014733039510622171,R-01,Welcome: Empty
+html/leave_called_ar.html,Leave Called AR,ar,R-10 (S07),node_1624911067924908337,R-10,Leave confirmation: Populated
+html/leave_called_en.html,Leave Called EN,en,R-10 (S07),node_1231806768710621136,R-10,Leave confirmation: Populated
+html/leave_pending_ar.html,Leave Pending AR,ar,R-10 (S07),node_16524528496383981900,R-10,Leave confirmation: Loading
+html/leave_pending_en.html,Leave Pending EN,en,R-10 (S07),node_10971425299632260683,R-10,Leave confirmation: Loading
+html/leave_race_ar.html,Leave Race AR,ar,R-10 (S07),node_9240632493411150337,R-10,Leave confirmation: Edge cases
+html/leave_race_en.html,Leave Race EN,en,R-10 (S07),node_2031041932451182730,R-10,Leave confirmation: Edge cases
+html/leave_receipt_ar.html,Leave Receipt AR,ar,R-10 (S07),node_15280124672287577127,R-10,Leave confirmation: Edge cases|Leave confirmation: Populated
+html/leave_receipt_en.html,Leave Receipt EN,en,R-10 (S07),node_6497505035943276813,R-10,Leave confirmation: Edge cases|Leave confirmation: Populated
+html/leave_uncertain_ar.html,Leave Uncertain AR,ar,R-10 (S07),node_16772531610604432032,R-10,Leave confirmation: Error
+html/leave_uncertain_en.html,Leave Uncertain EN,en,R-10 (S07),node_4736665211777771860,R-10,Leave confirmation: Error
+html/leave_waiting_ar.html,Leave Waiting AR,ar,R-10 (S07),node_15507905418048738762,R-10,Leave confirmation: Populated
+html/leave_waiting_en.html,Leave Waiting EN,en,R-10 (S07),node_12206599780792917652,R-10,Leave confirmation: Populated
+html/membership_removed_ar.html,Membership Removed AR,ar,"R-03, R-04 (S09)",node_504373665808926757,R-03|R-04,Provider Home: Edge cases|Team: Permission-denied
+html/membership_removed_en.html,Membership Removed EN,en,"R-03, R-04 (S09)",node_18123024137951815412,R-03|R-04,Provider Home: Edge cases|Team: Permission-denied
+html/membership_check_ar.html,Membership Check AR,ar,R-03 (S09),node_2578531301157677564,R-03,Provider Home: Loading
+html/membership_check_en.html,Membership Check EN,en,R-03 (S09),node_16538569093466329759,R-03,Provider Home: Loading
+html/membership_error_ar.html,Membership Error AR,ar,R-03 (S09),node_3664662977855584911,R-03,Provider Home: Error
+html/membership_error_en.html,Membership Error EN,en,R-03 (S09),node_8899377652241323801,R-03,Provider Home: Error
+html/midnight_closed_ar.html,Midnight Closed AR,ar,"R-13, R-14 (S13)",node_11940577165825707280,R-13|R-14,Live Queue: Edge cases
+html/midnight_closed_en.html,Midnight Closed EN,en,"R-13, R-14 (S13)",node_8674966895690057906,R-13|R-14,Live Queue: Edge cases
+html/missed_access_ar.html,Missed Access AR,ar,R-15 (S14),node_1641787639328274093,R-15,Missed list: Permission-denied
+html/missed_access_en.html,Missed Access EN,en,R-15 (S14),node_8228737182380575728,R-15,Missed list: Permission-denied
+html/missed_ar.html,Missed AR,ar,"R-09, R-10 (S02)",node_13700550503708031452,R-09|R-10,Leave confirmation: Edge cases|Live Ticket: Edge cases
+html/missed_empty_ar.html,Missed Empty AR,ar,R-15 (S14),node_5276768673458947405,R-15,Missed list: Empty
+html/missed_empty_en.html,Missed Empty EN,en,R-15 (S14),node_1768923356008947895,R-15,Missed list: Empty
+html/missed_en.html,Missed EN,en,"R-09, R-10 (S02)",node_2343545374552944812,R-09|R-10,Leave confirmation: Edge cases|Live Ticket: Edge cases
+html/missed_list_ar.html,Missed List AR,ar,R-15 (S14),node_14804132257339444750,R-15,Missed list: Populated
+html/missed_list_en.html,Missed List EN,en,R-15 (S14),node_486214278008524600,R-15,Missed list: Populated
+html/missed_loading_ar.html,Missed Loading AR,ar,R-15 (S14),node_2687010760015696338,R-15,Missed list: Loading
+html/missed_loading_en.html,Missed Loading EN,en,R-15 (S14),node_10241882501695970760,R-15,Missed list: Loading
+html/name_missing_ar.html,Name Missing AR,ar,R-01 (S04),node_10490540652834974971,R-01,Sign-in and registration: Edge cases
+html/name_missing_en.html,Name Missing EN,en,R-01 (S04),node_17054850971924130447,R-01,Sign-in and registration: Edge cases
+html/name_ready_ar.html,Name Ready AR,ar,R-01 (S04),node_14035382483892891193,R-01,Sign-in and registration: Edge cases
+html/name_ready_en.html,Name Ready EN,en,R-01 (S04),node_6272616931703685690,R-01,Sign-in and registration: Edge cases
+html/next_up_ar.html,Next Up AR,ar,R-16 (S03),node_15783800550158994056,R-16,Live Ticket: Edge cases
+html/next_up_en.html,Next Up EN,en,R-16 (S03),node_16966688223353157223,R-16,Live Ticket: Edge cases
+html/offline_zero_ar.html,Offline Zero AR,ar,"R-09, R-10, R-18 (S02)",node_17144914645068481346,R-09|R-10|R-18,Customer Home and Live Ticket: Edge cases|Leave confirmation: Permission-denied|Live Ticket: Error
+html/offline_zero_en.html,Offline Zero EN,en,"R-09, R-10, R-18 (S02)",node_16340331949145836060,R-09|R-10|R-18,Customer Home and Live Ticket: Edge cases|Leave confirmation: Permission-denied|Live Ticket: Error
+html/pause_confirm_ar.html,Pause Confirm AR,ar,R-14 (S14),node_114021709866740684,R-14,Live Queue: Populated
+html/pause_confirm_en.html,Pause Confirm EN,en,R-14 (S14),node_5618690219701496711,R-14,Live Queue: Populated
+html/paused_ar.html,Paused AR,ar,"R-09, R-16 (S02)",node_7900995858443336517,R-09|R-16,Live Ticket: Edge cases
+html/paused_en.html,Paused EN,en,"R-09, R-16 (S02)",node_1016135417622783842,R-09|R-16,Live Ticket: Edge cases
+html/poster_access_ar.html,Poster Access AR,ar,"R-06, R-07 (S12)",node_17189994860873452262,R-06|R-07,Poster export: Permission-denied|Queue codes: Permission-denied
+html/poster_access_en.html,Poster Access EN,en,"R-06, R-07 (S12)",node_10850804431591444028,R-06|R-07,Poster export: Permission-denied|Queue codes: Permission-denied
+html/poster_denied_ar.html,Poster Denied AR,ar,R-07 (S12),node_16172711335395447763,R-07,Poster export: Permission-denied
+html/poster_denied_en.html,Poster Denied EN,en,R-07 (S12),node_681198698050380078,R-07,Poster export: Permission-denied
+html/poster_destination_ar.html,Poster Destination AR,ar,R-07 (S12),node_8861794185072261754,R-07,Poster export: Populated
+html/poster_destination_en.html,Poster Destination EN,en,R-07 (S12),node_6140465236740285666,R-07,Poster export: Populated
+html/poster_empty_ar.html,Poster Empty AR,ar,R-07 (S12),node_7137975741371568236,R-07,Poster export: Empty
+html/poster_empty_en.html,Poster Empty EN,en,R-07 (S12),node_3051452488974722338,R-07,Poster export: Empty
+html/poster_error_ar.html,Poster Error AR,ar,R-07 (S12),node_11124392017861848606,R-07,Poster export: Error
+html/poster_error_en.html,Poster Error EN,en,R-07 (S12),node_911715143359377793,R-07,Poster export: Error
+html/poster_loading_ar.html,Poster Loading AR,ar,R-07 (S12),node_3485015386906647275,R-07,Poster export: Loading
+html/poster_loading_en.html,Poster Loading EN,en,R-07 (S12),node_1749612538356973948,R-07,Poster export: Loading
+html/poster_long_ar.html,Poster Long AR,ar,R-07 (S12),node_17189994860873451435,R-07,Poster export: Edge cases
+html/poster_long_en.html,Poster Long EN,en,R-07 (S12),node_10069975111316727231,R-07,Poster export: Edge cases
+html/poster_one_name_ar.html,Poster One Name AR,ar,R-07 (S12),node_12266451252662726175,R-07,Poster export: Edge cases
+html/poster_one_name_en.html,Poster One Name EN,en,R-07 (S12),node_15111405493441711841,R-07,Poster export: Edge cases
+html/poster_proof_ar.html,Poster Proof AR,ar,R-07 (S12),node_538406362924942493,R-07,Poster export: Populated
+html/poster_proof_en.html,Poster Proof EN,en,R-07 (S12),node_17608434932436472128,R-07,Poster export: Populated
+html/poster_saved_ar.html,Poster Saved AR,ar,R-07 (S12),node_2079104933321745033,R-07,Poster export: Populated
+html/poster_saved_en.html,Poster Saved EN,en,R-07 (S12),node_5882643728219975230,R-07,Poster export: Populated
+html/poster_staff_ar.html,Poster Staff AR,ar,"R-06, R-07 (S12)",node_8135844815947368922,R-06|R-07,Poster export: Permission-denied|Queue codes: Permission-denied
+html/poster_staff_en.html,Poster Staff EN,en,"R-06, R-07 (S12)",node_16245287064451834221,R-06|R-07,Poster export: Permission-denied|Queue codes: Permission-denied
+html/preview_access_ar.html,Preview Access AR,ar,R-16 (S03),node_3585133858564619779,R-16,Join preview: Permission-denied
+html/preview_access_en.html,Preview Access EN,en,R-16 (S03),node_13731148429960274249,R-16,Join preview: Permission-denied
+html/preview_cold_ar.html,Preview Cold AR,ar,R-16 (S03),node_1383553144391198847,R-16,Join preview: Empty
+html/preview_cold_en.html,Preview Cold EN,en,R-16 (S03),node_905457153124712319,R-16,Join preview: Empty
+html/preview_error_ar.html,Preview Error AR,ar,R-16 (S03),node_8171869006357454194,R-16,Join preview: Error
+html/preview_error_en.html,Preview Error EN,en,R-16 (S03),node_17059104324214580618,R-16,Join preview: Error
+html/preview_loading_ar.html,Preview Loading AR,ar,"R-08, R-16 (S03)",node_16490259836356467026,R-08|R-16,Join preview: Loading|Scan or enter code: Loading
+html/preview_loading_en.html,Preview Loading EN,en,"R-08, R-16 (S03)",node_14503160455436848016,R-08|R-16,Join preview: Loading|Scan or enter code: Loading
+html/preview_open_ar.html,Preview Open AR,ar,"R-08, R-16 (S03)",node_4226087532165673852,R-08|R-16,Join preview: Populated
+html/preview_open_en.html,Preview Open EN,en,"R-08, R-16 (S03)",node_17382311309014382559,R-08|R-16,Join preview: Populated
+html/preview_paused_ar.html,Preview Paused AR,ar,"R-08, R-16 (S03)",node_479957429135105414,R-08|R-16,Join preview: Edge cases|Join preview: Error
+html/preview_paused_en.html,Preview Paused EN,en,"R-08, R-16 (S03)",node_712380170218571045,R-08|R-16,Join preview: Edge cases|Join preview: Error
+html/preview_zero_ar.html,Preview Zero AR,ar,"R-08, R-16 (S03)",node_731835288095454082,R-08|R-16,Join preview: Edge cases|Join preview: Empty|Join preview: Populated
+html/preview_zero_en.html,Preview Zero EN,en,"R-08, R-16 (S03)",node_10031018736376600047,R-08|R-16,Join preview: Edge cases|Join preview: Empty|Join preview: Populated
+html/privacy_ar.html,Privacy AR,ar,R-01 (S04),node_5660973862511171345,R-01,Welcome: Empty
+html/privacy_en.html,Privacy EN,en,R-01 (S04),node_17333743938415468361,R-01,Welcome: Empty
+html/provider_entry_ar.html,Provider Entry AR,ar,R-03 (S09),node_15110428684197334942,R-03,Provider Home: Empty
+html/provider_entry_en.html,Provider Entry EN,en,R-03 (S09),node_11784849925168899464,R-03,Provider Home: Empty
+html/queue_access_ar.html,Queue Access AR,ar,R-05 (S11),node_14112429403197298922,R-05,Queue editor: Permission-denied|Queue management: Permission-denied
+html/queue_access_en.html,Queue Access EN,en,R-05 (S11),node_13170070757864513245,R-05,Queue editor: Permission-denied|Queue management: Permission-denied
+html/queue_archive_ar.html,Queue Archive AR,ar,R-05 (S11),node_3480895213869736451,R-05,Queue management: Edge cases
+html/queue_archive_en.html,Queue Archive EN,en,R-05 (S11),node_9297973594218557264,R-05,Queue management: Edge cases
+html/queue_archived_ar.html,Queue Archived AR,ar,R-05 (S11),node_13994551894828229185,R-05,Queue editor: Permission-denied|Queue management: Edge cases
+html/queue_archived_en.html,Queue Archived EN,en,R-05 (S11),node_181998588495453619,R-05,Queue editor: Permission-denied|Queue management: Edge cases
+html/queue_create_ar.html,Queue Create AR,ar,R-05 (S11),node_5376939235836984301,R-05,Queue editor: Empty|Queue editor: Populated
+html/queue_create_en.html,Queue Create EN,en,R-05 (S11),node_17458521086854186725,R-05,Queue editor: Empty|Queue editor: Populated
+html/queue_directory_ar.html,Queue Directory AR,ar,R-05 (S11),node_3487333147263697389,R-05,Queue management: Populated
+html/queue_directory_en.html,Queue Directory EN,en,R-05 (S11),node_10558258722389095662,R-05,Queue management: Populated
+html/queue_draining_ar.html,Queue Draining AR,ar,R-05 (S11),node_5926434125911369099,R-05,Queue editor: Edge cases
+html/queue_draining_en.html,Queue Draining EN,en,R-05 (S11),node_12480682823513414382,R-05,Queue editor: Edge cases
+html/queue_empty_ar.html,Queue Empty AR,ar,R-05 (S11),node_10363941983536364586,R-05,Queue management: Empty
+html/queue_empty_en.html,Queue Empty EN,en,R-05 (S11),node_17487157011823406555,R-05,Queue management: Empty
+html/queue_full_ar.html,Queue Full AR,ar,R-05 (S11),node_17588031591045071770,R-05,Queue management: Populated
+html/queue_full_en.html,Queue Full EN,en,R-05 (S11),node_16498551466699291448,R-05,Queue management: Populated
+html/queue_impact_ar.html,Queue Impact AR,ar,R-05 (S11),node_181998588495451288,R-05,Queue editor: Edge cases
+html/queue_impact_en.html,Queue Impact EN,en,R-05 (S11),node_17597891085335040936,R-05,Queue editor: Edge cases
+html/queue_invalid_ar.html,Queue Invalid AR,ar,R-05 (S11),node_15886990560150650806,R-05,Queue editor: Error
+html/queue_invalid_en.html,Queue Invalid EN,en,R-05 (S11),node_9548440885824984193,R-05,Queue editor: Error
+html/queue_limit_race_ar.html,Queue Limit Race AR,ar,R-05 (S11),node_14819159142664466531,R-05,Queue management: Error
+html/queue_limit_race_en.html,Queue Limit Race EN,en,R-05 (S11),node_10183569694304410593,R-05,Queue management: Error
+html/queue_loading_ar.html,Queue Loading AR,ar,R-05 (S11),node_10664237776609413752,R-05,Queue management: Loading
+html/queue_loading_en.html,Queue Loading EN,en,R-05 (S11),node_776269298554401566,R-05,Queue management: Loading
+html/queue_new_ar.html,Queue New AR,ar,R-05 (S11),node_13242051996086846665,R-05,Queue editor: Empty
+html/queue_new_en.html,Queue New EN,en,R-05 (S11),node_8023244223317228506,R-05,Queue editor: Empty
+html/queue_open_ar.html,Queue Open AR,ar,R-05 (S11),node_1848808657576682628,R-05,Queue editor: Edge cases
+html/queue_open_en.html,Queue Open EN,en,R-05 (S11),node_1836970197956981576,R-05,Queue editor: Edge cases
+html/queue_paused_ar.html,Queue Paused AR,ar,R-05 (S11),node_5027705873888882456,R-05,Queue editor: Edge cases
+html/queue_paused_en.html,Queue Paused EN,en,R-05 (S11),node_7832854357448381725,R-05,Queue editor: Edge cases
+html/queue_race_ar.html,Queue Race AR,ar,R-05 (S11),node_17385771058291791685,R-05,Queue management: Error
+html/queue_race_en.html,Queue Race EN,en,R-05 (S11),node_14011598448434255271,R-05,Queue management: Error
+html/queue_review_ar.html,Queue Review AR,ar,R-05 (S11),node_9344928130419475328,R-05,Queue editor: Populated
+html/queue_review_en.html,Queue Review EN,en,R-05 (S11),node_13531590536455644308,R-05,Queue editor: Populated
+html/queue_rules_ar.html,Queue Rules AR,ar,R-05 (S11),node_14976118876529048213,R-05,Queue editor: Populated
+html/queue_rules_en.html,Queue Rules EN,en,R-05 (S11),node_16823457214669455279,R-05,Queue editor: Populated
+html/queue_saving_ar.html,Queue Saving AR,ar,R-05 (S11),node_18426903597882031944,R-05,Queue editor: Edge cases|Queue editor: Loading
+html/queue_saving_en.html,Queue Saving EN,en,R-05 (S11),node_8254567808058529370,R-05,Queue editor: Edge cases|Queue editor: Loading
+html/queue_updated_ar.html,Queue Updated AR,ar,R-05 (S11),node_4437558759980728538,R-05,Queue management: Edge cases
+html/queue_updated_en.html,Queue Updated EN,en,R-05 (S11),node_4459778746443582707,R-05,Queue management: Edge cases
+html/recall_busy_ar.html,Recall Busy AR,ar,R-15 (S14),node_8160910441699394677,R-15,Missed list: Edge cases
+html/recall_busy_en.html,Recall Busy EN,en,R-15 (S14),node_4070427384298396995,R-15,Missed list: Edge cases
+html/recall_conflict_ar.html,Recall Conflict AR,ar,R-15 (S14),node_12870616645248069643,R-15,Missed list: Error
+html/recall_conflict_en.html,Recall Conflict EN,en,R-15 (S14),node_15044055669723631987,R-15,Missed list: Error
+html/recall_done_ar.html,Recall Done AR,ar,R-15 (S14),node_15857619576518951144,R-15,Missed list: Populated
+html/recall_done_en.html,Recall Done EN,en,R-15 (S14),node_4672312613260775637,R-15,Missed list: Populated
+html/recall_end_ar.html,Recall End AR,ar,R-17 (S03),node_10693319662741507260,R-17,Live Ticket: Populated
+html/recall_end_en.html,Recall End EN,en,R-17 (S03),node_12515056696739549791,R-17,Live Ticket: Populated
+html/recall_expired_ar.html,Recall Expired AR,ar,R-15 (S14),node_14082073716565814171,R-15,Missed list: Edge cases
+html/recall_expired_en.html,Recall Expired EN,en,R-15 (S14),node_17445304380578269569,R-15,Missed list: Edge cases
+html/recall_paused_ar.html,Recall Paused AR,ar,R-15 (S14),node_13799915195700906712,R-15,Missed list: Edge cases
+html/recall_paused_en.html,Recall Paused EN,en,R-15 (S14),node_6021126815465134805,R-15,Missed list: Edge cases
+html/recall_start_ar.html,Recall Start AR,ar,R-17 (S03),node_18431643775924699003,R-17,Live Ticket: Populated
+html/recall_start_en.html,Recall Start EN,en,R-17 (S03),node_2235075925142909094,R-17,Live Ticket: Populated
+html/recalled_ar.html,Recalled AR,ar,"R-09, R-17, R-20 (S02)",node_8485459892278091045,R-09|R-17|R-20,History: Edge cases|Live Ticket: Edge cases|Live Ticket: Populated
+html/recalled_en.html,Recalled EN,en,"R-09, R-17, R-20 (S02)",node_11541739999433037312,R-09|R-17|R-20,History: Edge cases|Live Ticket: Edge cases|Live Ticket: Populated
+html/redeem_check_ar.html,Redeem Check AR,ar,R-04 (S10),node_2851482542756314073,R-04,Join Organization: Loading
+html/redeem_check_en.html,Redeem Check EN,en,R-04 (S10),node_13098393494284356093,R-04,Join Organization: Loading
+html/redeem_empty_ar.html,Redeem Empty AR,ar,R-04 (S10),node_17689262937118829347,R-04,Join Organization: Empty
+html/redeem_empty_en.html,Redeem Empty EN,en,R-04 (S10),node_16928235431289729317,R-04,Join Organization: Empty
+html/redeem_invalid_ar.html,Redeem Invalid AR,ar,R-04 (S10),node_1257739236734672070,R-04,Join Organization: Error
+html/redeem_invalid_en.html,Redeem Invalid EN,en,R-04 (S10),node_15808513566675545648,R-04,Join Organization: Error
+html/redeem_member_ar.html,Redeem Member AR,ar,R-04 (S10),node_9790306674741775378,R-04,Join Organization: Permission-denied
+html/redeem_member_en.html,Redeem Member EN,en,R-04 (S10),node_9112699370539730487,R-04,Join Organization: Permission-denied
+html/redeem_ready_ar.html,Redeem Ready AR,ar,R-04 (S10),node_5168630192655486712,R-04,Join Organization: Edge cases
+html/redeem_ready_en.html,Redeem Ready EN,en,R-04 (S10),node_5196937265540945526,R-04,Join Organization: Edge cases
+html/redeem_success_ar.html,Redeem Success AR,ar,R-04 (S10),node_10287469277430003859,R-04,Join Organization: Populated
+html/redeem_success_en.html,Redeem Success EN,en,R-04 (S10),node_16020247765436879183,R-04,Join Organization: Populated
+html/redeem_uncertain_ar.html,Redeem Uncertain AR,ar,R-04 (S10),node_13040239460356897713,R-04,Join Organization: Loading
+html/redeem_uncertain_en.html,Redeem Uncertain EN,en,R-04 (S10),node_2238615963527476358,R-04,Join Organization: Loading
+html/register_invalid_ar.html,Register Invalid AR,ar,R-01 (S04),node_17936437801731544193,R-01,Sign-in and registration: Error
+html/register_invalid_en.html,Register Invalid EN,en,R-01 (S04),node_18385659168106775916,R-01,Sign-in and registration: Error
+html/register_ready_ar.html,Register Ready AR,ar,R-01 (S04),node_15339235574797983290,R-01,Sign-in and registration: Populated
+html/register_ready_en.html,Register Ready EN,en,R-01 (S04),node_12486191493199800238,R-01,Sign-in and registration: Populated
+html/replace_uncertain_ar.html,Replace Uncertain AR,ar,R-06 (S12),node_2827795546979853469,R-06,Queue codes: Edge cases
+html/replace_uncertain_en.html,Replace Uncertain EN,en,R-06 (S12),node_17243418297110654444,R-06,Queue codes: Edge cases
+html/replace_warning_ar.html,Replace Warning AR,ar,R-06 (S12),node_5575553413088883039,R-06,Queue codes: Populated
+html/replace_warning_en.html,Replace Warning EN,en,R-06 (S12),node_12907237675240935377,R-06,Queue codes: Populated
+html/report_access_ar.html,Report Access AR,ar,R-19 (S15),node_17615644864372002071,R-19,Analytics: Permission-denied
+html/report_access_en.html,Report Access EN,en,R-19 (S15),node_383570932639610578,R-19,Analytics: Permission-denied
+html/report_archive_ar.html,Report Archive AR,ar,R-19 (S15),node_4590096497898891043,R-19,Analytics: Edge cases
+html/report_archive_en.html,Report Archive EN,en,R-19 (S15),node_13482069687360617007,R-19,Analytics: Edge cases
+html/report_compare_ar.html,Report Compare AR,ar,R-19 (S15),node_9528297472997619068,R-19,Analytics: Populated
+html/report_compare_en.html,Report Compare EN,en,R-19 (S15),node_4799678306191187574,R-19,Analytics: Populated
+html/report_empty_ar.html,Report Empty AR,ar,R-19 (S15),node_12910588612042359161,R-19,Analytics: Empty
+html/report_empty_en.html,Report Empty EN,en,R-19 (S15),node_15502286254692472452,R-19,Analytics: Empty
+html/report_error_ar.html,Report Error AR,ar,R-19 (S15),node_9000427018229087692,R-19,Analytics: Error
+html/report_error_en.html,Report Error EN,en,R-19 (S15),node_1496752697941325891,R-19,Analytics: Error
+html/report_hours_ar.html,Report Hours AR,ar,R-19 (S15),node_5734541670841536447,R-19,Analytics: Populated
+html/report_hours_en.html,Report Hours EN,en,R-19 (S15),node_5383467771274410277,R-19,Analytics: Populated
+html/report_loading_ar.html,Report Loading AR,ar,R-19 (S15),node_13533459223430259752,R-19,Analytics: Loading
+html/report_loading_en.html,Report Loading EN,en,R-19 (S15),node_9191054811141564204,R-19,Analytics: Loading
+html/report_math_ar.html,Report Math AR,ar,R-19 (S15),node_3486512005779155015,R-19,Analytics: Edge cases|Analytics: Populated
+html/report_math_en.html,Report Math EN,en,R-19 (S15),node_6607335767421473724,R-19,Analytics: Edge cases|Analytics: Populated
+html/report_scope_ar.html,Report Scope AR,ar,R-19 (S15),node_9407462558874247948,R-19,Analytics: Populated
+html/report_scope_en.html,Report Scope EN,en,R-19 (S15),node_11891501139533722491,R-19,Analytics: Populated
+html/report_week_ar.html,Report Week AR,ar,R-19 (S15),node_6951191351818887843,R-19,Analytics: Populated
+html/report_week_en.html,Report Week EN,en,R-19 (S15),node_16336991828333435234,R-19,Analytics: Populated
+html/reset_empty_ar.html,Reset Empty AR,ar,R-01 (S04),node_8347493251014305065,R-01,Password reset: Empty
+html/reset_empty_en.html,Reset Empty EN,en,R-01 (S04),node_10859055788901542903,R-01,Password reset: Empty
+html/reset_failed_ar.html,Reset Failed AR,ar,R-01 (S04),node_15525298103547284875,R-01,Password reset: Error
+html/reset_failed_en.html,Reset Failed EN,en,R-01 (S04),node_16921637089755849902,R-01,Password reset: Error
+html/reset_inbox_ar.html,Reset Inbox AR,ar,R-01 (S04),node_3405016594529528234,R-01,Password reset: Populated
+html/reset_inbox_en.html,Reset Inbox EN,en,R-01 (S04),node_13346462462826412924,R-01,Password reset: Populated
+html/reset_invalid_ar.html,Reset Invalid AR,ar,R-01 (S04),node_12417369654401538296,R-01,Password reset: Error
+html/reset_invalid_en.html,Reset Invalid EN,en,R-01 (S04),node_13250856372251394839,R-01,Password reset: Error
+html/reset_offline_ar.html,Reset Offline AR,ar,R-01 (S04),node_13549132987626634835,R-01,Password reset: Edge cases
+html/reset_offline_en.html,Reset Offline EN,en,R-01 (S04),node_7976457640623360817,R-01,Password reset: Edge cases
+html/reset_pending_ar.html,Reset Pending AR,ar,R-01 (S04),node_16129651128390912505,R-01,Password reset: Loading
+html/reset_pending_en.html,Reset Pending EN,en,R-01 (S04),node_2829854921978147109,R-01,Password reset: Loading
+html/reset_ready_ar.html,Reset Ready AR,ar,R-01 (S04),node_14077929228967815056,R-01,Password reset: Permission-denied
+html/reset_ready_en.html,Reset Ready EN,en,R-01 (S04),node_10120259051849865005,R-01,Password reset: Permission-denied
+html/reveal_start_ar.html,Reveal Start AR,ar,R-08 (S06),node_14842288397227127348,R-08,Join preview: Populated
+html/reveal_start_en.html,Reveal Start EN,en,R-08 (S06),node_15830513411658185464,R-08,Join preview: Populated
+html/review_access_ar.html,Review Access AR,ar,R-21 (S08),node_11167602877074907727,R-21,Review form: Permission-denied
+html/review_access_en.html,Review Access EN,en,R-21 (S08),node_14977957021427550327,R-21,Review form: Permission-denied
+html/review_check_ar.html,Review Check AR,ar,R-21 (S08),node_14133549915491682138,R-21,Review form: Loading
+html/review_check_en.html,Review Check EN,en,R-21 (S08),node_11955134934924870690,R-21,Review form: Loading
+html/review_empty_ar.html,Review Empty AR,ar,R-21 (S08),node_5861319703733410331,R-21,Review form: Empty
+html/review_empty_en.html,Review Empty EN,en,R-21 (S08),node_10218321127588695459,R-21,Review form: Empty
+html/review_expired_ar.html,Review Expired AR,ar,R-21 (S08),node_3748249051319390723,R-21,Review form: Edge cases
+html/review_expired_en.html,Review Expired EN,en,R-21 (S08),node_4489388602592533982,R-21,Review form: Edge cases
+html/review_invalid_ar.html,Review Invalid AR,ar,R-21 (S08),node_8739081785651189687,R-21,Review form: Error
+html/review_invalid_en.html,Review Invalid EN,en,R-21 (S08),node_10189106665238519995,R-21,Review form: Error
+html/review_ready_ar.html,Review Ready AR,ar,R-21 (S08),node_10218321127588693535,R-21,Review form: Populated
+html/review_ready_en.html,Review Ready EN,en,R-21 (S08),node_11129904803889849471,R-21,Review form: Populated
+html/review_saving_ar.html,Review Saving AR,ar,R-21 (S08),node_3874481048687805169,R-21,Review form: Loading
+html/review_saving_en.html,Review Saving EN,en,R-21 (S08),node_10453461694880929427,R-21,Review form: Loading
+html/review_sent_ar.html,Review Sent AR,ar,R-21 (S08),node_13394951768213281050,R-21,Review form: Edge cases
+html/review_sent_en.html,Review Sent EN,en,R-21 (S08),node_7538099095877722527,R-21,Review form: Edge cases
+html/review_uncertain_ar.html,Review Uncertain AR,ar,R-21 (S08),node_15406832348635697722,R-21,Review form: Error
+html/review_uncertain_en.html,Review Uncertain EN,en,R-21 (S08),node_2383942688848454638,R-21,Review form: Error
+html/role_customer_ar.html,Role Customer AR,ar,R-01 (S04),node_1551471357967001389,R-01,Welcome: Populated
+html/role_customer_en.html,Role Customer EN,en,R-01 (S04),node_14498596062187997324,R-01,Welcome: Populated
+html/role_open_ar.html,Role Open AR,ar,R-01 (S04),node_15680373753529340578,R-01,Welcome: Permission-denied|Welcome: Populated
+html/role_open_en.html,Role Open EN,en,R-01 (S04),node_3216734021811665479,R-01,Welcome: Permission-denied|Welcome: Populated
+html/rules_loading_ar.html,Rules Loading AR,ar,R-05 (S11),node_14284069517685686811,R-05,Queue editor: Loading
+html/rules_loading_en.html,Rules Loading EN,en,R-05 (S11),node_17836710109072213254,R-05,Queue editor: Loading
+html/rules_offline_ar.html,Rules Offline AR,ar,R-05 (S11),node_14431724933868165914,R-05,Queue editor: Loading
+html/rules_offline_en.html,Rules Offline EN,en,R-05 (S11),node_5778784116363347706,R-05,Queue editor: Loading
+html/rules_uncertain_ar.html,Rules Uncertain AR,ar,R-05 (S11),node_6542064992034672314,R-05,Queue editor: Loading
+html/rules_uncertain_en.html,Rules Uncertain EN,en,R-05 (S11),node_18047881012136106779,R-05,Queue editor: Loading
+html/save_denied_ar.html,Save Denied AR,ar,R-06 (S12),node_5883967385785618023,R-06,Queue codes: Permission-denied
+html/save_denied_en.html,Save Denied EN,en,R-06 (S12),node_1721495740595882556,R-06,Queue codes: Permission-denied
+html/save_failed_ar.html,Save Failed AR,ar,R-06 (S12),node_6491531065889492394,R-06,Queue codes: Error
+html/save_failed_en.html,Save Failed EN,en,R-06 (S12),node_3172516654945892509,R-06,Queue codes: Error
+html/scan_active_ar.html,Scan Active AR,ar,R-08 (S06),node_6998704763886374068,R-08,Scan or enter code: Populated
+html/scan_active_en.html,Scan Active EN,en,R-08 (S06),node_1298547734791532960,R-08,Scan or enter code: Populated
+html/scan_found_ar.html,Scan Found AR,ar,R-08 (S06),node_8382901092951875731,R-08,Scan or enter code: Populated
+html/scan_found_en.html,Scan Found EN,en,R-08 (S06),node_10379399712381990886,R-08,Scan or enter code: Populated
+html/scan_invalid_ar.html,Scan Invalid AR,ar,R-08 (S06),node_9767586688270125549,R-08,Scan or enter code: Error
+html/scan_invalid_en.html,Scan Invalid EN,en,R-08 (S06),node_13142855822357955333,R-08,Scan or enter code: Error
+html/service_reminder_ar.html,Service Reminder AR,ar,R-13 (S13),node_6902276389262918419,R-13,Live Queue: Populated
+html/service_reminder_en.html,Service Reminder EN,en,R-13 (S13),node_659881130830790485,R-13,Live Queue: Populated
+html/service_restoring_ar.html,Service Restoring AR,ar,R-13 (S13),node_7950552568308038243,R-13,Live Queue: Loading
+html/service_restoring_en.html,Service Restoring EN,en,R-13 (S13),node_17956122232680447883,R-13,Live Queue: Loading
+html/serving_ar.html,Serving AR,ar,"R-09, R-10 (S02)",node_2976595678160483382,R-09|R-10,Leave confirmation: Edge cases|Leave confirmation: Empty|Live Ticket: Edge cases
+html/serving_en.html,Serving EN,en,"R-09, R-10 (S02)",node_8799825785321872586,R-09|R-10,Leave confirmation: Edge cases|Leave confirmation: Empty|Live Ticket: Edge cases
+html/session_check_ar.html,Session Check AR,ar,R-01 (S04),node_10249209763585854276,R-01,Welcome: Loading
+html/session_check_en.html,Session Check EN,en,R-01 (S04),node_15976832467162781892,R-01,Welcome: Loading
+html/session_closed_ar.html,Session Closed AR,ar,R-14 (S14),node_7515021979405544353,R-14,Live Queue: Empty
+html/session_closed_en.html,Session Closed EN,en,R-14 (S14),node_12629857322240052251,R-14,Live Queue: Empty
+html/session_conflict_ar.html,Session Conflict AR,ar,R-14 (S14),node_17265315823065503346,R-14,Live Queue: Error
+html/session_conflict_en.html,Session Conflict EN,en,R-14 (S14),node_6354384043425149790,R-14,Live Queue: Error
+html/session_error_ar.html,Session Error AR,ar,R-01 (S04),node_5198851520775405160,R-01,Welcome: Error
+html/session_error_en.html,Session Error EN,en,R-01 (S04),node_4481935440606847196,R-01,Welcome: Error
+html/session_loading_ar.html,Session Loading AR,ar,R-14 (S14),node_10894372660709160631,R-14,Live Queue: Loading
+html/session_loading_en.html,Session Loading EN,en,R-14 (S14),node_433125924834951813,R-14,Live Queue: Loading
+html/session_open_ar.html,Session Open AR,ar,R-14 (S14),node_16604437232469967649,R-14,Live Queue: Populated
+html/session_open_en.html,Session Open EN,en,R-14 (S14),node_13524814298293073968,R-14,Live Queue: Populated
+html/session_paused_ar.html,Session Paused AR,ar,R-14 (S14),node_5681300317378922573,R-14,Live Queue: Populated
+html/session_paused_en.html,Session Paused EN,en,R-14 (S14),node_3455275709204151024,R-14,Live Queue: Populated
+html/settings_applying_ar.html,Settings Applying AR,ar,R-22 (S05),node_13127284505170742229,R-22,Settings: Loading
+html/settings_applying_en.html,Settings Applying EN,en,R-22 (S05),node_9061683542043352475,R-22,Settings: Loading
+html/settings_default_ar.html,Settings Default AR,ar,R-22 (S05),node_12205448847904642316,R-22,Settings: Empty
+html/settings_default_en.html,Settings Default EN,en,R-22 (S05),node_4762518508735899484,R-22,Settings: Empty
+html/settings_locked_ar.html,Settings Locked AR,ar,R-22 (S05),node_1831148092780872823,R-22,Settings: Permission-denied
+html/settings_locked_en.html,Settings Locked EN,en,R-22 (S05),node_3183495701173723005,R-22,Settings: Permission-denied
+html/settings_retry_ar.html,Settings Retry AR,ar,R-22 (S05),node_10025392341423595257,R-22,Settings: Error
+html/settings_retry_en.html,Settings Retry EN,en,R-22 (S05),node_6158943816714889732,R-22,Settings: Error
+html/settings_saved_ar.html,Settings Saved AR,ar,R-22 (S05),node_9054685805064123550,R-22,Settings: Populated
+html/settings_saved_en.html,Settings Saved EN,en,R-22 (S05),node_9968741232073033938,R-22,Settings: Populated
+html/share_canceled_ar.html,Share Canceled AR,ar,R-07 (S12),node_5583674481863683220,R-07,Poster export: Edge cases
+html/share_canceled_en.html,Share Canceled EN,en,R-07 (S12),node_1395294652739860585,R-07,Poster export: Edge cases
+html/sign_failed_ar.html,Sign Failed AR,ar,R-01 (S04),node_3556475287990700470,R-01,Sign-in and registration: Error
+html/sign_failed_en.html,Sign Failed EN,en,R-01 (S04),node_12025140072869974606,R-01,Sign-in and registration: Error
+html/sign_in_ar.html,Sign In AR,ar,R-01 (S04),node_9047128967215427778,R-01,Sign-in and registration: Empty
+html/sign_in_en.html,Sign In EN,en,R-01 (S04),node_3790584953283985056,R-01,Sign-in and registration: Empty
+html/sign_pending_ar.html,Sign Pending AR,ar,R-01 (S04),node_9550403971452214328,R-01,Sign-in and registration: Loading
+html/sign_pending_en.html,Sign Pending EN,en,R-01 (S04),node_10450263125925045038,R-01,Sign-in and registration: Loading
+html/staff_assigned_ar.html,Staff Assigned AR,ar,"R-03, R-04 (S09)",node_8688730576315259598,R-03|R-04,Join Organization: Populated|Provider Home: Populated
+html/staff_assigned_en.html,Staff Assigned EN,en,"R-03, R-04 (S09)",node_9298783534872535449,R-03|R-04,Join Organization: Populated|Provider Home: Populated
+html/staff_exit_ar.html,Staff Exit AR,ar,R-02 (S17),node_5751100484186486778,R-02,Delete Account: Populated
+html/staff_exit_en.html,Staff Exit EN,en,R-02 (S17),node_8735744425796800136,R-02,Delete Account: Populated
+html/start_confirm_ar.html,Start Confirm AR,ar,R-14 (S14),node_1111291177573034999,R-14,Live Queue: Empty
+html/start_confirm_en.html,Start Confirm EN,en,R-14 (S14),node_1858467497867363298,R-14,Live Queue: Empty
+html/team_access_ar.html,Team Access AR,ar,R-04 (S10),node_17016089348200605161,R-04,Invite Staff: Permission-denied|Team: Permission-denied
+html/team_access_en.html,Team Access EN,en,R-04 (S10),node_18423775540154544602,R-04,Invite Staff: Permission-denied|Team: Permission-denied
+html/team_assign_ar.html,Team Assign AR,ar,R-04 (S10),node_14653689831522690408,R-04,Team: Populated
+html/team_assign_en.html,Team Assign EN,en,R-04 (S10),node_8148482184199907483,R-04,Team: Populated
+html/team_changed_ar.html,Team Changed AR,ar,R-04 (S10),node_2427287759417412319,R-04,Team: Error
+html/team_changed_en.html,Team Changed EN,en,R-04 (S10),node_3976700934796612768,R-04,Team: Error
+html/team_empty_ar.html,Team Empty AR,ar,R-04 (S10),node_3622056690096850530,R-04,Team: Empty
+html/team_empty_en.html,Team Empty EN,en,R-04 (S10),node_11826799848814676988,R-04,Team: Empty
+html/team_full_ar.html,Team Full AR,ar,R-04 (S10),node_1427913556684669417,R-04,Invite Staff: Edge cases|Team: Edge cases
+html/team_full_en.html,Team Full EN,en,R-04 (S10),node_7393921287704582817,R-04,Invite Staff: Edge cases|Team: Edge cases
+html/team_loading_ar.html,Team Loading AR,ar,R-04 (S10),node_18119311413036752887,R-04,Team: Loading
+html/team_loading_en.html,Team Loading EN,en,R-04 (S10),node_9770072802012531768,R-04,Team: Loading
+html/team_remove_ar.html,Team Remove AR,ar,R-04 (S10),node_12113854518718318558,R-04,Team: Populated
+html/team_remove_en.html,Team Remove EN,en,R-04 (S10),node_6108334759876157019,R-04,Team: Populated
+html/team_revoke_ar.html,Team Revoke AR,ar,R-04 (S10),node_5707705122329851850,R-04,Team: Populated
+html/team_revoke_en.html,Team Revoke EN,en,R-04 (S10),node_15057616323319646991,R-04,Team: Populated
+html/team_roster_ar.html,Team Roster AR,ar,R-04 (S10),node_16455203278760262356,R-04,Team: Populated
+html/team_roster_en.html,Team Roster EN,en,R-04 (S10),node_14581974825779817078,R-04,Team: Populated
+html/team_saving_ar.html,Team Saving AR,ar,R-04 (S10),node_5387103014311917782,R-04,Team: Error
+html/team_saving_en.html,Team Saving EN,en,R-04 (S10),node_4771674863452775702,R-04,Team: Error
+html/ticket_access_ar.html,Ticket Access AR,ar,"R-09, R-10, R-16, R-17 (S02)",node_6063836850955478896,R-09|R-10|R-16|R-17,Leave confirmation: Permission-denied|Live Ticket: Permission-denied
+html/ticket_access_en.html,Ticket Access EN,en,"R-09, R-10, R-16, R-17 (S02)",node_3212465095204113840,R-09|R-10|R-16|R-17,Leave confirmation: Permission-denied|Live Ticket: Permission-denied
+html/ticket_loading_ar.html,Ticket Loading AR,ar,"R-09, R-16, R-17 (S02)",node_6336530609842548483,R-09|R-16|R-17,Live Ticket: Loading
+html/ticket_loading_en.html,Ticket Loading EN,en,"R-09, R-16, R-17 (S02)",node_1722255548528111555,R-09|R-16|R-17,Live Ticket: Loading
+html/ticket_unavailable_ar.html,Ticket Unavailable AR,ar,R-09 (S02),node_2591098925551372432,R-09,Live Ticket: Empty
+html/ticket_unavailable_en.html,Ticket Unavailable EN,en,R-09 (S02),node_3402846700677997559,R-09,Live Ticket: Empty
+html/venue_canceled_ar.html,Venue Canceled AR,ar,R-02 (S17),node_14883889602569098116,R-02,Delete Organization: Populated
+html/venue_canceled_en.html,Venue Canceled EN,en,R-02 (S17),node_8986413526686414251,R-02,Delete Organization: Populated
+html/venue_login_ar.html,Venue Login AR,ar,R-02 (S17),node_11571936902426608575,R-02,Delete Organization: Error
+html/venue_login_en.html,Venue Login EN,en,R-02 (S17),node_15344639090987397352,R-02,Delete Organization: Error
+html/venue_pending_ar.html,Venue Pending AR,ar,R-02 (S17),node_10720605377168284303,R-02,Delete Organization: Loading
+html/venue_pending_en.html,Venue Pending EN,en,R-02 (S17),node_2692972120906434280,R-02,Delete Organization: Loading
+html/venue_receipt_ar.html,Venue Receipt AR,ar,R-02 (S17),node_421501927209919834,R-02,Delete Organization: Empty
+html/venue_receipt_en.html,Venue Receipt EN,en,R-02 (S17),node_16157003782467228878,R-02,Delete Organization: Empty
+html/venue_reopened_ar.html,Venue Reopened AR,ar,R-02 (S17),node_7639467645493381673,R-02,Delete Organization: Error
+html/venue_reopened_en.html,Venue Reopened EN,en,R-02 (S17),node_8088911630220633132,R-02,Delete Organization: Error
+html/venue_category_ar.html,Venue Category AR,ar,R-03 (S09),node_5509472620585965168,R-03,Organization profile: Populated
+html/venue_category_en.html,Venue Category EN,en,R-03 (S09),node_12452799973964877801,R-03,Organization profile: Populated
+html/venue_checking_ar.html,Venue Checking AR,ar,R-02 (S17),node_13753332536694026458,R-02,Delete Organization: Loading
+html/venue_checking_en.html,Venue Checking EN,en,R-02 (S17),node_588720247862592690,R-02,Delete Organization: Loading
+html/venue_denied_ar.html,Venue Denied AR,ar,R-02 (S17),node_12970281951844096681,R-02,Delete Organization: Permission-denied
+html/venue_denied_en.html,Venue Denied EN,en,R-02 (S17),node_12564642461740839345,R-02,Delete Organization: Permission-denied
+html/venue_draining_ar.html,Venue Draining AR,ar,R-02 (S17),node_4905465046461865271,R-02,Delete Organization: Edge cases
+html/venue_draining_en.html,Venue Draining EN,en,R-02 (S17),node_12850724446344052275,R-02,Delete Organization: Edge cases
+html/venue_edit_ar.html,Venue Edit AR,ar,R-03 (S09),node_6257305975364043106,R-03,Organization profile: Populated
+html/venue_edit_en.html,Venue Edit EN,en,R-03 (S09),node_6902879452128047162,R-03,Organization profile: Populated
+html/venue_empty_ar.html,Venue Empty AR,ar,R-03 (S09),node_15231677462986052920,R-03,Organization profile: Empty
+html/venue_empty_en.html,Venue Empty EN,en,R-03 (S09),node_5062875600817994191,R-03,Organization profile: Empty
+html/venue_invalid_ar.html,Venue Invalid AR,ar,R-03 (S09),node_9997081027773686097,R-03,Organization profile: Error
+html/venue_invalid_en.html,Venue Invalid EN,en,R-03 (S09),node_8544507392897895028,R-03,Organization profile: Error
+html/venue_member_ar.html,Venue Member AR,ar,R-03 (S09),node_7241230407440790847,R-03,Organization profile: Permission-denied
+html/venue_member_en.html,Venue Member EN,en,R-03 (S09),node_5435219659651072359,R-03,Organization profile: Permission-denied
+html/venue_ready_ar.html,Venue Ready AR,ar,R-03 (S09),node_16734834906439067427,R-03,Organization profile: Populated
+html/venue_ready_en.html,Venue Ready EN,en,R-03 (S09),node_3051367602551469861,R-03,Organization profile: Populated
+html/venue_restricted_ar.html,Venue Restricted AR,ar,R-03 (S09),node_17777842461533923406,R-03,Organization profile: Permission-denied
+html/venue_restricted_en.html,Venue Restricted EN,en,R-03 (S09),node_9648421085422782989,R-03,Organization profile: Permission-denied
+html/venue_saving_ar.html,Venue Saving AR,ar,R-03 (S09),node_9292734589337171334,R-03,Organization profile: Loading
+html/venue_saving_en.html,Venue Saving EN,en,R-03 (S09),node_7027456263935223454,R-03,Organization profile: Loading
+html/venue_summary_ar.html,Venue Summary AR,ar,R-03 (S09),node_15960234201514176808,R-03,Organization profile: Populated
+html/venue_summary_en.html,Venue Summary EN,en,R-03 (S09),node_7758703045641796734,R-03,Organization profile: Populated
+html/venue_uncertain_ar.html,Venue Uncertain AR,ar,R-03 (S09),node_4011975953676874776,R-03,Organization profile: Edge cases
+html/venue_uncertain_en.html,Venue Uncertain EN,en,R-03 (S09),node_7805955932924036209,R-03,Organization profile: Edge cases
+html/verify_provider_ar.html,Verify Provider AR,ar,R-01 (S04),node_1925132126387408388,R-01,Sign-in and registration: Populated
+html/verify_provider_en.html,Verify Provider EN,en,R-01 (S04),node_12645526604321393738,R-01,Sign-in and registration: Populated
+html/visit_checking_ar.html,Visit Checking AR,ar,R-18 (S16),node_7720987656955323054,R-18,Customer Home and Live Ticket: Loading
+html/visit_checking_en.html,Visit Checking EN,en,R-18 (S16),node_18339747732780687486,R-18,Customer Home and Live Ticket: Loading
+html/visit_expired_ar.html,Visit Expired AR,ar,R-18 (S16),node_2662608596517979491,R-18,Customer Home and Live Ticket: Permission-denied
+html/visit_expired_en.html,Visit Expired EN,en,R-18 (S16),node_2313716916382851667,R-18,Customer Home and Live Ticket: Permission-denied
+html/visit_failed_ar.html,Visit Failed AR,ar,R-18 (S16),node_9116161941854866305,R-18,Customer Home and Live Ticket: Error
+html/visit_failed_en.html,Visit Failed EN,en,R-18 (S16),node_16506173307544874122,R-18,Customer Home and Live Ticket: Error
+html/visit_offline_ar.html,Visit Offline AR,ar,R-18 (S16),node_7245485789974131374,R-18,Customer Home and Live Ticket: Empty
+html/visit_offline_en.html,Visit Offline EN,en,R-18 (S16),node_11110418348410677407,R-18,Customer Home and Live Ticket: Empty
+html/visit_saved_ar.html,Visit Saved AR,ar,R-18 (S16),node_16978865252380180800,R-18,Customer Home and Live Ticket: Populated
+html/visit_saved_en.html,Visit Saved EN,en,R-18 (S16),node_13377144340791601424,R-18,Customer Home and Live Ticket: Populated
+html/walk_in_access_ar.html,Walk-in Access AR,ar,R-11 (S13),node_10643126576235623239,R-11,Add Walk-in: Permission-denied
+html/walk_in_access_en.html,Walk-in Access EN,en,R-11 (S13),node_4256695813631521142,R-11,Add Walk-in: Permission-denied
+html/walk_in_added_ar.html,Walk-in Added AR,ar,R-11 (S13),node_178332962001149909,R-11,Add Walk-in: Populated
+html/walk_in_added_en.html,Walk-in Added EN,en,R-11 (S13),node_16880812757884346169,R-11,Add Walk-in: Populated
+html/walk_in_empty_ar.html,Walk-in Empty AR,ar,R-11 (S13),node_8371470920508277847,R-11,Add Walk-in: Empty
+html/walk_in_empty_en.html,Walk-in Empty EN,en,R-11 (S13),node_16086222311746885606,R-11,Add Walk-in: Empty
+html/walk_in_full_ar.html,Walk-in Full AR,ar,R-11 (S13),node_14868789172410524059,R-11,Add Walk-in: Error
+html/walk_in_full_en.html,Walk-in Full EN,en,R-11 (S13),node_9728103677791427233,R-11,Add Walk-in: Error
+html/walk_in_issuing_ar.html,Walk-in Issuing AR,ar,R-11 (S13),node_9545146226057743008,R-11,Add Walk-in: Loading
+html/walk_in_issuing_en.html,Walk-in Issuing EN,en,R-11 (S13),node_17535627111811309744,R-11,Add Walk-in: Loading
+html/walk_in_long_ar.html,Walk-in Long AR,ar,R-11 (S13),node_12286653757945833142,R-11,Add Walk-in: Edge cases
+html/walk_in_long_en.html,Walk-in Long EN,en,R-11 (S13),node_2334500739940889026,R-11,Add Walk-in: Edge cases
+html/walk_in_uncertain_ar.html,Walk-in Uncertain AR,ar,R-11 (S13),node_6506621526969165065,R-11,Add Walk-in: Error
+html/walk_in_uncertain_en.html,Walk-in Uncertain EN,en,R-11 (S13),node_6995066478554345807,R-11,Add Walk-in: Error
+html/welcome_ar.html,Welcome AR,ar,"R-01, R-22 (S04)",node_14813883690817153462,R-01|R-22,Settings: Permission-denied|Welcome: Edge cases|Welcome: Empty|Welcome: Permission-denied|Welcome: Populated
+html/welcome_en.html,Welcome EN,en,"R-01, R-22 (S04)",node_12188314714644620696,R-01|R-22,Settings: Permission-denied|Welcome: Edge cases|Welcome: Empty|Welcome: Permission-denied|Welcome: Populated

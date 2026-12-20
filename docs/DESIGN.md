@@ -237,6 +237,7 @@ Decided on 2026-12-20:
 ## 14. Using Stitch screens during implementation
 
 - Find a screen's IDs in [`coverage.csv`](prd-to-ux/2026-12-18-dawr/stitch/coverage.csv) by requirement (R-xx), state and locale.
-- Each screen's HTML costs about 5k tokens. Fetch only the screens your ticket needs, or read a local export.
+- The full export is committed under [`stitch/html/`](prd-to-ux/2026-12-18-dawr/stitch/html/), one `<screen>_<en|ar|bi>.html` file per screen. [`html-index.csv`](prd-to-ux/2026-12-18-dawr/stitch/html-index.csv) maps each file to its Stitch node ID, R-IDs and coverage screen and state. The 12 `DS / S18` rows are dark, focus and large-text references with no coverage row.
+- Each screen's HTML costs about 5k tokens. Read only the files your ticket needs. Open one in a browser to see it rendered. The page loads Tailwind from a CDN, so it needs a network connection.
 - Treat the HTML as a visual reference. Build from the tokens and primitives here, never from its Tailwind classes or pixel offsets.
 - Verify every screen in Arabic RTL, English LTR and large text (TR-18, TR-19).

@@ -1,0 +1,187 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="overflow-x-hidden"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Large Visit AR</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'coral': '#FF385C',
+        'on-coral': '#121212',
+        'coral-pressed': '#E31C5F',
+        'on-coral-pressed': '#FFFFFF',
+        'pass-surface': '#181818',
+        'on-pass-surface': '#FFFFFF',
+        'pass-muted': '#BDBDBD',
+        'pass-divider': '#3A3A3A',
+        'mint': '#E8F7EF',
+        'on-mint': '#116747',
+        'cream': '#FFF4DB',
+        'on-cream': '#854600',
+        'star-gold': '#C27803',
+        'destructive': '#AC2334',
+        'on-destructive': '#FFFFFF',
+        'divider': '#DDDDDD',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#222222',
+        'light-on-surface-muted': '#606060',
+        'light-surface-group': '#F7F7F7',
+        'light-primary': '#FF385C',
+        'light-on-primary': '#121212',
+        'dark-surface': '#121212',
+        'dark-on-surface': '#F5F5F5',
+        'dark-on-surface-muted': '#B3B3B3',
+        'dark-surface-group': '#222222',
+        'dark-primary': '#FF385C',
+        'dark-on-primary': '#121212',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'pass': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'page-margin': '20px',
+        'lg': '24px',
+        'xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Alexandria"', 'sans-serif'],
+        'title': ['"Alexandria"', 'sans-serif'],
+        'label': ['"Alexandria"', 'sans-serif'],
+        'body': ['"Alexandria"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-ticket': ['76px', { lineHeight: '80px', letterSpacing: '-1.5px', fontWeight: '800' }],
+        'display-ticket-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'headline-lg': ['24px', { lineHeight: '32px', fontWeight: '700' }],
+        'ar-headline-lg': ['24px', { lineHeight: '36px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '26px', fontWeight: '700' }],
+        'ar-title-md': ['18px', { lineHeight: '28px', fontWeight: '700' }],
+        'label-lg': ['16px', { lineHeight: '23px', fontWeight: '600' }],
+        'ar-label-lg': ['16px', { lineHeight: '26px', fontWeight: '600' }],
+        'body-md': ['16px', { lineHeight: '23px', fontWeight: '400' }],
+        'ar-body-md': ['16px', { lineHeight: '26px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'ar-body-sm': ['14px', { lineHeight: '22px', fontWeight: '400' }],
+        'label-sm': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+        'ar-label-sm': ['13px', { lineHeight: '21px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased overflow-x-hidden">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col justify-between px-page-margin pt-md pb-xl gap-md" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Header: Back Right (Mirrored) + Settings Shortcut Left -->
+    <header class="flex items-center justify-between min-h-[48px]">
+      <button type="button" aria-label="رجوع" class="w-[44px] h-[44px] -mr-sm flex items-center justify-center rounded-full text-light-on-surface hover:bg-light-surface-group focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-on-surface">
+        <span class="material-symbols-outlined text-[24px]" aria-hidden="true">arrow_forward</span>
+      </button>
+
+      <button type="button" aria-label="الإعدادات" class="w-[44px] h-[44px] -ml-sm flex items-center justify-center rounded-full text-light-on-surface hover:bg-light-surface-group focus-visible:outline focus-visible:outline-2 focus-visible:outline-light-on-surface">
+        <span class="material-symbols-outlined text-[24px]" aria-hidden="true">settings</span>
+      </button>
+    </header>
+
+    <!-- Main Content: 32px Heading + Charcoal Paper Pass with 24px Body -->
+    <main class="flex-1 flex flex-col justify-center gap-md">
+      <h1 data-design-text-token="display-ticket-mobile" class="font-body text-display-ticket-mobile text-light-on-surface text-balance">
+        زيارة حالية
+      </h1>
+
+      <article class="relative w-full rounded-pass bg-pass-surface text-on-pass-surface overflow-hidden">
+        <!-- Upper Pass: Native-Direction Mixed Names + Coral B-027 -->
+        <div class="px-lg pt-lg pb-md flex flex-col gap-sm">
+          <p data-design-text-token="ar-headline-lg" dir="rtl" class="font-body text-ar-headline-lg text-pass-muted text-right">
+            مركز خدمات الطلاب بجامعة الإسكندرية
+          </p>
+          <h2 data-design-text-token="headline-lg" dir="ltr" class="font-display text-headline-lg text-on-pass-surface text-left">
+            Graduate Document Collection
+          </h2>
+          <div class="pt-xs flex justify-start">
+            <span data-design-text-token="display-ticket-mobile" dir="ltr" class="inline-block whitespace-nowrap font-display text-display-ticket-mobile text-coral tabular-nums">B-027</span>
+          </div>
+        </div>
+
+        <!-- Perforation & Side Cutouts -->
+        <div class="relative flex items-center h-[24px]">
+          <span class="absolute left-0 -translate-x-1/2 w-[24px] h-[24px] rounded-full bg-light-surface" aria-hidden="true"></span>
+          <div class="w-full mx-lg border-t-2 border-dashed border-pass-divider"></div>
+          <span class="absolute right-0 translate-x-1/2 w-[24px] h-[24px] rounded-full bg-light-surface" aria-hidden="true"></span>
+        </div>
+
+        <!-- Lower Pass: 24px Status, Two Ahead, Queue Code K7M4Q9 -->
+        <div class="px-lg pt-md pb-lg flex flex-col gap-sm">
+          <div class="flex items-center gap-sm text-on-pass-surface">
+            <span class="material-symbols-outlined text-[24px] text-coral shrink-0" aria-hidden="true">hourglass_top</span>
+            <span data-design-text-token="ar-headline-lg" class="font-body text-ar-headline-lg">في الانتظار</span>
+          </div>
+
+          <div class="flex items-center gap-sm text-on-pass-surface">
+            <span class="material-symbols-outlined text-[24px] text-pass-muted shrink-0" aria-hidden="true">group</span>
+            <span data-design-text-token="ar-headline-lg" class="font-body text-ar-headline-lg tabular-nums">أمامك اثنان</span>
+          </div>
+
+          <div class="flex flex-wrap items-baseline justify-between gap-sm pt-xs border-t border-pass-divider">
+            <span data-design-text-token="ar-headline-lg" class="font-body text-ar-headline-lg text-pass-muted">رمز الدور</span>
+            <span data-design-text-token="headline-lg" dir="ltr" class="inline-block whitespace-nowrap font-display text-headline-lg text-on-pass-surface tabular-nums">K7M4Q9</span>
+          </div>
+        </div>
+      </article>
+    </main>
+
+    <!-- Primary CTA Above Gesture Area -->
+    <footer class="pt-xs">
+      <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full min-h-[56px] px-lg py-md rounded-lg bg-coral text-on-coral hover:bg-coral-pressed hover:text-on-coral-pressed transition-colors duration-state-change ease-state-change inline-flex items-center justify-center focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-light-on-surface">
+        <span data-design-text-token="ar-headline-lg" class="font-body text-ar-headline-lg">عرض التذكرة</span>
+      </button>
+    </footer>
+
+  </div>
+
+
+</body></html>

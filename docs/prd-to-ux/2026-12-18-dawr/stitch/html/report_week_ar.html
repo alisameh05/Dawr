@@ -1,0 +1,358 @@
+<!DOCTYPE html><html lang="ar" dir="rtl" class="overflow-x-hidden"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Report Week AR</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'coral': '#FF385C',
+        'on-coral': '#121212',
+        'coral-pressed': '#E31C5F',
+        'on-coral-pressed': '#FFFFFF',
+        'pass-surface': '#181818',
+        'on-pass-surface': '#FFFFFF',
+        'pass-muted': '#BDBDBD',
+        'pass-divider': '#3A3A3A',
+        'mint': '#E8F7EF',
+        'on-mint': '#116747',
+        'cream': '#FFF4DB',
+        'on-cream': '#854600',
+        'star-gold': '#C27803',
+        'destructive': '#AC2334',
+        'on-destructive': '#FFFFFF',
+        'divider': '#DDDDDD',
+        'light-surface': '#FFFFFF',
+        'light-on-surface': '#222222',
+        'light-on-surface-muted': '#606060',
+        'light-surface-group': '#F7F7F7',
+        'light-primary': '#FF385C',
+        'light-on-primary': '#121212',
+        'dark-surface': '#121212',
+        'dark-on-surface': '#F5F5F5',
+        'dark-on-surface-muted': '#B3B3B3',
+        'dark-surface-group': '#222222',
+        'dark-primary': '#FF385C',
+        'dark-on-primary': '#121212',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'pass': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'xs': '4px',
+        'sm': '8px',
+        'md': '16px',
+        'page-margin': '20px',
+        'lg': '24px',
+        'xl': '32px',
+      },
+      fontFamily: {
+        'display': ['"Plus Jakarta Sans"', 'sans-serif'],
+        'headline': ['"Alexandria"', 'sans-serif'],
+        'title': ['"Alexandria"', 'sans-serif'],
+        'label': ['"Alexandria"', 'sans-serif'],
+        'body': ['"Alexandria"', 'sans-serif'],
+      },
+      fontSize: {
+        'display-ticket': ['76px', { lineHeight: '80px', letterSpacing: '-1.5px', fontWeight: '800' }],
+        'display-ticket-mobile': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '800' }],
+        'headline-lg': ['24px', { lineHeight: '32px', fontWeight: '700' }],
+        'ar-headline-lg': ['24px', { lineHeight: '36px', fontWeight: '700' }],
+        'title-md': ['18px', { lineHeight: '26px', fontWeight: '700' }],
+        'ar-title-md': ['18px', { lineHeight: '28px', fontWeight: '700' }],
+        'label-lg': ['16px', { lineHeight: '23px', fontWeight: '600' }],
+        'ar-label-lg': ['16px', { lineHeight: '26px', fontWeight: '600' }],
+        'body-md': ['16px', { lineHeight: '23px', fontWeight: '400' }],
+        'ar-body-md': ['16px', { lineHeight: '26px', fontWeight: '400' }],
+        'body-sm': ['14px', { lineHeight: '20px', fontWeight: '400' }],
+        'ar-body-sm': ['14px', { lineHeight: '22px', fontWeight: '400' }],
+        'label-sm': ['13px', { lineHeight: '18px', fontWeight: '600' }],
+        'ar-label-sm': ['13px', { lineHeight: '21px', fontWeight: '600' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '240ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Alexandria:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased overflow-x-hidden">
+  <div class="min-h-[884px] w-full max-w-[390px] mx-auto bg-light-surface flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+
+    <!-- Top Header (RTL) -->
+    <header class="flex items-center justify-between gap-sm px-page-margin pt-md pb-sm min-h-[56px]">
+      <div class="flex items-center gap-sm min-w-0">
+        <svg width="36" height="24" viewBox="0 0 36 24" fill="none" xmlns="http://www.w3.org/2000/svg" dir="ltr" role="img" aria-label="شعار دور" class="shrink-0">
+          <path d="M4 0H32C34.2091 0 36 1.79086 36 4V8.5C34.067 8.5 32.5 10.067 32.5 12C32.5 13.933 34.067 15.5 36 15.5V20C36 22.2091 34.2091 24 32 24H4C1.79086 24 0 22.2091 0 20V15.5C1.933 15.5 3.5 13.933 3.5 12C3.5 10.067 1.933 8.5 0 8.5V4C0 1.79086 1.79086 0 4 0Z" fill="#FF385C"></path>
+          <text x="18" y="16.5" text-anchor="middle" fill="#121212" font-family="Alexandria, sans-serif" font-size="14" font-weight="700">د</text>
+        </svg>
+        <div class="min-w-0">
+          <h1 data-design-text-token="ar-title-md" class="font-body text-ar-title-md text-light-on-surface truncate">
+            عيادة النيل
+          </h1>
+          <span class="inline-flex items-center px-xs py-1 rounded-full bg-light-surface-group border border-divider font-body text-ar-label-sm text-light-on-surface">
+            مسؤول
+          </span>
+        </div>
+      </div>
+
+      <button data-component-id="button-icon" data-component-type="button" data-component-variant="icon" type="button" aria-label="الإعدادات" class="w-[48px] h-[48px] -me-sm rounded-full inline-flex items-center justify-center text-light-on-surface hover:bg-light-surface-group shrink-0">
+        <span class="material-symbols-outlined text-[24px]" aria-hidden="true">settings</span>
+      </button>
+    </header>
+
+    <!-- Sticky Analytics Filter Bar -->
+    <div class="sticky top-0 z-10 bg-light-surface border-b border-divider px-page-margin py-sm flex flex-col gap-xs">
+      <div class="flex items-center justify-between gap-sm">
+        <span class="font-body text-ar-label-lg font-bold text-light-on-surface">التحليلات</span>
+        <button type="button" class="min-h-[36px] px-sm rounded-full border border-divider bg-light-surface hover:bg-light-surface-group font-body text-ar-label-sm text-light-on-surface inline-flex items-center gap-1">
+          <span>كل الأدوار</span>
+          <span class="material-symbols-outlined text-[18px] text-light-on-surface-muted" aria-hidden="true">expand_more</span>
+        </button>
+      </div>
+
+      <div role="tablist" aria-label="الفترة الزمنية" class="grid grid-cols-3 gap-1 p-1 rounded-full bg-light-surface-group border border-divider">
+        <button type="button" role="tab" aria-selected="false" class="min-h-[32px] px-xs rounded-full font-body text-ar-label-sm text-light-on-surface-muted hover:text-light-on-surface">
+          اليوم
+        </button>
+        <button type="button" role="tab" aria-selected="true" class="min-h-[32px] px-xs rounded-full bg-light-on-surface text-light-surface font-body text-ar-label-sm font-bold shadow-sm">
+          <span>آخر <span dir="ltr" class="font-display tabular-nums">7</span> أيام</span>
+        </button>
+        <button type="button" role="tab" aria-selected="false" class="min-h-[32px] px-xs rounded-full font-body text-ar-label-sm text-light-on-surface-muted hover:text-light-on-surface">
+          <span>آخر <span dir="ltr" class="font-display tabular-nums">30</span> يوم</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Content -->
+    <main class="flex-1 flex flex-col px-page-margin py-sm gap-sm">
+
+      <!-- Charcoal Hero Summary Card -->
+      <section aria-label="ملخص الأسبوع" class="rounded-2xl bg-pass-surface text-on-pass-surface p-md flex flex-col gap-sm">
+        <div class="flex items-start justify-between gap-sm">
+          <div>
+            <div class="flex items-center gap-xs">
+              <span class="font-display text-display-ticket-mobile font-extrabold leading-none tabular-nums" dir="ltr">126</span>
+              <span class="font-body text-ar-title-md font-bold text-on-pass-surface">تمت خدمتهم</span>
+            </div>
+            <p class="font-body text-ar-body-sm text-on-pass-surface/75 mt-1">
+              <span dir="ltr" class="font-display tabular-nums">120</span> مكتملة + <span dir="ltr" class="font-display tabular-nums">6</span> إغلاق تلقائي
+            </p>
+          </div>
+          <button type="button" class="min-h-[32px] px-xs rounded-full border border-white/20 text-on-pass-surface hover:bg-white/10 font-body text-ar-label-sm inline-flex items-center gap-1 shrink-0">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">info</span>
+            <span>كيف تُحسب؟</span>
+          </button>
+        </div>
+
+        <div class="grid grid-cols-3 gap-xs pt-sm border-t border-white/15">
+          <div class="flex flex-col">
+            <span class="font-body text-ar-label-sm text-on-pass-surface/75">متوسط الانتظار</span>
+            <span class="font-body text-ar-label-lg font-bold text-on-pass-surface"><span dir="ltr" class="font-display tabular-nums">8</span> دقائق</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-body text-ar-label-sm text-on-pass-surface/75">متوسط الخدمة</span>
+            <span class="font-body text-ar-label-lg font-bold text-on-pass-surface"><span dir="ltr" class="font-display tabular-nums">4</span> دقائق</span>
+          </div>
+          <div class="flex flex-col">
+            <span class="font-body text-ar-label-sm text-on-pass-surface/75">نسبة الإتمام</span>
+            <span class="font-display text-ar-label-lg font-bold text-on-pass-surface tabular-nums" dir="ltr">96%</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-xs pt-xs border-t border-white/15">
+          <div class="flex items-center justify-between bg-white/10 rounded-lg px-sm py-xs">
+            <span class="font-body text-ar-label-sm text-on-pass-surface/75">فاتهم الدور</span>
+            <span class="font-display text-ar-label-sm font-bold text-on-pass-surface tabular-nums" dir="ltr">3 (2.4%)</span>
+          </div>
+          <div class="flex items-center justify-between bg-white/10 rounded-lg px-sm py-xs">
+            <span class="font-body text-ar-label-sm text-on-pass-surface/75">ملغاة</span>
+            <span class="font-display text-ar-label-sm font-bold text-on-pass-surface tabular-nums" dir="ltr">2</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Service Start Hours Chart -->
+      <section aria-label="بداية الخدمة حسب الساعة" class="rounded-2xl border border-divider bg-light-surface p-md flex flex-col gap-sm">
+        <div class="flex items-center justify-between gap-sm">
+          <div>
+            <h2 class="font-body text-ar-label-lg font-bold text-light-on-surface">بداية الخدمة (القاهرة)</h2>
+          </div>
+          <button type="button" class="font-body text-ar-label-sm font-semibold text-light-on-surface underline decoration-coral decoration-2 underline-offset-4 hover:text-light-on-surface-muted shrink-0">
+            <span>كل الـ <span dir="ltr" class="font-display tabular-nums">24</span> ساعة</span>
+          </button>
+        </div>
+
+        <!-- Focused Hour Callout -->
+        <div class="flex items-center justify-between rounded-xl bg-light-surface-group border border-divider px-sm py-xs">
+          <div class="flex items-center gap-xs">
+            <span class="w-2 h-2 rounded-full bg-coral shrink-0" aria-hidden="true"></span>
+            <span class="font-body text-ar-label-sm font-bold text-light-on-surface">
+              <span dir="ltr" class="font-display tabular-nums">10:00</span> · <span dir="ltr" class="font-display tabular-nums">24</span> تمت خدمتهم
+            </span>
+          </div>
+          <span class="font-body text-ar-label-sm text-light-on-surface-muted">ساعة الذروة</span>
+        </div>
+
+        <!-- Bars 08–17: 6, 12, 24, 18, 16, 14, 12, 10, 8, 6 -->
+        <div class="grid grid-cols-10 gap-1 items-end pt-xs" dir="ltr">
+          <div class="flex flex-col items-center gap-1">
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">6</span>
+            <div class="w-full h-[88px] flex items-end">
+              <div class="w-full h-6 rounded-t bg-divider"></div>
+            </div>
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">08</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-1">
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">12</span>
+            <div class="w-full h-[88px] flex items-end">
+              <div class="w-full h-[44px] rounded-t bg-divider"></div>
+            </div>
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">09</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-1">
+            <span class="font-display text-label-sm font-bold text-light-on-surface tabular-nums">24</span>
+            <div class="w-full h-[88px] flex items-end">
+              <div class="w-full h-[88px] rounded-t bg-coral"></div>
+            </div>
+            <span class="font-display text-label-sm font-bold text-light-on-surface tabular-nums">10</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-1">
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">18</span>
+            <div class="w-full h-[88px] flex items-end">
+              <div class="w-full h-16 rounded-t bg-divider"></div>
+            </div>
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">11</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-1">
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">16</span>
+            <div class="w-full h-[88px] flex items-end">
+              <div class="w-full h-14 rounded-t bg-divider"></div>
+            </div>
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">12</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-1">
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">14</span>
+            <div class="w-full h-[88px] flex items-end">
+              <div class="w-full h-[52px] rounded-t bg-divider"></div>
+            </div>
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">13</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-1">
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">12</span>
+            <div class="w-full h-[88px] flex items-end">
+              <div class="w-full h-[44px] rounded-t bg-divider"></div>
+            </div>
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">14</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-1">
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">10</span>
+            <div class="w-full h-[88px] flex items-end">
+              <div class="w-full h-[36px] rounded-t bg-divider"></div>
+            </div>
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">15</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-1">
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">8</span>
+            <div class="w-full h-[88px] flex items-end">
+              <div class="w-full h-[28px] rounded-t bg-divider"></div>
+            </div>
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">16</span>
+          </div>
+
+          <div class="flex flex-col items-center gap-1">
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">6</span>
+            <div class="w-full h-[88px] flex items-end">
+              <div class="w-full h-6 rounded-t bg-divider"></div>
+            </div>
+            <span class="font-display text-label-sm text-light-on-surface-muted tabular-nums">17</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Compare Queues Link -->
+      <button type="button" class="w-full min-h-[52px] px-md rounded-2xl border border-divider bg-light-surface hover:bg-light-surface-group flex items-center justify-between gap-sm transition-colors">
+        <div class="flex items-center gap-sm">
+          <span class="material-symbols-outlined text-[20px] text-light-on-surface" aria-hidden="true">table_chart</span>
+          <span class="font-body text-ar-label-lg font-bold text-light-on-surface">مقارنة الأدوار</span>
+        </div>
+        <span class="material-symbols-outlined text-[22px] text-light-on-surface-muted" aria-hidden="true">chevron_left</span>
+      </button>
+
+    </main>
+
+    <!-- Admin Bottom Navigation -->
+    <nav aria-label="تنقل المسؤول" class="border-t border-divider bg-light-surface px-xs pb-xs">
+      <div class="grid grid-cols-4">
+        <button type="button" class="min-h-[56px] flex flex-col items-center justify-center gap-1 text-light-on-surface-muted hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">home</span>
+          <span class="font-body text-ar-label-sm">الرئيسية</span>
+        </button>
+
+        <button type="button" class="min-h-[56px] flex flex-col items-center justify-center gap-1 text-light-on-surface-muted hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">group</span>
+          <span class="font-body text-ar-label-sm">الفريق</span>
+        </button>
+
+        <button type="button" aria-current="page" class="relative min-h-[56px] flex flex-col items-center justify-center gap-1 text-light-on-surface">
+          <span class="absolute top-0 inset-x-4 h-1 rounded-full bg-coral" aria-hidden="true"></span>
+          <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">bar_chart</span>
+          <span class="font-body text-ar-label-sm font-bold text-light-on-surface">التحليلات</span>
+        </button>
+
+        <button type="button" class="min-h-[56px] flex flex-col items-center justify-center gap-1 text-light-on-surface-muted hover:text-light-on-surface">
+          <span class="material-symbols-outlined text-[22px]" aria-hidden="true">reviews</span>
+          <span class="font-body text-ar-label-sm">التقييمات</span>
+        </button>
+      </div>
+    </nav>
+
+  </div>
+
+
+</body></html>
