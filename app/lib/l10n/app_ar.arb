@@ -56,5 +56,22 @@
   "errorServingTicketActive": "أكمل خدمة التذكرة الحالية قبل إغلاق الطابور وإلغاء التذاكر المنتظرة.",
   "errorQueueEmpty": "لا توجد تذاكر منتظرة للنداء عليها.",
   "errorActiveSlotOccupied": "تعامل مع التذكرة الحالية قبل النداء على تذكرة أخرى.",
-  "errorRecallSessionClosed": "لم يعد بإمكانك إعادة النداء على هذه التذكرة في الجلسة الحالية."
+  "errorRecallSessionClosed": "لم يعد بإمكانك إعادة النداء على هذه التذكرة في الجلسة الحالية.",
+  "startupMaintenanceBadge": "صيانة",
+  "startupMaintenanceTitle": "التطبيق تحت الصيانة",
+  "startupQueueSafeNote": "مكانك في أي طابور نشط محفوظ.",
+  "startupCheckAgain": "إعادة التحقق",
+  "startupChecking": "جارٍ التحقق…",
+  "startupStillMaintenance": "لا يزال التطبيق تحت الصيانة. تم التحقق الآن.",
+  "startupUpdateBadge": "تحديث مطلوب",
+  "startupUpdateTitle": "مطلوب تحديث التطبيق",
+  "startupUpdateBody": "هذا الإصدار من دور لم يعد مدعومًا. يرجى التحديث لمتابعة الاستخدام.",
+  "startupInstalledBuild": "الإصدار المثبّت",
+  "startupMinimumBuild": "الحد الأدنى المطلوب",
+  "startupOfficialDownloadLabel": "رابط التحميل الرسمي",
+  "startupOpensInBrowserNote": "يُفتح في المتصفح لتحميل أحدث إصدار.",
+  "startupUpdateButton": "تحديث التطبيق",
+  "startupUpdateStillRequired": "لا يزال هذا الإصدار قديمًا (الحد الأدنى المطلوب {minBuild}). تم التحقق الآن.",
+  "startupUpdateLinkUnavailable": "رابط التحميل غير متاح حاليًا. أعد التحقق بعد قليل.",
+  "startupUpdateLinkOpenFailed": "تعذّر فتح رابط التحميل. افتحه في المتصفح ثم حاول مرة أخرى."
 }

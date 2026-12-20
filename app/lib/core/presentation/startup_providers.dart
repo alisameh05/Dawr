@@ -1,0 +1,21 @@
+import 'package:dawr/core/data/fake_startup_config_repository.dart';
+import 'package:dawr/core/domain/startup_config.dart';
+import 'package:dawr/core/domain/startup_config_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Replaceable API-31 startup config source; overridden with Firebase Remote
+/// Config in SPEC-4.1 and with scenario fakes in tests.
+final startupConfigRepositoryProvider = Provider<StartupConfigRepository>(
+  (ref) => FakeStartupConfigRepository(),
+);
+
+/// Resolves [StartupConfig] safely so a fetch failure never blocks launch.
+final startupConfigProvider = FutureProvider<StartupConfig>((ref) async {
+  try {
+    return await ref
+        .watch(startupConfigRepositoryProvider)
+        .fetchStartupConfig();
+  } catch (_) {
+    return StartupConfig.defaults;
+  }
+});

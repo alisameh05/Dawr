@@ -80,7 +80,7 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
               theme,
               Localizations.localeOf(context),
             ),
-            child: child!,
+            child: StartupGate(child: child!),
           ),
         );
       },

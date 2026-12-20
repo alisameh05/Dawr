@@ -76,6 +76,56 @@ void main() {
             matchesGoldenFile('$references/settings_$variant.png'),
           );
         });
+
+        testWidgets('Startup gates at $variant', (tester) async {
+          await pumpDawrApp(
+            tester,
+            locales: [Locale(language)],
+            brightness: brightness,
+            textScale: scale.toDouble(),
+            build: const BuildInformation(number: 1),
+            startupConfig: FakeStartupConfigRepository(
+              activated: const StartupConfig(
+                maintenanceEnabled: true,
+                maintenanceMessageAr:
+                    'التطبيق تحت الصيانة حالياً، سنعود قريباً.',
+                maintenanceMessageEn: 'DAWR is currently under maintenance. Please check back shortly.',
+                minSupportedBuildNumber: 4,
+                updateDownloadUrl:
+                    'https://github.com/alisameh05/Dawr/releases/latest',
+              ),
+            ),
+          );
+          expect(tester.takeException(), isNull);
+          await expectLater(
+            find.byType(Scaffold),
+            matchesGoldenFile('$references/maintenance_$variant.png'),
+          );
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await pumpDawrApp(
+            tester,
+            locales: [Locale(language)],
+            brightness: brightness,
+            textScale: scale.toDouble(),
+            build: const BuildInformation(number: 1),
+            startupConfig: FakeStartupConfigRepository(
+              activated: const StartupConfig(
+                maintenanceEnabled: false,
+                maintenanceMessageAr: 'صيانة',
+                maintenanceMessageEn: 'Maintenance',
+                minSupportedBuildNumber: 4,
+                updateDownloadUrl:
+                    'https://github.com/alisameh05/Dawr/releases/latest',
+              ),
+            ),
+          );
+          expect(tester.takeException(), isNull);
+          await expectLater(
+            find.byType(Scaffold),
+            matchesGoldenFile('$references/update_required_$variant.png'),
+          );
+        });
       }
     }
   }

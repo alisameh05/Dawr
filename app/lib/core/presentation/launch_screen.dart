@@ -3,11 +3,38 @@ import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+/// Shares a single M1 turn animation across the loading and allowed launch
+/// surfaces so clearing the startup gate never restarts the mark's motion.
+class LaunchMotionScope extends InheritedWidget {
+  const LaunchMotionScope({
+    required this.turns,
+    required super.child,
+    super.key,
+  });
+
+  final Animation<double> turns;
+
+  static Animation<double>? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<LaunchMotionScope>()?.turns;
+
+  @override
+  bool updateShouldNotify(LaunchMotionScope oldWidget) =>
+      turns != oldWidget.turns;
+}
+
 /// The first Flutter surface after the native launch screen.
 class LaunchScreen extends StatelessWidget {
-  const LaunchScreen({super.key, this.onOpenSettings});
+  const LaunchScreen({
+    super.key,
+    this.onOpenSettings,
+    this.reserveSettingsSpace = false,
+  });
 
   final VoidCallback? onOpenSettings;
+
+  /// Keeps the bottom slot height reserved while startup gates are still
+  /// resolving so the brand mark never shifts when Settings becomes reachable.
+  final bool reserveSettingsSpace;
 
   @override
   Widget build(BuildContext context) {
@@ -16,27 +43,37 @@ class LaunchScreen extends StatelessWidget {
         AppLocalizations.of(context) ??
         lookupAppLocalizations(const Locale('en'));
 
-    return Scaffold(
-      bottomNavigationBar: onOpenSettings == null
-          ? null
-          : SafeArea(
-              top: false,
-              child: Padding(
-                padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-                child: Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  heightFactor: 1,
-                  child: TextButton(
-                    onPressed: onOpenSettings,
-                    style: TextButton.styleFrom(
-                      foregroundColor: Theme.of(context).colorScheme.onSurface,
-                      textStyle: textTheme.labelLarge,
-                    ),
-                    child: Text(messages.settingsTitle),
-                  ),
-                ),
+    final bottomBar = switch ((onOpenSettings, reserveSettingsSpace)) {
+      (final VoidCallback open, _) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            heightFactor: 1,
+            child: TextButton(
+              onPressed: open,
+              style: TextButton.styleFrom(
+                foregroundColor: Theme.of(context).colorScheme.onSurface,
+                textStyle: textTheme.labelLarge,
               ),
+              child: Text(messages.settingsTitle),
             ),
+          ),
+        ),
+      ),
+      (null, true) => const SafeArea(
+        top: false,
+        child: Padding(
+          padding: EdgeInsets.all(PaperPassMetrics.pageMargin),
+          child: SizedBox(height: PaperPassMetrics.minimumTarget),
+        ),
+      ),
+      (null, false) => null,
+    };
+
+    return Scaffold(
+      bottomNavigationBar: bottomBar,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -99,7 +136,11 @@ class _LaunchMarkState extends State<_LaunchMark>
     // Paint the upright mark first and leave time for the turn to remain
     // visible while Android dismisses its native splash.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && _turn.isDismissed) _turn.forward();
+      if (mounted &&
+          LaunchMotionScope.maybeOf(context) == null &&
+          _turn.isDismissed) {
+        _turn.forward();
+      }
     });
   }
 
@@ -118,8 +159,15 @@ class _LaunchMarkState extends State<_LaunchMark>
   }
 
   @override
-  Widget build(BuildContext context) => RotationTransition(
-    turns: _turn.drive(CurveTween(curve: Curves.easeInOutCubic)),
-    child: DawrLogo(size: 64, semanticLabel: widget.label),
-  );
+  Widget build(BuildContext context) {
+    final logo = DawrLogo(size: 64, semanticLabel: widget.label);
+    final sharedTurns = LaunchMotionScope.maybeOf(context);
+    if (sharedTurns != null) {
+      return RotationTransition(turns: sharedTurns, child: logo);
+    }
+    return RotationTransition(
+      turns: _turn.drive(CurveTween(curve: Curves.easeInOutCubic)),
+      child: logo,
+    );
+  }
 }

@@ -15,3 +15,13 @@ final class BuildInformation {
 
   final int number;
 }
+
+/// Reads installed build metadata from the host platform.
+abstract interface class BuildInformationReader {
+  Future<BuildInformation> read();
+}
+
+/// Opens external HTTPS URLs outside the app.
+abstract interface class ExternalLinkLauncher {
+  Future<bool> openExternalHttps(Uri uri);
+}
