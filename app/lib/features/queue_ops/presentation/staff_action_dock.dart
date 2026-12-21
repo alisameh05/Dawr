@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/dawr_buttons.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
@@ -15,8 +17,9 @@ typedef DockAction = ({
   bool destructive,
 });
 
-/// The Staff action dock (DESIGN.md §9): the primary action stays fixed above
-/// the waiting rows; Mark Absent and Close Queue sit apart from it.
+/// The Staff action dock (DESIGN.md §9): the primary action stays fixed at the
+/// bottom of the desk while the waiting rows scroll and update above it.
+/// Mark Absent and Close Queue sit apart from it.
 ///
 /// Every control is disabled when [enabled] is false, which the desk derives
 /// from `queueOpsCanMutateProvider` (the offline seam).
@@ -129,20 +132,26 @@ class StaffActionDock extends StatelessWidget {
   }
 }
 
-const _walkInLabelLimit = 40;
-
-/// Collects an optional walk-in label; resolves to `null` when dismissed.
-Future<({String? label})?> showWalkInSheet(BuildContext context) =>
-    showModalBottomSheet<({String? label})>(
-      context: context,
-      isScrollControlled: true,
-      showDragHandle: true,
-      useSafeArea: true,
-      builder: (_) => const _WalkInSheet(),
-    );
+/// Collects an optional walk-in label and sends it through [submit].
+///
+/// [submit] resolves to `null` when the Walk-in was added, else the failure
+/// text. The sheet then stays open with that text so the same submission can
+/// be retried; it closes itself on success.
+Future<void> showWalkInSheet(
+  BuildContext context, {
+  required Future<String?> Function(String label) submit,
+}) => showModalBottomSheet<void>(
+  context: context,
+  isScrollControlled: true,
+  showDragHandle: true,
+  useSafeArea: true,
+  builder: (_) => _WalkInSheet(submit: submit),
+);
 
 class _WalkInSheet extends ConsumerStatefulWidget {
-  const _WalkInSheet();
+  const _WalkInSheet({required this.submit});
+
+  final Future<String?> Function(String label) submit;
 
   @override
   ConsumerState<_WalkInSheet> createState() => _WalkInSheetState();
@@ -150,11 +159,30 @@ class _WalkInSheet extends ConsumerStatefulWidget {
 
 class _WalkInSheetState extends ConsumerState<_WalkInSheet> {
   final _controller = TextEditingController();
+  bool _sending = false;
+  String? _error;
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
+  }
+
+  Future<void> _send() async {
+    setState(() {
+      _sending = true;
+      _error = null;
+    });
+    final error = await widget.submit(_controller.text);
+    if (!mounted) return;
+    if (error == null) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() {
+        _sending = false;
+        _error = error;
+      });
+    }
   }
 
   @override
@@ -183,22 +211,34 @@ class _WalkInSheetState extends ConsumerState<_WalkInSheet> {
           TextField(
             key: const Key('staff_walkin_label'),
             controller: _controller,
-            maxLength: _walkInLabelLimit,
+            maxLength: walkInLabelMaxLength,
             inputFormatters: [
-              LengthLimitingTextInputFormatter(_walkInLabelLimit),
+              LengthLimitingTextInputFormatter(walkInLabelMaxLength),
             ],
             textInputAction: TextInputAction.done,
             decoration: InputDecoration(
               labelText: messages.staffWalkInLabelField,
             ),
           ),
+          if (_error case final error?) ...[
+            Semantics(
+              role: SemanticsRole.alert,
+              container: true,
+              child: Text(
+                error,
+                key: const Key('staff_walkin_error'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+            const SizedBox(height: PaperPassMetrics.sm),
+          ],
           const SizedBox(height: PaperPassMetrics.md),
           DawrPrimaryButton(
             key: const Key('staff_walkin_submit'),
             label: messages.staffWalkInSubmit,
-            onPressed: enabled
-                ? () => Navigator.of(context).pop((label: _controller.text))
-                : null,
+            onPressed: enabled && !_sending ? _send : null,
           ),
           const SizedBox(height: PaperPassMetrics.sm),
           DawrSecondaryButton(
@@ -291,18 +331,21 @@ class _ConfirmSheet extends ConsumerWidget {
 Future<QueueTransitionAction?> showCloseQueueSheet(
   BuildContext context, {
   required bool servingTicket,
+  required bool draining,
 }) => showModalBottomSheet<QueueTransitionAction>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
   useSafeArea: true,
-  builder: (_) => _CloseQueueSheet(servingTicket: servingTicket),
+  builder: (_) =>
+      _CloseQueueSheet(servingTicket: servingTicket, draining: draining),
 );
 
 class _CloseQueueSheet extends ConsumerStatefulWidget {
-  const _CloseQueueSheet({required this.servingTicket});
+  const _CloseQueueSheet({required this.servingTicket, required this.draining});
 
   final bool servingTicket;
+  final bool draining;
 
   @override
   ConsumerState<_CloseQueueSheet> createState() => _CloseQueueSheetState();
@@ -351,12 +394,16 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
                   _OutcomeCard(
                     key: const Key('staff_close_drain'),
                     title: messages.staffCloseDrainTitle,
-                    body: messages.staffCloseDrainBody,
+                    body: widget.draining
+                        ? messages.staffCloseDrainActive
+                        : messages.staffCloseDrainBody,
                     selected: _choice == QueueTransitionAction.closeDrain,
                     destructive: false,
-                    onSelected: () => setState(
-                      () => _choice = QueueTransitionAction.closeDrain,
-                    ),
+                    onSelected: widget.draining
+                        ? null
+                        : () => setState(
+                            () => _choice = QueueTransitionAction.closeDrain,
+                          ),
                   ),
                   const SizedBox(height: PaperPassMetrics.sm),
                   _OutcomeCard(
@@ -438,7 +485,7 @@ class _OutcomeCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
             border: Border.all(
               color: disabled
-                  ? scheme.outlineVariant
+                  ? scheme.outline
                   : selected
                   ? accent
                   : scheme.outline,

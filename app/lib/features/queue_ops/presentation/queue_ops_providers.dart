@@ -1,4 +1,5 @@
 import 'package:dawr/core/domain/ticket_models.dart';
+import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
 import 'package:dawr/features/queue_ops/domain/queue_ops_repository.dart';
@@ -6,9 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Queue Ops commands and reads for the signed-in Service Provider.
 final queueOpsRepositoryProvider = Provider<QueueOpsRepository?>((ref) {
-  final access = ref.watch(providerBackendAccessProvider);
-  if (access == null) return null;
-  return FakeQueueOpsRepository(backend: access.backend, caller: access.caller);
+  final caller = ref.watch(providerCallerProvider);
+  if (caller == null) return null;
+  return FakeQueueOpsRepository(
+    backend: ref.watch(fakeBackendProvider),
+    caller: caller,
+  );
 });
 
 /// Whether Queue desk controls may send commands right now.

@@ -202,6 +202,7 @@
   "staffCloseBody": "Choose what happens to the people still in line.",
   "staffCloseDrainTitle": "Finish remaining tickets",
   "staffCloseDrainBody": "Nobody new can join. Everyone already in line is still served, then the queue closes.",
+  "staffCloseDrainActive": "This queue is already draining. Remaining tickets are still being served.",
   "staffCloseCancelTitle": "Close and cancel remaining",
   "staffCloseCancelBody": "Everyone waiting or called is canceled right now.",
   "staffCloseCancelBlocked": "Finish the ticket being served before canceling.",

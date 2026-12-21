@@ -1,12 +1,14 @@
-import 'dart:ui' show CheckedState, Tristate;
+import 'dart:ui' show CheckedState, SemanticsRole, Tristate;
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/flaky_queue_ops_repository.dart';
 import 'support/staff_desk_harness.dart';
 
 void main() {
@@ -149,6 +151,168 @@ void main() {
           expect(tester.takeException(), isNull);
         },
       );
+
+      testWidgets('offers only cancel when the Queue is already draining', (
+        tester,
+      ) async {
+        final app = await pumpStaffDesk(tester, language: language);
+        final admin = CallerIdentity(
+          uid: 'admin_org_university',
+          role: CallerRole.serviceProvider,
+          displayName: 'Admin',
+          lastAuthAt: staffDeskNow,
+        );
+        app.backend.joinQueue(
+          'customer_drain',
+          'Customer',
+          FakeBackend.primaryCode,
+        );
+        app.backend.transitionQueueStatus(
+          admin,
+          orgId: 'org_university',
+          queueId: FakeBackend.primaryQueueId,
+          action: QueueTransitionAction.closeDrain,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text(messages.queueStatusDraining), findsOneWidget);
+
+        await tapKey(tester, const Key('staff_action_close'));
+        final drain = tester.getSemantics(
+          find.byKey(const Key('staff_close_drain')),
+        );
+        expect(
+          drain.getSemanticsData().flagsCollection.isEnabled,
+          Tristate.isFalse,
+        );
+        await tester.tap(find.byKey(const Key('staff_close_drain')));
+        await tester.pumpAndSettle();
+        expect(enabled(tester, const Key('staff_sheet_confirm')), isFalse);
+
+        await tapKey(tester, const Key('staff_close_cancel'));
+        await tapKey(tester, const Key('staff_sheet_confirm'));
+        expect(find.text(messages.queueStatusClosed), findsOneWidget);
+        expect(find.byKey(const Key('staff_notice')), findsNothing);
+      });
+
+      testWidgets('reuses a requestId only to retry the same submission', (
+        tester,
+      ) async {
+        final flaky = FlakyQueueOpsRepository();
+        await pumpStaffDesk(tester, language: language, flaky: flaky);
+        Future<void> submit(String label) async {
+          await tester.enterText(
+            find.byKey(const Key('staff_walkin_label')),
+            label,
+          );
+          await tapKey(tester, const Key('staff_walkin_submit'));
+        }
+
+        final waiting = find.byKey(const Key('staff_waiting_heading'));
+        String heading(int count) =>
+            messages.staffWaitingHeading(format.count(count));
+        const lost = ApiFailure(errorCode: 'internal_error');
+
+        // The reply is lost after the Walk-in was added: the sheet stays open.
+        flaky.lostResponses.add(lost);
+        await tapKey(tester, const Key('staff_action_walkin'));
+        await submit('Mona');
+        expect(find.byKey(const Key('staff_walkin_sheet')), findsOneWidget);
+        expect(find.text(messages.errorInternalError), findsOneWidget);
+        expect(tester.widget<Text>(waiting).data, heading(1));
+
+        // The retry carries the same id and returns the same Ticket.
+        await submit('Mona');
+        expect(find.byKey(const Key('staff_walkin_sheet')), findsNothing);
+        expect(flaky.walkInRequestIds, hasLength(2));
+        expect(flaky.walkInRequestIds.first, flaky.walkInRequestIds.last);
+        expect(tester.widget<Text>(waiting).data, heading(1));
+
+        // A later visitor with the same label is a new submission.
+        await tapKey(tester, const Key('staff_action_walkin'));
+        await submit('Mona');
+        expect(flaky.walkInRequestIds, hasLength(3));
+        expect(
+          flaky.walkInRequestIds.last,
+          isNot(flaky.walkInRequestIds.first),
+        );
+        expect(tester.widget<Text>(waiting).data, heading(2));
+
+        // Editing the label after a failure is not a retry either.
+        flaky.lostResponses.add(lost);
+        await tapKey(tester, const Key('staff_action_walkin'));
+        await submit('Sara');
+        await submit('Omar');
+        final ids = flaky.walkInRequestIds;
+        expect(ids, hasLength(5));
+        expect(ids[4], isNot(ids[3]));
+        expect(tester.widget<Text>(waiting).data, heading(4));
+
+        // Closing the sheet after a failure drops the id.
+        flaky.lostResponses.add(lost);
+        await tapKey(tester, const Key('staff_action_walkin'));
+        await submit('Layla');
+        await tapKey(tester, const Key('staff_sheet_cancel'));
+        await tapKey(tester, const Key('staff_action_walkin'));
+        await submit('Layla');
+        expect(ids[6], isNot(ids[5]));
+      });
+
+      testWidgets('keeps the Call Next requestId after conflict_retry', (
+        tester,
+      ) async {
+        final flaky = FlakyQueueOpsRepository();
+        await pumpStaffDesk(tester, language: language, flaky: flaky);
+        await addWalkIn(tester, 'Mona');
+
+        flaky.rejections.add(const ApiFailure(errorCode: 'conflict_retry'));
+        await tapKey(tester, primary);
+        expect(find.text(messages.errorConflictRetry), findsOneWidget);
+        expect(primaryLabel(tester), messages.staffActionCallNext);
+        await tapKey(tester, primary);
+        expect(flaky.callNextRequestIds, hasLength(2));
+        expect(flaky.callNextRequestIds.first, flaky.callNextRequestIds.last);
+        expect(primaryLabel(tester), messages.staffActionStartServing);
+
+        // A business failure is final, so the next call gets a fresh id.
+        await tapKey(tester, primary);
+        await tapKey(tester, primary);
+        await addWalkIn(tester, 'Sara');
+        flaky.rejections.add(const ApiFailure(errorCode: 'queue_empty'));
+        await tapKey(tester, primary);
+        await tapKey(tester, primary);
+        expect(
+          flaky.callNextRequestIds.last,
+          isNot(flaky.callNextRequestIds.first),
+        );
+        expect(flaky.callNextRequestIds.toSet(), hasLength(3));
+      });
+
+      testWidgets('shows a generic alert for unexpected failures', (
+        tester,
+      ) async {
+        final handle = tester.ensureSemantics();
+        final flaky = FlakyQueueOpsRepository();
+        await pumpStaffDesk(tester, language: language, flaky: flaky);
+        await addWalkIn(tester, 'Mona');
+
+        flaky.rejections.add(StateError('boom'));
+        await tapKey(tester, primary);
+        expect(find.text(messages.errorGeneric), findsOneWidget);
+        bool isAlert(Widget w) =>
+            w is Semantics && w.properties.role == SemanticsRole.alert;
+        expect(find.byWidgetPredicate(isAlert), findsOneWidget);
+
+        // Success is a polite live region, not an alert.
+        await tapKey(tester, primary);
+        expect(find.byWidgetPredicate(isAlert), findsNothing);
+        await addWalkIn(tester, 'Sara');
+        expect(
+          find.text(messages.staffWalkInAdded(format.identifier('A-002'))),
+          findsOneWidget,
+        );
+        expect(find.byWidgetPredicate(isAlert), findsNothing);
+        handle.dispose();
+      });
 
       testWidgets('marks a called Ticket absent only after confirming', (
         tester,

@@ -9,9 +9,6 @@ import 'package:dawr/features/organization/data/fake_organization_repository.dar
 import 'package:dawr/features/organization/domain/organization_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The shared fake backend together with the signed-in Service Provider.
-typedef ProviderBackendAccess = ({FakeBackend backend, CallerIdentity caller});
-
 /// Forwards live membership changes made through the fake backend (API-04,
 /// API-06, API-09, API-10) onto the in-memory `UserAccount`, as the real
 /// backend does for the API-22 stream, so the router re-evaluates at once.
@@ -36,13 +33,13 @@ final membershipProfileSyncProvider = Provider<void>((ref) {
   ref.onDispose(subscription.cancel);
 });
 
-/// The signed-in Service Provider bound to the fake backend, or `null` for
+/// The signed-in Service Provider as the fake backend sees them, or `null` for
 /// signed-out and Customer sessions.
 ///
 /// A session whose profile already carries a membership is adopted into the
 /// backend's live registry first (fake-only bridge, see
 /// `FakeBackendOrganization.registerMembership`).
-final providerBackendAccessProvider = Provider<ProviderBackendAccess?>((ref) {
+final providerCallerProvider = Provider<CallerIdentity?>((ref) {
   final (user, profile) = switch (ref.watch(sessionStateProvider)) {
     SessionStaff(:final user, :final profile) ||
     SessionAdmin(:final user, :final profile) ||
@@ -62,25 +59,22 @@ final providerBackendAccessProvider = Provider<ProviderBackendAccess?>((ref) {
       assignedQueueIds: profile.assignedQueueIds,
     );
   }
-  return (
-    backend: backend,
-    caller: CallerIdentity(
-      uid: user.uid,
-      role: CallerRole.serviceProvider,
-      displayName: profile.displayName,
-      emailVerified: user.emailVerified,
-      lastAuthAt: user.lastAuthAt,
-    ),
+  return CallerIdentity(
+    uid: user.uid,
+    role: CallerRole.serviceProvider,
+    displayName: profile.displayName,
+    emailVerified: user.emailVerified,
+    lastAuthAt: user.lastAuthAt,
   );
 });
 
 /// Organization commands and reads for the signed-in Service Provider.
 final organizationRepositoryProvider = Provider<OrganizationRepository?>((ref) {
-  final access = ref.watch(providerBackendAccessProvider);
-  if (access == null) return null;
+  final caller = ref.watch(providerCallerProvider);
+  if (caller == null) return null;
   return FakeOrganizationRepository(
-    backend: access.backend,
-    caller: access.caller,
+    backend: ref.watch(fakeBackendProvider),
+    caller: caller,
   );
 });
 

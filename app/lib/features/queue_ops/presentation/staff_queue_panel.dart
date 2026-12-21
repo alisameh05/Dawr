@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show SemanticsRole;
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
@@ -36,100 +37,126 @@ class StaffQueuePanel extends ConsumerStatefulWidget {
 }
 
 class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
-  /// `requestId` per pending intent: a retry of the same tap resends the same
-  /// id so the backend returns the original result (API-19, API-21).
-  final _requestIds = <String, String>{};
+  /// `requestId` of a Call Next that may need a retry. It is kept only after a
+  /// failure whose outcome is unknown, so the retry returns the original
+  /// result (API-21); a fresh tap after any other outcome gets a new id.
+  String? _callNextRequestId;
+
+  /// A Walk-in submission that failed with an unknown outcome, retried from
+  /// the same sheet with the same label (API-19). Closing the sheet or
+  /// editing the label starts a new submission with a new id.
+  ({String requestId, String label})? _walkInRetry;
+
   bool _busy = false;
 
   /// Latest outcome, shown above the dock so nothing covers the dock itself.
   ({String text, bool isError})? _notice;
 
-  String _requestIdFor(String intent) => _requestIds.putIfAbsent(
-    intent,
-    () => ref.read(requestIdGeneratorProvider).next(),
-  );
-
-  Future<void> _perform(String intent, Future<void> Function() command) async {
-    if (_busy) return;
+  /// Runs [command] with one action in flight, announcing a failure.
+  ///
+  /// Returns the failure, or `null` on success.
+  Future<Object?> _perform(Future<void> Function() command) async {
+    if (_busy) return null;
     final messages = AppLocalizations.of(context)!;
     setState(() {
       _busy = true;
       _notice = null;
     });
+    Object? failed;
     try {
       await command();
-      _requestIds.remove(intent);
-    } on ApiFailure catch (failure) {
-      // Business failures are final; only transport-style failures reuse the
-      // requestId on the next tap.
-      if (failure.errorCode != 'internal_error' &&
-          failure.errorCode != 'service_unavailable') {
-        _requestIds.remove(intent);
-      }
+    } on Object catch (failure) {
+      failed = failure;
       if (mounted) {
-        _notice = (
-          text: errorPresenterFor(messages).present(failure),
-          isError: true,
-        );
+        _notice = (text: _failureText(messages, failure), isError: true);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    return failed;
   }
 
-  Future<void> _advance(
-    String intent,
-    AdvanceAction action, {
-    String? ticketId,
-  }) => _perform(intent, () async {
-    final repository = ref.read(queueOpsRepositoryProvider)!;
-    await repository.advanceTicket(
-      orgId: widget.orgId,
-      queueId: widget.queueId,
-      action: action,
-      requestId: action == AdvanceAction.callNext
-          ? _requestIdFor(intent)
-          : null,
-      ticketId: ticketId,
-    );
-  });
-
-  Future<void> _transition(QueueTransitionAction action) =>
-      _perform('transition:${action.name}', () async {
+  Future<void> _advance(AdvanceAction action, {String? ticketId}) async {
+    if (action != AdvanceAction.callNext) {
+      await _perform(() async {
         await ref
             .read(queueOpsRepositoryProvider)!
-            .transitionQueueStatus(
+            .advanceTicket(
               orgId: widget.orgId,
               queueId: widget.queueId,
               action: action,
+              ticketId: ticketId,
             );
       });
+      return;
+    }
+    final requestId = _callNextRequestId ??= ref
+        .read(requestIdGeneratorProvider)
+        .next();
+    final failure = await _perform(() async {
+      await ref
+          .read(queueOpsRepositoryProvider)!
+          .advanceTicket(
+            orgId: widget.orgId,
+            queueId: widget.queueId,
+            action: action,
+            requestId: requestId,
+          );
+    });
+    if (failure == null || !_outcomeUnknown(failure)) _callNextRequestId = null;
+  }
+
+  Future<void> _transition(QueueTransitionAction action) => _perform(() async {
+    await ref
+        .read(queueOpsRepositoryProvider)!
+        .transitionQueueStatus(
+          orgId: widget.orgId,
+          queueId: widget.queueId,
+          action: action,
+        );
+  });
 
   Future<void> _addWalkIn() async {
-    final result = await showWalkInSheet(context);
-    if (result == null || !mounted) return;
-    final label = result.label?.trim();
-    final intent = 'walkIn:${label ?? ''}';
+    await showWalkInSheet(context, submit: _submitWalkIn);
+    _walkInRetry = null;
+  }
+
+  /// Sends one Walk-in; returns the failure text for the sheet, or `null`.
+  Future<String?> _submitWalkIn(String rawLabel) async {
     final messages = AppLocalizations.of(context)!;
     final format = PaperPassFormat(messages.localeName);
-    await _perform(intent, () async {
+    final label = rawLabel.trim();
+    final retry = _walkInRetry;
+    final requestId = retry != null && retry.label == label
+        ? retry.requestId
+        : ref.read(requestIdGeneratorProvider).next();
+    try {
       final ticket = await ref
           .read(queueOpsRepositoryProvider)!
           .addWalkInTicket(
-            requestId: _requestIdFor(intent),
+            requestId: requestId,
             orgId: widget.orgId,
             queueId: widget.queueId,
-            walkInLabel: label == null || label.isEmpty ? null : label,
+            walkInLabel: label.isEmpty ? null : label,
           );
+      _walkInRetry = null;
       if (mounted) {
-        _notice = (
-          text: messages.staffWalkInAdded(
-            format.identifier(ticket.ticketNumber),
-          ),
-          isError: false,
-        );
+        setState(() {
+          _notice = (
+            text: messages.staffWalkInAdded(
+              format.identifier(ticket.ticketNumber),
+            ),
+            isError: false,
+          );
+        });
       }
-    });
+      return null;
+    } on Object catch (failure) {
+      _walkInRetry = _outcomeUnknown(failure)
+          ? (requestId: requestId, label: label)
+          : null;
+      return _failureText(messages, failure);
+    }
   }
 
   Future<void> _markAbsent(Ticket ticket) async {
@@ -139,17 +166,17 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
       ticketLabel: format.identifier(ticket.ticketNumber),
     );
     if (!confirmed || !mounted) return;
-    await _advance(
-      'skip:${ticket.ticketId}',
-      AdvanceAction.skip,
-      ticketId: ticket.ticketId,
-    );
+    await _advance(AdvanceAction.skip, ticketId: ticket.ticketId);
   }
 
-  Future<void> _closeQueue({required bool servingTicket}) async {
+  Future<void> _closeQueue({
+    required bool servingTicket,
+    required bool draining,
+  }) async {
     final action = await showCloseQueueSheet(
       context,
       servingTicket: servingTicket,
+      draining: draining,
     );
     if (action == null || !mounted) return;
     await _transition(action);
@@ -210,24 +237,20 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         busy: _busy,
         notice: _notice,
         footer: widget.footer,
-        onCallNext: () =>
-            _advance('callNext:${queue.queueId}', AdvanceAction.callNext),
-        onStartServing: (ticket) => _advance(
-          'start:${ticket.ticketId}',
-          AdvanceAction.startServing,
-          ticketId: ticket.ticketId,
-        ),
-        onComplete: (ticket) => _advance(
-          'complete:${ticket.ticketId}',
-          AdvanceAction.complete,
-          ticketId: ticket.ticketId,
-        ),
+        onCallNext: () => _advance(AdvanceAction.callNext),
+        onStartServing: (ticket) =>
+            _advance(AdvanceAction.startServing, ticketId: ticket.ticketId),
+        onComplete: (ticket) =>
+            _advance(AdvanceAction.complete, ticketId: ticket.ticketId),
         onOpen: () => _transition(QueueTransitionAction.open),
         onPause: () => _transition(QueueTransitionAction.pause),
         onResume: () => _transition(QueueTransitionAction.resume),
         onAddWalkIn: _addWalkIn,
         onMarkAbsent: _markAbsent,
-        onClose: (servingTicket) => _closeQueue(servingTicket: servingTicket),
+        onClose: (servingTicket) => _closeQueue(
+          servingTicket: servingTicket,
+          draining: queue.status == QueueStatus.draining,
+        ),
       ),
     );
   }
@@ -472,10 +495,8 @@ class _TicketRow extends StatelessWidget {
                 children: [
                   Text(
                     format.identifier(ticket.ticketNumber),
-                    style: PaperPassTypography.identifier.copyWith(
-                      color: scheme.onSurface,
-                      fontSize: emphasized ? 28 : 20,
-                      height: emphasized ? 36 / 28 : 28 / 20,
+                    style: PaperPassTypography.displayTicketCompact.copyWith(
+                      color: emphasized ? scheme.primary : scheme.onSurface,
                     ),
                   ),
                   if (emphasized) TicketStatusBadge(ticket.status),
@@ -543,7 +564,9 @@ class _NoticeBanner extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final color = notice.isError ? scheme.error : scheme.onSurface;
     return Semantics(
-      liveRegion: true,
+      // Errors use alert semantics; successes are a polite live region.
+      role: notice.isError ? SemanticsRole.alert : null,
+      liveRegion: !notice.isError,
       container: true,
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -574,3 +597,19 @@ class _NoticeBanner extends StatelessWidget {
     );
   }
 }
+
+/// Whether the command may have been applied although no answer arrived, so a
+/// retry must reuse its `requestId` (API.md: `internal_error`,
+/// `service_unavailable` and `conflict_retry` are retryable).
+bool _outcomeUnknown(Object failure) => switch (failure) {
+  ApiFailure(:final errorCode) =>
+    errorCode == 'internal_error' ||
+        errorCode == 'service_unavailable' ||
+        errorCode == 'conflict_retry',
+  _ => true,
+};
+
+String _failureText(AppLocalizations messages, Object failure) =>
+    failure is ApiFailure
+    ? errorPresenterFor(messages).present(failure)
+    : messages.errorGeneric;

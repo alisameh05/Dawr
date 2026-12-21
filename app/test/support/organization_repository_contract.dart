@@ -669,6 +669,48 @@ void defineOrganizationRepositoryContract({
         },
       );
 
+      test('counts Staff who have joined towards the ten member cap', () async {
+        final (:admin, :orgId, :queueId) = await adminWithQueue();
+        for (var i = 0; i < 10; i++) {
+          final invite = await admin.organization.createStaffInvite(
+            requestId: requestId(300 + i),
+            orgId: orgId,
+            assignedQueueIds: [queueId],
+          );
+          final staff = await fixture.createProvider();
+          await staff.organization.redeemStaffInvite(invite.invite.inviteCode);
+        }
+        final team = await admin.organization
+            .watchOrganizationTeam(orgId)
+            .first;
+        expect(team.staffMembers, hasLength(10));
+        expect(team.pendingInvites, isEmpty);
+
+        await expectApiFailure(
+          () => admin.organization.createStaffInvite(
+            requestId: requestId(310),
+            orgId: orgId,
+            assignedQueueIds: [queueId],
+          ),
+          'staff_cap_reached',
+        );
+        final members = await admin.organization
+            .watchOrganizationAndQueues(orgId)
+            .first;
+        expect(members.organization.staffCount, 10);
+
+        await admin.organization.removeStaffMember(
+          orgId: orgId,
+          staffUid: team.staffMembers.first.uid,
+        );
+        final invite = await admin.organization.createStaffInvite(
+          requestId: requestId(311),
+          orgId: orgId,
+          assignedQueueIds: [queueId],
+        );
+        expect(invite.invite.status, StaffInviteStatus.pending);
+      });
+
       test('validates invites and isolates callers', () async {
         final (:admin, :orgId, :queueId) = await adminWithQueue();
         await expectApiFailure(

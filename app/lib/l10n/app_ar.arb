@@ -154,6 +154,7 @@
   "staffCloseBody": "اختر ما يحدث للأشخاص الذين ما زالوا في الطابور.",
   "staffCloseDrainTitle": "إنهاء التذاكر المتبقية",
   "staffCloseDrainBody": "لا يمكن لأحد جديد الانضمام. يُخدم كل من في الطابور ثم يُغلق.",
+  "staffCloseDrainActive": "هذا الطابور في مرحلة الإنهاء بالفعل. ما زالت التذاكر المتبقية تُخدم.",
   "staffCloseCancelTitle": "إغلاق وإلغاء المتبقي",
   "staffCloseCancelBody": "تُلغى الآن تذاكر كل من ينتظر أو تمت مناداته.",
   "staffCloseCancelBlocked": "أنهِ خدمة التذكرة الحالية قبل الإلغاء.",

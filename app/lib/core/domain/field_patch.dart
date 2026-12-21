@@ -21,3 +21,11 @@ final class FieldSet<T> extends FieldPatch<T> {
 
   final T value;
 }
+
+extension FieldPatchResolution<T> on FieldPatch<T> {
+  /// The patched value, or [current] when the field was omitted.
+  T or(T current) => switch (this) {
+    FieldSet(:final value) => value,
+    FieldKept() => current,
+  };
+}

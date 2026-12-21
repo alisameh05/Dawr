@@ -1,7 +1,5 @@
 part of 'fake_backend.dart';
 
-const _walkInLabelMaxLength = 40;
-
 /// Staff and Admin desk commands (API-19, API-20, API-21) and the session
 /// Ticket read (API-27) over the shared fake Queue and Ticket state.
 ///
@@ -332,7 +330,7 @@ extension FakeBackendQueueOps on FakeBackend {
     if (_controlCharacter.hasMatch(raw)) throw _invalid('walkInLabel');
     final value = raw.trim();
     if (value.isEmpty) return null;
-    if (value.length > _walkInLabelMaxLength) throw _invalid('walkInLabel');
+    if (value.length > walkInLabelMaxLength) throw _invalid('walkInLabel');
     return value;
   }
 }

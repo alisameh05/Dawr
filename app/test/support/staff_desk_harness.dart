@@ -5,12 +5,15 @@ import 'package:dawr/core/domain/request_id.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/core/presentation/request_id_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/organization/organization.dart';
+import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
 import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'app_harness.dart';
+import 'flaky_queue_ops_repository.dart';
 
 /// A running app signed in as Staff on the seeded Certificates Window desk.
 typedef StaffDeskApp = ({
@@ -31,6 +34,7 @@ Future<StaffDeskApp> pumpStaffDesk(
   Brightness brightness = Brightness.light,
   double textScale = 1,
   bool canMutate = true,
+  FlakyQueueOpsRepository? flaky,
   Size viewport = const Size(390, 884),
 }) async {
   final user = AuthUser(
@@ -82,6 +86,16 @@ Future<StaffDeskApp> pumpStaffDesk(
         authRepositoryProvider.overrideWithValue(auth),
         requestIdGeneratorProvider.overrideWithValue(_SequentialRequestIds()),
         queueOpsCanMutateProvider.overrideWithValue(canMutate),
+        if (flaky != null)
+          queueOpsRepositoryProvider.overrideWith(
+            (ref) => flaky
+              ..bind(
+                FakeQueueOpsRepository(
+                  backend: ref.watch(fakeBackendProvider),
+                  caller: ref.watch(providerCallerProvider)!,
+                ),
+              ),
+          ),
       ],
       child: const DawrApp(),
     ),

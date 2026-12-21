@@ -55,3 +55,6 @@ final class AdvanceTicketResult {
   final QueueStatus queueStatus;
   final double effectiveAvgServiceMinutes;
 }
+
+/// Longest Walk-in label API-19 accepts, in characters.
+const walkInLabelMaxLength = 40;

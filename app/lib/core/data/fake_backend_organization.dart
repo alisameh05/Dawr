@@ -44,7 +44,6 @@ typedef MembershipChange = ({
   List<String> assignedQueueIds,
 });
 
-const _unset = Object();
 const _inviteLifetime = Duration(days: 7);
 const _idempotencyLifetime = Duration(hours: 24);
 const _emailWindow = Duration(hours: 24);
@@ -331,7 +330,7 @@ extension FakeBackendOrganization on FakeBackend {
       max: _maxQueuesPerStaff,
     );
     final recipient = _optionalEmail(email);
-    final organization = _requireAdminOrg(caller, target);
+    _requireAdminOrg(caller, target);
     final replay = _replayed<CreateStaffInviteResult>(
       caller,
       id,
@@ -340,7 +339,8 @@ extension FakeBackendOrganization on FakeBackend {
     );
     if (replay != null) return replay;
     _requireActiveQueues(target, queueIds);
-    if (organization.staffCount + _pendingInvites(target).length >= _maxStaff) {
+    if (_orgStaff(target).length + _pendingInvites(target).length >=
+        _maxStaff) {
       throw const ApiFailure(errorCode: 'staff_cap_reached');
     }
     final now = _now;
@@ -667,13 +667,13 @@ extension FakeBackendOrganization on FakeBackend {
         : current.capacityCap;
     final next = _configWith(
       current,
-      nameAr: arabic,
-      nameEn: english,
+      nameAr: FieldPatch.set(arabic),
+      nameEn: FieldPatch.set(english),
       prefix: nextPrefix,
       defaultServiceMinutes: nextService,
       alertThreshold: newThreshold ?? current.alertThreshold,
       graceTimerMinutes: newGrace ?? current.graceTimerMinutes,
-      capacityCap: nextCap,
+      capacityCap: FieldPatch.set(nextCap),
       // The fake never adapts the average, so it is always in cold start.
       effectiveAvgServiceMinutes: nextService != current.defaultServiceMinutes
           ? nextService.toDouble()
@@ -940,14 +940,14 @@ extension FakeBackendOrganization on FakeBackend {
   QueueConfig _configView(_QueueState queue) => _configWith(
     queue.config,
     status: queue.status,
-    currentSessionId: queue.sessionId,
+    currentSessionId: FieldPatch.set(queue.sessionId),
     updatedAt: queue.updatedAt,
   );
 
   QueueConfig _configWith(
     QueueConfig config, {
-    Object? nameAr = _unset,
-    Object? nameEn = _unset,
+    FieldPatch<String?> nameAr = const FieldPatch.keep(),
+    FieldPatch<String?> nameEn = const FieldPatch.keep(),
     String? prefix,
     String? fallbackCode,
     String? qrUrl,
@@ -956,15 +956,15 @@ extension FakeBackendOrganization on FakeBackend {
     int? defaultServiceMinutes,
     int? alertThreshold,
     int? graceTimerMinutes,
-    Object? capacityCap = _unset,
+    FieldPatch<int?> capacityCap = const FieldPatch.keep(),
     double? effectiveAvgServiceMinutes,
-    Object? currentSessionId = _unset,
+    FieldPatch<String?> currentSessionId = const FieldPatch.keep(),
     DateTime? updatedAt,
   }) => QueueConfig(
     queueId: config.queueId,
     orgId: config.orgId,
-    nameAr: identical(nameAr, _unset) ? config.nameAr : nameAr as String?,
-    nameEn: identical(nameEn, _unset) ? config.nameEn : nameEn as String?,
+    nameAr: nameAr.or(config.nameAr),
+    nameEn: nameEn.or(config.nameEn),
     prefix: prefix ?? config.prefix,
     fallbackCode: fallbackCode ?? config.fallbackCode,
     qrUrl: qrUrl ?? config.qrUrl,
@@ -974,14 +974,10 @@ extension FakeBackendOrganization on FakeBackend {
         defaultServiceMinutes ?? config.defaultServiceMinutes,
     alertThreshold: alertThreshold ?? config.alertThreshold,
     graceTimerMinutes: graceTimerMinutes ?? config.graceTimerMinutes,
-    capacityCap: identical(capacityCap, _unset)
-        ? config.capacityCap
-        : capacityCap as int?,
+    capacityCap: capacityCap.or(config.capacityCap),
     effectiveAvgServiceMinutes:
         effectiveAvgServiceMinutes ?? config.effectiveAvgServiceMinutes,
-    currentSessionId: identical(currentSessionId, _unset)
-        ? config.currentSessionId
-        : currentSessionId as String?,
+    currentSessionId: currentSessionId.or(config.currentSessionId),
     createdAt: config.createdAt,
     updatedAt: updatedAt ?? config.updatedAt,
   );
