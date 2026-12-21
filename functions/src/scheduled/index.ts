@@ -2,6 +2,7 @@ import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { createStructuredLogger, DAWR_REGION, DAWR_TIME_ZONE } from "../shared";
+import { createMaintenanceAlertSenders } from "./alerts";
 import {
   executeHourlyMaintenanceSweep,
   MAINTENANCE_WORKER_OPTIONS,
@@ -19,10 +20,15 @@ export {
   STUCK_SERVING_THRESHOLD_MS,
   WORKER_SERVICE_ACCOUNT,
   type MaintenanceAlertSender,
+  type MaintenanceApproachingAlertSender,
   type MaintenanceSweepDeps,
   type MaintenanceSweepSummary,
   type QueueClosedCanceledAlertEvent,
 } from "./maintenance";
+export {
+  createMaintenanceAlertSenders,
+  type MaintenanceAlertSendersDeps,
+} from "./alerts";
 
 /**
  * Runtime boundary metadata for scheduled maintenance sweeps (EV-02, AD-03).
@@ -36,15 +42,17 @@ const logger = createStructuredLogger({ component: "maintenance-scheduler" });
 
 /**
  * EV-02: Single hourly Gen 2 Maintenance Scheduler job per environment in Africa/Cairo (AD-03, TR-05, TR-11).
- * Production EV-07 FCM sender wiring is deferred to SPEC-2.3.4 (#58).
  */
 export const hourlyMaintenanceSweep = onSchedule(
   MAINTENANCE_WORKER_OPTIONS,
   async () => {
     const app = getApps()[0] ?? initializeApp();
+    const db = getFirestore(app);
+    const alertSenders = createMaintenanceAlertSenders({ db, logger });
     await executeHourlyMaintenanceSweep({
-      db: getFirestore(app),
+      db,
       logger,
+      ...alertSenders,
     });
   },
 );

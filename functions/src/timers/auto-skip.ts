@@ -5,11 +5,14 @@ import {
   createDawrError,
   createStructuredLogger,
   DAWR_REGION,
+  findNewApproachingTurns,
   getStaffReadableUntilForCairoDate,
+  isApproachingAlertEligible,
   QUEUE_STATUSES,
   readRequiredResourceId,
   readRequiredUuidV4,
   toDateFromTimestampLike,
+  type ApproachingTurnCandidate,
   type QueueStatus,
   type StructuredLogger,
   type TicketStatus,
@@ -60,6 +63,10 @@ export type AutoSkipAlertSender = (
   event: TicketMissedAlertEvent,
 ) => void | Promise<void>;
 
+export type AutoSkipApproachingAlertSender = (
+  candidates: readonly ApproachingTurnCandidate[],
+) => void | Promise<void>;
+
 export type AutoSkipNoopReason =
   | "ticket_not_found"
   | "org_mismatch"
@@ -91,6 +98,14 @@ export interface AutoSkipDeps {
   readonly logger?: StructuredLogger;
   readonly now?: () => Date;
   readonly sendMissedAlert?: AutoSkipAlertSender;
+  readonly sendApproachingAlerts?: AutoSkipApproachingAlertSender;
+}
+
+interface QueueDoc {
+  readonly orgId?: unknown;
+  readonly status?: unknown;
+  readonly activeTicketId?: unknown;
+  readonly alertThreshold?: unknown;
 }
 
 interface TicketDoc {
@@ -103,12 +118,6 @@ interface TicketDoc {
   readonly isWalkIn?: unknown;
   readonly customerUid?: unknown;
   readonly statsDateCairo?: unknown;
-}
-
-interface QueueDoc {
-  readonly orgId?: unknown;
-  readonly status?: unknown;
-  readonly activeTicketId?: unknown;
 }
 
 interface ProjectionDoc {
@@ -213,7 +222,11 @@ function buildInitialMissedStats(params: {
 function noopOutcome(
   payload: AutoSkipTaskPayload,
   reason: AutoSkipNoopReason,
-): { readonly result: AutoSkipResult; readonly alertEvent: null } {
+): {
+  readonly result: AutoSkipResult;
+  readonly alertEvent: null;
+  readonly approachingAlerts: ApproachingTurnCandidate[];
+} {
   return {
     result: {
       outcome: "noop",
@@ -223,6 +236,7 @@ function noopOutcome(
       orgId: payload.orgId,
     },
     alertEvent: null,
+    approachingAlerts: [],
   };
 }
 
@@ -240,11 +254,13 @@ export async function executeAutoSkipGraceTimer(
     logger = createStructuredLogger({ component: "timer-worker-auto-skip" }),
     now = () => new Date(),
     sendMissedAlert,
+    sendApproachingAlerts,
   } = deps;
 
   const txOutcome = await db.runTransaction<{
     readonly result: AutoSkipResult;
     readonly alertEvent: TicketMissedAlertEvent | null;
+    readonly approachingAlerts: ApproachingTurnCandidate[];
   }>(async (tx) => {
     const ticketRef = db.doc(`tickets/${payload.ticketId}`);
     const queueRef = db.doc(`queues/${payload.queueId}`);
@@ -332,6 +348,60 @@ export async function executeAutoSkipGraceTimer(
         ? "closed"
         : (queueStatus as QueueStatus);
 
+    const alertThreshold =
+      typeof queue.alertThreshold === "number" &&
+      Number.isInteger(queue.alertThreshold) &&
+      queue.alertThreshold > 0
+        ? queue.alertThreshold
+        : 2;
+    const crossings = clearActiveSlot
+      ? findNewApproachingTurns(
+          { waitingTicketIds, hasActiveTicket: true },
+          { waitingTicketIds, hasActiveTicket: false },
+          alertThreshold,
+        )
+      : [];
+    const crossingSnaps =
+      crossings.length > 0
+        ? await tx.getAll(...crossings.map((c) => db.doc(`tickets/${c.ticketId}`)))
+        : [];
+    const approachingClaims: Array<{
+      readonly ref: FirebaseFirestore.DocumentReference;
+      readonly candidate: ApproachingTurnCandidate;
+    }> = [];
+    for (let i = 0; i < crossings.length; i++) {
+      const crossing = crossings[i]!;
+      const snap = crossingSnaps[i];
+      if (!snap?.exists) {
+        continue;
+      }
+      const cData = snap.data();
+      if (
+        !cData ||
+        cData["orgId"] !== payload.orgId ||
+        cData["queueId"] !== payload.queueId ||
+        !isApproachingAlertEligible({
+          status: cData["status"],
+          isWalkIn: cData["isWalkIn"],
+          customerUid: cData["customerUid"],
+          approachingAlertSent: cData["approachingAlertSent"],
+        })
+      ) {
+        continue;
+      }
+      approachingClaims.push({
+        ref: snap.ref,
+        candidate: {
+          ticketId: crossing.ticketId,
+          queueId: payload.queueId,
+          orgId: payload.orgId,
+          customerUid: cData["customerUid"] as string,
+          ticketNumber: String(cData["ticketNumber"] ?? ""),
+          peopleAhead: crossing.peopleAhead,
+        },
+      });
+    }
+
     tx.update(ticketRef, {
       status: "missed",
       callNonce: null,
@@ -382,6 +452,12 @@ export async function executeAutoSkipGraceTimer(
       );
     }
 
+    const approachingAlerts: ApproachingTurnCandidate[] = [];
+    for (const claim of approachingClaims) {
+      tx.update(claim.ref, { approachingAlertSent: true });
+      approachingAlerts.push(claim.candidate);
+    }
+
     const alertEvent: TicketMissedAlertEvent | null =
       ticket.isWalkIn === false &&
       typeof ticket.customerUid === "string" &&
@@ -408,6 +484,7 @@ export async function executeAutoSkipGraceTimer(
         alertEligible: alertEvent !== null,
       },
       alertEvent,
+      approachingAlerts,
     };
   });
 
@@ -420,6 +497,20 @@ export async function executeAutoSkipGraceTimer(
         queueId: txOutcome.alertEvent.queueId,
         ticketId: txOutcome.alertEvent.ticketId,
         operation: "autoSkipGraceTimer",
+        errorCode: "internal_error",
+      });
+    }
+  }
+
+  if (txOutcome.approachingAlerts.length > 0 && sendApproachingAlerts !== undefined) {
+    try {
+      await sendApproachingAlerts(txOutcome.approachingAlerts);
+    } catch {
+      logger.warn("ev03_alert_dispatch_failed", {
+        orgId: payload.orgId,
+        queueId: payload.queueId,
+        operation: "autoSkipGraceTimer",
+        count: txOutcome.approachingAlerts.length,
         errorCode: "internal_error",
       });
     }

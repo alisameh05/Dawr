@@ -26,5 +26,6 @@ export { lookupQueue, joinQueue } from "./commands/queue-join";
 export { cancelTicket } from "./commands/ticket-cancellation";
 export { submitReview } from "./commands/reviews";
 export { addWalkInTicket, transitionQueueStatus } from "./commands/queue-sessions";
+export { advanceTicket } from "./commands/ticket-service";
 export { autoSkipGraceTimer } from "./timers";
 export { hourlyMaintenanceSweep } from "./scheduled";

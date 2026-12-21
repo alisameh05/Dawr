@@ -2,6 +2,7 @@ import { getApps, initializeApp } from "firebase-admin/app";
 import { getFirestore } from "firebase-admin/firestore";
 import { onTaskDispatched } from "firebase-functions/v2/tasks";
 import { createStructuredLogger, DAWR_REGION } from "../shared";
+import { createTimerAlertSenders } from "./alerts";
 import {
   AUTO_SKIP_WORKER_OPTIONS,
   executeAutoSkipGraceTimer,
@@ -16,12 +17,14 @@ export {
   parseAutoSkipPayload,
   WORKER_SERVICE_ACCOUNT,
   type AutoSkipAlertSender,
+  type AutoSkipApproachingAlertSender,
   type AutoSkipDeps,
   type AutoSkipNoopReason,
   type AutoSkipResult,
   type AutoSkipTaskPayload,
   type TicketMissedAlertEvent,
 } from "./auto-skip";
+export { createTimerAlertSenders, type TimerAlertSendersDeps } from "./alerts";
 
 /**
  * Runtime boundary metadata for delayed Cloud Tasks workers (EV-01, AD-02).
@@ -34,16 +37,18 @@ const logger = createStructuredLogger({ component: "timer-worker" });
 
 /**
  * EV-01: Idempotent Gen 2 Auto-Skip Grace Timer worker triggered by Cloud Tasks (AD-02, TR-04).
- * Production EV-05 FCM sender wiring is deferred to SPEC-2.3.4 (#58).
  */
 export const autoSkipGraceTimer = onTaskDispatched(
   AUTO_SKIP_WORKER_OPTIONS,
   async (request) => {
     const app = getApps()[0] ?? initializeApp();
+    const db = getFirestore(app);
+    const alertSenders = createTimerAlertSenders({ db, logger });
     await executeAutoSkipGraceTimer(
       {
-        db: getFirestore(app),
+        db,
         logger,
+        ...alertSenders,
       },
       request.data,
     );
