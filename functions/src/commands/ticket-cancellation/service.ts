@@ -125,16 +125,22 @@ function toCanceledTicket(ticketId: string, ticket: TicketRecord, now: Date): Ca
   };
 }
 
-function initialCanceledStats(ticket: TicketRecord, updatedAt: Timestamp) {
-  const dayEnd = getStaffReadableUntilForCairoDate(ticket.statsDateCairo);
+export function buildInitialCanceledDailyStats(params: {
+  readonly orgId: string;
+  readonly queueId: string;
+  readonly dateCairo: string;
+  readonly canceledCount: number;
+  readonly updatedAt: Timestamp;
+}) {
+  const dayEnd = getStaffReadableUntilForCairoDate(params.dateCairo);
   return {
-    orgId: ticket.orgId,
-    queueId: ticket.queueId,
-    dateCairo: ticket.statsDateCairo,
+    orgId: params.orgId,
+    queueId: params.queueId,
+    dateCairo: params.dateCairo,
     completedCount: 0,
     autoClosedCount: 0,
     missedCount: 0,
-    canceledCount: 1,
+    canceledCount: params.canceledCount,
     totalWaitSeconds: 0,
     waitSampleCount: 0,
     totalValidServiceSeconds: 0,
@@ -142,8 +148,18 @@ function initialCanceledStats(ticket: TicketRecord, updatedAt: Timestamp) {
     hourlyCounts: {},
     staffReadableUntil: Timestamp.fromDate(dayEnd),
     purgeAt: Timestamp.fromMillis(dayEnd.getTime() + RETENTION_MS),
-    updatedAt,
+    updatedAt: params.updatedAt,
   };
+}
+
+function initialCanceledStats(ticket: TicketRecord, updatedAt: Timestamp) {
+  return buildInitialCanceledDailyStats({
+    orgId: ticket.orgId,
+    queueId: ticket.queueId,
+    dateCairo: ticket.statsDateCairo,
+    canceledCount: 1,
+    updatedAt,
+  });
 }
 
 export async function executeCancelTicket(
