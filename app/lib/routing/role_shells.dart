@@ -1,5 +1,6 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -189,6 +190,10 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
       SessionStaff(:final profile) => profile.assignedQueueIds,
       _ => const <String>[],
     };
+    final orgId = switch (session) {
+      SessionStaff(:final profile) => profile.orgId,
+      _ => null,
+    };
     final activeQueueId = queueIds.contains(_selectedQueueId)
         ? _selectedQueueId
         : queueIds.firstOrNull;
@@ -310,28 +315,55 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
               ),
             ),
             Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      messages.staffDeskPlaceholder,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
+              child: activeQueueId == null || orgId == null
+                  ? _StaffDeskPlaceholder(onOpenDetail: widget.onOpenDetail)
+                  : StaffQueuePanel(
+                      key: ValueKey('$orgId/$activeQueueId'),
+                      orgId: orgId,
+                      queueId: activeQueueId,
+                      notConnected: _StaffDeskPlaceholder(
+                        onOpenDetail: widget.onOpenDetail,
+                      ),
+                      footer: DawrSecondaryButton(
+                        label: messages.openDetailPlaceholder,
+                        onPressed: widget.onOpenDetail,
                       ),
                     ),
-                    const SizedBox(height: PaperPassMetrics.lg),
-                    DawrSecondaryButton(
-                      label: messages.openDetailPlaceholder,
-                      onPressed: widget.onOpenDetail,
-                    ),
-                  ],
-                ),
-              ),
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Body shown while the desk has no Queue to operate.
+class _StaffDeskPlaceholder extends StatelessWidget {
+  const _StaffDeskPlaceholder({required this.onOpenDetail});
+
+  final VoidCallback onOpenDetail;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            messages.staffDeskPlaceholder,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: PaperPassMetrics.lg),
+          DawrSecondaryButton(
+            label: messages.openDetailPlaceholder,
+            onPressed: onOpenDetail,
+          ),
+        ],
       ),
     );
   }
