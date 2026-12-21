@@ -1,6 +1,20 @@
 import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 
+typedef TicketFinalization = ({Ticket ticket, bool canceledByClosure});
+
+/// Live active Tickets with terminal transitions delivered independently of
+/// mutable history. A recall can remove a Missed Ticket from the history page
+/// before a client reads it. Adapters without transition metadata can still
+/// emit a plain snapshot to use the history fallback.
+final class CustomerTicketSnapshot extends LiveSnapshot<List<Ticket>> {
+  CustomerTicketSnapshot.server(super.data, List<TicketFinalization> finalized)
+    : finalized = List.unmodifiable(finalized),
+      super.server();
+
+  final List<TicketFinalization> finalized;
+}
+
 final class CancelTicketResult {
   CancelTicketResult({required this.ticket, required DateTime cooldownUntil})
     : cooldownUntil = cooldownUntil.toUtc();

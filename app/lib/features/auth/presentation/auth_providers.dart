@@ -21,16 +21,24 @@ final authStateProvider = StreamProvider<AuthUser?>((ref) {
 });
 
 /// Live API-22 stream of the signed-in user's own [UserAccount] profile.
-final userProfileProvider = StreamProvider<UserAccount?>((ref) {
-  final authAsync = ref.watch(authStateProvider);
-  final user = authAsync.value;
-  if (user == null) return Stream.value(null);
-  final repository = ref.watch(authRepositoryProvider);
-  return ref
-      .read(offlineGuardProvider.notifier)
-      .watch(() => repository.watchUserProfile(user.uid))
-      .map((snapshot) => snapshot.data);
-});
+final userProfileProvider = StreamProvider<UserAccount?>(
+  (ref) {
+    final authAsync = ref.watch(authStateProvider);
+    final user = authAsync.value;
+    if (user == null) return Stream.value(null);
+    final repository = ref.watch(authRepositoryProvider);
+    return ref
+        .read(offlineGuardProvider.notifier)
+        .watch(() => repository.watchUserProfile(user.uid))
+        .map((snapshot) => snapshot.data);
+  },
+  retry: (count, error) {
+    if (error is ApiFailure && error.errorCode == 'service_unavailable') {
+      return ProviderContainer.defaultRetry(count, error);
+    }
+    return null;
+  },
+);
 
 /// Derived role/membership session state used by `go_router` guards.
 final sessionStateProvider = Provider<SessionState>((ref) {
@@ -49,9 +57,7 @@ final sessionStateProvider = Provider<SessionState>((ref) {
     user: user,
     profileLoading:
         user != null &&
-        (profileAsync.isLoading ||
-            hasStaleProfile ||
-            (profileAsync.hasError && profileAsync.value == null)),
+        (profileAsync.isLoading || hasStaleProfile || profileAsync.hasError),
     profile: profileAsync.value,
   );
 });

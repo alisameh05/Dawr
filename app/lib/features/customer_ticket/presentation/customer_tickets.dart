@@ -171,37 +171,62 @@ class _LeaveQueue extends ConsumerStatefulWidget {
 }
 
 class _LeaveQueueState extends ConsumerState<_LeaveQueue> {
-  bool _busy = false;
+  bool _leaving = false;
+
+  bool get _canLeave =>
+      widget.ticket.status == TicketStatus.waiting ||
+      widget.ticket.status == TicketStatus.called;
 
   Future<void> _leave() async {
-    if (_busy || !ref.read(offlineGuardProvider).canMutate) return;
+    if (_leaving || !_canLeave || !ref.read(offlineGuardProvider).canMutate) {
+      return;
+    }
     final messages = AppLocalizations.of(context)!;
-    setState(() => _busy = true);
+    final duration = PaperPassFormat(
+      Localizations.localeOf(context).languageCode,
+    ).durationMinutes(queueRejoinCooldown.inMinutes);
     try {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showModalBottomSheet<bool>(
         context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
         builder: (context) => Consumer(
-          builder: (context, ref, _) => AlertDialog(
-            title: Text(messages.ticketLeave),
-            content: Text(messages.ticketLeaveWarning),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: Text(messages.ticketStay),
+          builder: (context, ref, _) => SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: PaperPassMetrics.md,
+                children: [
+                  Text(
+                    messages.ticketLeave,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  Text(messages.ticketLeaveWarning(duration)),
+                  DawrSecondaryButton(
+                    label: messages.ticketStay,
+                    onPressed: () => Navigator.of(context).pop(false),
+                  ),
+                  DawrDestructiveButton(
+                    label: messages.ticketLeave,
+                    onPressed: ref.watch(offlineGuardProvider).canMutate
+                        ? () => Navigator.of(context).pop(true)
+                        : null,
+                  ),
+                ],
               ),
-              DawrDestructiveButton(
-                label: messages.ticketLeave,
-                onPressed: ref.watch(offlineGuardProvider).canMutate
-                    ? () => Navigator.of(context).pop(true)
-                    : null,
-              ),
-            ],
+            ),
           ),
         ),
       );
       if (confirmed == true &&
           mounted &&
+          _canLeave &&
           ref.read(offlineGuardProvider).canMutate) {
+        setState(() => _leaving = true);
         await widget.repo.cancelTicket(widget.ticket.ticketId);
       }
     } catch (error) {
@@ -209,19 +234,17 @@ class _LeaveQueueState extends ConsumerState<_LeaveQueue> {
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(_message(context, error))));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && _leaving) setState(() => _leaving = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final canMutate = ref.watch(offlineGuardProvider).canMutate;
-    final canLeave =
-        widget.ticket.status == TicketStatus.waiting ||
-        widget.ticket.status == TicketStatus.called;
+    final messages = AppLocalizations.of(context)!;
     return DawrDestructiveButton(
-      label: AppLocalizations.of(context)!.ticketLeave,
-      onPressed: !_busy && canMutate && canLeave ? _leave : null,
+      label: _leaving ? messages.ticketLeaving : messages.ticketLeave,
+      onPressed: !_leaving && canMutate && _canLeave ? _leave : null,
     );
   }
 }

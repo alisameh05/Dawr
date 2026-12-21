@@ -35,7 +35,15 @@ final class FakeCustomerTicketRepository implements CustomerTicketRepository {
   @override
   Stream<LiveSnapshot<List<Ticket>>> watchCustomerActiveTickets() => _backend
       .watchCustomerActiveTickets(_customerUid)
-      .map(LiveSnapshot.server);
+      .map(
+        (update) => CustomerTicketSnapshot.server(update.active, [
+          for (final ticket in update.finalized)
+            (
+              ticket: ticket,
+              canceledByClosure: _backend.wasCanceledByClosure(ticket.ticketId),
+            ),
+        ]),
+      );
 
   @override
   Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(

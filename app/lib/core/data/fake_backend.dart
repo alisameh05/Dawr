@@ -96,7 +96,9 @@ final class FakeBackend {
   final _attemptWindows =
       <(String, _QueueCommand), ({DateTime expiresAt, int count})>{};
   final _activeChanges =
-      StreamController<({String uid, List<Ticket> tickets})>.broadcast();
+      StreamController<
+        ({String uid, List<Ticket> active, List<Ticket> finalized})
+      >.broadcast();
   final _projectionChanges =
       StreamController<PublicQueueProjection>.broadcast();
   int _nextTicketNumber = 0;
@@ -244,7 +246,7 @@ final class FakeBackend {
     }
     final queue = _queueById(ticket.queueId);
     final now = _now;
-    final cooldownUntil = now.add(const Duration(minutes: 5));
+    final cooldownUntil = now.add(queueRejoinCooldown);
     _cooldowns[(customerUid, ticket.queueId)] = cooldownUntil;
     final canceled = ticket.copyWith(
       status: TicketStatus.canceled,
@@ -262,17 +264,20 @@ final class FakeBackend {
     return (ticket: canceled, cooldownUntil: cooldownUntil);
   }
 
-  Stream<List<Ticket>> watchCustomerActiveTickets(String customerUid) =>
-      Stream.multi((controller) {
-        final subscription = _activeChanges.stream
-            .where((event) => event.uid == customerUid)
-            .listen(
-              (event) => controller.add(event.tickets),
-              onDone: controller.close,
-            );
-        controller.onCancel = subscription.cancel;
-        controller.add(_activeTickets(customerUid));
-      }, isBroadcast: true);
+  Stream<({List<Ticket> active, List<Ticket> finalized})>
+  watchCustomerActiveTickets(String customerUid) => Stream.multi((controller) {
+    final subscription = _activeChanges.stream
+        .where((event) => event.uid == customerUid)
+        .listen(
+          (event) => controller.add((
+            active: event.active,
+            finalized: event.finalized,
+          )),
+          onDone: controller.close,
+        );
+    controller.onCancel = subscription.cancel;
+    controller.add((active: _activeTickets(customerUid), finalized: const []));
+  }, isBroadcast: true);
 
   Stream<PublicQueueProjection> watchPublicQueueProjection(String queueId) =>
       Stream.multi((controller) {
@@ -390,13 +395,20 @@ final class FakeBackend {
 
   void _saveTicket(_QueueState queue, Ticket ticket) {
     _tickets[ticket.ticketId] = ticket;
-    _publishActiveTickets(ticket.customerUid);
+    _publishActiveTickets(
+      ticket.customerUid,
+      finalized: ticket.status.isActive ? const [] : [ticket],
+    );
     _publishProjection(queue);
   }
 
-  void _publishActiveTickets(String? uid) {
+  void _publishActiveTickets(String? uid, {required List<Ticket> finalized}) {
     if (uid != null) {
-      _activeChanges.add((uid: uid, tickets: _activeTickets(uid)));
+      _activeChanges.add((
+        uid: uid,
+        active: _activeTickets(uid),
+        finalized: finalized,
+      ));
     }
   }
 
@@ -597,7 +609,13 @@ final class FakeBackend {
       );
     }
     for (final uid in remaining.map((ticket) => ticket.customerUid).toSet()) {
-      _publishActiveTickets(uid);
+      _publishActiveTickets(
+        uid,
+        finalized: [
+          for (final ticket in remaining)
+            if (ticket.customerUid == uid) _tickets[ticket.ticketId]!,
+        ],
+      );
     }
   }
 

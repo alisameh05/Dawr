@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/presentation/offline_guard.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
@@ -16,10 +17,11 @@ class OfflineBanner extends ConsumerWidget {
     final lastSync = status.lastSyncedAt?.toLocal();
     final time = lastSync == null
         ? null
-        : MaterialLocalizations.of(context).formatTimeOfDay(
-            TimeOfDay.fromDateTime(lastSync),
-            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
-          );
+        : PaperPassFormat(Localizations.localeOf(context).languageCode)
+              .wallTime(
+                lastSync,
+                use24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+              );
     return SafeArea(
       bottom: false,
       child: ConstrainedBox(

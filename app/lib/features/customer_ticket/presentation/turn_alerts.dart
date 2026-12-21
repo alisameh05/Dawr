@@ -25,11 +25,16 @@ final _turnAlertsProvider = StreamProvider.autoDispose
       final events = StreamController<TurnAlert>();
       final feed = _AlertFeed(ref, repo, events.add);
       ref.listen(activeTicketsProvider(repo), (_, next) {
-        final snapshot = next.value;
-        if (snapshot != null && !snapshot.isFromCache) {
-          feed.update(snapshot.data);
+        if (next case AsyncData(:final value) when !value.isFromCache) {
+          feed.update(value);
         }
       }, fireImmediately: true);
+      ref.listen(offlineGuardProvider.select((status) => status.isOffline), (
+        before,
+        offline,
+      ) {
+        if (before == true && !offline) feed.refreshThresholds();
+      });
       ref.onDispose(() => unawaited(events.close()));
       return events.stream;
     });
@@ -44,16 +49,29 @@ class _AlertFeed {
   final _active = <String, Ticket>{};
   final _departed = <String, Ticket>{};
   final _reading = <String>{};
+  final _thresholdRequests = <String, ({DateTime updatedAt, Object token})>{};
   final _subscriptions =
       <
         String,
         ProviderSubscription<AsyncValue<LiveSnapshot<PublicQueueProjection>>>
       >{};
 
-  void update(List<Ticket> tickets) {
+  void update(LiveSnapshot<List<Ticket>> snapshot) {
+    final tickets = snapshot.data;
     final ids = tickets.map((ticket) => ticket.ticketId).toSet();
     for (final ticket in _active.values) {
       if (!ids.contains(ticket.ticketId)) _departed[ticket.ticketId] = ticket;
+    }
+    if (snapshot case CustomerTicketSnapshot(:final finalized)) {
+      for (final event in finalized) {
+        _departed.remove(event.ticket.ticketId);
+        _engine
+            .observeTicket(
+              event.ticket,
+              canceledByClosure: event.canceledByClosure,
+            )
+            .forEach(emit);
+      }
     }
     _active.clear();
     for (final ticket in tickets) {
@@ -92,31 +110,48 @@ class _AlertFeed {
     }
   }
 
+  void refreshThresholds() {
+    for (final subscription in _subscriptions.values) {
+      final snapshot = subscription.read().value;
+      if (snapshot != null && !snapshot.isFromCache) {
+        unawaited(_readThreshold(snapshot.data));
+      }
+    }
+  }
+
   void _syncSubscriptions() {
     final queueIds = _active.values.map((ticket) => ticket.queueId).toSet();
     for (final queueId in queueIds) {
       if (_subscriptions.containsKey(queueId)) continue;
       final key = (repository: repository, queueId: queueId);
       _subscriptions[queueId] = ref.listen(projectionProvider(key), (_, next) {
-        final snapshot = next.value;
-        if (snapshot != null && !snapshot.isFromCache) {
-          _engine.observeProjection(snapshot.data).forEach(emit);
+        if (next case AsyncData(:final value) when !value.isFromCache) {
+          final queue = value.data;
+          _engine.observeProjection(queue).forEach(emit);
+          unawaited(_readThreshold(queue));
         }
       }, fireImmediately: true);
-      unawaited(_readThreshold(queueId));
     }
     for (final queueId in _subscriptions.keys.toList()) {
       if (!queueIds.contains(queueId)) {
         _subscriptions.remove(queueId)!.close();
+        _thresholdRequests.remove(queueId);
       }
     }
   }
 
-  Future<void> _readThreshold(String queueId) async {
+  Future<void> _readThreshold(PublicQueueProjection queue) async {
+    final queueId = queue.queueId;
+    final existing = _thresholdRequests[queueId];
+    if (existing != null && queue.updatedAt.isBefore(existing.updatedAt)) {
+      return;
+    }
+    final token = Object();
+    _thresholdRequests[queueId] = (updatedAt: queue.updatedAt, token: token);
     try {
       final threshold = await repository.readAlertThreshold(queueId);
-      if (ref.mounted) {
-        _engine.observeThreshold(queueId, threshold).forEach(emit);
+      if (ref.mounted && _thresholdRequests[queueId]?.token == token) {
+        _engine.observeThreshold(queue, threshold).forEach(emit);
       }
     } on Exception {
       // Other alert types remain available if the threshold is unavailable.
@@ -207,14 +242,17 @@ class _AlertDisplayState extends ConsumerState<_AlertDisplay> {
     final number = format.identifier(ticket.ticketNumber);
     final calledAt = ticket.calledAt;
     final expiresAt = ticket.graceExpiresAt;
-    final (message, icon) = switch (alert.kind) {
+    final (message, icon, warning) = switch (alert.kind) {
       TurnAlertKind.approaching => (
         m.alertApproaching(queue, number),
         Icons.schedule,
+        false,
       ),
       TurnAlertKind.called => (
         calledAt == null || expiresAt == null
             ? m.alertCalledNoTimer(queue, number)
+            : !expiresAt.isAfter(ref.read(clockProvider).now())
+            ? m.alertCalledExpired(queue, number)
             : m.alertCalled(
                 queue,
                 number,
@@ -223,30 +261,29 @@ class _AlertDisplayState extends ConsumerState<_AlertDisplay> {
                 ),
               ),
         Icons.notifications_active_outlined,
+        false,
       ),
       TurnAlertKind.missed => (
         m.alertMissed(queue, number),
         Icons.event_busy_outlined,
+        true,
       ),
       TurnAlertKind.paused => (
         m.alertPaused(queue, number),
         Icons.pause_circle_outline,
+        true,
       ),
       TurnAlertKind.closed => (
         m.alertClosed(queue, number),
         Icons.cancel_outlined,
+        true,
       ),
     };
     return StatusBanner(
       key: ValueKey(alert.id),
       message: message,
       icon: icon,
-      warning: switch (alert.kind) {
-        TurnAlertKind.missed ||
-        TurnAlertKind.paused ||
-        TurnAlertKind.closed => true,
-        _ => false,
-      },
+      warning: warning,
     );
   }
 }

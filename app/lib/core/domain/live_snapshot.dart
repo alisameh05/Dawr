@@ -1,5 +1,5 @@
 /// Repository value and freshness metadata kept outside the API wire models.
-final class LiveSnapshot<T> {
+base class LiveSnapshot<T> {
   const LiveSnapshot(
     this.data, {
     required this.isFromCache,

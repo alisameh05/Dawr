@@ -1,3 +1,5 @@
+const queueRejoinCooldown = Duration(minutes: 5);
+
 /// Queue status from the API.md shared objects.
 enum QueueStatus { open, paused, draining, closed }
 

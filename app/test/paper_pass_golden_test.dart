@@ -1,10 +1,15 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
+import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/data/fake_startup_config_repository.dart';
+import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -179,6 +184,59 @@ void main() {
           );
         });
 
+        testWidgets('Offline and turn banners at $variant', (tester) async {
+          final now = DateTime(2026, 12, 20, 12, 34);
+          final clock = FixedClock(now);
+          final connectivity = StreamController<bool>();
+          final auth = FakeAuthRepository(
+            clock: clock,
+            initialUser: AuthUser(uid: 'c1', lastAuthAt: now),
+            initialProfile: UserAccount(
+              uid: 'c1',
+              role: AccountRole.customer,
+              displayName: 'Nour',
+              language: language,
+              orgId: null,
+              memberRole: null,
+              assignedQueueIds: const [],
+              hasFcmToken: false,
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+          addTearDown(auth.dispose);
+          addTearDown(connectivity.close);
+          connectivity.add(true);
+          await pumpDawrApp(
+            tester,
+            authRepository: auth,
+            clock: clock,
+            connectivity: _BannerConnectivity(connectivity.stream),
+            locales: [Locale(language)],
+            brightness: brightness,
+            textScale: scale.toDouble(),
+          );
+          final backend = ProviderScope.containerOf(
+            tester.element(find.byType(TextField)),
+          ).read(fakeBackendProvider);
+          final ticket = backend.joinQueue(
+            'c1',
+            'Nour',
+            FakeBackend.primaryCode,
+          );
+          backend.callNext(ticket.queueId);
+          await tester.pumpAndSettle();
+          connectivity.add(false);
+          await tester.pumpAndSettle();
+          expect(find.byType(StatusBanner), findsNWidgets(2));
+          expect(tester.takeException(), isNull);
+          await expectLater(
+            find.byType(DawrApp),
+            matchesGoldenFile('$references/status_banners_$variant.png'),
+          );
+          await tester.pumpWidget(const SizedBox.shrink());
+        });
+
         testWidgets('Admin shell at $variant', (tester) async {
           final now = DateTime.utc(2026, 12, 20, 12);
           final user = AuthUser(uid: 'a1', lastAuthAt: now);
@@ -245,6 +303,15 @@ void main() {
       }
     }
   }
+}
+
+class _BannerConnectivity implements ConnectivitySource {
+  const _BannerConnectivity(this.stream);
+
+  final Stream<bool> stream;
+
+  @override
+  Stream<bool> watchOnline() => stream;
 }
 
 class _ButtonPreview extends StatelessWidget {

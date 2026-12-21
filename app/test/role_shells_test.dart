@@ -924,7 +924,7 @@ final class _FailingSignOutAuthRepository implements AuthRepository {
 
   @override
   Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) =>
-      Stream.value(const LiveSnapshot.server(null));
+      Stream.multi((output) => output.add(const LiveSnapshot.server(null)));
 
   @override
   Future<void> signOut() async =>

@@ -47,6 +47,7 @@ final class TurnAlertEngine {
       return;
     }
     _queues[queue.queueId] = queue;
+    _thresholds.remove(queue.queueId);
     if (previous?.sessionId != queue.sessionId) {
       _pausedAt.remove(queue.queueId);
     }
@@ -58,9 +59,13 @@ final class TurnAlertEngine {
     yield* _forQueue(queue.queueId);
   }
 
-  Iterable<TurnAlert> observeThreshold(String queueId, int threshold) {
-    _thresholds[queueId] = threshold;
-    return _forQueue(queueId);
+  Iterable<TurnAlert> observeThreshold(
+    PublicQueueProjection queue,
+    int threshold,
+  ) {
+    if (_queues[queue.queueId]?.updatedAt != queue.updatedAt) return const [];
+    _thresholds[queue.queueId] = threshold;
+    return _forQueue(queue.queueId);
   }
 
   Iterable<TurnAlert> _forQueue(String queueId) sync* {
