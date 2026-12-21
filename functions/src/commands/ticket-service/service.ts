@@ -337,6 +337,8 @@ export class TicketService {
         return this.executeComplete(uid, input);
       case "skip":
         return this.executeSkip(uid, input);
+      case "recall":
+        return this.executeRecall(uid, input);
     }
   }
 
@@ -479,24 +481,15 @@ export class TicketService {
     );
 
     if (!txResult.replayed) {
-      if (txResult.autoSkipTask !== null && this.enqueueAutoSkip !== undefined) {
-        try {
-          await this.enqueueAutoSkip(txResult.autoSkipTask.payload, {
-            scheduleTime: txResult.autoSkipTask.scheduleTime,
-          });
-        } catch {
-          this.logger.warn("ev01_schedule_failed", {
-            orgId: input.orgId,
-            queueId: input.queueId,
-            ticketId: txResult.autoSkipTask.payload.ticketId,
-            operation: "advanceTicket.callNext",
-            errorCode: "internal_error",
-          });
-        }
+      if (txResult.autoSkipTask !== null) {
+        await this.scheduleAutoSkip(txResult.autoSkipTask, "advanceTicket.callNext");
       }
 
       if (txResult.calledAlert !== null) {
-        await this.alertDispatcher.dispatchTurnCalled(txResult.calledAlert);
+        await this.alertDispatcher.dispatchTurnCalled(
+          txResult.calledAlert,
+          "advanceTicket.callNext",
+        );
       }
     }
 
@@ -887,6 +880,180 @@ export class TicketService {
     }
 
     return txResult.response;
+  }
+
+  private async executeRecall(
+    uid: string,
+    input: TargetedAdvanceTicketInput,
+  ): Promise<AdvanceTicketResponse> {
+    const txResult = await this.runMapped("advanceTicket.recall", () =>
+      this.db.runTransaction(async (tx) => {
+        const { queueRef, queue, projectionRef } = await this.loadAuthorizedContext(
+          tx,
+          uid,
+          input.orgId,
+          input.queueId,
+        );
+        const ticketRef = this.db.doc(`tickets/${input.ticketId}`);
+        const ticketSnap = await tx.get(ticketRef);
+        const ticketData = ticketSnap.exists ? ticketSnap.data() : undefined;
+        if (
+          !ticketData ||
+          ticketData["orgId"] !== input.orgId ||
+          ticketData["queueId"] !== input.queueId
+        ) {
+          throw createDawrError("not_found");
+        }
+        if (ticketData["status"] !== "missed") {
+          throw createDawrError("invalid_ticket_state");
+        }
+        if (queue.status !== "open" && queue.status !== "draining") {
+          throw createDawrError("recall_session_closed");
+        }
+        if (
+          queue.currentSessionId === null ||
+          ticketData["sessionId"] !== queue.currentSessionId
+        ) {
+          throw createDawrError("recall_session_closed");
+        }
+        if (queue.activeTicketId !== null) {
+          throw createDawrError("active_slot_occupied");
+        }
+
+        const joinedAt = toDateFromTimestampLike(ticketData["joinedAt"]);
+        if (joinedAt === null) {
+          throw createDawrError("internal_error", { message: "Ticket is missing joinedAt." });
+        }
+        const graceMinutes = queue.graceTimerMinutes;
+        if (!Number.isInteger(graceMinutes) || graceMinutes < 1 || graceMinutes > 10) {
+          throw createDawrError("internal_error", {
+            message: "Queue graceTimerMinutes is out of valid range.",
+          });
+        }
+
+        const statsDateCairo = resolveStatsDateCairo(ticketData, joinedAt);
+        const statsRef = this.db.doc(`dailyQueueStats/${input.queueId}_${statsDateCairo}`);
+        const statsSnap = await tx.get(statsRef);
+        const rawMissed = statsSnap.exists ? statsSnap.data()?.["missedCount"] : undefined;
+        const canDecrementMissed =
+          typeof rawMissed === "number" && Number.isInteger(rawMissed) && rawMissed > 0;
+
+        const now = this.now();
+        const callNonce = this.generateNonce();
+        const calledAtTs = Timestamp.fromDate(now);
+        const graceExpiresAt = new Date(now.getTime() + graceMinutes * 60_000);
+        const graceExpiresAtTs = Timestamp.fromDate(graceExpiresAt);
+        const ticketNumber = String(ticketData["ticketNumber"] ?? "");
+
+        tx.update(ticketRef, {
+          status: "called",
+          calledAt: calledAtTs,
+          graceExpiresAt: graceExpiresAtTs,
+          callNonce,
+          finalizedAt: null,
+          purgeAt: null,
+        });
+        tx.update(queueRef, {
+          activeTicketId: input.ticketId,
+          activeTicketNumber: ticketNumber,
+          activeTicketStatus: "called",
+          updatedAt: calledAtTs,
+        });
+        tx.update(projectionRef, {
+          nowServingNumber: ticketNumber,
+          activeTicketStatus: "called",
+          updatedAt: calledAtTs,
+        });
+        if (canDecrementMissed) {
+          tx.update(statsRef, {
+            missedCount: FieldValue.increment(-1),
+            updatedAt: calledAtTs,
+          });
+        }
+
+        const customerUid = readNullableString(ticketData["customerUid"]);
+        const calledAlert: TurnCalledAlertCandidate | null =
+          ticketData["isWalkIn"] === false && customerUid !== null && customerUid.length > 0
+            ? {
+                ticketId: input.ticketId,
+                queueId: input.queueId,
+                ticketNumber,
+                customerUid,
+                queueNameAr: readNullableString(queue.nameAr),
+                queueNameEn: readNullableString(queue.nameEn),
+                graceTimerMinutes: graceMinutes,
+                graceExpiresAt,
+              }
+            : null;
+
+        return {
+          response: {
+            ticket: buildTicketWireFromData(input.ticketId, ticketData, {
+              status: "called",
+              calledAt: now,
+              graceExpiresAt,
+              finalizedAt: null,
+            }),
+            queueStatus: queue.status,
+            effectiveAvgServiceMinutes: queue.effectiveAvgServiceMinutes,
+          },
+          autoSkipTask: {
+            payload: {
+              orgId: input.orgId,
+              queueId: input.queueId,
+              ticketId: input.ticketId,
+              callNonce,
+              graceExpiresAt: toIsoUtcString(graceExpiresAt),
+            },
+            scheduleTime: graceExpiresAt,
+          },
+          calledAlert,
+          missingStatsBucket: !canDecrementMissed,
+        };
+      }),
+    );
+
+    if (txResult.missingStatsBucket) {
+      this.logger.warn("recall_missed_stat_missing", {
+        orgId: input.orgId,
+        queueId: input.queueId,
+        ticketId: input.ticketId,
+        operation: "advanceTicket.recall",
+      });
+    }
+
+    await this.scheduleAutoSkip(txResult.autoSkipTask, "advanceTicket.recall");
+
+    if (txResult.calledAlert !== null) {
+      await this.alertDispatcher.dispatchTurnCalled(
+        txResult.calledAlert,
+        "advanceTicket.recall",
+      );
+    }
+
+    return txResult.response;
+  }
+
+  private async scheduleAutoSkip(
+    task: CapturedAutoSkipTask,
+    operation: "advanceTicket.callNext" | "advanceTicket.recall",
+  ): Promise<void> {
+    if (this.enqueueAutoSkip === undefined) {
+      return;
+    }
+    try {
+      await this.enqueueAutoSkip(task.payload, {
+        scheduleTime: task.scheduleTime,
+      });
+    } catch {
+      this.logger.warn("ev01_schedule_failed", {
+        orgId: task.payload.orgId,
+        queueId: task.payload.queueId,
+        ticketId: task.payload.ticketId,
+        operation,
+        errorCode: "internal_error",
+      });
+    }
   }
 
   private requireProvider(caller: TicketServiceCaller | null): string {

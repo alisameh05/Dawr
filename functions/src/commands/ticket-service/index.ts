@@ -15,7 +15,7 @@ const options: CallableOptions = {
 
 const logger = createStructuredLogger({ component: "command-api-ticket-service" });
 
-/** API-21 (P0: callNext, startServing, complete, skip; recall deferred to #59) */
+/** API-21: callNext, startServing, complete, skip, recall */
 export const advanceTicket = onCall(options, async (request) => {
   try {
     if (!request.auth?.rawToken) {
