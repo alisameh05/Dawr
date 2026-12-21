@@ -1,8 +1,20 @@
+import 'package:dawr/core/data/asset_chime_player.dart';
 import 'package:dawr/core/data/device_adapters.dart';
+import 'package:dawr/core/data/platform_connectivity.dart';
 import 'package:dawr/core/domain/device_services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final clockProvider = Provider<Clock>((ref) => const SystemClock());
+
+final connectivitySourceProvider = Provider<ConnectivitySource>(
+  (ref) => PlatformConnectivity(),
+);
+
+final chimePlayerProvider = Provider<ChimePlayer>((ref) {
+  final player = AssetChimePlayer();
+  ref.onDispose(player.dispose);
+  return player;
+});
 
 final preferencesStoreProvider = Provider<PreferencesStore>(
   (ref) => DevicePreferencesStore(),

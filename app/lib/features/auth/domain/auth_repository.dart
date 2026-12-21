@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/features/auth/domain/auth_models.dart';
 
 /// Replaceable authentication and account lifecycle boundary (EXT-01, API-01,
@@ -52,5 +53,5 @@ abstract interface class AuthRepository {
   Future<DeleteAccountResult> deleteAccount({required String confirmPhrase});
 
   /// API-22 `watchUserProfile`: streams the signed-in caller's own profile.
-  Stream<UserAccount?> watchUserProfile(String uid);
+  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid);
 }

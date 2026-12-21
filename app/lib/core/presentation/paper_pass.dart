@@ -17,12 +17,14 @@ class PaperPass extends StatelessWidget {
     required this.ticket,
     required this.projection,
     required this.now,
+    this.announceCall = true,
     super.key,
   });
 
   final Ticket ticket;
   final PublicQueueProjection projection;
   final DateTime now;
+  final bool announceCall;
 
   @override
   Widget build(BuildContext context) {
@@ -138,9 +140,10 @@ class PaperPass extends StatelessWidget {
                             key: ValueKey((ticket.ticketId, calledAt)),
                             remaining: expiresAt.difference(now),
                             window: expiresAt.difference(calledAt),
+                            announceCall: announceCall,
                           )
                         else
-                          const TicketCallInstruction(),
+                          TicketCallInstruction(announce: announceCall),
                       ],
                       if (estimate != null) ...[
                         if (called) const SizedBox(height: PaperPassMetrics.lg),

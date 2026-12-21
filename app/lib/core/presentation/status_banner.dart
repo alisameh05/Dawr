@@ -1,0 +1,94 @@
+import 'package:dawr/core/presentation/offline_guard.dart';
+import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
+import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
+import 'package:dawr/l10n/generated/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class OfflineBanner extends ConsumerWidget {
+  const OfflineBanner({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(offlineGuardProvider);
+    if (!status.isOffline) return const SizedBox.shrink();
+    final messages = AppLocalizations.of(context)!;
+    final lastSync = status.lastSyncedAt?.toLocal();
+    final time = lastSync == null
+        ? null
+        : MaterialLocalizations.of(context).formatTimeOfDay(
+            TimeOfDay.fromDateTime(lastSync),
+            alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(context),
+          );
+    return SafeArea(
+      bottom: false,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(context).height * .28,
+        ),
+        child: SingleChildScrollView(
+          primary: false,
+          child: StatusBanner(
+            key: const Key('offline_banner'),
+            message: time == null
+                ? messages.offlineUnknown
+                : messages.offlineSince(time),
+            icon: Icons.cloud_off_outlined,
+            warning: true,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class StatusBanner extends StatelessWidget {
+  const StatusBanner({
+    required this.message,
+    required this.icon,
+    this.warning = false,
+    super.key,
+  });
+
+  final String message;
+  final IconData icon;
+  final bool warning;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.extension<PaperPassColors>()!;
+    final foreground = warning ? colors.onWarning : theme.colorScheme.onSurface;
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: message,
+      excludeSemantics: true,
+      child: Material(
+        color: warning
+            ? colors.warning
+            : theme.colorScheme.surfaceContainerHigh,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: PaperPassMetrics.pageMargin,
+            vertical: PaperPassMetrics.sm,
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: foreground),
+              const SizedBox(width: PaperPassMetrics.sm),
+              Expanded(
+                child: Text(
+                  message,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: foreground,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -12,6 +12,7 @@ class WelcomeScreen extends ConsumerWidget {
   final VoidCallback onOpenSettings;
 
   Future<void> _signInWithGoogle(BuildContext context, WidgetRef ref) async {
+    if (!ref.read(offlineGuardProvider).canMutate) return;
     try {
       await ref.read(authRepositoryProvider).signInWithGoogle();
     } on ApiFailure catch (failure) {
@@ -33,6 +34,7 @@ class WelcomeScreen extends ConsumerWidget {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final canMutate = ref.watch(offlineGuardProvider).canMutate;
 
     return Scaffold(
       key: const Key('dawr_welcome_screen'),
@@ -119,12 +121,16 @@ class WelcomeScreen extends ConsumerWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         GoogleSignInButton(
-                          onPressed: () => _signInWithGoogle(context, ref),
+                          onPressed: canMutate
+                              ? () => _signInWithGoogle(context, ref)
+                              : null,
                         ),
                         const SizedBox(height: PaperPassMetrics.sm),
                         DawrSecondaryButton(
                           label: messages.signInWithEmail,
-                          onPressed: () => _showPlaceholderNotice(context),
+                          onPressed: canMutate
+                              ? () => _showPlaceholderNotice(context)
+                              : null,
                         ),
                         const SizedBox(height: PaperPassMetrics.sm),
                       ],

@@ -1,5 +1,6 @@
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
+import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 
@@ -12,11 +13,11 @@ final class FakeCustomerTicketRepository implements CustomerTicketRepository {
 
   final FakeBackend _backend;
   final String _customerUid;
-  final String _displayLabel;
+  final String Function() _displayLabel;
 
   @override
   Future<Ticket> joinQueue(String codeOrUrl) async =>
-      _backend.joinQueue(_customerUid, _displayLabel, codeOrUrl);
+      _backend.joinQueue(_customerUid, _displayLabel(), codeOrUrl);
 
   @override
   Future<QueuePreview> lookupQueue(String codeOrUrl) async =>
@@ -32,12 +33,18 @@ final class FakeCustomerTicketRepository implements CustomerTicketRepository {
   }
 
   @override
-  Stream<List<Ticket>> watchCustomerActiveTickets() =>
-      _backend.watchCustomerActiveTickets(_customerUid);
+  Stream<LiveSnapshot<List<Ticket>>> watchCustomerActiveTickets() => _backend
+      .watchCustomerActiveTickets(_customerUid)
+      .map(LiveSnapshot.server);
 
   @override
-  Stream<PublicQueueProjection> watchPublicQueueProjection(String queueId) =>
-      _backend.watchPublicQueueProjection(queueId);
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  ) => _backend.watchPublicQueueProjection(queueId).map(LiveSnapshot.server);
+
+  @override
+  Future<int> readAlertThreshold(String queueId) async =>
+      _backend.readAlertThreshold(queueId);
 
   @override
   Future<TicketHistoryPage> listCustomerTicketHistory({
@@ -71,6 +78,10 @@ final class FakeCustomerTicketRepository implements CustomerTicketRepository {
     return TicketHistoryPage(
       items: page.items,
       hasMore: page.hasMore,
+      closedTicketIds: {
+        for (final ticket in page.items)
+          if (_backend.wasCanceledByClosure(ticket.ticketId)) ticket.ticketId,
+      },
       nextCursor: page.hasMore
           ? _FakeHistoryCursor(_backend, _customerUid, page.items.last)
           : null,

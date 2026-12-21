@@ -136,5 +136,16 @@
   "ticketLoading": "جارٍ تحميل التذاكر…",
   "ticketRetry": "حاول مرة أخرى",
   "ticketEmpty": "أدخل رمز الطابور للحصول على تذكرتك الأولى.",
-  "ticketDemo": "جرّب {code}"
+  "ticketDemo": "جرّب {code}",
+  "offlineSince": "غير متصل · آخر مزامنة الساعة {time}. إجراءات الطابور متوقفة حتى يعود الاتصال.",
+  "offlineUnknown": "غير متصل · لا توجد مزامنة حديثة. إجراءات الطابور متوقفة حتى يعود الاتصال.",
+  "ticketLeave": "مغادرة الطابور",
+  "ticketLeaveWarning": "ستفقد مكانك، وسيتعين عليك الانتظار ٥ دقائق قبل الانضمام إلى هذا الطابور مرة أخرى.",
+  "ticketStay": "الاحتفاظ بمكاني",
+  "alertApproaching": "اقترب دورك في {queue}. استعد للتذكرة {number}.",
+  "alertCalled": "حان دورك، {number}. توجّه إلى {queue} خلال {duration}.",
+  "alertCalledNoTimer": "حان دورك، {number}. توجّه إلى {queue}.",
+  "alertMissed": "فات دورك في {queue} (التذكرة {number}).",
+  "alertPaused": "توقف طابور {queue} مؤقتًا. احتفظ بتذكرتك {number}.",
+  "alertClosed": "أُغلق طابور {queue} وأُلغيت تذكرتك {number}."
 }

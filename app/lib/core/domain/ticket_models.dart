@@ -258,7 +258,7 @@ final class Ticket {
         : null,
     servingStartedAt: servingStartedAt ?? this.servingStartedAt,
     completedAt: completedAt ?? this.completedAt,
-    finalizedAt: finalizedAt ?? this.finalizedAt,
+    finalizedAt: status.isActive ? null : finalizedAt ?? this.finalizedAt,
     waitDurationSeconds: waitDurationSeconds ?? this.waitDurationSeconds,
     serviceDurationSeconds:
         serviceDurationSeconds ?? this.serviceDurationSeconds,

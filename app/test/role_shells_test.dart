@@ -781,8 +781,8 @@ final class _DelayedProfileAuthRepository implements AuthRepository {
   }
 
   @override
-  Stream<UserAccount?> watchUserProfile(String uid) =>
-      _profileController.stream;
+  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) =>
+      _profileController.stream.map(LiveSnapshot.server);
 
   void emitSignIn() {
     _current = authUser;
@@ -859,7 +859,7 @@ final class _ErrorProfileAuthRepository implements AuthRepository {
   Stream<AuthUser?> watchAuthState() => Stream.value(authUser);
 
   @override
-  Stream<UserAccount?> watchUserProfile(String uid) =>
+  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) =>
       Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
 
   @override
@@ -923,7 +923,8 @@ final class _FailingSignOutAuthRepository implements AuthRepository {
   Stream<AuthUser?> watchAuthState() => Stream.value(authUser);
 
   @override
-  Stream<UserAccount?> watchUserProfile(String uid) => Stream.value(null);
+  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) =>
+      Stream.value(const LiveSnapshot.server(null));
 
   @override
   Future<void> signOut() async =>

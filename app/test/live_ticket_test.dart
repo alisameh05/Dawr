@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
+import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -26,9 +27,9 @@ void main() {
         final repo = FakeCustomerTicketRepository(
           backend: backend,
           customerUid: 'c1',
-          displayLabel: 'Nour',
+          displayLabel: () => 'Nour',
         );
-        final first = StreamController<List<Ticket>>();
+        final first = StreamController<LiveSnapshot<List<Ticket>>>();
         addTearDown(first.close);
         var attempts = 0;
         await pumpDawrApp(tester, locales: [Locale(language)]);
@@ -128,7 +129,7 @@ void main() {
       expect(find.text(m.ticketInvalid), findsNothing);
       await tester.tap(join);
       await tester.pumpAndSettle();
-      expect(find.textContaining('A-002'), findsOneWidget);
+      expect(find.text('A-002'), findsOneWidget);
       expect(
         find.text(m.ticketPosition(language == 'ar' ? '٢' : '2')),
         findsOneWidget,
@@ -160,12 +161,13 @@ void main() {
       await tester.enterText(field, FakeBackend.primaryCode);
       await tester.tap(join);
       await tester.pumpAndSettle();
-      expect(find.textContaining('A-003'), findsOneWidget);
+      expect(find.text('A-003'), findsOneWidget);
       backend.callNext(queue);
       backend.startServing(queue);
       backend.complete(queue);
       await tester.pumpAndSettle();
       expect(find.text(m.ticketStatusMissed), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
     });
   }
 }

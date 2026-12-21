@@ -25,7 +25,11 @@ final userProfileProvider = StreamProvider<UserAccount?>((ref) {
   final authAsync = ref.watch(authStateProvider);
   final user = authAsync.value;
   if (user == null) return Stream.value(null);
-  return ref.watch(authRepositoryProvider).watchUserProfile(user.uid);
+  final repository = ref.watch(authRepositoryProvider);
+  return ref
+      .read(offlineGuardProvider.notifier)
+      .watch(() => repository.watchUserProfile(user.uid))
+      .map((snapshot) => snapshot.data);
 });
 
 /// Derived role/membership session state used by `go_router` guards.
