@@ -236,6 +236,7 @@ final class Ticket {
     DateTime? finalizedAt,
     int? waitDurationSeconds,
     int? serviceDurationSeconds,
+    bool? reviewed,
   }) => Ticket(
     ticketId: ticketId,
     queueId: queueId,
@@ -262,6 +263,6 @@ final class Ticket {
     waitDurationSeconds: waitDurationSeconds ?? this.waitDurationSeconds,
     serviceDurationSeconds:
         serviceDurationSeconds ?? this.serviceDurationSeconds,
-    reviewed: reviewed,
+    reviewed: reviewed ?? this.reviewed,
   );
 }

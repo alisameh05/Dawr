@@ -2,8 +2,10 @@
 library;
 
 export 'package:dawr/core/domain/adaptive_eta.dart';
+export 'package:dawr/core/domain/analytics_review_models.dart';
 export 'package:dawr/core/domain/app_identity.dart';
 export 'package:dawr/core/domain/bilingual_name.dart';
+export 'package:dawr/core/domain/cairo_time.dart';
 export 'package:dawr/core/domain/device_services.dart';
 export 'package:dawr/core/domain/error_presenter.dart';
 export 'package:dawr/core/domain/paper_pass_format.dart';
@@ -11,8 +13,10 @@ export 'package:dawr/core/domain/startup_config.dart';
 export 'package:dawr/core/domain/startup_config_repository.dart';
 export 'package:dawr/core/domain/ticket_models.dart';
 export 'package:dawr/core/presentation/dawr_buttons.dart';
+export 'package:dawr/core/presentation/dawr_hourly_bars.dart';
 export 'package:dawr/core/presentation/dawr_logo.dart';
 export 'package:dawr/core/presentation/dawr_navigation_bar.dart';
+export 'package:dawr/core/presentation/dawr_star_rating.dart';
 export 'package:dawr/core/presentation/device_providers.dart';
 export 'package:dawr/core/presentation/launch_screen.dart';
 export 'package:dawr/core/presentation/localized_copy.dart';

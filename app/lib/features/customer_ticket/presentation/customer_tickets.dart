@@ -1,6 +1,7 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
+import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,7 +44,8 @@ class _TicketListState extends ConsumerState<_TicketList> {
         _departed.remove(current.queueId);
       }
       for (final old in before?.value ?? const <Ticket>[]) {
-        if (old.status == TicketStatus.called &&
+        if ((old.status == TicketStatus.called ||
+                old.status == TicketStatus.serving) &&
             !after.value.any((t) => t.queueId == old.queueId)) {
           _departed[old.queueId] = old;
         }
@@ -108,16 +110,25 @@ class _FinalStatus extends ConsumerWidget {
       );
     }
     if (result.isLoading) return const TicketSkeleton();
-    final missed = result.value;
-    if (missed == null || missed.status != TicketStatus.missed) {
+    final finalTicket = result.value;
+    if (finalTicket == null) {
+      return const SizedBox.shrink();
+    }
+    if (finalTicket.status == TicketStatus.completed && !finalTicket.reviewed) {
+      return ReviewSubmissionCard(
+        key: ValueKey('review_${finalTicket.ticketId}'),
+        ticket: finalTicket,
+      );
+    }
+    if (finalTicket.status != TicketStatus.missed) {
       return const SizedBox.shrink();
     }
     return Wrap(
       spacing: 8,
       children: [
-        TicketStatusBadge(missed.status),
+        TicketStatusBadge(finalTicket.status),
         Text(
-          missed.ticketNumber,
+          finalTicket.ticketNumber,
           textDirection: TextDirection.ltr,
           style: PaperPassTypography.identifier,
         ),

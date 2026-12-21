@@ -252,5 +252,53 @@
   "ticketRetry": "Try again",
   "ticketEmpty": "Enter a queue code to get your first ticket.",
   "ticketDemo": "Try {code}",
-  "@ticketDemo": { "placeholders": { "code": { "type": "String" } } }
+  "@ticketDemo": { "placeholders": { "code": { "type": "String" } } },
+  "starRatingLabel": "Rating",
+  "starRatingOption": "{count, plural, =1{{countText} of {maxText} star} other{{countText} of {maxText} stars}}",
+  "@starRatingOption": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" },
+      "maxText": { "type": "String" }
+    }
+  },
+  "starRatingSubmittedLabel": "Submitted rating",
+  "hourlyBarsTitle": "Peak service hours (Cairo)",
+  "hourlyBarsHint": "Tap or focus an hour bar to see its count.",
+  "hourlyBarsReadout": "{hour} — {count} served",
+  "@hourlyBarsReadout": {
+    "placeholders": {
+      "hour": { "type": "String" },
+      "count": { "type": "String" }
+    }
+  },
+  "analyticsRangeToday": "Today",
+  "analyticsRangeLast7Days": "Last 7 days",
+  "analyticsServedLabel": "Served",
+  "analyticsAvgWaitLabel": "Avg wait",
+  "analyticsCompletionRateLabel": "Completion rate",
+  "analyticsMissedLabel": "Missed",
+  "analyticsUnavailable": "—",
+  "analyticsLoading": "Loading analytics…",
+  "analyticsEmpty": "No completed activity in this period yet.",
+  "reviewsPrivateNotice": "Private to organization admins. Customer identity is never shown.",
+  "reviewsFilterAll": "All ratings",
+  "reviewsLoading": "Loading reviews…",
+  "reviewsEmpty": "No reviews yet.",
+  "reviewsNoMatches": "No reviews match this rating filter.",
+  "reviewsLoadMore": "Load more reviews",
+  "reviewPromptTitle": "Rate your service",
+  "reviewCommentLabel": "Optional comment",
+  "reviewCommentHint": "Share brief feedback about your visit",
+  "reviewCommentCounter": "{count} / {max}",
+  "@reviewCommentCounter": {
+    "placeholders": {
+      "count": { "type": "String" },
+      "max": { "type": "String" }
+    }
+  },
+  "reviewSubmitAction": "Submit review",
+  "reviewSubmittedConfirmation": "Thanks for your feedback. Your review is private to the organization admin.",
+  "reviewRatingRequired": "Select a rating from 1 to 5 stars before submitting.",
+  "reviewOfflineDisabled": "Offline — review submission is paused until you reconnect."
 }
