@@ -155,6 +155,14 @@ export {
 } from "./rate-limit";
 
 export {
+  findNewApproachingTurns,
+  isApproachingAlertEligible,
+  type ApproachingTurnCandidate,
+  type ApproachingTurnCrossing,
+  type ApproachingTurnQueuePositions,
+} from "./approaching-alerts";
+
+export {
   getIdempotencyDocId,
   getIdempotencyDocPath,
   IDEMPOTENCY_KEYS_COLLECTION,

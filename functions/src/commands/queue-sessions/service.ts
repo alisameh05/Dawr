@@ -15,6 +15,7 @@ import {
   createDawrError,
   createStructuredLogger,
   getCairoDateString,
+  getCairoDateTimeInfo,
   prepareIdempotencyKey,
   QUEUE_STATUSES,
   toIsoUtcString,
@@ -535,6 +536,7 @@ export class QueueSessionsService {
               }
             }
             sessionId = this.db.collection("queues").doc().id;
+            const cairoInfo = getCairoDateTimeInfo(now);
             tx.update(queueRef, {
               status: nextStatus,
               currentSessionId: sessionId,
@@ -543,6 +545,9 @@ export class QueueSessionsService {
               activeTicketId: null,
               activeTicketNumber: null,
               activeTicketStatus: null,
+              ...(cairoInfo.hourCairo === "00"
+                ? { lastMidnightResetDateCairo: cairoInfo.dateCairo }
+                : {}),
               updatedAt,
             });
             tx.update(projectionRef, {

@@ -12,11 +12,14 @@ import {
   createStructuredLogger,
   DAWR_REGION,
   DAWR_TIME_ZONE,
+  findNewApproachingTurns,
   getCairoDateTimeInfo,
   getCairoHourKey,
   getStaffReadableUntilForCairoDate,
+  isApproachingAlertEligible,
   QUEUE_STATUSES,
   toDateFromTimestampLike,
+  type ApproachingTurnCandidate,
   type QueueStatus,
   type StructuredLogger,
 } from "../shared";
@@ -55,11 +58,16 @@ export type MaintenanceAlertSender = (
   event: QueueClosedCanceledAlertEvent,
 ) => void | Promise<void>;
 
+export type MaintenanceApproachingAlertSender = (
+  candidates: readonly ApproachingTurnCandidate[],
+) => void | Promise<void>;
+
 export interface MaintenanceSweepDeps {
   readonly db: Firestore;
   readonly logger?: StructuredLogger;
   readonly now?: () => Date;
   readonly sendCanceledAlert?: MaintenanceAlertSender;
+  readonly sendApproachingAlerts?: MaintenanceApproachingAlertSender;
 }
 
 export interface MaintenanceSweepSummary {
@@ -224,21 +232,24 @@ async function autoCloseStuckTicket(params: {
   readonly ticketId: string;
   readonly cutoffMs: number;
   readonly nowTs: Timestamp;
-}): Promise<boolean> {
+}): Promise<{
+  readonly closed: boolean;
+  readonly approachingAlerts: ApproachingTurnCandidate[];
+}> {
   const { db, ticketId, cutoffMs, nowTs } = params;
   return db.runTransaction(async (tx) => {
     const ticketRef = db.doc(`tickets/${ticketId}`);
     const ticketSnap = await tx.get(ticketRef);
     if (!ticketSnap.exists) {
-      return false;
+      return { closed: false, approachingAlerts: [] };
     }
     const ticket = ticketSnap.data() ?? {};
     if (ticket["status"] !== "serving") {
-      return false;
+      return { closed: false, approachingAlerts: [] };
     }
     const servingStartedAt = toDateFromTimestampLike(ticket["servingStartedAt"]);
     if (servingStartedAt === null || servingStartedAt.getTime() > cutoffMs) {
-      return false;
+      return { closed: false, approachingAlerts: [] };
     }
 
     const queueId = typeof ticket["queueId"] === "string" ? ticket["queueId"] : null;
@@ -260,6 +271,70 @@ async function autoCloseStuckTicket(params: {
       statsRef,
     );
 
+    const queue = queueSnap?.exists ? (queueSnap.data() ?? {}) : null;
+    const clearActiveSlot = queue !== null && queue["activeTicketId"] === ticketId;
+    const projection = projectionSnap?.data();
+    const projectionExists = projectionSnap?.exists === true && projection !== undefined;
+    const waitingIds =
+      projectionExists && Array.isArray(projection["waitingTicketIds"])
+        ? projection["waitingTicketIds"].filter((id): id is string => typeof id === "string")
+        : [];
+    const alertThreshold =
+      queue !== null &&
+      typeof queue["alertThreshold"] === "number" &&
+      Number.isInteger(queue["alertThreshold"]) &&
+      queue["alertThreshold"] > 0
+        ? queue["alertThreshold"]
+        : 2;
+
+    const crossings = clearActiveSlot
+      ? findNewApproachingTurns(
+          { waitingTicketIds: waitingIds, hasActiveTicket: true },
+          { waitingTicketIds: waitingIds, hasActiveTicket: false },
+          alertThreshold,
+        )
+      : [];
+    const crossingSnaps =
+      crossings.length > 0
+        ? await tx.getAll(...crossings.map((c) => db.doc(`tickets/${c.ticketId}`)))
+        : [];
+    const approachingClaims: Array<{
+      readonly ref: DocumentReference;
+      readonly candidate: ApproachingTurnCandidate;
+    }> = [];
+    for (let i = 0; i < crossings.length; i++) {
+      const crossing = crossings[i]!;
+      const snap = crossingSnaps[i];
+      if (!snap?.exists) {
+        continue;
+      }
+      const cData = snap.data();
+      if (
+        !cData ||
+        cData["orgId"] !== orgId ||
+        cData["queueId"] !== queueId ||
+        !isApproachingAlertEligible({
+          status: cData["status"],
+          isWalkIn: cData["isWalkIn"],
+          customerUid: cData["customerUid"],
+          approachingAlertSent: cData["approachingAlertSent"],
+        })
+      ) {
+        continue;
+      }
+      approachingClaims.push({
+        ref: snap.ref,
+        candidate: {
+          ticketId: crossing.ticketId,
+          queueId,
+          orgId,
+          customerUid: cData["customerUid"] as string,
+          ticketNumber: String(cData["ticketNumber"] ?? ""),
+          peopleAhead: crossing.peopleAhead,
+        },
+      });
+    }
+
     const { update: ticketUpdate, waitSeconds } = buildAutoClosedTicketUpdate({
       ticket,
       servingStartedAt,
@@ -267,15 +342,7 @@ async function autoCloseStuckTicket(params: {
     });
     tx.update(ticketRef, ticketUpdate);
 
-    if (queueSnap?.exists) {
-      const queue = queueSnap.data() ?? {};
-      const clearActiveSlot = queue["activeTicketId"] === ticketId;
-      const projection = projectionSnap?.data();
-      const projectionExists = projectionSnap?.exists === true && projection !== undefined;
-      const waitingIds =
-        projectionExists && Array.isArray(projection["waitingTicketIds"])
-          ? projection["waitingTicketIds"].filter((id): id is string => typeof id === "string")
-          : [];
+    if (queue !== null) {
       const hasActiveTicket =
         !clearActiveSlot &&
         queue["activeTicketId"] !== null &&
@@ -327,7 +394,13 @@ async function autoCloseStuckTicket(params: {
       updatedAt: nowTs,
     });
 
-    return true;
+    const approachingAlerts: ApproachingTurnCandidate[] = [];
+    for (const claim of approachingClaims) {
+      tx.update(claim.ref, { approachingAlertSent: true });
+      approachingAlerts.push(claim.candidate);
+    }
+
+    return { closed: true, approachingAlerts };
   });
 }
 
@@ -335,8 +408,10 @@ async function sweepStuckServingTickets(params: {
   readonly db: Firestore;
   readonly nowMs: number;
   readonly nowTs: Timestamp;
+  readonly logger: StructuredLogger;
+  readonly sendApproachingAlerts: MaintenanceApproachingAlertSender | undefined;
 }): Promise<number> {
-  const { db, nowMs, nowTs } = params;
+  const { db, nowMs, nowTs, logger, sendApproachingAlerts } = params;
   const cutoffMs = nowMs - STUCK_SERVING_THRESHOLD_MS;
   const cutoffTs = Timestamp.fromMillis(cutoffMs);
   let totalAutoClosed = 0;
@@ -356,15 +431,26 @@ async function sweepStuckServingTickets(params: {
 
     let closedInPage = 0;
     for (const doc of snap.docs) {
-      const closed = await autoCloseStuckTicket({
+      const outcome = await autoCloseStuckTicket({
         db,
         ticketId: doc.id,
         cutoffMs,
         nowTs,
       });
-      if (closed) {
+      if (outcome.closed) {
         closedInPage += 1;
         totalAutoClosed += 1;
+        if (outcome.approachingAlerts.length > 0 && sendApproachingAlerts !== undefined) {
+          try {
+            await sendApproachingAlerts(outcome.approachingAlerts);
+          } catch {
+            logger.warn("ev03_alert_dispatch_failed", {
+              operation: "hourlyMaintenanceSweep",
+              count: outcome.approachingAlerts.length,
+              errorCode: "internal_error",
+            });
+          }
+        }
       }
     }
 
@@ -979,6 +1065,7 @@ export async function executeHourlyMaintenanceSweep(
     logger = createStructuredLogger({ component: "maintenance-scheduler" }),
     now = () => new Date(),
     sendCanceledAlert,
+    sendApproachingAlerts,
   } = deps;
 
   const currentDate = now();
@@ -1004,7 +1091,13 @@ export async function executeHourlyMaintenanceSweep(
   let purgedIdempotencyKeys = 0;
 
   try {
-    const autoClosedStuckTickets = await sweepStuckServingTickets({ db, nowMs, nowTs });
+    const autoClosedStuckTickets = await sweepStuckServingTickets({
+      db,
+      nowMs,
+      nowTs,
+      logger,
+      sendApproachingAlerts,
+    });
 
     if (isMidnightHour) {
       // Phase 2a: Gate all non-closed Queues atomically (QR-16).
