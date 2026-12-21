@@ -84,10 +84,9 @@ class _AdminAnalyticsPreviewState extends ConsumerState<AdminAnalyticsPreview> {
         if (statsAsync.isLoading)
           _AnalyticsSkeleton(label: messages.analyticsLoading)
         else if (statsAsync.hasError)
-          _InlineRetry(
+          TicketRetry(
             message: _errorCopy(messages, statsAsync.error!),
-            retryLabel: messages.ticketRetry,
-            onRetry: () => ref.invalidate(dailyQueueStatsProvider(queryKey)),
+            retry: () => ref.invalidate(dailyQueueStatsProvider(queryKey)),
           )
         else ...[
           _buildContent(
@@ -257,36 +256,6 @@ class _AnalyticsSkeleton extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-class _InlineRetry extends StatelessWidget {
-  const _InlineRetry({
-    required this.message,
-    required this.retryLabel,
-    required this.onRetry,
-  });
-
-  final String message;
-  final String retryLabel;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Semantics(
-          liveRegion: true,
-          child: Text(
-            message,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ),
-        const SizedBox(height: PaperPassMetrics.sm),
-        DawrSecondaryButton(label: retryLabel, onPressed: onRetry),
-      ],
     );
   }
 }

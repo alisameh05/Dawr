@@ -63,7 +63,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             find.text(
-              language == 'ar' ? '١٤:٠٠ — ٥ تذكرة' : '14:00 — 5 served',
+              language == 'ar' ? '١٤:٠٠ — ٥ تذاكر' : '14:00 — 5 served',
             ),
             findsOneWidget,
           );

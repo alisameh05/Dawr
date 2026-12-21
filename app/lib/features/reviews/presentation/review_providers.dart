@@ -1,6 +1,7 @@
-import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/core.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/reviews/data/fake_review_repository.dart';
 import 'package:dawr/features/reviews/domain/review_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -52,16 +53,26 @@ final organizationReviewsProvider = FutureProvider.autoDispose
       retry: _manualRetry,
     );
 
+final _reviewQueueNamesStreamProvider = StreamProvider.autoDispose
+    .family<Map<String, BilingualName>, String>((ref, orgId) {
+      final repo = ref.watch(organizationRepositoryProvider);
+      if (repo == null) return const Stream.empty();
+      return repo
+          .watchOrganizationAndQueues(orgId, includeArchived: true)
+          .map(
+            (data) => {
+              for (final queue in data.queues)
+                queue.queueId: BilingualName(
+                  arabic: queue.nameAr,
+                  english: queue.nameEn,
+                ),
+            },
+          );
+    }, retry: _manualRetry);
+
 final reviewQueueNamesProvider = Provider.autoDispose
-    .family<Map<String, ({String? nameAr, String? nameEn})>, String>((
-      ref,
-      orgId,
-    ) {
-      final queues = ref
-          .watch(fakeBackendProvider)
-          .queuesForOrganization(orgId, includeArchived: true);
-      return {
-        for (final queue in queues)
-          queue.queueId: (nameAr: queue.nameAr, nameEn: queue.nameEn),
-      };
-    });
+    .family<Map<String, BilingualName>, String>(
+      (ref, orgId) =>
+          ref.watch(_reviewQueueNamesStreamProvider(orgId)).asData?.value ??
+          const {},
+    );

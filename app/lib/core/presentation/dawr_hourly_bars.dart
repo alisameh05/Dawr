@@ -94,6 +94,7 @@ class _DawrHourlyBarsState extends State<DawrHourlyBars> {
         ? messages.hourlyBarsHint
         : messages.hourlyBarsReadout(
             format.cairoHour(activeHour),
+            counts[activeHour],
             format.count(counts[activeHour]),
           );
 
@@ -151,6 +152,7 @@ class _DawrHourlyBarsState extends State<DawrHourlyBars> {
                                 : scheme.outline),
                       semanticLabel: messages.hourlyBarsReadout(
                         format.cairoHour(hour),
+                        counts[hour],
                         format.count(counts[hour]),
                       ),
                       onActivate: () => setState(() => _selectedHour = hour),
@@ -260,8 +262,8 @@ class _HourBarState extends State<_HourBar> {
                     AnimatedContainer(
                       duration: MediaQuery.disableAnimationsOf(context)
                           ? Duration.zero
-                          : const Duration(milliseconds: 120),
-                      curve: Curves.easeOut,
+                          : PaperPassMetrics.stateChange,
+                      curve: PaperPassMetrics.stateChangeCurve,
                       width: double.infinity,
                       height: barHeight,
                       decoration: BoxDecoration(

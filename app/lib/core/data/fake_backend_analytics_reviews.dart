@@ -3,19 +3,9 @@ part of 'fake_backend.dart';
 /// Analytics (API-29) and private Review (API-18, API-30) operations over the
 /// shared fake Organization, Staff, Queue, and Ticket state.
 extension FakeBackendAnalyticsReviews on FakeBackend {
-  /// Returns Queue configs belonging to [orgId] for display labels.
-  List<QueueConfig> queuesForOrganization(
-    String orgId, {
-    bool includeArchived = false,
-  }) => List.unmodifiable([
-    for (final queue in _queues.values)
-      if (queue.config.orgId == orgId &&
-          (includeArchived || !queue.config.archived))
-        queue.config,
-  ]);
-
   /// Simulates manual Staff Skip (`called` -> `missed`, no auto-call next).
   Ticket skip(String queueId) {
+    tick();
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.called);
     final missed = ticket.copyWith(
@@ -75,7 +65,14 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
       final startOfDay = CairoTime.staffReadableUntil(
         CairoTime.addDays(dateCairo, -1),
       );
-      return startOfDay.add(Duration(hours: hour, minutes: minute));
+      var candidate = startOfDay.add(Duration(hours: hour, minutes: minute));
+      // On Egypt's DST spring-forward day, 00:00 is skipped so startOfDay is
+      // 01:00 Cairo; step back 1 hour when the wall hour lands 1 hour ahead.
+      if (CairoTime.dateString(candidate) == dateCairo &&
+          CairoTime.hourOfDay(candidate) == hour + 1) {
+        candidate = candidate.subtract(const Duration(hours: 1));
+      }
+      return candidate;
     }
 
     var seedSeq = 0;
@@ -290,18 +287,10 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
     if (callerUid == null) {
       throw const ApiFailure(errorCode: 'unauthenticated');
     }
-    if (!_resourceId.hasMatch(orgId)) {
-      throw const ApiFailure(
-        errorCode: 'invalid_input',
-        params: {'field': 'orgId'},
-      );
-    }
-    if (queueId != null && !_resourceId.hasMatch(queueId)) {
-      throw const ApiFailure(
-        errorCode: 'invalid_input',
-        params: {'field': 'queueId'},
-      );
-    }
+    final targetOrg = _resource(orgId, 'orgId');
+    final targetQueueId = queueId == null
+        ? null
+        : _resource(queueId, 'queueId');
     final start = CairoTime.tryParseDate(startDateCairo);
     if (start == null) {
       throw const ApiFailure(
@@ -317,21 +306,21 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
       );
     }
 
-    final org = _organizations[orgId];
-    if (org == null || _directory.deletedOrganizations.contains(orgId)) {
+    final org = _organizations[targetOrg];
+    if (org == null || _directory.deletedOrganizations.contains(targetOrg)) {
       throw const ApiFailure(errorCode: 'forbidden_org_access');
     }
     final isAdmin = org.adminUid == callerUid;
     if (!isAdmin) {
       final member = _directory.staff[callerUid];
       final todayCairo = CairoTime.dateString(_now);
-      final targetQueue = queueId == null ? null : _queues[queueId];
+      final targetQueue = targetQueueId == null ? null : _queues[targetQueueId];
       if (member == null ||
-          member.orgId != orgId ||
-          queueId == null ||
-          !member.assignedQueueIds.contains(queueId) ||
+          member.orgId != targetOrg ||
+          targetQueueId == null ||
+          !member.assignedQueueIds.contains(targetQueueId) ||
           targetQueue == null ||
-          targetQueue.config.orgId != orgId ||
+          targetQueue.config.orgId != targetOrg ||
           targetQueue.config.archived ||
           startDateCairo != todayCairo ||
           endDateCairo != todayCairo ||
@@ -342,8 +331,8 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
 
     final buckets = <(String, String), _StatsAccumulator>{};
     for (final ticket in _tickets.values) {
-      if (ticket.orgId != orgId) continue;
-      if (queueId != null && ticket.queueId != queueId) continue;
+      if (ticket.orgId != targetOrg) continue;
+      if (targetQueueId != null && ticket.queueId != targetQueueId) continue;
       if (ticket.finalizedAt == null) continue;
       final dateCairo = CairoTime.dateString(ticket.joinedAt);
       if (dateCairo.compareTo(startDateCairo) < 0 ||
@@ -353,7 +342,7 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
       final acc = buckets.putIfAbsent(
         (dateCairo, ticket.queueId),
         () => _StatsAccumulator(
-          orgId: orgId,
+          orgId: targetOrg,
           queueId: ticket.queueId,
           dateCairo: dateCairo,
         ),
@@ -381,12 +370,7 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
     required int rating,
     String? comment,
   }) {
-    if (!_resourceId.hasMatch(ticketId)) {
-      throw const ApiFailure(
-        errorCode: 'invalid_input',
-        params: {'field': 'ticketId'},
-      );
-    }
+    final targetTicketId = _resource(ticketId, 'ticketId');
     if (rating < 1 || rating > 5) {
       throw const ApiFailure(
         errorCode: 'invalid_input',
@@ -405,7 +389,7 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
       trimmedComment = trimmed;
     }
 
-    final ticket = _tickets[ticketId];
+    final ticket = _tickets[targetTicketId];
     if (ticket == null ||
         ticket.isWalkIn ||
         ticket.customerUid == null ||
@@ -439,7 +423,10 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
       createdAt: now,
     );
     _reviews[reviewId] = review;
-    _tickets[ticketId] = ticket.copyWith(status: ticket.status, reviewed: true);
+    _tickets[targetTicketId] = ticket.copyWith(
+      status: ticket.status,
+      reviewed: true,
+    );
     return review;
   }
 
@@ -455,35 +442,29 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
     if (callerUid == null) {
       throw const ApiFailure(errorCode: 'unauthenticated');
     }
-    if (!_resourceId.hasMatch(orgId)) {
-      throw const ApiFailure(
-        errorCode: 'invalid_input',
-        params: {'field': 'orgId'},
-      );
-    }
-    if (queueId != null && !_resourceId.hasMatch(queueId)) {
-      throw const ApiFailure(
-        errorCode: 'invalid_input',
-        params: {'field': 'queueId'},
-      );
-    }
+    final targetOrg = _resource(orgId, 'orgId');
+    final targetQueueId = queueId == null
+        ? null
+        : _resource(queueId, 'queueId');
     if (rating != null && (rating < 1 || rating > 5)) {
       throw const ApiFailure(
         errorCode: 'invalid_input',
         params: {'field': 'rating'},
       );
     }
-    final org = _organizations[orgId];
+    final org = _organizations[targetOrg];
     if (org == null ||
-        _directory.deletedOrganizations.contains(orgId) ||
+        _directory.deletedOrganizations.contains(targetOrg) ||
         org.adminUid != callerUid) {
       throw const ApiFailure(errorCode: 'forbidden_org_access');
     }
 
     final matching =
         _reviews.values.where((review) {
-          if (review.orgId != orgId) return false;
-          if (queueId != null && review.queueId != queueId) return false;
+          if (review.orgId != targetOrg) return false;
+          if (targetQueueId != null && review.queueId != targetQueueId) {
+            return false;
+          }
           if (rating != null && review.rating != rating) return false;
           return after == null ||
               _compareHistory(
@@ -532,25 +513,17 @@ final class _StatsAccumulator {
       updatedAt = finalizedAt;
     }
     switch (ticket.status) {
-      case TicketStatus.completed:
-        completedCount++;
-        final wait = ticket.waitDurationSeconds;
-        if (wait != null) {
-          totalWaitSeconds += wait;
-          waitSampleCount++;
+      case TicketStatus.completed || TicketStatus.completedAutoClosed:
+        if (ticket.status == TicketStatus.completed) {
+          completedCount++;
+          final service = ticket.serviceDurationSeconds;
+          if (isValidService && service != null) {
+            totalValidServiceSeconds += service;
+            validServiceSampleCount++;
+          }
+        } else {
+          autoClosedCount++;
         }
-        final service = ticket.serviceDurationSeconds;
-        if (isValidService && service != null) {
-          totalValidServiceSeconds += service;
-          validServiceSampleCount++;
-        }
-        final servingStartedAt = ticket.servingStartedAt;
-        if (servingStartedAt != null) {
-          final key = CairoTime.hourKey(servingStartedAt);
-          hourlyCounts[key] = (hourlyCounts[key] ?? 0) + 1;
-        }
-      case TicketStatus.completedAutoClosed:
-        autoClosedCount++;
         final wait = ticket.waitDurationSeconds;
         if (wait != null) {
           totalWaitSeconds += wait;

@@ -1,3 +1,5 @@
+import 'dart:ui' show CheckedState;
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
@@ -88,6 +90,13 @@ void main() {
             final key = 'hourly_bar_${hour.toString().padLeft(2, '0')}';
             expect(find.byKey(Key(key)), findsOneWidget);
           }
+          final bar09Semantics = tester
+              .getSemantics(find.byKey(const Key('hourly_bar_09')))
+              .getSemanticsData();
+          expect(
+            bar09Semantics.label,
+            contains(language == 'ar' ? '٠٩:٠٠' : '09:00'),
+          );
           // Today's seeded totals: 5 completed + 1 auto-closed = 6 served, 1 missed.
           expect(find.text(language == 'ar' ? '٦' : '6'), findsOneWidget);
           expect(tester.takeException(), isNull);
@@ -212,6 +221,14 @@ void main() {
           }
           await tester.tap(find.byKey(const Key('star_rating_4')));
           await tester.pumpAndSettle();
+          final star4Semantics = tester
+              .getSemantics(find.byKey(const Key('star_rating_4')))
+              .getSemanticsData();
+          expect(
+            star4Semantics.flagsCollection.isInMutuallyExclusiveGroup,
+            isTrue,
+          );
+          expect(star4Semantics.flagsCollection.isChecked, CheckedState.isTrue);
           expect(find.text(language == 'ar' ? '٤/٥' : '4/5'), findsOneWidget);
           expect(find.byKey(const Key('review_comment_field')), findsOneWidget);
           expect(tester.takeException(), isNull);

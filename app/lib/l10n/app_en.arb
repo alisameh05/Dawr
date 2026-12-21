@@ -265,11 +265,12 @@
   "starRatingSubmittedLabel": "Submitted rating",
   "hourlyBarsTitle": "Peak service hours (Cairo)",
   "hourlyBarsHint": "Tap or focus an hour bar to see its count.",
-  "hourlyBarsReadout": "{hour} — {count} served",
+  "hourlyBarsReadout": "{count, plural, =1{{hour} — {countText} served} other{{hour} — {countText} served}}",
   "@hourlyBarsReadout": {
     "placeholders": {
       "hour": { "type": "String" },
-      "count": { "type": "String" }
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
     }
   },
   "analyticsRangeToday": "Today",

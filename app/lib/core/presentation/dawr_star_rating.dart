@@ -1,20 +1,21 @@
 import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
-import 'package:dawr/core/presentation/theme/paper_pass_theme.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 /// Shared C7 Star Rating primitive per DESIGN.md §9.
 ///
 /// Renders a radiogroup of five 48×48 dp stars in `star` gold (`#C27803`)
-/// paired with localized `N/5` text. Editable until [readOnly] is `true` or
-/// [onChanged] is `null`.
+/// paired with localized `N/5` text. Editable until [readOnly] is `true`.
+/// Use [enabled] = `false` while offline or submitting so the 48 dp layout
+/// and unsubmitted label stay intact without allowing edits.
 class DawrStarRating extends StatelessWidget {
   const DawrStarRating({
     required this.value,
     this.onChanged,
     this.readOnly = false,
+    this.enabled = true,
     this.semanticLabel,
     super.key,
   });
@@ -22,16 +23,19 @@ class DawrStarRating extends StatelessWidget {
   /// Selected star count (`1`–`5`), or `null` when nothing is selected yet.
   final int? value;
 
-  /// Called when the user selects a star (`1`–`5`). Ignored when [readOnly].
+  /// Called when the user selects a star (`1`–`5`). Ignored when disabled or [readOnly].
   final ValueChanged<int>? onChanged;
 
-  /// Locks editing while keeping the visual rating and `N/5` text.
+  /// True once submitted: locks editing and switches label/size to compact display.
   final bool readOnly;
+
+  /// False when temporarily locked (for example offline or submitting) before submission.
+  final bool enabled;
 
   /// Optional accessible group label; defaults to localized rating label.
   final String? semanticLabel;
 
-  bool get _interactive => !readOnly && onChanged != null;
+  bool get _canEdit => !readOnly && enabled && onChanged != null;
 
   @override
   Widget build(BuildContext context) {
@@ -46,9 +50,9 @@ class DawrStarRating extends StatelessWidget {
     final countText = format.starCount(rating);
     final groupLabel =
         semanticLabel ??
-        (_interactive
-            ? messages.starRatingLabel
-            : messages.starRatingSubmittedLabel);
+        (readOnly
+            ? messages.starRatingSubmittedLabel
+            : messages.starRatingLabel);
 
     final starControls = Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -58,19 +62,18 @@ class DawrStarRating extends StatelessWidget {
         for (var star = 1; star <= 5; star++)
           _StarOption(
             key: Key('star_rating_$star'),
-            star: star,
             filled: star <= rating,
             selected: value == star,
-            interactive: _interactive,
+            readOnly: readOnly,
+            enabled: _canEdit,
             starColor: colors.star,
             outlineColor: scheme.outline,
-            surfaceColor: scheme.surface,
             label: messages.starRatingOption(
               star,
               format.count(star),
               format.count(5),
             ),
-            onPressed: _interactive ? () => onChanged!(star) : null,
+            onPressed: _canEdit ? () => onChanged!(star) : null,
           ),
         Padding(
           padding: const EdgeInsetsDirectional.only(start: PaperPassMetrics.xs),
@@ -88,64 +91,56 @@ class DawrStarRating extends StatelessWidget {
   }
 }
 
-class _StarOption extends StatefulWidget {
+class _StarOption extends StatelessWidget {
   const _StarOption({
-    required this.star,
     required this.filled,
     required this.selected,
-    required this.interactive,
+    required this.readOnly,
+    required this.enabled,
     required this.starColor,
     required this.outlineColor,
-    required this.surfaceColor,
     required this.label,
     required this.onPressed,
     super.key,
   });
 
-  final int star;
   final bool filled;
   final bool selected;
-  final bool interactive;
+  final bool readOnly;
+  final bool enabled;
   final Color starColor;
   final Color outlineColor;
-  final Color surfaceColor;
   final String label;
   final VoidCallback? onPressed;
 
   @override
-  State<_StarOption> createState() => _StarOptionState();
-}
-
-class _StarOptionState extends State<_StarOption> {
-  bool _focused = false;
-
-  @override
   Widget build(BuildContext context) {
     final icon = Icon(
-      widget.filled ? Icons.star_rounded : Icons.star_outline_rounded,
-      color: widget.filled ? widget.starColor : widget.outlineColor,
+      filled ? Icons.star_rounded : Icons.star_outline_rounded,
+      color: filled ? starColor : outlineColor,
       size: 32,
     );
 
-    if (!widget.interactive) {
+    if (readOnly) {
       return ExcludeSemantics(
         child: SizedBox(width: 40, height: 40, child: Center(child: icon)),
       );
     }
 
-    final button = Semantics(
+    // Keep a single focus stop using IconButton's theme focus treatment,
+    // and retain 48×48 dp targets even while temporarily disabled (offline).
+    return Semantics(
       inMutuallyExclusiveGroup: true,
-      checked: widget.selected,
-      button: true,
-      label: widget.label,
-      onTap: widget.onPressed,
+      checked: selected,
+      enabled: enabled,
+      label: label,
+      onTap: enabled ? onPressed : null,
       child: ExcludeSemantics(
         child: SizedBox(
           width: PaperPassMetrics.minimumTarget,
           height: PaperPassMetrics.minimumTarget,
           child: IconButton(
-            onPressed: widget.onPressed,
-            onHover: null,
+            onPressed: onPressed,
             padding: EdgeInsets.zero,
             constraints: const BoxConstraints(
               minWidth: PaperPassMetrics.minimumTarget,
@@ -153,18 +148,8 @@ class _StarOptionState extends State<_StarOption> {
             ),
             splashRadius: 24,
             icon: icon,
-            focusColor: Colors.transparent,
           ),
         ),
-      ),
-    );
-
-    return Focus(
-      onFocusChange: (focused) => setState(() => _focused = focused),
-      child: PaperPassTheme.focusRing(
-        widget.surfaceColor,
-        button,
-        focused: _focused,
       ),
     );
   }

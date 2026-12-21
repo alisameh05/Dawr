@@ -96,7 +96,7 @@ class _ReviewSubmissionCardState extends ConsumerState<ReviewSubmissionCard> {
       arabic: widget.ticket.queueNameAr,
       english: widget.ticket.queueNameEn,
     ).resolve(localeTag, unnamed: messages.unnamedPlaceholder);
-    final commentLength = _commentController.text.characters.length;
+    final commentLength = _commentController.text.length;
 
     return Container(
       key: const Key('review_submission_card'),
@@ -122,8 +122,6 @@ class _ReviewSubmissionCardState extends ConsumerState<ReviewSubmissionCard> {
                 format.identifier(widget.ticket.ticketNumber),
                 style: PaperPassTypography.identifier.copyWith(
                   color: scheme.onSurface,
-                  fontSize: 16,
-                  height: 23 / 16,
                 ),
               ),
               Text(
@@ -137,7 +135,8 @@ class _ReviewSubmissionCardState extends ConsumerState<ReviewSubmissionCard> {
           const SizedBox(height: PaperPassMetrics.md),
           DawrStarRating(
             value: _rating,
-            readOnly: _submitted || _submitting,
+            readOnly: _submitted,
+            enabled: !_submitting && canMutate,
             onChanged: locked
                 ? null
                 : (stars) => setState(() {

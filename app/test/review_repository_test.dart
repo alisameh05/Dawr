@@ -44,6 +44,8 @@ void main() {
       );
       backend.setQueueStatus(secondary.queueId, QueueStatus.open);
 
+      var nextWalkInRequest = 0;
+
       return (
         orgId: FakeBackend.primaryOrgId,
         primaryQueueId: FakeBackend.primaryQueueId,
@@ -81,6 +83,14 @@ void main() {
         ),
         joinQueue: (String customerUid, String code) async =>
             backend.joinQueue(customerUid, 'Customer $customerUid', code),
+        addWalkIn: (String queueId) async => backend.addWalkInTicket(
+          admin,
+          requestId:
+              '00000000-0000-4000-8000-${(++nextWalkInRequest + 2100).toString().padLeft(12, '0')}',
+          orgId: FakeBackend.primaryOrgId,
+          queueId: queueId,
+          walkInLabel: 'Walk-in Guest',
+        ),
         callNext: (String queueId) async => backend.callNext(queueId),
         startServing: (String queueId) async => backend.startServing(queueId),
         complete: (String queueId) async => backend.complete(queueId),

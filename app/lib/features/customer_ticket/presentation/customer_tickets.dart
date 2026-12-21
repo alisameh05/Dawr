@@ -114,7 +114,14 @@ class _FinalStatus extends ConsumerWidget {
     if (finalTicket == null) {
       return const SizedBox.shrink();
     }
-    if (finalTicket.status == TicketStatus.completed && !finalTicket.reviewed) {
+    final completedAt = finalTicket.completedAt;
+    if (finalTicket.status == TicketStatus.completed &&
+        !finalTicket.reviewed &&
+        completedAt != null &&
+        !ref
+            .read(clockProvider)
+            .now()
+            .isAfter(completedAt.add(ReviewContractLimits.eligibilityWindow))) {
       return ReviewSubmissionCard(
         key: ValueKey('review_${finalTicket.ticketId}'),
         ticket: finalTicket,

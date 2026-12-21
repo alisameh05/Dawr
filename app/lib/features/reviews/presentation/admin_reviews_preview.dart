@@ -127,25 +127,12 @@ class _AdminReviewsPreviewState extends ConsumerState<AdminReviewsPreview> {
         if (reviewsAsync.isLoading)
           _ReviewsSkeleton(label: messages.reviewsLoading)
         else if (reviewsAsync.hasError)
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Semantics(
-                liveRegion: true,
-                child: Text(
-                  _reviewErrorCopy(messages, reviewsAsync.error!),
-                  style: TextStyle(color: scheme.error),
-                ),
-              ),
-              const SizedBox(height: PaperPassMetrics.sm),
-              DawrSecondaryButton(
-                label: messages.ticketRetry,
-                onPressed: () {
-                  setState(_resetPagination);
-                  ref.invalidate(organizationReviewsProvider(queryKey));
-                },
-              ),
-            ],
+          TicketRetry(
+            message: _reviewErrorCopy(messages, reviewsAsync.error!),
+            retry: () {
+              setState(_resetPagination);
+              ref.invalidate(organizationReviewsProvider(queryKey));
+            },
           )
         else ...[
           _buildList(
@@ -171,7 +158,7 @@ class _AdminReviewsPreviewState extends ConsumerState<AdminReviewsPreview> {
     ReviewRepository repo,
     String orgId,
     ReviewPage firstPage,
-    Map<String, ({String? nameAr, String? nameEn})> queueNames,
+    Map<String, BilingualName> queueNames,
   ) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -209,11 +196,12 @@ class _AdminReviewsPreviewState extends ConsumerState<AdminReviewsPreview> {
         for (final review in items) ...[
           _ReviewCard(
             review: review,
-            queueName: _resolveQueueName(
-              queueNames[review.queueId],
-              localeTag,
-              messages.unnamedPlaceholder,
-            ),
+            queueName:
+                queueNames[review.queueId]?.resolve(
+                  localeTag,
+                  unnamed: messages.unnamedPlaceholder,
+                ) ??
+                messages.unnamedPlaceholder,
             format: format,
           ),
           const SizedBox(height: PaperPassMetrics.sm),
@@ -237,18 +225,6 @@ class _AdminReviewsPreviewState extends ConsumerState<AdminReviewsPreview> {
           ),
       ],
     );
-  }
-
-  String _resolveQueueName(
-    ({String? nameAr, String? nameEn})? names,
-    String localeTag,
-    String placeholder,
-  ) {
-    if (names == null) return placeholder;
-    return BilingualName(
-      arabic: names.nameAr,
-      english: names.nameEn,
-    ).resolve(localeTag, unnamed: placeholder);
   }
 }
 
@@ -293,8 +269,6 @@ class _ReviewCard extends StatelessWidget {
                 format.identifier(review.ticketNumber),
                 style: PaperPassTypography.identifier.copyWith(
                   color: scheme.onSurface,
-                  fontSize: 14,
-                  height: 20 / 14,
                 ),
               ),
               Text(

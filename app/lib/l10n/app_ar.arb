@@ -195,7 +195,7 @@
   "starRatingSubmittedLabel": "التقييم المُرسَل",
   "hourlyBarsTitle": "ساعات الذروة (بتوقيت القاهرة)",
   "hourlyBarsHint": "اضغط أو ركّز على أي عمود ساعة لعرض العدد.",
-  "hourlyBarsReadout": "{hour} — {count} تذكرة",
+  "hourlyBarsReadout": "{count, plural, zero{{hour} — {countText} تذكرة} one{{hour} — {countText} تذكرة} two{{hour} — {countText} تذكرتان} few{{hour} — {countText} تذاكر} other{{hour} — {countText} تذكرة}}",
   "analyticsRangeToday": "اليوم",
   "analyticsRangeLast7Days": "آخر ٧ أيام",
   "analyticsServedLabel": "تمت خدمتهم",

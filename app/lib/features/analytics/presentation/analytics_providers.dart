@@ -1,5 +1,4 @@
 import 'package:dawr/core/core.dart';
-import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/analytics/data/fake_analytics_repository.dart';
 import 'package:dawr/features/analytics/domain/analytics_repository.dart';
@@ -45,17 +44,3 @@ final dailyQueueStatsProvider = FutureProvider.autoDispose
       ),
       retry: _manualRetry,
     );
-
-final analyticsQueueNamesProvider = Provider.autoDispose
-    .family<Map<String, ({String? nameAr, String? nameEn})>, String>((
-      ref,
-      orgId,
-    ) {
-      final queues = ref
-          .watch(fakeBackendProvider)
-          .queuesForOrganization(orgId, includeArchived: true);
-      return {
-        for (final queue in queues)
-          queue.queueId: (nameAr: queue.nameAr, nameEn: queue.nameEn),
-      };
-    });

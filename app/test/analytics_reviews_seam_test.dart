@@ -122,6 +122,14 @@ void main() {
         // Review submission card appears with offline lock active (canMutate == false).
         expect(find.byKey(const Key('review_submission_card')), findsOneWidget);
         expect(find.text(m.reviewOfflineDisabled), findsOneWidget);
+        final star1Size = tester.getSize(
+          find.byKey(const Key('star_rating_1')),
+        );
+        expect(star1Size.width, greaterThanOrEqualTo(48));
+        expect(star1Size.height, greaterThanOrEqualTo(48));
+        await tester.tap(find.byKey(const Key('star_rating_3')));
+        await tester.pumpAndSettle();
+        expect(find.text(language == 'ar' ? '٠/٥' : '0/5'), findsOneWidget);
         final submitFinder = find.widgetWithText(
           FilledButton,
           m.reviewSubmitAction,

@@ -91,6 +91,74 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets(
+      'disabled-but-unsubmitted star rating keeps 48dp targets and Rating label ($language)',
+      (tester) async {
+        var calls = 0;
+        await _pumpWidget(
+          tester,
+          language: language,
+          child: DawrStarRating(
+            value: 2,
+            enabled: false,
+            onChanged: (_) => calls++,
+          ),
+        );
+
+        for (var star = 1; star <= 5; star++) {
+          final size = tester.getSize(find.byKey(Key('star_rating_$star')));
+          expect(size.width, greaterThanOrEqualTo(48));
+          expect(size.height, greaterThanOrEqualTo(48));
+        }
+
+        final groupSemantics = tester
+            .getSemantics(find.byType(DawrStarRating))
+            .getSemanticsData();
+        final expectedLabel = language == 'ar' ? 'التقييم' : 'Rating';
+        expect(groupSemantics.label, contains(expectedLabel));
+        expect(
+          groupSemantics.label,
+          isNot(contains(language == 'ar' ? 'المُرسَل' : 'Submitted')),
+        );
+
+        await tester.tap(find.byKey(const Key('star_rating_4')));
+        await tester.pumpAndSettle();
+        expect(calls, 0);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'dark appearance renders gold filled and outline unfilled stars ($language)',
+      (tester) async {
+        await _pumpWidget(
+          tester,
+          language: language,
+          brightness: Brightness.dark,
+          child: const DawrStarRating(value: 3),
+        );
+
+        final filledIcon = tester.widget<Icon>(
+          find.descendant(
+            of: find.byKey(const Key('star_rating_3')),
+            matching: find.byType(Icon),
+          ),
+        );
+        expect(
+          filledIcon.color,
+          PaperPassTheme.dark.extension<PaperPassColors>()!.star,
+        );
+        final unfilledIcon = tester.widget<Icon>(
+          find.descendant(
+            of: find.byKey(const Key('star_rating_4')),
+            matching: find.byType(Icon),
+          ),
+        );
+        expect(unfilledIcon.color, PaperPassTheme.dark.colorScheme.outline);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 }
 
@@ -98,12 +166,16 @@ Future<void> _pumpWidget(
   WidgetTester tester, {
   required Widget child,
   String language = 'en',
+  Brightness brightness = Brightness.light,
   double scale = 1,
 }) async {
   final locale = Locale(language);
+  final theme = brightness == Brightness.dark
+      ? PaperPassTheme.dark
+      : PaperPassTheme.light;
   await tester.pumpWidget(
     MaterialApp(
-      theme: PaperPassTypography.localize(PaperPassTheme.light, locale),
+      theme: PaperPassTypography.localize(theme, locale),
       locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,

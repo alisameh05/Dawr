@@ -17,6 +17,7 @@ typedef ReviewRepositoryFixture = ({
   ReviewRepository staff,
   ReviewRepository unauthenticated,
   Future<Ticket> Function(String customerUid, String code) joinQueue,
+  Future<Ticket> Function(String queueId) addWalkIn,
   Future<Ticket> Function(String queueId) callNext,
   Future<Ticket> Function(String queueId) startServing,
   Future<Ticket> Function(String queueId) complete,
@@ -148,6 +149,28 @@ void defineReviewRepositoryContract({
           throwsA(_failure('not_found')),
         );
 
+        // Completed Walk-in Ticket receives not_found
+        final walkIn = await fixture.addWalkIn(fixture.primaryQueueId);
+        await fixture.callNext(walkIn.queueId);
+        await fixture.startServing(walkIn.queueId);
+        await fixture.advanceClock(const Duration(minutes: 2));
+        final completedWalkIn = await fixture.complete(walkIn.queueId);
+        await expectLater(
+          fixture.customer.submitReview(
+            ticketId: completedWalkIn.ticketId,
+            rating: 5,
+          ),
+          throwsA(_failure('not_found')),
+        );
+
+        // Invalid ticketId values rejected
+        for (final badId in ['.', '..', 'tkt_\x00bad']) {
+          await expectLater(
+            fixture.customer.submitReview(ticketId: badId, rating: 5),
+            throwsA(_failure('invalid_input')),
+          );
+        }
+
         // Validation
         await expectLater(
           fixture.customer.submitReview(ticketId: owned.ticketId, rating: 0),
@@ -173,6 +196,14 @@ void defineReviewRepositoryContract({
           ),
           throwsA(_failure('invalid_input')),
         );
+        // Exact 300-character comment boundary accepted after trimming.
+        final boundaryComment = '  ${'b' * 300}  ';
+        final boundaryResult = await fixture.customer.submitReview(
+          ticketId: owned.ticketId,
+          rating: 5,
+          comment: boundaryComment,
+        );
+        expect(boundaryResult.ticketId, owned.ticketId);
         // Non-Customer callers cannot submit reviews.
         await expectLater(
           fixture.staff.submitReview(ticketId: owned.ticketId, rating: 5),
