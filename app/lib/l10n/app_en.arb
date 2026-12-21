@@ -154,6 +154,59 @@
   "staffDeskPlaceholder": "Queue controls for your assigned desk will appear here.",
   "staffQueueSwitcherLabel": "Switch queue",
   "staffNoAssignedQueues": "No queues assigned yet.",
+  "staffDeskLoading": "Loading your desk…",
+  "staffActionDockLabel": "Queue actions",
+  "staffActionCallNext": "Call next",
+  "staffActionStartServing": "Start serving",
+  "staffActionComplete": "Complete",
+  "staffActionOpenQueue": "Open queue",
+  "staffActionAddWalkIn": "Add walk-in",
+  "staffActionMarkAbsent": "Mark absent",
+  "staffActionPause": "Pause queue",
+  "staffActionResume": "Resume queue",
+  "staffActionCloseQueue": "Close queue",
+  "staffActiveHeading": "At your desk",
+  "staffNoActiveTicket": "Nobody is at your desk.",
+  "staffWaitingHeading": "Waiting ({count})",
+  "@staffWaitingHeading": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "staffNoWaiting": "No one is waiting.",
+  "staffWalkInBadge": "Walk-in",
+  "staffWalkInTitle": "Add a walk-in",
+  "staffWalkInLabelField": "Name or note (optional)",
+  "staffWalkInSubmit": "Add to queue",
+  "staffWalkInAdded": "Walk-in {ticket} added.",
+  "@staffWalkInAdded": {
+    "placeholders": {
+      "ticket": {
+        "type": "String"
+      }
+    }
+  },
+  "staffSheetCancel": "Cancel",
+  "staffAbsentTitle": "Mark {ticket} absent?",
+  "@staffAbsentTitle": {
+    "placeholders": {
+      "ticket": {
+        "type": "String"
+      }
+    }
+  },
+  "staffAbsentBody": "The ticket moves to missed and you can call the next person. You can recall it later in this session.",
+  "staffCloseTitle": "Close this queue?",
+  "staffCloseBody": "Choose what happens to the people still in line.",
+  "staffCloseDrainTitle": "Finish remaining tickets",
+  "staffCloseDrainBody": "Nobody new can join. Everyone already in line is still served, then the queue closes.",
+  "staffCloseDrainActive": "This queue is already draining. Remaining tickets are still being served.",
+  "staffCloseCancelTitle": "Close and cancel remaining",
+  "staffCloseCancelBody": "Everyone waiting or called is canceled right now.",
+  "staffCloseCancelBlocked": "Finish the ticket being served before canceling.",
+  "staffCloseKeepOpen": "Keep queue open",
   "openDetailPlaceholder": "Open details",
   "detailPlaceholderTitle": "Details",
   "detailPlaceholderBody": "Detailed queue and ticket screens replace this placeholder.",

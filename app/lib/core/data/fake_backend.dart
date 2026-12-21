@@ -1,8 +1,17 @@
 import 'dart:async';
+import 'dart:math';
 
+import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/device_services.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
+import 'package:dawr/core/domain/field_patch.dart';
+import 'package:dawr/core/domain/organization_models.dart';
+import 'package:dawr/core/domain/queue_ops_models.dart';
+import 'package:dawr/core/domain/request_id.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
+
+part 'fake_backend_organization.dart';
+part 'fake_backend_queue_ops.dart';
 
 /// In-memory state shared by the fake Customer and Queue repositories.
 final class FakeBackend {
@@ -100,6 +109,7 @@ final class FakeBackend {
       StreamController<PublicQueueProjection>.broadcast();
   int _nextTicketNumber = 0;
   int _nextSessionNumber = 1;
+  final _directory = _Directory();
 
   DateTime get _now => _clock.now().toUtc();
 
@@ -607,7 +617,11 @@ final class FakeBackend {
   }
 
   Future<void> close() async {
-    await Future.wait([_activeChanges.close(), _projectionChanges.close()]);
+    await Future.wait([
+      _activeChanges.close(),
+      _projectionChanges.close(),
+      _directory.close(),
+    ]);
   }
 }
 
@@ -626,7 +640,7 @@ final class _QueueState {
       sessionId = config.currentSessionId,
       updatedAt = config.updatedAt;
 
-  final QueueConfig config;
+  QueueConfig config;
   QueueStatus status;
   String? sessionId;
   DateTime updatedAt;

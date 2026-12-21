@@ -39,7 +39,7 @@ flutter build apk --debug
 
 ### Paper Pass tests
 
-Use `test/support/app_harness.dart` to pump `DawrApp` with a test clock, preferences and build number. Plain `flutter test` compares the launch and button images in all eight locale, appearance and text-scale combinations. Windows and Linux use separate pixel-exact references because their Flutter engines rasterize the bundled fonts differently. Run `flutter test --update-goldens test/paper_pass_golden_test.dart` on both platforms when the visuals intentionally change.
+Use `test/support/app_harness.dart` to pump `DawrApp` with a test clock, preferences and build number. Visual checks are widget tests, not golden images: `test/paper_pass_screens_test.dart` pumps the launch, buttons, Settings, gates, Welcome and role shells in all eight locale, appearance and text-scale combinations and asserts the key widgets with no overflow exceptions. Run `flutter test test/paper_pass_screens_test.dart` to check them.
 
 ## Feature-First Architecture & `AD-11` Boundaries
 

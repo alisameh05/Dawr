@@ -221,7 +221,7 @@ Build these once as shared primitives in `core/` and reuse them across features.
 - **Focus:** one treatment for every role, set in the theme: a 3 dp `#222222` ring, offset 2 dp with a white gap, inverted on charcoal or coral. Focus and selection stay visually distinct.
 - **Large text:** at 200% the Ticket number stays on one line, titles and instructions wrap, counts reflow into a 2 × 2 grid and content scrolls under a pinned dock.
 - **Live regions:** status changes announce once with text. Errors use alert semantics.
-- **Both themes:** check every screen in light and dark, in Arabic RTL and English LTR, and at large text. Golden tests cover each combination the screen's ticket touches.
+- **Both themes:** check every screen in light and dark, in Arabic RTL and English LTR, and at large text. Widget tests cover each combination the screen's ticket touches: they pump the screen and assert the key widgets, semantics and the absence of overflow, not pixel images.
 
 ## 13. Open decisions
 

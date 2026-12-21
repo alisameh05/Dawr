@@ -1,0 +1,98 @@
+import 'dart:async';
+
+import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/organization_models.dart';
+import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/organization/data/fake_organization_repository.dart';
+import 'package:dawr/features/organization/domain/organization_repository.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Forwards live membership changes made through the fake backend (API-04,
+/// API-06, API-09, API-10) onto the in-memory `UserAccount`, as the real
+/// backend does for the API-22 stream, so the router re-evaluates at once.
+final membershipProfileSyncProvider = Provider<void>((ref) {
+  final auth = ref.watch(authRepositoryProvider);
+  if (auth is! FakeAuthRepository) return;
+  final subscription = ref
+      .watch(fakeBackendProvider)
+      .watchMembershipChanges()
+      .listen(
+        (change) => auth.updateMembership(
+          change.uid,
+          orgId: change.orgId,
+          memberRole: change.orgId == null
+              ? null
+              : change.isAdmin
+              ? MemberRole.admin
+              : MemberRole.staff,
+          assignedQueueIds: change.assignedQueueIds,
+        ),
+      );
+  ref.onDispose(subscription.cancel);
+});
+
+/// The signed-in Service Provider as the fake backend sees them, or `null` for
+/// signed-out and Customer sessions.
+///
+/// A session whose profile already carries a membership is adopted into the
+/// backend's live registry first (fake-only bridge, see
+/// `FakeBackendOrganization.registerMembership`).
+final providerCallerProvider = Provider<CallerIdentity?>((ref) {
+  final (user, profile) = switch (ref.watch(sessionStateProvider)) {
+    SessionStaff(:final user, :final profile) ||
+    SessionAdmin(:final user, :final profile) ||
+    SessionProviderNeedsOrg(:final user, :final profile) => (user, profile),
+    _ => (null, null),
+  };
+  if (user == null || profile == null) return null;
+  final backend = ref.watch(fakeBackendProvider);
+  ref.watch(membershipProfileSyncProvider);
+  final orgId = profile.orgId;
+  if (orgId != null && profile.memberRole != null) {
+    backend.registerMembership(
+      uid: user.uid,
+      displayName: profile.displayName,
+      orgId: orgId,
+      isAdmin: profile.memberRole == MemberRole.admin,
+      assignedQueueIds: profile.assignedQueueIds,
+    );
+  }
+  return CallerIdentity(
+    uid: user.uid,
+    role: CallerRole.serviceProvider,
+    displayName: profile.displayName,
+    emailVerified: user.emailVerified,
+    lastAuthAt: user.lastAuthAt,
+  );
+});
+
+/// Organization commands and reads for the signed-in Service Provider.
+final organizationRepositoryProvider = Provider<OrganizationRepository?>((ref) {
+  final caller = ref.watch(providerCallerProvider);
+  if (caller == null) return null;
+  return FakeOrganizationRepository(
+    backend: ref.watch(fakeBackendProvider),
+    caller: caller,
+  );
+});
+
+// Failed reads stay visible until the person explicitly retries.
+Duration? _manualRetry(int count, Object error) => null;
+
+/// API-25 live Organization and its Queues visible to the caller.
+final organizationAndQueuesProvider = StreamProvider.autoDispose
+    .family<OrganizationAndQueues, String>((ref, orgId) {
+      final repository = ref.watch(organizationRepositoryProvider);
+      if (repository == null) return const Stream.empty();
+      return repository.watchOrganizationAndQueues(orgId);
+    }, retry: _manualRetry);
+
+/// API-26 live Team (Admin only).
+final organizationTeamProvider = StreamProvider.autoDispose
+    .family<OrganizationTeam, String>((ref, orgId) {
+      final repository = ref.watch(organizationRepositoryProvider);
+      if (repository == null) return const Stream.empty();
+      return repository.watchOrganizationTeam(orgId);
+    }, retry: _manualRetry);
