@@ -92,6 +92,7 @@ interface QueueRecord {
   readonly graceTimerMinutes: number;
   readonly effectiveAvgServiceMinutes: number;
   readonly currentSessionId: string | null;
+  readonly assignedStaffUids: readonly string[];
   readonly rollingValidServiceSeconds: readonly number[];
   readonly activeTicketId: string | null;
   readonly activeTicketNumber: string | null;
@@ -242,6 +243,11 @@ async function claimApproachingTurnsInTx(params: {
   readonly afterHasActive: boolean;
   readonly alertThreshold: number;
 }): Promise<Array<{ readonly ref: DocumentReference; readonly candidate: ApproachingTurnCandidate }>> {
+  if (!Number.isInteger(params.alertThreshold) || params.alertThreshold <= 0) {
+    throw createDawrError("internal_error", {
+      message: "Queue alertThreshold is out of valid range.",
+    });
+  }
   const crossings = findNewApproachingTurns(
     { waitingTicketIds: params.beforeWaitingIds, hasActiveTicket: params.beforeHasActive },
     { waitingTicketIds: params.afterWaitingIds, hasActiveTicket: params.afterHasActive },
@@ -370,7 +376,6 @@ export class TicketService {
             replayed: true as const,
             autoSkipTask: null as CapturedAutoSkipTask | null,
             calledAlert: null as TurnCalledAlertCandidate | null,
-            approachingAlerts: [] as ApproachingTurnCandidate[],
           };
         }
 
@@ -390,7 +395,8 @@ export class TicketService {
           ticketData["orgId"] !== input.orgId ||
           ticketData["queueId"] !== input.queueId ||
           ticketData["status"] !== "waiting" ||
-          (queue.currentSessionId !== null && ticketData["sessionId"] !== queue.currentSessionId)
+          queue.currentSessionId === null ||
+          ticketData["sessionId"] !== queue.currentSessionId
         ) {
           throw createDawrError("invalid_ticket_state");
         }
@@ -403,18 +409,6 @@ export class TicketService {
         }
 
         const nextWaitingTicketIds = projection.waitingTicketIds.slice(1);
-        const approachingClaims = await claimApproachingTurnsInTx({
-          db: this.db,
-          tx,
-          orgId: input.orgId,
-          queueId: input.queueId,
-          beforeWaitingIds: projection.waitingTicketIds,
-          beforeHasActive: false,
-          afterWaitingIds: nextWaitingTicketIds,
-          afterHasActive: true,
-          alertThreshold: queue.alertThreshold,
-        });
-
         const callNonce = this.generateNonce();
         const calledAtTs = Timestamp.fromDate(now);
         const graceExpiresAt = new Date(now.getTime() + graceMinutes * 60_000);
@@ -449,11 +443,6 @@ export class TicketService {
           activeTicketStatus: "called",
           updatedAt: calledAtTs,
         });
-        const approachingAlerts: ApproachingTurnCandidate[] = [];
-        for (const claim of approachingClaims) {
-          tx.update(claim.ref, { approachingAlertSent: true });
-          approachingAlerts.push(claim.candidate);
-        }
         idempotency.commit(tx, response);
 
         const customerUid = readNullableString(ticketData["customerUid"]);
@@ -485,7 +474,6 @@ export class TicketService {
             scheduleTime: graceExpiresAt,
           },
           calledAlert,
-          approachingAlerts,
         };
       }),
     );
@@ -509,12 +497,6 @@ export class TicketService {
 
       if (txResult.calledAlert !== null) {
         await this.alertDispatcher.dispatchTurnCalled(txResult.calledAlert);
-      }
-      if (txResult.approachingAlerts.length > 0) {
-        await this.alertDispatcher.dispatchApproachingTurns(
-          txResult.approachingAlerts,
-          "advanceTicket.callNext",
-        );
       }
     }
 
@@ -543,7 +525,12 @@ export class TicketService {
         ) {
           throw createDawrError("not_found");
         }
-        if (ticketData["status"] !== "called" || queue.activeTicketId !== input.ticketId) {
+        if (
+          ticketData["status"] !== "called" ||
+          queue.activeTicketId !== input.ticketId ||
+          queue.currentSessionId === null ||
+          ticketData["sessionId"] !== queue.currentSessionId
+        ) {
           throw createDawrError("invalid_ticket_state");
         }
 
@@ -607,7 +594,12 @@ export class TicketService {
         ) {
           throw createDawrError("not_found");
         }
-        if (ticketData["status"] !== "serving" || queue.activeTicketId !== input.ticketId) {
+        if (
+          ticketData["status"] !== "serving" ||
+          queue.activeTicketId !== input.ticketId ||
+          queue.currentSessionId === null ||
+          ticketData["sessionId"] !== queue.currentSessionId
+        ) {
           throw createDawrError("invalid_ticket_state");
         }
 
@@ -772,7 +764,12 @@ export class TicketService {
         ) {
           throw createDawrError("not_found");
         }
-        if (ticketData["status"] !== "called" || queue.activeTicketId !== input.ticketId) {
+        if (
+          ticketData["status"] !== "called" ||
+          queue.activeTicketId !== input.ticketId ||
+          queue.currentSessionId === null ||
+          ticketData["sessionId"] !== queue.currentSessionId
+        ) {
           throw createDawrError("invalid_ticket_state");
         }
 
@@ -952,6 +949,12 @@ export class TicketService {
     }
     if (queue.archived) {
       throw createDawrError("not_found");
+    }
+    if (
+      !isAdmin &&
+      (!Array.isArray(queue.assignedStaffUids) || !queue.assignedStaffUids.includes(uid))
+    ) {
+      throw createDawrError("forbidden_org_access");
     }
 
     const projection = projectionSnap?.data() as ProjectionRecord | undefined;

@@ -693,6 +693,12 @@ describe("SPEC-2.3.4 Ticket Service, Adaptive ETA, Daily Stats & EV wiring (API-
     const s5 = await serveOne(601, new Date("2026-12-20T22:20:00Z"));
     expect(s5.completed.effectiveAvgServiceMinutes).toBeCloseTo(200 / 60, 6);
 
+    // Inclusive 3x outlier boundary: exact 600s === 3 * 200s -> ACCEPTED!
+    const extra0 = await joinCustomer(seeded.fallbackCode, "en", joinedAt);
+    void extra0;
+    const s5b = await serveOne(600, new Date("2026-12-20T22:22:00Z"));
+    expect(s5b.completed.effectiveAvgServiceMinutes).toBeCloseTo((180 + 180 + 240 + 600) / 4 / 60, 6);
+
     // Sample 4: 7201s (rejected above 7200s -> excluded from valid service stats & ETA!)
     // Seed a rolling window of 20 samples [200, 300, ..., 300] to verify FIFO eviction + 7201 rejection
     const twentySamples = [200, ...Array<number>(19).fill(300)];
@@ -717,15 +723,15 @@ describe("SPEC-2.3.4 Ticket Service, Adaptive ETA, Daily Stats & EV wiring (API-
 
     // Verify daily stats pinned to joinedAt Cairo date (2026-12-20), NOT 2026-12-21
     const stats = (await db.doc(`dailyQueueStats/${seeded.queueId}_${statsDate}`).get()).data()!;
-    expect(stats["completedCount"]).toBe(7);
+    expect(stats["completedCount"]).toBe(8);
     expect(stats["autoClosedCount"]).toBe(0);
-    expect(stats["waitSampleCount"]).toBe(7);
+    expect(stats["waitSampleCount"]).toBe(8);
     // Serving started in Cairo hour 00 on Dec 21
     expect(getCairoHourKey(new Date("2026-12-20T22:05:00Z"))).toBe("00");
-    expect(stats["hourlyCounts"]).toEqual({ "00": 7 });
-    // Valid service samples counted: 15, 7200, 240, 300 (14, 601, and 7201 rejected!)
-    expect(stats["validServiceSampleCount"]).toBe(4);
-    expect(stats["totalValidServiceSeconds"]).toBe(15 + 7200 + 240 + 300);
+    expect(stats["hourlyCounts"]).toEqual({ "00": 8 });
+    // Valid service samples counted: 15, 7200, 240, 600, 300 (14, 601, and 7201 rejected!)
+    expect(stats["validServiceSampleCount"]).toBe(5);
+    expect(stats["totalValidServiceSeconds"]).toBe(15 + 7200 + 240 + 600 + 300);
     const expectedDayEnd = getStaffReadableUntilForCairoDate(statsDate);
     expect(stats["staffReadableUntil"].toMillis()).toBe(expectedDayEnd.getTime());
     expect(stats["purgeAt"].toMillis()).toBe(expectedDayEnd.getTime() + RETENTION_365_DAYS_MS);
@@ -993,10 +999,21 @@ describe("SPEC-2.3.4 Ticket Service, Adaptive ETA, Daily Stats & EV wiring (API-
     ]);
 
     expect(sweepRes.status).toBe("fulfilled");
-    // Either closeCancel won phase1 or midnight reset did; both together cancel exact total!
+    if (closeRes.status === "rejected") {
+      expect(closeRes.reason).toBeInstanceOf(HttpsError);
+      const err = closeRes.reason as HttpsError;
+      expect(["invalid_queue_transition", "conflict_retry"]).toContain(
+        (err.details as { errorCode?: string })?.errorCode,
+      );
+    }
+
+    // Queue is cleanly closed with empty waiting list before reopening
+    expect((await db.doc(`queues/${seeded.queueId}`).get()).get("status")).toBe("closed");
+    expect((await db.doc(`publicQueueProjections/${seeded.queueId}`).get()).get("waitingTicketIds")).toEqual([]);
+
+    // Both together cancel exact total!
     const stats = (await db.doc(`dailyQueueStats/${seeded.queueId}_${statsDate}`).get()).data()!;
     expect(stats["canceledCount"]).toBe(totalTickets);
-    expect(closeRes.status === "fulfilled" || closeRes.status === "rejected").toBe(true);
 
     // Exactly 1 EV-07 delivered to the single app customer (walk-ins get 0!)
     const ev07 = fcm.messages.filter((m) => m.data.eventType === "queue_closed_canceled");
@@ -1020,6 +1037,9 @@ describe("SPEC-2.3.4 Ticket Service, Adaptive ETA, Daily Stats & EV wiring (API-
     });
     expect((await db.doc(`tickets/${newWalkIn.ticketId}`).get()).get("status")).toBe("waiting");
     expect((await db.doc(`queues/${seeded.queueId}`).get()).get("status")).toBe("open");
+    // Retry did not double-count cancellations or duplicate EV-07 pushes
+    expect((await db.doc(`dailyQueueStats/${seeded.queueId}_${statsDate}`).get()).get("canceledCount")).toBe(totalTickets);
+    expect(fcm.messages.filter((m) => m.data.eventType === "queue_closed_canceled")).toHaveLength(1);
   }, 30_000);
 
   it("exposes advanceTicket Gen 2 Callable on the emulator and enforces authentication", async () => {

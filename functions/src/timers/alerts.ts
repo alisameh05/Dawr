@@ -58,11 +58,25 @@ export function createTimerAlertSenders(deps: TimerAlertSendersDeps) {
 
   return {
     async sendMissedAlert(event: TicketMissedAlertEvent): Promise<void> {
-      const [userSnap, privateSnap, queueSnap] = await deps.db.getAll(
-        deps.db.doc(`users/${event.customerUid}`),
-        deps.db.doc(`userPrivate/${event.customerUid}`),
-        deps.db.doc(`queues/${event.queueId}`),
-      );
+      let userSnap: DocumentSnapshot | undefined;
+      let privateSnap: DocumentSnapshot | undefined;
+      let queueSnap: DocumentSnapshot | undefined;
+      try {
+        [userSnap, privateSnap, queueSnap] = await deps.db.getAll(
+          deps.db.doc(`users/${event.customerUid}`),
+          deps.db.doc(`userPrivate/${event.customerUid}`),
+          deps.db.doc(`queues/${event.queueId}`),
+        );
+      } catch {
+        logger.warn("queue_alert_recipient_lookup_failed", {
+          operation: "autoSkipGraceTimer",
+          eventType: "ticket_missed",
+          queueId: event.queueId,
+          ticketId: event.ticketId,
+          reason: "recipient_lookup_error",
+        });
+        return;
+      }
       if (!userSnap?.exists) {
         logger.info("queue_alert_skipped", {
           eventType: "ticket_missed",
@@ -105,11 +119,24 @@ export function createTimerAlertSenders(deps: TimerAlertSendersDeps) {
       }
       const uniqueUids = [...new Set(candidates.map((c) => c.customerUid))];
       const uniqueQueueIds = [...new Set(candidates.map((c) => c.queueId))];
-      const [userSnaps, privateSnaps, queueSnaps] = await Promise.all([
-        deps.db.getAll(...uniqueUids.map((uid) => deps.db.doc(`users/${uid}`))),
-        deps.db.getAll(...uniqueUids.map((uid) => deps.db.doc(`userPrivate/${uid}`))),
-        deps.db.getAll(...uniqueQueueIds.map((qId) => deps.db.doc(`queues/${qId}`))),
-      ]);
+      let userSnaps: DocumentSnapshot[];
+      let privateSnaps: DocumentSnapshot[];
+      let queueSnaps: DocumentSnapshot[];
+      try {
+        [userSnaps, privateSnaps, queueSnaps] = await Promise.all([
+          deps.db.getAll(...uniqueUids.map((uid) => deps.db.doc(`users/${uid}`))),
+          deps.db.getAll(...uniqueUids.map((uid) => deps.db.doc(`userPrivate/${uid}`))),
+          deps.db.getAll(...uniqueQueueIds.map((qId) => deps.db.doc(`queues/${qId}`))),
+        ]);
+      } catch {
+        logger.warn("queue_alert_recipient_lookup_failed", {
+          operation: "autoSkipGraceTimer",
+          eventType: "turn_approaching",
+          count: candidates.length,
+          reason: "recipient_lookup_error",
+        });
+        return;
+      }
       const usersById = indexExistingDocs(userSnaps);
       const privateById = indexExistingDocs(privateSnaps);
       const queuesById = indexExistingDocs(queueSnaps);
