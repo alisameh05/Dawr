@@ -4,6 +4,7 @@ import {
   Timestamp,
   type DocumentData,
   type DocumentReference,
+  type DocumentSnapshot,
   type Firestore,
   type Query,
   type Transaction,
@@ -146,6 +147,7 @@ function toAlertCandidate(
   ticketId: string,
   queueId: string,
   data: DocumentData,
+  queueNames: { readonly nameAr: string | null; readonly nameEn: string | null },
 ): SessionAlertTicketCandidate | null {
   if (
     data["isWalkIn"] !== false ||
@@ -160,8 +162,51 @@ function toAlertCandidate(
     queueId,
     ticketNumber: data["ticketNumber"],
     customerUid: data["customerUid"],
-    queueNameAr: readNullableString(data["queueNameAr"]),
-    queueNameEn: readNullableString(data["queueNameEn"]),
+    queueNameAr: queueNames.nameAr,
+    queueNameEn: queueNames.nameEn,
+  };
+}
+
+function toWalkInTicketWire(
+  doc: {
+    readonly ticketId: string;
+    readonly queueId: string;
+    readonly orgId: string;
+    readonly sessionId: string;
+    readonly orgNameAr: string | null;
+    readonly orgNameEn: string | null;
+    readonly queueNameAr: string | null;
+    readonly queueNameEn: string | null;
+    readonly ticketNumber: string;
+    readonly sequenceNumber: number;
+    readonly displayLabel: string | null;
+  },
+  now: Date,
+): WalkInTicketWire {
+  return {
+    ticketId: doc.ticketId,
+    queueId: doc.queueId,
+    orgId: doc.orgId,
+    sessionId: doc.sessionId,
+    orgNameAr: doc.orgNameAr,
+    orgNameEn: doc.orgNameEn,
+    queueNameAr: doc.queueNameAr,
+    queueNameEn: doc.queueNameEn,
+    ticketNumber: doc.ticketNumber,
+    sequenceNumber: doc.sequenceNumber,
+    isWalkIn: true,
+    customerUid: null,
+    displayLabel: doc.displayLabel,
+    status: "waiting",
+    joinedAt: toIsoUtcString(now),
+    calledAt: null,
+    graceExpiresAt: null,
+    servingStartedAt: null,
+    completedAt: null,
+    finalizedAt: null,
+    waitDurationSeconds: null,
+    serviceDurationSeconds: null,
+    reviewed: false,
   };
 }
 
@@ -236,27 +281,51 @@ function partitionCancelableBatch(
   return { eligible, dayCounts };
 }
 
-function applyChunkCancellations(params: {
+async function applyCancelChunkInTransaction(params: {
   readonly db: Firestore;
   readonly tx: Transaction;
+  readonly docs: readonly { readonly id: string; readonly ref: DocumentReference; readonly data: DocumentData }[];
   readonly orgId: string;
   readonly queueId: string;
-  readonly eligible: readonly CanceledTicketCandidate[];
-  readonly dayEntries: readonly (readonly [string, number])[];
-  readonly statsRefs: readonly DocumentReference[];
-  readonly statsSnaps: readonly FirebaseFirestore.DocumentSnapshot[];
+  readonly sessionId: string;
+  readonly queueNames: { readonly nameAr: string | null; readonly nameEn: string | null };
+  readonly fallbackDateCairo: string;
+  readonly reservedWrites: number;
   readonly updatedAt: Timestamp;
-}): SessionAlertTicketCandidate[] {
+}): Promise<{
+  readonly canceledCount: number;
+  readonly alerts: SessionAlertTicketCandidate[];
+}> {
   const {
+    db,
     tx,
+    docs,
     orgId,
     queueId,
-    eligible,
-    dayEntries,
-    statsRefs,
-    statsSnaps,
+    sessionId,
+    queueNames,
+    fallbackDateCairo,
+    reservedWrites,
     updatedAt,
   } = params;
+  const { eligible, dayCounts } = partitionCancelableBatch(
+    docs,
+    orgId,
+    queueId,
+    sessionId,
+    fallbackDateCairo,
+    reservedWrites,
+  );
+  if (eligible.length === 0) {
+    return { canceledCount: 0, alerts: [] };
+  }
+
+  const statsEntries = [...dayCounts.entries()].map(([day, count]) => ({
+    day,
+    count,
+    ref: db.doc(`dailyQueueStats/${queueId}_${day}`),
+  }));
+  const statsSnaps: DocumentSnapshot[] = await tx.getAll(...statsEntries.map((entry) => entry.ref));
   const purgeAt = Timestamp.fromMillis(updatedAt.toMillis() + RETENTION_365_DAYS_MS);
   const alerts: SessionAlertTicketCandidate[] = [];
 
@@ -268,36 +337,34 @@ function applyChunkCancellations(params: {
       finalizedAt: updatedAt,
       purgeAt,
     });
-    const candidate = toAlertCandidate(item.id, queueId, item.data);
+    const candidate = toAlertCandidate(item.id, queueId, item.data, queueNames);
     if (candidate !== null) {
       alerts.push(candidate);
     }
   }
 
-  for (let i = 0; i < dayEntries.length; i++) {
-    const [day, count] = dayEntries[i]!;
-    const statsRef = statsRefs[i]!;
-    const statsSnap = statsSnaps[i]!;
-    if (statsSnap.exists) {
-      tx.update(statsRef, {
-        canceledCount: FieldValue.increment(count),
+  for (const [index, entry] of statsEntries.entries()) {
+    const snap = statsSnaps[index];
+    if (snap?.exists === true) {
+      tx.update(entry.ref, {
+        canceledCount: FieldValue.increment(entry.count),
         updatedAt,
       });
     } else {
       tx.create(
-        statsRef,
+        entry.ref,
         buildInitialCanceledDailyStats({
           orgId,
           queueId,
-          dateCairo: day,
-          canceledCount: count,
+          dateCairo: entry.day,
+          canceledCount: entry.count,
           updatedAt,
         }),
       );
     }
   }
 
-  return alerts;
+  return { canceledCount: eligible.length, alerts };
 }
 
 export class QueueSessionsService {
@@ -397,31 +464,7 @@ export class QueueSessionsService {
         };
 
         const response: AddWalkInTicketResponse = {
-          ticket: {
-            ticketId: ticketRef.id,
-            queueId: input.queueId,
-            orgId: input.orgId,
-            sessionId,
-            orgNameAr,
-            orgNameEn,
-            queueNameAr,
-            queueNameEn,
-            ticketNumber,
-            sequenceNumber,
-            isWalkIn: true,
-            customerUid: null,
-            displayLabel: input.walkInLabel,
-            status: "waiting",
-            joinedAt: toIsoUtcString(now),
-            calledAt: null,
-            graceExpiresAt: null,
-            servingStartedAt: null,
-            completedAt: null,
-            finalizedAt: null,
-            waitDurationSeconds: null,
-            serviceDurationSeconds: null,
-            reviewed: false,
-          },
+          ticket: toWalkInTicketWire(ticketDoc, now),
         };
 
         tx.update(queueRef, {
@@ -455,81 +498,88 @@ export class QueueSessionsService {
       );
     }
 
-    const { response, pausedAlerts } = await this.runMapped("transitionQueueStatus", () =>
-      this.db.runTransaction(async (tx) => {
-        const { queueRef, queue, projectionRef, projection } =
-          await this.loadAuthorizedContext(tx, uid, input.orgId, input.queueId);
-        const isQueueEmpty =
-          projection.waitingTicketIds.length === 0 && queue.activeTicketId === null;
-        const nextStatus = resolveQueueTransition(queue.status, input.action, isQueueEmpty);
-        const now = this.now();
-        const updatedAt = Timestamp.fromDate(now);
-        let sessionId: string | null = queue.currentSessionId;
-        const pausedAlerts: SessionAlertTicketCandidate[] = [];
+    const { response, pausedWaitingIds, pausedQueueNames } = await this.runMapped(
+      "transitionQueueStatus",
+      () =>
+        this.db.runTransaction(async (tx) => {
+          const { queueRef, queue, projectionRef, projection } =
+            await this.loadAuthorizedContext(tx, uid, input.orgId, input.queueId);
+          const isQueueEmpty =
+            projection.waitingTicketIds.length === 0 && queue.activeTicketId === null;
+          const nextStatus = resolveQueueTransition(queue.status, input.action, isQueueEmpty);
+          const now = this.now();
+          const updatedAt = Timestamp.fromDate(now);
+          let sessionId: string | null = queue.currentSessionId;
+          let pausedWaitingIds: string[] = [];
+          const pausedQueueNames = {
+            nameAr: readNullableString(queue.nameAr),
+            nameEn: readNullableString(queue.nameEn),
+          };
 
-        if (input.action === "open") {
-          sessionId = this.db.collection("queues").doc().id;
-          tx.update(queueRef, {
-            status: nextStatus,
-            currentSessionId: sessionId,
-            lastSequenceNumber: 0,
-            countedSessionTickets: 0,
-            activeTicketId: null,
-            activeTicketNumber: null,
-            activeTicketStatus: null,
-            updatedAt,
-          });
-          tx.update(projectionRef, {
-            status: nextStatus,
-            sessionId,
-            countedSessionTickets: 0,
-            waitingTicketIds: [],
-            nowServingNumber: null,
-            activeTicketStatus: null,
-            updatedAt,
-          });
-        } else if (input.action === "pause") {
-          if (projection.waitingTicketIds.length > 0) {
-            for (let i = 0; i < projection.waitingTicketIds.length; i += READ_CHUNK_SIZE) {
-              const chunk = projection.waitingTicketIds.slice(i, i + READ_CHUNK_SIZE);
-              const snaps = await tx.getAll(...chunk.map((id) => this.db.doc(`tickets/${id}`)));
-              for (const snap of snaps) {
-                if (!snap.exists) {
-                  continue;
-                }
-                const data = snap.data();
-                if (data !== undefined && data["status"] === "waiting") {
-                  const candidate = toAlertCandidate(snap.id, input.queueId, data);
-                  if (candidate !== null) {
-                    pausedAlerts.push(candidate);
-                  }
-                }
+          if (input.action === "open") {
+            if (queue.currentSessionId !== null) {
+              const leftoverSnap = await tx.get(
+                buildQr23Query(
+                  this.db,
+                  input.orgId,
+                  input.queueId,
+                  queue.currentSessionId,
+                  ["waiting", "called"],
+                  1,
+                ),
+              );
+              if (!leftoverSnap.empty) {
+                throw createDawrError("queues_not_closed", {
+                  message: "Cannot open a new session while prior session Tickets are still being canceled.",
+                });
               }
             }
+            sessionId = this.db.collection("queues").doc().id;
+            tx.update(queueRef, {
+              status: nextStatus,
+              currentSessionId: sessionId,
+              lastSequenceNumber: 0,
+              countedSessionTickets: 0,
+              activeTicketId: null,
+              activeTicketNumber: null,
+              activeTicketStatus: null,
+              updatedAt,
+            });
+            tx.update(projectionRef, {
+              status: nextStatus,
+              sessionId,
+              countedSessionTickets: 0,
+              waitingTicketIds: [],
+              nowServingNumber: null,
+              activeTicketStatus: null,
+              updatedAt,
+            });
+          } else if (input.action === "pause") {
+            pausedWaitingIds = [...projection.waitingTicketIds];
+            tx.update(queueRef, { status: nextStatus, updatedAt });
+            tx.update(projectionRef, { status: nextStatus, updatedAt });
+          } else {
+            // resume or closeDrain
+            tx.update(queueRef, { status: nextStatus, updatedAt });
+            tx.update(projectionRef, { status: nextStatus, updatedAt });
           }
-          tx.update(queueRef, { status: nextStatus, updatedAt });
-          tx.update(projectionRef, { status: nextStatus, updatedAt });
-        } else {
-          // resume or closeDrain
-          tx.update(queueRef, { status: nextStatus, updatedAt });
-          tx.update(projectionRef, { status: nextStatus, updatedAt });
-        }
 
-        return {
-          response: {
-            queueId: input.queueId,
-            status: nextStatus,
-            sessionId,
-            canceledTicketCount: 0,
-            updatedAt: toIsoUtcString(now),
-          },
-          pausedAlerts,
-        };
-      }),
+          return {
+            response: {
+              queueId: input.queueId,
+              status: nextStatus,
+              sessionId,
+              canceledTicketCount: 0,
+              updatedAt: toIsoUtcString(now),
+            },
+            pausedWaitingIds,
+            pausedQueueNames,
+          };
+        }),
     );
 
-    if (pausedAlerts.length > 0) {
-      await this.alertDispatcher.dispatchQueuePaused(pausedAlerts);
+    if (pausedWaitingIds.length > 0) {
+      await this.dispatchPausedAlertsPostCommit(input.queueId, pausedWaitingIds, pausedQueueNames);
     }
 
     return response;
@@ -627,33 +677,24 @@ export class QueueSessionsService {
         ref: doc.ref,
         data: doc.data(),
       }));
-      const { eligible, dayCounts } = partitionCancelableBatch(
-        candidateDocs,
-        orgId,
-        queueId,
-        targetSessionId,
-        getCairoDateString(now),
-        2, // queueRef + projectionRef
-      );
-      const dayEntries = [...dayCounts.entries()];
-      const statsRefs = dayEntries.map(([day]) =>
-        this.db.doc(`dailyQueueStats/${queueId}_${day}`),
-      );
-      const statsSnaps = statsRefs.length > 0 ? await tx.getAll(...statsRefs) : [];
-
-      const alerts = applyChunkCancellations({
+      const queueNames = {
+        nameAr: readNullableString(queue.nameAr),
+        nameEn: readNullableString(queue.nameEn),
+      };
+      const { canceledCount: canceledInline, alerts } = await applyCancelChunkInTransaction({
         db: this.db,
         tx,
+        docs: candidateDocs,
         orgId,
         queueId,
-        eligible,
-        dayEntries,
-        statsRefs,
-        statsSnaps,
+        sessionId: targetSessionId,
+        queueNames,
+        fallbackDateCairo: getCairoDateString(now),
+        reservedWrites: 2, // queueRef + projectionRef
         updatedAt,
       });
 
-      const countedSessionTickets = Math.max(0, queue.countedSessionTickets - eligible.length);
+      const countedSessionTickets = Math.max(0, queue.countedSessionTickets - canceledInline);
       tx.update(queueRef, {
         status: "closed",
         activeTicketId: null,
@@ -674,9 +715,9 @@ export class QueueSessionsService {
       return {
         sessionId: targetSessionId,
         queueStatus: "closed" as QueueStatus,
-        canceledInline: eligible.length,
+        canceledInline,
         alerts,
-        hasMore: candidateSnap.size > eligible.length,
+        hasMore: candidateSnap.size > canceledInline,
         updatedAt: now,
       };
     });
@@ -732,41 +773,31 @@ export class QueueSessionsService {
             ? 1 + (projectionSnap?.exists === true ? 1 : 0)
             : 0;
 
-          const { eligible, dayCounts } = partitionCancelableBatch(
-            liveDocs,
-            orgId,
-            queueId,
-            targetSessionId,
-            getCairoDateString(batchNow),
-            reservedWrites,
-          );
-          if (eligible.length === 0) {
-            return { canceled: 0, alerts: [] as SessionAlertTicketCandidate[], updatedAt: batchNow };
-          }
-
-          const dayEntries = [...dayCounts.entries()];
-          const statsRefs = dayEntries.map(([day]) =>
-            this.db.doc(`dailyQueueStats/${queueId}_${day}`),
-          );
-          const statsSnaps = await tx.getAll(...statsRefs);
-
-          const alerts = applyChunkCancellations({
+          const queueNames = {
+            nameAr: readNullableString(queueSnap?.get("nameAr")),
+            nameEn: readNullableString(queueSnap?.get("nameEn")),
+          };
+          const { canceledCount: canceled, alerts } = await applyCancelChunkInTransaction({
             db: this.db,
             tx,
+            docs: liveDocs,
             orgId,
             queueId,
-            eligible,
-            dayEntries,
-            statsRefs,
-            statsSnaps,
+            sessionId: targetSessionId,
+            queueNames,
+            fallbackDateCairo: getCairoDateString(batchNow),
+            reservedWrites,
             updatedAt: batchUpdatedAt,
           });
+          if (canceled === 0) {
+            return { canceled: 0, alerts: [] as SessionAlertTicketCandidate[], updatedAt: batchNow };
+          }
 
           if (canDecrementCounted && queueSnap) {
             const currentCounted = queueSnap.get("countedSessionTickets");
             const nextCounted = Math.max(
               0,
-              (typeof currentCounted === "number" ? currentCounted : 0) - eligible.length,
+              (typeof currentCounted === "number" ? currentCounted : 0) - canceled,
             );
             tx.update(queueRef, { countedSessionTickets: nextCounted, updatedAt: batchUpdatedAt });
             if (projectionSnap?.exists === true) {
@@ -778,7 +809,7 @@ export class QueueSessionsService {
           }
 
           return {
-            canceled: eligible.length,
+            canceled,
             alerts,
             updatedAt: batchNow,
           };
@@ -791,7 +822,7 @@ export class QueueSessionsService {
           await this.alertDispatcher.dispatchQueueClosedCanceled(batchResult.alerts);
         }
 
-        if (batchResult.canceled === 0) {
+        if (batchResult.canceled === 0 && snap.size < CLOSE_CANCEL_BATCH_LIMIT) {
           break;
         }
       }
@@ -841,17 +872,7 @@ export class QueueSessionsService {
       throw createDawrError("forbidden_org_access");
     }
 
-    const queue = queueSnap?.data() as QueueRecord | undefined;
-    if (!queue) {
-      throw createDawrError("not_found");
-    }
-    if (queue.orgId !== orgId) {
-      throw createDawrError("forbidden_org_access");
-    }
-    if (queue.archived) {
-      throw createDawrError("not_found");
-    }
-
+    // Authorize caller against live Organization/Staff records before exposing Queue existence or archived state.
     const isAdmin = org.adminUid === uid;
     if (!isAdmin) {
       const member = memberSnap?.data() as StaffMemberRecord | undefined;
@@ -868,6 +889,17 @@ export class QueueSessionsService {
       }
     }
 
+    const queue = queueSnap?.data() as QueueRecord | undefined;
+    if (!queue) {
+      throw createDawrError("not_found");
+    }
+    if (queue.orgId !== orgId) {
+      throw createDawrError("forbidden_org_access");
+    }
+    if (queue.archived) {
+      throw createDawrError("not_found");
+    }
+
     const projection = projectionSnap?.data() as ProjectionRecord | undefined;
     if (
       !projection ||
@@ -881,6 +913,45 @@ export class QueueSessionsService {
     return { org, queueRef, queue, projectionRef, projection };
   }
 
+  private async dispatchPausedAlertsPostCommit(
+    queueId: string,
+    waitingTicketIds: readonly string[],
+    queueNames: { readonly nameAr: string | null; readonly nameEn: string | null },
+  ): Promise<void> {
+    const candidates: SessionAlertTicketCandidate[] = [];
+    try {
+      for (let i = 0; i < waitingTicketIds.length; i += READ_CHUNK_SIZE) {
+        const chunk = waitingTicketIds.slice(i, i + READ_CHUNK_SIZE);
+        const snaps = await this.db.getAll(...chunk.map((id) => this.db.doc(`tickets/${id}`)));
+        for (const snap of snaps) {
+          if (!snap.exists) {
+            continue;
+          }
+          const data = snap.data();
+          if (data !== undefined && data["status"] === "waiting") {
+            const candidate = toAlertCandidate(snap.id, queueId, data, queueNames);
+            if (candidate !== null) {
+              candidates.push(candidate);
+            }
+          }
+        }
+      }
+    } catch {
+      this.logger.warn("queue_alert_recipient_lookup_failed", {
+        operation: "transitionQueueStatus.pause",
+        eventType: "queue_paused",
+        queueId,
+        count: waitingTicketIds.length,
+        reason: "ticket_lookup_error",
+      });
+      return;
+    }
+
+    if (candidates.length > 0) {
+      await this.alertDispatcher.dispatchQueuePaused(candidates);
+    }
+  }
+
   private async runMapped<T>(operation: string, work: () => Promise<T>): Promise<T> {
     try {
       return await work();
@@ -889,10 +960,11 @@ export class QueueSessionsService {
         throw error;
       }
       if (error instanceof Error && "code" in error) {
-        if (error.code === GrpcStatus.ABORTED) {
+        const code = error.code;
+        if (code === GrpcStatus.ABORTED || code === "ABORTED" || code === "aborted") {
           throw createDawrError("conflict_retry");
         }
-        if (error.code === GrpcStatus.UNAVAILABLE) {
+        if (code === GrpcStatus.UNAVAILABLE || code === "UNAVAILABLE" || code === "unavailable") {
           throw createDawrError("service_unavailable");
         }
       }

@@ -549,13 +549,19 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
     );
     expect(unassignedResp.error?.details.errorCode).toBe("forbidden_org_access");
 
-    // Cross-org Admin
+    // Cross-org Admin on active and archived Queues never leaks Queue existence/archived state
     const crossResp = await callCallable(
       "addWalkInTicket",
       { requestId: reqId, orgId, queueId },
       other.admin.idToken,
     );
     expect(crossResp.error?.details.errorCode).toBe("forbidden_org_access");
+    const crossArchivedResp = await callCallable(
+      "transitionQueueStatus",
+      { orgId: archived.orgId, queueId: archived.queueId, action: "open" },
+      other.admin.idToken,
+    );
+    expect(crossArchivedResp.error?.details.errorCode).toBe("forbidden_org_access");
 
     // Soft-deleted Org
     const delResp = await callCallable(
@@ -625,6 +631,16 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
     expect(replayResp.result?.["ticket"]).toEqual(ticket);
     expect((await db.doc(`queues/${queueId}`).get()).get("lastSequenceNumber")).toBe(1);
 
+    // Assert persisted DB-15 idempotency key fields and 24-hour TTL
+    const idemSnap = await db.doc(`idempotencyKeys/${staff.uid}_${reqId}`).get();
+    expect(idemSnap.exists).toBe(true);
+    expect(idemSnap.get("operation")).toBe("addWalkInTicket");
+    expect(idemSnap.get("updatedAt")).toBeNull();
+    expect(idemSnap.get("emailDeliveryStatus")).toBeNull();
+    const idemCreatedMs = (idemSnap.get("createdAt") as Timestamp).toMillis();
+    const idemExpiresMs = (idemSnap.get("expiresAt") as Timestamp).toMillis();
+    expect(idemExpiresMs - idemCreatedMs).toBe(24 * 60 * 60 * 1000);
+
     // Revoke Staff assignment live -> replay MUST fail with forbidden_org_access
     await db.doc(`staffMembers/${orgId}_${staff.uid}`).update({ assignedQueueIds: [] });
     const replayAfterUnassign = await callCallable(
@@ -634,8 +650,16 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
     );
     expect(replayAfterUnassign.error?.details.errorCode).toBe("forbidden_org_access");
 
-    // Delete membership + revoke Auth refresh tokens -> fails closed
+    // Delete membership WITHOUT revoking Auth token -> must still fail closed with forbidden_org_access
     await db.doc(`staffMembers/${orgId}_${staff.uid}`).delete();
+    const deletedMemberResp = await callCallable(
+      "transitionQueueStatus",
+      { orgId, queueId, action: "pause" },
+      staff.idToken,
+    );
+    expect(deletedMemberResp.error?.details.errorCode).toBe("forbidden_org_access");
+
+    // Revoke Auth refresh tokens -> fails closed with unauthenticated
     await auth.revokeRefreshTokens(staff.uid);
     const revokedResp = await callCallable(
       "transitionQueueStatus",
@@ -756,6 +780,18 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
     });
     const adminCaller = { uid: q.admin.uid, role: "service_provider" };
 
+    // Walk-in rejected while closed
+    await expect(
+      sessions.addWalkInTicket(adminCaller, {
+        requestId: randomUUID().toLowerCase(),
+        orgId: q.orgId,
+        queueId: q.queueId,
+      }),
+    ).rejects.toSatisfy((err) => {
+      expectHttpsDawrError(err, "failed-precondition", "queue_closed");
+      return true;
+    });
+
     // Open fresh session resets counters and preserves learned ETA
     const opened = await sessions.transitionQueueStatus(adminCaller, {
       orgId: q.orgId,
@@ -845,17 +881,29 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
     );
     expect(drainedEmpty.status).toBe("closed");
 
-    // Non-empty queue closeDrain goes to draining, rejects admissions, and closes on final cancellation
+    // Non-empty queue paused -> closeDrain goes to draining, rejects both admissions, and closes on final cancellation
     const drainQ = await seedOrgAndQueue({ status: "open" });
     const drainCust = await createAccount({ role: "customer" });
+    const freshDrainCust = await createAccount({ role: "customer" });
     const drainTicket = await joiner.join(drainCust.uid, { codeOrUrl: drainQ.fallbackCode });
     const drainCaller = { uid: drainQ.admin.uid, role: "service_provider" };
+    await sessions.transitionQueueStatus(drainCaller, {
+      orgId: drainQ.orgId,
+      queueId: drainQ.queueId,
+      action: "pause",
+    });
     const drained = await sessions.transitionQueueStatus(drainCaller, {
       orgId: drainQ.orgId,
       queueId: drainQ.queueId,
       action: "closeDrain",
     });
     expect(drained.status).toBe("draining");
+    await expect(
+      joiner.join(freshDrainCust.uid, { codeOrUrl: drainQ.fallbackCode }),
+    ).rejects.toSatisfy((err) => {
+      expectHttpsDawrError(err, "failed-precondition", "queue_closed");
+      return true;
+    });
     await expect(
       sessions.addWalkInTicket(drainCaller, {
         requestId: randomUUID().toLowerCase(),
@@ -1023,8 +1071,10 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
       return true;
     });
 
-    // After interruption: Queue is closed, 400 canceled, 1 waiting, stats = 400, EV-07 sent only for Phase 1 app Customer
-    expect((await db.doc(`queues/${q.queueId}`).get()).get("status")).toBe("closed");
+    // After interruption: Queue is closed, 400 canceled, 1 waiting, counted = 1, stats = 400, EV-07 sent only for Phase 1 app Customer
+    const interruptedQSnap = await db.doc(`queues/${q.queueId}`).get();
+    expect(interruptedQSnap.get("status")).toBe("closed");
+    expect(interruptedQSnap.get("countedSessionTickets")).toBe(1);
     expect((await db.doc(`publicQueueProjections/${q.queueId}`).get()).get("waitingTicketIds")).toEqual([]);
     expect((await db.doc(`dailyQueueStats/${q.queueId}_${dateCairo}`).get()).get("canceledCount")).toBe(400);
     expect(fakeFcm.messages).toHaveLength(1);
@@ -1033,13 +1083,25 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
     expect(fakeFcm.messages[0]!.data.ticketNumber).toBe("A-001");
     fakeFcm.clear();
 
-    // Retry completes the 401st ticket without double counting
+    // Reopening while interrupted Phase 2 still has leftover Tickets must reject so they cannot be orphaned
     const healthyService = new QueueSessionsService({
       db,
       now: () => fixedNow,
       messaging: fakeFcm.messaging,
       logger: quietLogger,
     });
+    await expect(
+      healthyService.transitionQueueStatus(adminCaller, {
+        orgId: q.orgId,
+        queueId: q.queueId,
+        action: "open",
+      }),
+    ).rejects.toSatisfy((err) => {
+      expectHttpsDawrError(err, "failed-precondition", "queues_not_closed");
+      return true;
+    });
+
+    // Retry completes the 401st ticket without double counting
     const retryRes = await healthyService.transitionQueueStatus(adminCaller, {
       orgId: q.orgId,
       queueId: q.queueId,
@@ -1051,6 +1113,7 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
       sessionId: q.sessionId,
       canceledTicketCount: 1,
     });
+    expect((await db.doc(`queues/${q.queueId}`).get()).get("countedSessionTickets")).toBe(0);
     expect((await db.doc(`dailyQueueStats/${q.queueId}_${dateCairo}`).get()).get("canceledCount")).toBe(401);
     expect(fakeFcm.messages).toHaveLength(1);
     expect(fakeFcm.messages[0]!.data.eventType).toBe("queue_closed_canceled");
