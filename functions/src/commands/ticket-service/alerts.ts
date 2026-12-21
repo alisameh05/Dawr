@@ -128,7 +128,7 @@ export function createTicketServiceAlertDispatcher(
   return {
     async dispatchTurnCalled(
       candidate: TurnCalledAlertCandidate,
-      operation = "advanceTicket.callNext",
+      operation: string,
     ): Promise<NotificationBatchResult> {
       const lookup = await lookupRecipients(
         "turn_called",

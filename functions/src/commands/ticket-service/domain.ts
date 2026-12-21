@@ -34,7 +34,7 @@ export interface CallNextInput {
 export interface TargetedAdvanceTicketInput {
   readonly orgId: string;
   readonly queueId: string;
-  readonly action: "startServing" | "complete" | "skip" | "recall";
+  readonly action: Exclude<AdvanceTicketAction, "callNext">;
   readonly ticketId: string;
 }
 

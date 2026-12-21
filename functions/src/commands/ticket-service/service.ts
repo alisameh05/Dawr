@@ -935,8 +935,13 @@ export class TicketService {
         const statsRef = this.db.doc(`dailyQueueStats/${input.queueId}_${statsDateCairo}`);
         const statsSnap = await tx.get(statsRef);
         const rawMissed = statsSnap.exists ? statsSnap.data()?.["missedCount"] : undefined;
-        const canDecrementMissed =
-          typeof rawMissed === "number" && Number.isInteger(rawMissed) && rawMissed > 0;
+        const missedStatSkipReason: "stats_doc_missing" | "missed_count_not_positive" | null =
+          !statsSnap.exists
+            ? "stats_doc_missing"
+            : typeof rawMissed === "number" && Number.isInteger(rawMissed) && rawMissed > 0
+              ? null
+              : "missed_count_not_positive";
+        const canDecrementMissed = missedStatSkipReason === null;
 
         const now = this.now();
         const callNonce = this.generateNonce();
@@ -1008,17 +1013,18 @@ export class TicketService {
             scheduleTime: graceExpiresAt,
           },
           calledAlert,
-          missingStatsBucket: !canDecrementMissed,
+          missedStatSkipReason,
         };
       }),
     );
 
-    if (txResult.missingStatsBucket) {
-      this.logger.warn("recall_missed_stat_missing", {
+    if (txResult.missedStatSkipReason !== null) {
+      this.logger.warn("recall_missed_stat_decrement_skipped", {
         orgId: input.orgId,
         queueId: input.queueId,
         ticketId: input.ticketId,
         operation: "advanceTicket.recall",
+        reason: txResult.missedStatSkipReason,
       });
     }
 

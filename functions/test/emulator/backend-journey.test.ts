@@ -508,6 +508,7 @@ describe("SPEC-2.1–2.3 full backend journey & Access Rules verification", () =
     expect(fcm.messages[0]!.token).toBe(c1.fcmToken);
     expect(fcm.messages[0]!.data["eventType"]).toBe("turn_called");
     expect(fcm.messages[0]!.notification.title).toContain("A-001");
+    expect(fcm.messages[0]!.notification.title).toMatch(/[\u0600-\u06FF]/);
     fcm.clear();
 
     clock.now = new Date(clock.now.getTime() + 30_000);
@@ -572,6 +573,9 @@ describe("SPEC-2.1–2.3 full backend journey & Access Rules verification", () =
     expect(fcm.messages.map((m) => [m.token, m.data["eventType"]])).toEqual([
       [c2.fcmToken, "turn_called"],
     ]);
+    expect(tasks).toHaveLength(1);
+    expect(t3FirstTask.payload.ticketId).toBe(t3.ticketId);
+    expect(fcm.messages[0]!.notification.title).not.toMatch(/[\u0600-\u06FF]/);
     fcm.clear();
 
     clock.now = new Date(t3FirstTask.scheduleTime.getTime());
@@ -600,6 +604,10 @@ describe("SPEC-2.1–2.3 full backend journey & Access Rules verification", () =
     expect(fcm.messages.map((m) => [m.token, m.data["eventType"]])).toEqual([
       [c2.fcmToken, "turn_called"],
     ]);
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]!.payload.ticketId).toBe(t3.ticketId);
+    expect(tasks[0]!.payload.callNonce).not.toBe(t3FirstTask.payload.callNonce);
+    expect(fcm.messages[0]!.notification.title).not.toMatch(/[\u0600-\u06FF]/);
     fcm.clear();
 
     const staleRes = await executeAutoSkipGraceTimer(
@@ -624,7 +632,7 @@ describe("SPEC-2.1–2.3 full backend journey & Access Rules verification", () =
     expect(done3.effectiveAvgServiceMinutes).toBe(4);
     fcm.clear();
 
-    // 12. Drain Q1 with A-004 remaining, manually skip A-004 (Wait: add walk-in A-006 first so queue stays draining)
+    // 12. Admit walk-in A-006 so draining stays open across A-004's recall/completion
     const w2Req = randomUUID().toLowerCase();
     trackPath(`idempotencyKeys/${adminA.uid}_${w2Req}`);
     const t6 = (
@@ -658,14 +666,18 @@ describe("SPEC-2.1–2.3 full backend journey & Access Rules verification", () =
     ]);
     fcm.clear();
 
+    tasks.length = 0;
     const recall4 = await ticketService.advanceTicket(
       { uid: staffA.uid, role: "service_provider" },
       { orgId: orgA.orgId, queueId: q1.queueId, action: "recall", ticketId: t4.ticketId },
     );
     expect(recall4.queueStatus).toBe("draining");
+    expect(tasks).toHaveLength(1);
+    expect(tasks[0]!.payload.ticketId).toBe(t4.ticketId);
     expect(fcm.messages.map((m) => [m.token, m.data["eventType"]])).toEqual([
       [c3.fcmToken, "turn_called"],
     ]);
+    expect(fcm.messages[0]!.notification.title).toMatch(/[\u0600-\u06FF]/);
     fcm.clear();
 
     clock.now = new Date(clock.now.getTime() + 10_000);
@@ -712,9 +724,15 @@ describe("SPEC-2.1–2.3 full backend journey & Access Rules verification", () =
     expect(proj.get("status")).toBe("closed");
     expect(proj.get("sessionId")).toBe(sessionId);
     expect(proj.get("waitingTicketIds")).toEqual([]);
+    expect(proj.get("countedSessionTickets")).toBe(5);
     expect(proj.get("nowServingNumber")).toBeNull();
     expect(proj.get("activeTicketStatus")).toBeNull();
     expect(proj.get("effectiveAvgServiceMinutes")).toBe(4);
+
+    const expectedTotalWait = [t1, t2, t3, t4, t6].reduce((sum, ticket, i) => {
+      const serveStart = [serve1Start, serve2Start, serve3Start, serve4Start, serve6Start][i]!;
+      return sum + Math.floor((serveStart.getTime() - Date.parse(ticket.joinedAt)) / 1000);
+    }, 0);
 
     const stats = await db.doc(statsPath).get();
     expect(stats.get("completedCount")).toBe(5);
@@ -722,6 +740,7 @@ describe("SPEC-2.1–2.3 full backend journey & Access Rules verification", () =
     expect(stats.get("missedCount")).toBe(0);
     expect(stats.get("canceledCount")).toBe(1);
     expect(stats.get("waitSampleCount")).toBe(5);
+    expect(stats.get("totalWaitSeconds")).toBe(expectedTotalWait);
     expect(stats.get("validServiceSampleCount")).toBe(5);
     expect(stats.get("totalValidServiceSeconds")).toBe(180 + 240 + 300 + 180 + 300);
 
@@ -731,6 +750,35 @@ describe("SPEC-2.1–2.3 full backend journey & Access Rules verification", () =
       expectedHourCounts[h] = (expectedHourCounts[h] ?? 0) + 1;
     }
     expect(stats.get("hourlyCounts")).toEqual(expectedHourCounts);
+
+    // Seed Org B queue and prior-session Org A ticket for cross-tenant & prior-session rule denials
+    const qbReq = randomUUID().toLowerCase();
+    trackPath(`idempotencyKeys/${adminB.uid}_${qbReq}`);
+    const qb = (
+      await queueMgmt.createQueue(
+        { uid: adminB.uid, role: "service_provider" },
+        {
+          requestId: qbReq,
+          orgId: orgB.orgId,
+          nameAr: "شباك آخر",
+          nameEn: "Other Window",
+          prefix: "X",
+        },
+      )
+    ).queue;
+    trackPath(`queues/${qb.queueId}`);
+    trackPath(`publicQueueProjections/${qb.queueId}`);
+    trackPath(`queueCodes/${qb.fallbackCode}`);
+    const priorSessionTicketId = `tkt_prior_${run}`;
+    trackPath(`tickets/${priorSessionTicketId}`);
+    await db.doc(`tickets/${priorSessionTicketId}`).set({
+      ticketId: priorSessionTicketId,
+      queueId: q1.queueId,
+      orgId: orgA.orgId,
+      sessionId: "ses_prior_closed_001",
+      customerUid: c1.uid,
+      status: "completed",
+    });
 
     // 14. Exercise Access Rules for Customer, assigned Staff, Admin and cross-tenant denials
     const c1Db = rulesEnv.authenticatedContext(c1.uid, { role: "customer" }).firestore();
@@ -754,19 +802,33 @@ describe("SPEC-2.1–2.3 full backend journey & Access Rules verification", () =
     await assertSucceeds(staffDb.doc(`queues/${q1.queueId}`).get());
     await assertSucceeds(staffDb.doc(`tickets/${t3.ticketId}`).get());
     await assertSucceeds(staffDb.doc(statsPath).get());
-    // Denied Staff reads (prior-day stats, unassigned queue, cross-tenant, private tokens)
+    // Denied Staff reads (prior-day stats, list stats, prior-session ticket, unassigned & cross-tenant)
     await assertFails(staffDb.doc(priorStatsPath).get());
+    await assertFails(
+      staffDb.collection("dailyQueueStats").where("orgId", "==", orgA.orgId).get(),
+    );
+    await assertFails(staffDb.doc(`tickets/${priorSessionTicketId}`).get());
     await assertFails(staffDb.doc(`queues/${q2.queueId}`).get());
     await assertFails(staffDb.doc(`organizations/${orgB.orgId}`).get());
+    await assertFails(staffDb.doc(`queues/${qb.queueId}`).get());
     await assertFails(staffDb.doc(`userPrivate/${c1.uid}`).get());
 
-    // Allowed Admin A reads (including prior-day stats & team)
+    // Allowed Admin A reads (including prior-day stats, list stats, and team)
     await assertSucceeds(adminADb.doc(`organizations/${orgA.orgId}`).get());
     await assertSucceeds(adminADb.doc(`queues/${q1.queueId}`).get());
     await assertSucceeds(adminADb.doc(`queues/${q2.queueId}`).get());
+    await assertSucceeds(adminADb.doc(`staffMembers/${orgA.orgId}_${staffA.uid}`).get());
+    await assertSucceeds(adminADb.doc(`staffInvites/${inviteRes.invite.inviteId}`).get());
     await assertSucceeds(adminADb.doc(`tickets/${t1.ticketId}`).get());
     await assertSucceeds(adminADb.doc(statsPath).get());
     await assertSucceeds(adminADb.doc(priorStatsPath).get());
+    await assertSucceeds(
+      adminADb
+        .collection("dailyQueueStats")
+        .where("orgId", "==", orgA.orgId)
+        .orderBy("dateCairo", "asc")
+        .get(),
+    );
     // Denied cross-tenant Admin B reads & direct writes
     await assertFails(adminBDb.doc(`organizations/${orgA.orgId}`).get());
     await assertFails(adminBDb.doc(`queues/${q1.queueId}`).get());

@@ -32,28 +32,20 @@ interface FakeFcmRecorder {
   readonly messages: QueueAlertMessage[];
   readonly messaging: FcmMessagingLike;
   clear(): void;
-  setFailure(err: Error | null): void;
 }
 
 function createFakeFcm(): FakeFcmRecorder {
   const messages: QueueAlertMessage[] = [];
-  let failure: Error | null = null;
   return {
     messages,
     messaging: {
       async send(message) {
-        if (failure !== null) {
-          throw failure;
-        }
         messages.push(message);
         return `fake-fcm-${messages.length}`;
       },
     },
     clear() {
       messages.length = 0;
-    },
-    setFailure(err) {
-      failure = err;
     },
   };
 }
@@ -416,7 +408,7 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
       return true;
     });
 
-    // Cross-org / cross-queue / missing ticket -> not_found
+    // Cross-org / missing ticket -> not_found
     await expect(
       service.advanceTicket(
         { uid: otherOrg.admin.uid, role: "service_provider" },
@@ -426,6 +418,15 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
           action: "recall",
           ticketId: joined.ticket.ticketId,
         },
+      ),
+    ).rejects.toSatisfy((e: unknown) => {
+      expectHttpsDawrError(e, "not-found", "not_found");
+      return true;
+    });
+    await expect(
+      service.advanceTicket(
+        { uid: admin.uid, role: "service_provider" },
+        { orgId, queueId, action: "recall", ticketId: "tkt_does_not_exist_01" },
       ),
     ).rejects.toSatisfy((e: unknown) => {
       expectHttpsDawrError(e, "not-found", "not_found");
@@ -505,7 +506,7 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
       return true;
     });
 
-    // Serving / completed / completed_auto_closed / canceled rejected with invalid_ticket_state
+    // Serving ticket cannot be recalled -> invalid_ticket_state; recall of missed ticket while slot is serving -> active_slot_occupied
     await service.advanceTicket(
       { uid: admin.uid, role: "service_provider" },
       { orgId, queueId, action: "startServing", ticketId: second.ticket.ticketId },
@@ -517,6 +518,15 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
       ),
     ).rejects.toSatisfy((e: unknown) => {
       expectHttpsDawrError(e, "failed-precondition", "invalid_ticket_state");
+      return true;
+    });
+    await expect(
+      service.advanceTicket(
+        { uid: assignedStaff.uid, role: "service_provider" },
+        { orgId, queueId, action: "recall", ticketId: joined.ticket.ticketId },
+      ),
+    ).rejects.toSatisfy((e: unknown) => {
+      expectHttpsDawrError(e, "failed-precondition", "active_slot_occupied");
       return true;
     });
 
@@ -534,12 +544,40 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
       return true;
     });
 
-    // Confirm missed ticket and stats were untouched by all rejected attempts
+    // completed_auto_closed and canceled rejected with invalid_ticket_state
+    await db.doc(`tickets/${second.ticket.ticketId}`).update({ status: "completed_auto_closed" });
+    await expect(
+      service.advanceTicket(
+        { uid: admin.uid, role: "service_provider" },
+        { orgId, queueId, action: "recall", ticketId: second.ticket.ticketId },
+      ),
+    ).rejects.toSatisfy((e: unknown) => {
+      expectHttpsDawrError(e, "failed-precondition", "invalid_ticket_state");
+      return true;
+    });
+    await db.doc(`tickets/${second.ticket.ticketId}`).update({ status: "canceled" });
+    await expect(
+      service.advanceTicket(
+        { uid: admin.uid, role: "service_provider" },
+        { orgId, queueId, action: "recall", ticketId: second.ticket.ticketId },
+      ),
+    ).rejects.toSatisfy((e: unknown) => {
+      expectHttpsDawrError(e, "failed-precondition", "invalid_ticket_state");
+      return true;
+    });
+
+    // Confirm missed ticket, queue, projection, and stats were untouched by all rejected attempts
     const statsDate = getCairoDateString(clock.now);
     const ticketSnap = await db.doc(`tickets/${joined.ticket.ticketId}`).get();
     expect(ticketSnap.get("status")).toBe("missed");
     expect(ticketSnap.get("finalizedAt")).not.toBeNull();
     expect(ticketSnap.get("purgeAt")).not.toBeNull();
+    const queueSnap = await db.doc(`queues/${queueId}`).get();
+    expect(queueSnap.get("activeTicketId")).toBeNull();
+    expect(queueSnap.get("activeTicketStatus")).toBeNull();
+    const projSnap = await db.doc(`publicQueueProjections/${queueId}`).get();
+    expect(projSnap.get("nowServingNumber")).toBeNull();
+    expect(projSnap.get("activeTicketStatus")).toBeNull();
     const statsSnap = await db.doc(`dailyQueueStats/${queueId}_${statsDate}`).get();
     expect(statsSnap.get("missedCount")).toBe(1);
     expect(fcm.messages).toHaveLength(0);
@@ -653,6 +691,8 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
     expect(fcm.messages[0]!.data["eventType"]).toBe("turn_called");
     expect(fcm.messages[0]!.data["graceExpiresAt"]).toBe("2026-12-19T22:10:00Z");
     expect(fcm.messages[0]!.notification.title).toContain(appAr.ticket.ticketNumber);
+    expect(fcm.messages[0]!.notification.title).toMatch(/[\u0600-\u06FF]/);
+    expect(fcm.messages[0]!.notification.body).toContain("شباك المراجعة");
     expect(fcm.messages[0]!.android.notification.channelId).toBe("dawr_queue_alerts");
     expect(fcm.messages[0]!.android.priority).toBe("high");
 
@@ -724,6 +764,7 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
       graceTimerMinutes: 2,
     });
     const walkIn = await addWalkIn(orgId, queueId, admin.uid, "Walk-in recall", clock.now);
+    const walkInTwo = await addWalkIn(orgId, queueId, admin.uid, "Walk-in drain tail", clock.now);
     const service = makeTicketService({
       clock,
       fcm,
@@ -731,7 +772,7 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
       logger: captureLogger,
     });
 
-    // Call & manually skip
+    // Call & manually skip first walk-in
     const callReq = randomUUID().toLowerCase();
     trackPath(`idempotencyKeys/${admin.uid}_${callReq}`);
     await service.advanceTicket(
@@ -743,10 +784,34 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
       { orgId, queueId, action: "skip", ticketId: walkIn.ticketId },
     );
 
-    // Move queue to draining
-    await db.doc(`queues/${queueId}`).update({ status: "draining" });
+    // Transition naturally to draining while walkInTwo is still waiting
+    const sessions = new QueueSessionsService({ db, now: () => clock.now, logger: quietLogger });
+    const drained = await sessions.transitionQueueStatus(
+      { uid: admin.uid, role: "service_provider" },
+      { orgId, queueId, action: "closeDrain" },
+    );
+    expect(drained.status).toBe("draining");
 
-    // Recall walk-in with EV-01 enqueue failing: committed outcome preserved & warning logged
+    // Healthy walk-in recall schedules EV-01 without FCM push
+    fcm.clear();
+    tasks.length = 0;
+    const recalledOk = await service.advanceTicket(
+      { uid: admin.uid, role: "service_provider" },
+      { orgId, queueId, action: "recall", ticketId: walkIn.ticketId },
+    );
+    expect(recalledOk.ticket.status).toBe("called");
+    expect(recalledOk.queueStatus).toBe("draining");
+    expect(fcm.messages).toHaveLength(0);
+    expect(tasks).toHaveLength(1);
+    expect(isLowercaseUuidV4(tasks[0]!.payload.callNonce)).toBe(true);
+    expect(tasks[0]!.payload.ticketId).toBe(walkIn.ticketId);
+    expect(tasks[0]!.scheduleTime.toISOString()).toBe("2026-12-20T10:02:00.000Z");
+
+    // Skip again and recall with EV-01 enqueue failing: committed outcome preserved & warning logged
+    await service.advanceTicket(
+      { uid: admin.uid, role: "service_provider" },
+      { orgId, queueId, action: "skip", ticketId: walkIn.ticketId },
+    );
     const failingService = makeTicketService({
       clock,
       fcm,
@@ -769,16 +834,34 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
       ),
     ).toBe(true);
 
-    // Serve and complete -> draining queue auto-closes to closed
+    // Serve and complete walkIn (stays draining because walkInTwo waits)
     clock.now = new Date("2026-12-20T10:01:00Z");
     await service.advanceTicket(
       { uid: admin.uid, role: "service_provider" },
       { orgId, queueId, action: "startServing", ticketId: walkIn.ticketId },
     );
+    clock.now = new Date("2026-12-20T10:02:00Z");
+    const midCompleted = await service.advanceTicket(
+      { uid: admin.uid, role: "service_provider" },
+      { orgId, queueId, action: "complete", ticketId: walkIn.ticketId },
+    );
+    expect(midCompleted.queueStatus).toBe("draining");
+
+    // Complete walkInTwo -> draining queue auto-closes to closed
+    const callReq2 = randomUUID().toLowerCase();
+    trackPath(`idempotencyKeys/${admin.uid}_${callReq2}`);
+    await service.advanceTicket(
+      { uid: admin.uid, role: "service_provider" },
+      { orgId, queueId, action: "callNext", requestId: callReq2 },
+    );
+    await service.advanceTicket(
+      { uid: admin.uid, role: "service_provider" },
+      { orgId, queueId, action: "startServing", ticketId: walkInTwo.ticketId },
+    );
     clock.now = new Date("2026-12-20T10:03:00Z");
     const completed = await service.advanceTicket(
       { uid: admin.uid, role: "service_provider" },
-      { orgId, queueId, action: "complete", ticketId: walkIn.ticketId },
+      { orgId, queueId, action: "complete", ticketId: walkInTwo.ticketId },
     );
     expect(completed.queueStatus).toBe("closed");
     expect((await db.doc(`queues/${queueId}`).get()).get("status")).toBe("closed");
@@ -961,6 +1044,33 @@ describe("SPEC-2.3.5 Recall Missed Tickets (API-21 recall)", () => {
     );
 
     expect((await statsRef.get()).get("missedCount")).toBe(0);
-    expect(logs.some((entry) => entry.event === "recall_missed_stat_missing")).toBe(true);
+    expect(
+      logs.some(
+        (entry) =>
+          entry.event === "recall_missed_stat_decrement_skipped" &&
+          entry.context["reason"] === "missed_count_not_positive",
+      ),
+    ).toBe(true);
+
+    // Also verify missing stats document branch (!statsSnap.exists)
+    await service.advanceTicket(
+      { uid: admin.uid, role: "service_provider" },
+      { orgId, queueId, action: "skip", ticketId: joined.ticket.ticketId },
+    );
+    await statsRef.delete();
+    logs.length = 0;
+
+    await service.advanceTicket(
+      { uid: admin.uid, role: "service_provider" },
+      { orgId, queueId, action: "recall", ticketId: joined.ticket.ticketId },
+    );
+    expect((await statsRef.get()).exists).toBe(false);
+    expect(
+      logs.some(
+        (entry) =>
+          entry.event === "recall_missed_stat_decrement_skipped" &&
+          entry.context["reason"] === "stats_doc_missing",
+      ),
+    ).toBe(true);
   });
 });
