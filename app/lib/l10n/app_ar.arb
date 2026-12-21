@@ -106,6 +106,59 @@
   "staffDeskPlaceholder": "ستظهر أدوات الطابور المخصّص لك هنا.",
   "staffQueueSwitcherLabel": "تبديل الطابور",
   "staffNoAssignedQueues": "لا توجد طوابير مخصّصة بعد.",
+  "staffDeskLoading": "جارٍ تحميل مكتبك…",
+  "staffActionDockLabel": "إجراءات الطابور",
+  "staffActionCallNext": "نادِ التالي",
+  "staffActionStartServing": "ابدأ الخدمة",
+  "staffActionComplete": "أنهِ الخدمة",
+  "staffActionOpenQueue": "افتح الطابور",
+  "staffActionAddWalkIn": "أضف زائرًا",
+  "staffActionMarkAbsent": "سجّل الغياب",
+  "staffActionPause": "أوقف الطابور مؤقتًا",
+  "staffActionResume": "استأنف الطابور",
+  "staffActionCloseQueue": "أغلق الطابور",
+  "staffActiveHeading": "عند مكتبك",
+  "staffNoActiveTicket": "لا أحد عند مكتبك.",
+  "staffWaitingHeading": "في الانتظار ({count})",
+  "@staffWaitingHeading": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "staffNoWaiting": "لا أحد في الانتظار.",
+  "staffWalkInBadge": "زائر مباشر",
+  "staffWalkInTitle": "إضافة زائر مباشر",
+  "staffWalkInLabelField": "الاسم أو ملاحظة (اختياري)",
+  "staffWalkInSubmit": "أضف إلى الطابور",
+  "staffWalkInAdded": "تمت إضافة الزائر {ticket}.",
+  "@staffWalkInAdded": {
+    "placeholders": {
+      "ticket": {
+        "type": "String"
+      }
+    }
+  },
+  "staffSheetCancel": "إلغاء",
+  "staffAbsentTitle": "تسجيل غياب {ticket}؟",
+  "@staffAbsentTitle": {
+    "placeholders": {
+      "ticket": {
+        "type": "String"
+      }
+    }
+  },
+  "staffAbsentBody": "تنتقل التذكرة إلى الفائتة ويمكنك مناداة التالي. يمكنك إعادة مناداتها لاحقًا في هذه الجلسة.",
+  "staffCloseTitle": "إغلاق هذا الطابور؟",
+  "staffCloseBody": "اختر ما يحدث للأشخاص الذين ما زالوا في الطابور.",
+  "staffCloseDrainTitle": "إنهاء التذاكر المتبقية",
+  "staffCloseDrainBody": "لا يمكن لأحد جديد الانضمام. يُخدم كل من في الطابور ثم يُغلق.",
+  "staffCloseDrainActive": "هذا الطابور في مرحلة الإنهاء بالفعل. ما زالت التذاكر المتبقية تُخدم.",
+  "staffCloseCancelTitle": "إغلاق وإلغاء المتبقي",
+  "staffCloseCancelBody": "تُلغى الآن تذاكر كل من ينتظر أو تمت مناداته.",
+  "staffCloseCancelBlocked": "أنهِ خدمة التذكرة الحالية قبل الإلغاء.",
+  "staffCloseKeepOpen": "أبقِ الطابور مفتوحًا",
   "openDetailPlaceholder": "فتح التفاصيل",
   "detailPlaceholderTitle": "التفاصيل",
   "detailPlaceholderBody": "ستحل شاشات الطابور والتذاكر التفصيلية محل هذه الصفحة المؤقتة.",

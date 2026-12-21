@@ -1,8 +1,17 @@
 import 'dart:async';
+import 'dart:math';
 
+import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/device_services.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
+import 'package:dawr/core/domain/field_patch.dart';
+import 'package:dawr/core/domain/organization_models.dart';
+import 'package:dawr/core/domain/queue_ops_models.dart';
+import 'package:dawr/core/domain/request_id.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
+
+part 'fake_backend_organization.dart';
+part 'fake_backend_queue_ops.dart';
 
 /// In-memory state shared by the fake Customer and Queue repositories.
 final class FakeBackend {
@@ -103,6 +112,7 @@ final class FakeBackend {
       StreamController<PublicQueueProjection>.broadcast();
   int _nextTicketNumber = 0;
   int _nextSessionNumber = 1;
+  final _directory = _Directory();
 
   DateTime get _now => _clock.now().toUtc();
 
@@ -250,7 +260,7 @@ final class FakeBackend {
     _cooldowns[(customerUid, ticket.queueId)] = cooldownUntil;
     final canceled = ticket.copyWith(
       status: TicketStatus.canceled,
-      finalizedAt: now,
+      finalizedAt: _ticketTransitionTime(ticket.calledAt),
     );
 
     queue.countedSessionTickets--;
@@ -376,11 +386,10 @@ final class FakeBackend {
   }
 
   Ticket _callTicket(_QueueState queue, Ticket ticket) {
-    // A controlled fake clock can recall at exactly the previous finalization
-    // time. Preserve the order of those two distinct server events.
-    final now = ticket.finalizedAt == _now
-        ? _now.add(const Duration(microseconds: 1))
-        : _now;
+    // A recall represents a new call even when the fake clock stays fixed.
+    final now = _ticketTransitionTime(
+      ticket.finalizedAt?.add(const Duration(microseconds: 1)),
+    );
     final called = ticket.copyWith(
       status: TicketStatus.called,
       calledAt: now,
@@ -391,6 +400,11 @@ final class FakeBackend {
     queue.activeTicketId = called.ticketId;
     _saveTicket(queue, called);
     return called;
+  }
+
+  DateTime _ticketTransitionTime(DateTime? earliest) {
+    final now = _now;
+    return earliest != null && now.isBefore(earliest) ? earliest : now;
   }
 
   void _saveTicket(_QueueState queue, Ticket ticket) {
@@ -513,7 +527,7 @@ final class FakeBackend {
     tick();
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.called);
-    final now = _now;
+    final now = _ticketTransitionTime(ticket.calledAt);
     final serving = ticket.copyWith(
       status: TicketStatus.serving,
       servingStartedAt: now,
@@ -526,7 +540,7 @@ final class FakeBackend {
   Ticket complete(String queueId) {
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.serving);
-    final now = _now;
+    final now = _ticketTransitionTime(ticket.servingStartedAt);
     final completed = ticket.copyWith(
       status: TicketStatus.completed,
       completedAt: now,
@@ -667,7 +681,11 @@ final class FakeBackend {
   }
 
   Future<void> close() async {
-    await Future.wait([_activeChanges.close(), _projectionChanges.close()]);
+    await Future.wait([
+      _activeChanges.close(),
+      _projectionChanges.close(),
+      _directory.close(),
+    ]);
   }
 }
 
@@ -686,7 +704,7 @@ final class _QueueState {
       sessionId = config.currentSessionId,
       updatedAt = config.updatedAt;
 
-  final QueueConfig config;
+  QueueConfig config;
   QueueStatus status;
   String? sessionId;
   DateTime updatedAt;
