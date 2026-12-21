@@ -1,4 +1,5 @@
 import {
+  ADVANCE_TICKET_ACTIONS,
   assertPlainObject,
   createDawrError,
   DAWR_REGION,
@@ -6,18 +7,13 @@ import {
   readRequiredResourceId,
   readRequiredUuidV4,
   toIsoUtcString,
+  type AdvanceTicketAction,
   type QueueStatus,
   type TicketStatus,
 } from "../../shared";
 import { requireOnlyFields } from "../queues/config";
 
-export const P0_ADVANCE_TICKET_ACTIONS = [
-  "callNext",
-  "startServing",
-  "complete",
-  "skip",
-] as const;
-export type P0AdvanceTicketAction = (typeof P0_ADVANCE_TICKET_ACTIONS)[number];
+export { ADVANCE_TICKET_ACTIONS, type AdvanceTicketAction };
 
 /**
  * Partial Cloud Tasks target path pinning EV-01 enqueueing to `europe-west3`
@@ -38,7 +34,7 @@ export interface CallNextInput {
 export interface TargetedAdvanceTicketInput {
   readonly orgId: string;
   readonly queueId: string;
-  readonly action: "startServing" | "complete" | "skip";
+  readonly action: Exclude<AdvanceTicketAction, "callNext">;
   readonly ticketId: string;
 }
 
@@ -90,7 +86,7 @@ export function readAdvanceTicketInput(rawData: unknown): AdvanceTicketInput {
 
   const orgId = readRequiredResourceId(data, "orgId");
   const queueId = readRequiredResourceId(data, "queueId");
-  const action = readRequiredEnum(data, "action", P0_ADVANCE_TICKET_ACTIONS);
+  const action = readRequiredEnum(data, "action", ADVANCE_TICKET_ACTIONS);
 
   if (action === "callNext") {
     if (data["ticketId"] !== undefined) {

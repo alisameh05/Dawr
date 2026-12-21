@@ -80,7 +80,7 @@ describe("ticket-service domain validation (API-21 P0)", () => {
     );
   });
 
-  it.each(["startServing", "complete", "skip"] as const)(
+  it.each(["startServing", "complete", "skip", "recall"] as const)(
     "parses valid %s requests with required ticketId and rejects missing ticketId or requestId",
     (action) => {
       expect(
@@ -121,13 +121,13 @@ describe("ticket-service domain validation (API-21 P0)", () => {
     },
   );
 
-  it("rejects recall (deferred to #59) and unknown fields", () => {
+  it("rejects unknown actions and unknown fields", () => {
     expectInvalidInput(
       () =>
         readAdvanceTicketInput({
           orgId: "org_123",
           queueId: "que_456",
-          action: "recall",
+          action: "reopen",
           ticketId: "tkt_789",
         }),
       "action",
