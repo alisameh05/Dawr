@@ -136,10 +136,32 @@ void main() {
         );
         expect(tester.widget<FilledButton>(submitFinder).onPressed, isNull);
 
-        // Reconnect: canMutate -> true. Nothing was queued while offline.
+        final reviewsBeforeReconnect = backend
+            .listOrganizationReviews(
+              FakeBackend.primaryAdminUid,
+              orgId: FakeBackend.primaryOrgId,
+              pageSize: ReviewContractLimits.defaultPageSize,
+            )
+            .items
+            .length;
+        await tester.tap(submitFinder);
+        await tester.pumpAndSettle();
+
+        // Reconnect: canMutate -> true. Nothing was queued or replayed while offline.
         canMutate.value = true;
         await tester.pumpAndSettle();
         expect(tester.widget<FilledButton>(submitFinder).onPressed, isNotNull);
+        expect(
+          backend
+              .listOrganizationReviews(
+                FakeBackend.primaryAdminUid,
+                orgId: FakeBackend.primaryOrgId,
+                pageSize: ReviewContractLimits.defaultPageSize,
+              )
+              .items
+              .length,
+          reviewsBeforeReconnect,
+        );
 
         // Select 3 stars, then edit to 5 stars before submission.
         await tester.tap(find.byKey(const Key('star_rating_3')));

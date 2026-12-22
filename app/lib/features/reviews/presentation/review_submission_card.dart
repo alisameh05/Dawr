@@ -47,7 +47,9 @@ class _ReviewSubmissionCardState extends ConsumerState<ReviewSubmissionCard> {
     super.dispose();
   }
 
-  Future<void> _submit(ReviewRepository repo, bool canMutate) async {
+  Future<void> _submit(ReviewRepository repo) async {
+    final bool canMutate =
+        widget.canMutate ?? ref.read<bool>(reviewCanMutateProvider);
     if (!canMutate || _submitting || _submitted) return;
     final rating = _rating;
     if (rating == null) {
@@ -217,9 +219,7 @@ class _ReviewSubmissionCardState extends ConsumerState<ReviewSubmissionCard> {
             const SizedBox(height: PaperPassMetrics.md),
             DawrPrimaryButton(
               label: messages.reviewSubmitAction,
-              onPressed: repo == null || locked
-                  ? null
-                  : () => _submit(repo, canMutate),
+              onPressed: repo == null || locked ? null : () => _submit(repo),
             ),
           ],
         ],
