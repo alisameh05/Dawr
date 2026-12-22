@@ -41,7 +41,9 @@ abstract interface class QueueOpsRepository {
   });
 
   /// API-24 `watchPublicQueueProjection`.
-  Stream<PublicQueueProjection> watchPublicQueueProjection(String queueId);
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  );
 
   /// API-27 `watchActiveSessionTickets`: ordered by `sequenceNumber`.
   ///

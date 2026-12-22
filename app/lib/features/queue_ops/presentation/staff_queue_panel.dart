@@ -80,14 +80,14 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     if (_busy || !ref.read(queueOpsCanMutateProvider)) return;
     if (action != AdvanceAction.callNext) {
       await _perform(() async {
-        await ref
-            .read(queueOpsRepositoryProvider)!
-            .advanceTicket(
-              orgId: widget.orgId,
-              queueId: widget.queueId,
-              action: action,
-              ticketId: ticketId,
-            );
+        final repo = ref.read(queueOpsRepositoryProvider);
+        if (repo == null) return;
+        await repo.advanceTicket(
+          orgId: widget.orgId,
+          queueId: widget.queueId,
+          action: action,
+          ticketId: ticketId,
+        );
       });
       return;
     }
@@ -95,26 +95,26 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         .read(requestIdGeneratorProvider)
         .next();
     final failure = await _perform(() async {
-      await ref
-          .read(queueOpsRepositoryProvider)!
-          .advanceTicket(
-            orgId: widget.orgId,
-            queueId: widget.queueId,
-            action: action,
-            requestId: requestId,
-          );
+      final repo = ref.read(queueOpsRepositoryProvider);
+      if (repo == null) return;
+      await repo.advanceTicket(
+        orgId: widget.orgId,
+        queueId: widget.queueId,
+        action: action,
+        requestId: requestId,
+      );
     });
     if (failure == null || !_outcomeUnknown(failure)) _callNextRequestId = null;
   }
 
   Future<void> _transition(QueueTransitionAction action) => _perform(() async {
-    await ref
-        .read(queueOpsRepositoryProvider)!
-        .transitionQueueStatus(
-          orgId: widget.orgId,
-          queueId: widget.queueId,
-          action: action,
-        );
+    final repo = ref.read(queueOpsRepositoryProvider);
+    if (repo == null) return;
+    await repo.transitionQueueStatus(
+      orgId: widget.orgId,
+      queueId: widget.queueId,
+      action: action,
+    );
   });
 
   Future<void> _addWalkIn() async {
@@ -126,6 +126,13 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
   Future<String?> _submitWalkIn(String rawLabel) async {
     final messages = AppLocalizations.of(context)!;
     if (!ref.read(queueOpsCanMutateProvider)) return messages.offlineUnknown;
+    final repo = ref.read(queueOpsRepositoryProvider);
+    if (repo == null) {
+      return _failureText(
+        messages,
+        const ApiFailure(errorCode: 'unauthenticated'),
+      );
+    }
     final format = PaperPassFormat(messages.localeName);
     final label = rawLabel.trim();
     final retry = _walkInRetry;
@@ -133,14 +140,12 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         ? retry.requestId
         : ref.read(requestIdGeneratorProvider).next();
     try {
-      final ticket = await ref
-          .read(queueOpsRepositoryProvider)!
-          .addWalkInTicket(
-            requestId: requestId,
-            orgId: widget.orgId,
-            queueId: widget.queueId,
-            walkInLabel: label.isEmpty ? null : label,
-          );
+      final ticket = await repo.addWalkInTicket(
+        requestId: requestId,
+        orgId: widget.orgId,
+        queueId: widget.queueId,
+        walkInLabel: label.isEmpty ? null : label,
+      );
       _walkInRetry = null;
       if (mounted) {
         setState(() {

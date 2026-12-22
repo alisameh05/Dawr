@@ -3,10 +3,13 @@ import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/customer_ticket/data/fake_customer_ticket_repository.dart';
+import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -675,6 +678,71 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(ticket.ticketNumber), findsNothing);
       expect(chime.ids.any((id) => id.startsWith('closed:')), isFalse);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'Immediate Recall through QueueOpsRepository fires distinct alerts on a fixed clock',
+    (tester) async {
+      final clock = FixedClock(DateTime.utc(2026));
+      final auth = _customer(clock);
+      final chime = _CaptureChime();
+      addTearDown(auth.dispose);
+      await pumpDawrApp(
+        tester,
+        authRepository: auth,
+        clock: clock,
+        chime: chime,
+      );
+      final backend = ProviderScope.containerOf(
+        tester.element(find.byType(TextField)),
+      ).read(fakeBackendProvider);
+      final operator = FakeQueueOpsRepository(
+        backend: backend,
+        caller: CallerIdentity(
+          uid: 'admin_org_university',
+          role: CallerRole.serviceProvider,
+          displayName: 'Admin',
+          lastAuthAt: clock.now(),
+        ),
+      );
+      final ticket = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
+      await tester.pumpAndSettle();
+
+      await operator.advanceTicket(
+        orgId: 'org_university',
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000000001',
+      );
+      await tester.pumpAndSettle();
+      await operator.advanceTicket(
+        orgId: 'org_university',
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.skip,
+        ticketId: ticket.ticketId,
+      );
+      await tester.pumpAndSettle();
+      await operator.advanceTicket(
+        orgId: 'org_university',
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.recall,
+        ticketId: ticket.ticketId,
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('The grace period is 3 minutes from the call'),
+        findsOneWidget,
+      );
+      expect(chime.ids.map((id) => id.split(':').first), [
+        'approaching',
+        'called',
+        'missed',
+        'called',
+      ]);
+      expect(chime.ids.toSet(), hasLength(4));
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

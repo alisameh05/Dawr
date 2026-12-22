@@ -55,8 +55,9 @@ final class FakeQueueOpsRepository implements QueueOpsRepository {
   );
 
   @override
-  Stream<PublicQueueProjection> watchPublicQueueProjection(String queueId) =>
-      _backend.watchPublicQueueProjection(queueId);
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  ) => _backend.watchPublicQueueProjection(queueId).map(LiveSnapshot.server);
 
   @override
   Stream<LiveSnapshot<List<Ticket>>> watchActiveSessionTickets({

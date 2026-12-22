@@ -19,6 +19,9 @@ final class FlakyQueueOpsRepository implements QueueOpsRepository {
   final rejections = <Object>[];
   final walkInRequestIds = <String>[];
   final callNextRequestIds = <String>[];
+  int walkInCalls = 0;
+  int advanceCalls = 0;
+  int transitionCalls = 0;
 
   @override
   Future<Ticket> addWalkInTicket({
@@ -27,6 +30,7 @@ final class FlakyQueueOpsRepository implements QueueOpsRepository {
     required String queueId,
     String? walkInLabel,
   }) async {
+    walkInCalls++;
     walkInRequestIds.add(requestId);
     final ticket = await _inner.addWalkInTicket(
       requestId: requestId,
@@ -46,6 +50,7 @@ final class FlakyQueueOpsRepository implements QueueOpsRepository {
     String? requestId,
     String? ticketId,
   }) async {
+    advanceCalls++;
     if (requestId != null) callNextRequestIds.add(requestId);
     if (rejections.isNotEmpty) throw rejections.removeAt(0);
     final result = await _inner.advanceTicket(
@@ -64,15 +69,19 @@ final class FlakyQueueOpsRepository implements QueueOpsRepository {
     required String orgId,
     required String queueId,
     required QueueTransitionAction action,
-  }) => _inner.transitionQueueStatus(
-    orgId: orgId,
-    queueId: queueId,
-    action: action,
-  );
+  }) {
+    transitionCalls++;
+    return _inner.transitionQueueStatus(
+      orgId: orgId,
+      queueId: queueId,
+      action: action,
+    );
+  }
 
   @override
-  Stream<PublicQueueProjection> watchPublicQueueProjection(String queueId) =>
-      _inner.watchPublicQueueProjection(queueId);
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  ) => _inner.watchPublicQueueProjection(queueId);
 
   @override
   Stream<LiveSnapshot<List<Ticket>>> watchActiveSessionTickets({
