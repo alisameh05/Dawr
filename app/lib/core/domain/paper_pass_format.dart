@@ -42,6 +42,21 @@ final class PaperPassFormat {
 
   String starCount(int stars) => '${count(stars)}/${count(5)}';
 
+  /// Formats a Cairo hour label such as `09:00` (EN) or `٠٩:٠٠` (AR).
+  String cairoHour(int hour) =>
+      _localDigits('${hour.toString().padLeft(2, '0')}:00');
+
+  /// Formats a compact two-digit Cairo hour axis label such as `00` or `٠٠`.
+  String cairoHourShort(int hour) =>
+      _localDigits(hour.toString().padLeft(2, '0'));
+
+  /// Formats a percentage value (0–100) using locale digits and separator.
+  String percent(double percentage) {
+    final number = NumberFormat('0.#', _locale).format(percentage);
+    final suffix = _isArabic ? '٪' : '%';
+    return _localDigits('$number$suffix');
+  }
+
   /// Uses the locale date data initialized by Flutter's localization delegate.
   String monthDay(DateTime date) =>
       _localDigits(DateFormat.MMMMd(_locale).format(date));

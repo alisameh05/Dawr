@@ -59,4 +59,21 @@ void main() {
       expect(format.identifier('۰۱:۳۰'), '\u206601:30\u2069');
     }
   });
+
+  test('Cairo hours and percentages use locale digits', () {
+    const arabic = PaperPassFormat('ar');
+    const english = PaperPassFormat('en');
+
+    expect(english.cairoHour(9), '09:00');
+    expect(arabic.cairoHour(9), '٠٩:٠٠');
+    expect(english.cairoHourShort(0), '00');
+    expect(arabic.cairoHourShort(0), '٠٠');
+    expect(english.cairoHourShort(23), '23');
+    expect(arabic.cairoHourShort(23), '٢٣');
+
+    expect(english.percent(96), '96%');
+    expect(arabic.percent(96), '٩٦٪');
+    expect(english.percent(95.2), '95.2%');
+    expect(arabic.percent(95.2), '٩٥٫٢٪');
+  });
 }

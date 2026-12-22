@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:dawr/core/domain/analytics_review_models.dart';
+import 'package:dawr/core/domain/cairo_time.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/device_services.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
@@ -10,12 +12,13 @@ import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/domain/request_id.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 
+part 'fake_backend_analytics_reviews.dart';
 part 'fake_backend_organization.dart';
 part 'fake_backend_queue_ops.dart';
 
-/// In-memory state shared by the fake Customer and Queue repositories.
+/// In-memory state shared by the fake Customer, Queue, Analytics and Review repositories.
 final class FakeBackend {
-  FakeBackend({required this._clock}) {
+  FakeBackend({required this._clock, bool seedHistory = true}) {
     final now = _now;
     for (final (orgId, nameAr, nameEn, category, queueCount) in const [
       (
@@ -87,8 +90,13 @@ final class FakeBackend {
       prefix: 'D',
       code: englishOnlyCode,
     );
+    if (seedHistory) {
+      _seedPrimaryHistory();
+    }
   }
 
+  static const primaryOrgId = 'org_university';
+  static const primaryAdminUid = 'admin_org_university';
   static const primaryCode = 'K7M4P9';
   static const primaryQueueId = 'que_certificates';
   static const longNameCode = 'N8R5T2';
@@ -100,6 +108,8 @@ final class FakeBackend {
   final _organizations = <String, Organization>{};
   final _queues = <String, _QueueState>{};
   final _tickets = <String, Ticket>{};
+  final _reviews = <String, Review>{};
+  final _validServiceTicketIds = <String>{};
   final _closedTicketIds = <String>{};
   final _cooldowns = <(String, String), DateTime>{};
   final _attemptWindows =
@@ -111,6 +121,7 @@ final class FakeBackend {
   final _projectionChanges =
       StreamController<PublicQueueProjection>.broadcast();
   int _nextTicketNumber = 0;
+  int _nextReviewNumber = 0;
   int _nextSessionNumber = 1;
   final _directory = _Directory();
 
@@ -541,14 +552,14 @@ final class FakeBackend {
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.serving);
     final now = _ticketTransitionTime(ticket.servingStartedAt);
+    final serviceSeconds = now.difference(ticket.servingStartedAt!).inSeconds;
     final completed = ticket.copyWith(
       status: TicketStatus.completed,
       completedAt: now,
       finalizedAt: now,
-      serviceDurationSeconds: now
-          .difference(ticket.servingStartedAt!)
-          .inSeconds,
+      serviceDurationSeconds: serviceSeconds,
     );
+    _recordValidServiceDuration(queue, ticket.ticketId, serviceSeconds);
     _finishSlot(queue, completed);
     return completed;
   }
@@ -709,6 +720,7 @@ final class _QueueState {
   String? sessionId;
   DateTime updatedAt;
   final waitingTicketIds = <String>[];
+  final rollingValidServiceSeconds = <int>[];
   String? activeTicketId;
   int lastSequenceNumber = 0;
   int countedSessionTickets = 0;
