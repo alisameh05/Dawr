@@ -9,11 +9,13 @@ class TicketGraceIndicator extends StatelessWidget {
   const TicketGraceIndicator({
     required this.remaining,
     required this.window,
+    this.announceCall = true,
     super.key,
   });
 
   final Duration remaining;
   final Duration window;
+  final bool announceCall;
 
   @override
   Widget build(BuildContext context) {
@@ -47,7 +49,7 @@ class TicketGraceIndicator extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const TicketCallInstruction(),
+        TicketCallInstruction(announce: announceCall),
         const SizedBox(height: PaperPassMetrics.md),
         Semantics(
           label: label,
@@ -99,13 +101,15 @@ class TicketGraceIndicator extends StatelessWidget {
 }
 
 class TicketCallInstruction extends StatelessWidget {
-  const TicketCallInstruction({super.key});
+  const TicketCallInstruction({this.announce = true, super.key});
+
+  final bool announce;
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Semantics(
       container: true,
-      liveRegion: true,
+      liveRegion: announce,
       child: Text(
         AppLocalizations.of(context)!.ticketCallInstruction,
         textAlign: TextAlign.center,

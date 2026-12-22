@@ -1,4 +1,5 @@
 import 'package:dawr/core/domain/field_patch.dart';
+import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 
@@ -106,11 +107,11 @@ abstract interface class OrganizationRepository {
 
   /// API-25 `watchOrganizationAndQueues`: all Queues for an Admin, assigned
   /// non-archived Queues for Staff.
-  Stream<OrganizationAndQueues> watchOrganizationAndQueues(
+  Stream<LiveSnapshot<OrganizationAndQueues>> watchOrganizationAndQueues(
     String orgId, {
     bool includeArchived = false,
   });
 
   /// API-26 `watchOrganizationTeam` (Admin only).
-  Stream<OrganizationTeam> watchOrganizationTeam(String orgId);
+  Stream<LiveSnapshot<OrganizationTeam>> watchOrganizationTeam(String orgId);
 }

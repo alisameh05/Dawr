@@ -36,7 +36,8 @@ void defineCustomerTicketRepositoryContract({
           stream
               .take(3)
               .map(
-                (tickets) => tickets.map((ticket) => ticket.status).toList(),
+                (snapshot) =>
+                    snapshot.data.map((ticket) => ticket.status).toList(),
               ),
           emitsInOrder([
             <TicketStatus>[],
@@ -45,7 +46,7 @@ void defineCustomerTicketRepositoryContract({
           ]),
         );
         final ticket = await fixture.customer.joinQueue('K7M4P9');
-        expect((await stream.first).single.ticketId, ticket.ticketId);
+        expect((await stream.first).data.single.ticketId, ticket.ticketId);
 
         final projection = fixture.otherCustomer.watchPublicQueueProjection(
           ticket.queueId,
@@ -54,9 +55,9 @@ void defineCustomerTicketRepositoryContract({
           projection
               .take(2)
               .map(
-                (state) => (
-                  state.waitingTicketIds.join(','),
-                  state.activeTicketStatus,
+                (snapshot) => (
+                  snapshot.data.waitingTicketIds.join(','),
+                  snapshot.data.activeTicketStatus,
                 ),
               ),
           emitsInOrder([
@@ -78,12 +79,14 @@ void defineCustomerTicketRepositoryContract({
         final called = await fixture.callNext(first.queueId);
         await fixture.advanceClock(const Duration(minutes: 3));
         expect(
-          await fixture.customer.watchCustomerActiveTickets().first,
+          (await fixture.customer.watchCustomerActiveTickets().first).data,
           isEmpty,
         );
-        final projection = await fixture.customer
-            .watchPublicQueueProjection(first.queueId)
-            .first;
+        final projection =
+            (await fixture.customer
+                    .watchPublicQueueProjection(first.queueId)
+                    .first)
+                .data;
         expect(projection.activeTicketStatus, isNull);
         expect(projection.waitingTicketIds, [next.ticketId]);
         final history = await fixture.customer.listCustomerTicketHistory();
@@ -131,9 +134,11 @@ void defineCustomerTicketRepositoryContract({
           canceled.cooldownUntil.difference(canceled.ticket.finalizedAt!),
           const Duration(minutes: 5),
         );
-        final projection = await fixture.customer
-            .watchPublicQueueProjection(ticket.queueId)
-            .first;
+        final projection =
+            (await fixture.customer
+                    .watchPublicQueueProjection(ticket.queueId)
+                    .first)
+                .data;
         expect(projection.activeTicketStatus, isNull);
         expect(projection.countedSessionTickets, 0);
         await expectLater(
@@ -196,7 +201,7 @@ void defineCustomerTicketRepositoryContract({
           throwsA(_failure('active_ticket_limit_reached')),
         );
         expect(
-          await fixture.otherCustomer.watchCustomerActiveTickets().first,
+          (await fixture.otherCustomer.watchCustomerActiveTickets().first).data,
           isEmpty,
         );
         final ticket = await fixture.otherCustomer.joinQueue('B8S5Y3');

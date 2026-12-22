@@ -8,12 +8,22 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 final customerTicketRepositoryProvider = Provider<CustomerTicketRepository?>((
   ref,
 ) {
-  final session = ref.watch(sessionStateProvider);
-  if (session is! SessionCustomer) return null;
+  final uid = ref.watch(
+    sessionStateProvider.select(
+      (session) => session is SessionCustomer ? session.user.uid : null,
+    ),
+  );
+  if (uid == null) return null;
   return FakeCustomerTicketRepository(
     backend: ref.watch(fakeBackendProvider),
-    customerUid: session.user.uid,
-    displayLabel: session.profile.displayName,
+    customerUid: uid,
+    displayLabel: () {
+      final session = ref.read(sessionStateProvider);
+      if (session is SessionCustomer && session.user.uid == uid) {
+        return session.profile.displayName;
+      }
+      throw const ApiFailure(errorCode: 'unauthenticated');
+    },
   );
 });
 
@@ -21,15 +31,19 @@ final customerTicketRepositoryProvider = Provider<CustomerTicketRepository?>((
 Duration? _manualRetry(int count, Object error) => null;
 
 final activeTicketsProvider = StreamProvider.autoDispose
-    .family<List<Ticket>, CustomerTicketRepository>(
-      (ref, repo) => repo.watchCustomerActiveTickets(),
+    .family<LiveSnapshot<List<Ticket>>, CustomerTicketRepository>(
+      (ref, repo) => ref
+          .read(offlineGuardProvider.notifier)
+          .watch(repo.watchCustomerActiveTickets),
       retry: _manualRetry,
     );
 
 typedef ProjectionKey = ({CustomerTicketRepository repository, String queueId});
 final projectionProvider = StreamProvider.autoDispose
-    .family<PublicQueueProjection, ProjectionKey>(
-      (ref, key) => key.repository.watchPublicQueueProjection(key.queueId),
+    .family<LiveSnapshot<PublicQueueProjection>, ProjectionKey>(
+      (ref, key) => ref
+          .read(offlineGuardProvider.notifier)
+          .watch(() => key.repository.watchPublicQueueProjection(key.queueId)),
       retry: _manualRetry,
     );
 
@@ -43,8 +57,27 @@ final finalTicketProvider = FutureProvider.autoDispose
       ref,
       key,
     ) async {
-      final history = await key.repository.listCustomerTicketHistory();
-      return history.items
-          .where((ticket) => ticket.ticketId == key.ticketId)
-          .firstOrNull;
+      return (await findFinalizedTicket(key.repository, key.ticketId))?.ticket;
     }, retry: _manualRetry);
+
+Future<({Ticket ticket, bool canceledByClosure})?> findFinalizedTicket(
+  CustomerTicketRepository repository,
+  String ticketId,
+) async {
+  TicketHistoryCursor? cursor;
+  do {
+    final history = await repository.listCustomerTicketHistory(
+      startAfterCursor: cursor,
+    );
+    for (final ticket in history.items) {
+      if (ticket.ticketId == ticketId) {
+        return (
+          ticket: ticket,
+          canceledByClosure: history.closedTicketIds.contains(ticketId),
+        );
+      }
+    }
+    cursor = history.hasMore ? history.nextCursor : null;
+  } while (cursor != null);
+  return null;
+}

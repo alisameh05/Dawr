@@ -234,17 +234,7 @@ extension FakeBackendQueueOps on FakeBackend {
     if (queue.status == QueueStatus.closed || queue.waitingTicketIds.isEmpty) {
       throw const ApiFailure(errorCode: 'queue_empty');
     }
-    final now = _now;
-    final ticket = _tickets[queue.waitingTicketIds.removeAt(0)]!.copyWith(
-      status: TicketStatus.called,
-      calledAt: now,
-      graceExpiresAt: now.add(
-        Duration(minutes: queue.config.graceTimerMinutes),
-      ),
-    );
-    queue.activeTicketId = ticket.ticketId;
-    _saveTicket(queue, ticket);
-    return ticket;
+    return _callTicket(queue, _tickets[queue.waitingTicketIds.removeAt(0)]!);
   }
 
   Ticket _startServing(_QueueState queue, String ticketId) {
@@ -261,7 +251,7 @@ extension FakeBackendQueueOps on FakeBackend {
     final ticket = _requireTicket(queue, ticketId, TicketStatus.called);
     final missed = ticket.copyWith(
       status: TicketStatus.missed,
-      finalizedAt: _now,
+      finalizedAt: _ticketTransitionTime(ticket.calledAt),
     );
     _finishSlot(queue, missed);
     return missed;
@@ -279,33 +269,7 @@ extension FakeBackendQueueOps on FakeBackend {
     if (queue.activeTicketId != null) {
       throw const ApiFailure(errorCode: 'active_slot_occupied');
     }
-    final now = _now;
-    // A recalled Ticket is no longer finalized, which `copyWith` cannot clear.
-    final recalled = Ticket(
-      ticketId: ticket.ticketId,
-      queueId: ticket.queueId,
-      orgId: ticket.orgId,
-      sessionId: ticket.sessionId,
-      orgNameAr: ticket.orgNameAr,
-      orgNameEn: ticket.orgNameEn,
-      queueNameAr: ticket.queueNameAr,
-      queueNameEn: ticket.queueNameEn,
-      ticketNumber: ticket.ticketNumber,
-      sequenceNumber: ticket.sequenceNumber,
-      isWalkIn: ticket.isWalkIn,
-      customerUid: ticket.customerUid,
-      displayLabel: ticket.displayLabel,
-      status: TicketStatus.called,
-      joinedAt: ticket.joinedAt,
-      calledAt: now,
-      graceExpiresAt: now.add(
-        Duration(minutes: queue.config.graceTimerMinutes),
-      ),
-      reviewed: ticket.reviewed,
-    );
-    queue.activeTicketId = recalled.ticketId;
-    _saveTicket(queue, recalled);
-    return recalled;
+    return _callTicket(queue, ticket);
   }
 
   /// A Ticket of this Queue in the expected [status], else the contracted

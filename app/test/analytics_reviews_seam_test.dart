@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
@@ -62,8 +64,8 @@ void main() {
         );
         addTearDown(customerAuth.dispose);
 
-        final canMutate = ValueNotifier<bool>(false);
-        addTearDown(canMutate.dispose);
+        final connectivity = _TestConnectivity();
+        addTearDown(connectivity.close);
 
         final platform = tester.binding.platformDispatcher;
         platform.localesTestValue = [Locale(language)];
@@ -87,12 +89,8 @@ void main() {
               ),
               fakeBackendProvider.overrideWithValue(backend),
               authRepositoryProvider.overrideWithValue(customerAuth),
-              reviewCanMutateProvider.overrideWith((ref) {
-                void listener() => ref.invalidateSelf();
-                canMutate.addListener(listener);
-                ref.onDispose(() => canMutate.removeListener(listener));
-                return canMutate.value;
-              }),
+              connectivitySourceProvider.overrideWithValue(connectivity),
+              chimePlayerProvider.overrideWithValue(const _SilentChime()),
             ],
             child: _LocalizedTestApp(language: language),
           ),
@@ -119,7 +117,10 @@ void main() {
         backend.complete(FakeBackend.primaryQueueId);
         await tester.pumpAndSettle();
 
-        // Review submission card appears with offline lock active (canMutate == false).
+        // Go offline: review submission card locks through offlineGuardProvider.
+        connectivity.online = false;
+        await tester.pumpAndSettle();
+
         expect(find.byKey(const Key('review_submission_card')), findsOneWidget);
         expect(find.text(m.reviewOfflineDisabled), findsOneWidget);
         final star1Size = tester.getSize(
@@ -147,8 +148,8 @@ void main() {
         await tester.tap(submitFinder);
         await tester.pumpAndSettle();
 
-        // Reconnect: canMutate -> true. Nothing was queued or replayed while offline.
-        canMutate.value = true;
+        // Reconnect: offlineGuardProvider unlocks. Nothing was queued or replayed.
+        connectivity.online = true;
         await tester.pumpAndSettle();
         expect(tester.widget<FilledButton>(submitFinder).onPressed, isNotNull);
         expect(
@@ -216,6 +217,9 @@ void main() {
               ),
               fakeBackendProvider.overrideWithValue(backend),
               authRepositoryProvider.overrideWithValue(adminAuth),
+              connectivitySourceProvider.overrideWithValue(
+                const _AlwaysOnline(),
+              ),
               initialRouteProvider.overrideWithValue(AppRoutes.adminAnalytics),
             ],
             child: _LocalizedTestApp(language: language),
@@ -308,6 +312,7 @@ void main() {
             ),
             fakeBackendProvider.overrideWithValue(backend),
             authRepositoryProvider.overrideWithValue(adminAuth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
             analyticsRepositoryProvider.overrideWithValue(errorStats),
             reviewRepositoryProvider.overrideWithValue(errorReviews),
             initialRouteProvider.overrideWithValue(AppRoutes.adminAnalytics),
@@ -458,4 +463,37 @@ final class _FailingOnceReviewRepository implements ReviewRepository {
     required int rating,
     String? comment,
   }) => throw UnimplementedError();
+}
+
+final class _AlwaysOnline implements ConnectivitySource {
+  const _AlwaysOnline();
+
+  @override
+  Stream<bool> watchOnline() => Stream.value(true);
+}
+
+final class _SilentChime implements ChimePlayer {
+  const _SilentChime();
+
+  @override
+  Future<void> play(String eventId) async {}
+}
+
+final class _TestConnectivity implements ConnectivitySource {
+  final _changes = StreamController<bool>.broadcast();
+  bool _online = true;
+
+  set online(bool value) {
+    _online = value;
+    _changes.add(value);
+  }
+
+  @override
+  Stream<bool> watchOnline() => Stream.multi((controller) {
+    final subscription = _changes.stream.listen(controller.add);
+    controller.onCancel = subscription.cancel;
+    controller.add(_online);
+  });
+
+  Future<void> close() => _changes.close();
 }

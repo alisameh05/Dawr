@@ -54,7 +54,7 @@ Future<ProviderFixture> createFakeProviderFixture({
       return FakeCustomerTicketRepository(
         backend: backend,
         customerUid: 'customer_$number',
-        displayLabel: 'Customer $number',
+        displayLabel: () => 'Customer $number',
       );
     },
     setInviteEmailDelivery: (bool delivers) async {

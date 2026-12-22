@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/routing/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -39,11 +40,14 @@ final class MemoryPreferences implements PreferencesStore {
 Future<void> pumpDawrApp(
   WidgetTester tester, {
   Clock? clock,
+  ConnectivitySource? connectivity,
+  ChimePlayer? chime,
   PreferencesStore? preferences,
   BuildInformation build = const BuildInformation(number: 1),
   StartupConfigRepository? startupConfig,
   ExternalLinkLauncher? linkLauncher,
   AuthRepository? authRepository,
+  CustomerTicketRepository? customerRepository,
   String? initialLocation,
   List<Locale> locales = const [Locale('en')],
   Brightness brightness = Brightness.light,
@@ -77,6 +81,10 @@ Future<void> pumpDawrApp(
         preferencesStoreProvider.overrideWithValue(
           preferences ?? MemoryPreferences(),
         ),
+        connectivitySourceProvider.overrideWithValue(
+          connectivity ?? const _Connected(),
+        ),
+        chimePlayerProvider.overrideWithValue(chime ?? const _SilentChime()),
         buildInformationProvider.overrideWithValue(build),
         if (startupConfig != null)
           startupConfigRepositoryProvider.overrideWithValue(startupConfig),
@@ -84,6 +92,10 @@ Future<void> pumpDawrApp(
           externalLinkLauncherProvider.overrideWithValue(linkLauncher),
         if (authRepository != null)
           authRepositoryProvider.overrideWithValue(authRepository),
+        if (customerRepository != null)
+          customerTicketRepositoryProvider.overrideWithValue(
+            customerRepository,
+          ),
         if (initialLocation != null)
           initialRouteProvider.overrideWithValue(initialLocation),
       ],
@@ -91,6 +103,20 @@ Future<void> pumpDawrApp(
     ),
   );
   if (settle) await tester.pumpAndSettle();
+}
+
+final class _Connected implements ConnectivitySource {
+  const _Connected();
+
+  @override
+  Stream<bool> watchOnline() => Stream.value(true);
+}
+
+final class _SilentChime implements ChimePlayer {
+  const _SilentChime();
+
+  @override
+  Future<void> play(String eventId) async {}
 }
 
 /// Opens a test screen under the real app's theme, locale and provider scope.
@@ -157,6 +183,6 @@ final class PendingAuthRepository implements AuthRepository {
   }) => throw UnimplementedError();
 
   @override
-  Stream<UserAccount?> watchUserProfile(String uid) =>
-      Stream<UserAccount?>.multi((_) {});
+  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) =>
+      Stream.multi((_) {});
 }

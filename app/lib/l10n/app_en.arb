@@ -301,5 +301,105 @@
   "reviewSubmitAction": "Submit review",
   "reviewSubmittedConfirmation": "Thanks for your feedback. Your review is private to the organization admin.",
   "reviewRatingRequired": "Select a rating from 1 to 5 stars before submitting.",
-  "reviewOfflineDisabled": "Offline — review submission is paused until you reconnect."
+  "reviewOfflineDisabled": "Offline — review submission is paused until you reconnect.",
+  "offlineSince": "Offline · Last synced at {time}. Queue actions are disabled while reconnecting.",
+  "offlineUnknown": "Offline · No recent sync. Queue actions are disabled while reconnecting.",
+  "@offlineSince": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketLeave": "Leave queue",
+  "ticketLeaveWarning": "You will lose your place and need to wait {duration} before joining this queue again.",
+  "ticketStay": "Keep my place",
+  "alertApproaching": "Your turn is approaching at {queue}. Get ready for {number}.",
+  "alertCalled": "It’s your turn, {number}. Go to {queue}. The grace period is {duration} from the call. Check your ticket timer.",
+  "alertCalledNoTimer": "It’s your turn, {number}. Go to {queue}.",
+  "alertMissed": "You missed your turn at {queue} ({number}).",
+  "alertPaused": "{queue} is paused. Keep your ticket {number}.",
+  "alertClosed": "{queue} closed and canceled your ticket {number}.",
+  "@alertApproaching": {
+    "placeholders": {
+      "queue": {
+        "type": "String"
+      },
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "@alertCalled": {
+    "placeholders": {
+      "queue": {
+        "type": "String"
+      },
+      "number": {
+        "type": "String"
+      },
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "@alertCalledNoTimer": {
+    "placeholders": {
+      "queue": {
+        "type": "String"
+      },
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "@alertMissed": {
+    "placeholders": {
+      "queue": {
+        "type": "String"
+      },
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "@alertPaused": {
+    "placeholders": {
+      "queue": {
+        "type": "String"
+      },
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "@alertClosed": {
+    "placeholders": {
+      "queue": {
+        "type": "String"
+      },
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "ticketLeaving": "Leaving queue…",
+  "alertCalledExpired": "The grace period for ticket {number} at {queue} has ended. Check your ticket for updates.",
+  "@ticketLeaveWarning": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "@alertCalledExpired": {
+    "placeholders": {
+      "queue": {
+        "type": "String"
+      },
+      "number": {
+        "type": "String"
+      }
+    }
+  }
 }

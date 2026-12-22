@@ -1,4 +1,5 @@
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/settings/settings.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:dawr/routing/app_router.dart';
@@ -83,7 +84,25 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
               theme,
               Localizations.localeOf(context),
             ),
-            child: StartupGate(child: child!),
+            child: Column(
+              // Paint banners after the Navigator so a route's modal
+              // semantics cannot hide their live regions from TalkBack.
+              verticalDirection: VerticalDirection.up,
+              children: [
+                Expanded(
+                  child: StartupGate(
+                    child: Column(
+                      verticalDirection: VerticalDirection.up,
+                      children: [
+                        Expanded(child: child!),
+                        const CustomerAlerts(),
+                      ],
+                    ),
+                  ),
+                ),
+                const OfflineBanner(),
+              ],
+            ),
           ),
         );
       },

@@ -207,7 +207,9 @@ void defineAuthRepositoryContract({
     test('API-22 watchUserProfile streams live updates and denies reading another user', () async {
       final user = await repo.signInWithGoogle();
       final events = <UserAccount?>[];
-      final sub = repo.watchUserProfile(user.uid).listen(events.add);
+      final sub = repo
+          .watchUserProfile(user.uid)
+          .listen((snapshot) => events.add(snapshot.data));
       addTearDown(sub.cancel);
 
       await pumpEventQueue();

@@ -1,6 +1,7 @@
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/field_patch.dart';
+import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/organization/domain/organization_repository.dart';
@@ -156,16 +157,18 @@ final class FakeOrganizationRepository implements OrganizationRepository {
   }) async => _backend.archiveQueue(_caller, orgId: orgId, queueId: queueId);
 
   @override
-  Stream<OrganizationAndQueues> watchOrganizationAndQueues(
+  Stream<LiveSnapshot<OrganizationAndQueues>> watchOrganizationAndQueues(
     String orgId, {
     bool includeArchived = false,
-  }) => _backend.watchOrganizationAndQueues(
-    _caller,
-    orgId,
-    includeArchived: includeArchived,
-  );
+  }) => _backend
+      .watchOrganizationAndQueues(
+        _caller,
+        orgId,
+        includeArchived: includeArchived,
+      )
+      .map(LiveSnapshot.server);
 
   @override
-  Stream<OrganizationTeam> watchOrganizationTeam(String orgId) =>
-      _backend.watchOrganizationTeam(_caller, orgId);
+  Stream<LiveSnapshot<OrganizationTeam>> watchOrganizationTeam(String orgId) =>
+      _backend.watchOrganizationTeam(_caller, orgId).map(LiveSnapshot.server);
 }

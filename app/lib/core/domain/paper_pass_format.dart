@@ -61,6 +61,12 @@ final class PaperPassFormat {
   String monthDay(DateTime date) =>
       _localDigits(DateFormat.MMMMd(_locale).format(date));
 
+  String wallTime(DateTime time, {required bool use24HourFormat}) =>
+      _localDigits(
+        (use24HourFormat ? DateFormat.Hm(_locale) : DateFormat.jm(_locale))
+            .format(time),
+      );
+
   /// Keeps identifiers, codes and timers left-to-right in mixed-script text.
   String identifier(String identifier) {
     final latin = identifier.replaceAllMapped(_localizedDigits, (match) {

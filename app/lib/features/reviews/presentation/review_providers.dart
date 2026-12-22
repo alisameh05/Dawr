@@ -6,9 +6,11 @@ import 'package:dawr/features/reviews/data/fake_review_repository.dart';
 import 'package:dawr/features/reviews/domain/review_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Coordination seam for SPEC-3.1.6 (#70): override with
-/// `offlineGuardProvider.canMutate` once offline locking lands on `develop`.
-final reviewCanMutateProvider = Provider<bool>((ref) => true);
+/// Whether review submission may send commands right now (wired to
+/// `offlineGuardProvider.canMutate`).
+final reviewCanMutateProvider = Provider<bool>(
+  (ref) => ref.watch(offlineGuardProvider.select((state) => state.canMutate)),
+);
 
 final reviewRepositoryProvider = Provider<ReviewRepository?>((ref) {
   final session = ref.watch(sessionStateProvider);
@@ -57,11 +59,14 @@ final _reviewQueueNamesStreamProvider = StreamProvider.autoDispose
     .family<Map<String, BilingualName>, String>((ref, orgId) {
       final repo = ref.watch(organizationRepositoryProvider);
       if (repo == null) return const Stream.empty();
-      return repo
-          .watchOrganizationAndQueues(orgId, includeArchived: true)
+      return ref
+          .read(offlineGuardProvider.notifier)
+          .watch(
+            () => repo.watchOrganizationAndQueues(orgId, includeArchived: true),
+          )
           .map(
-            (data) => {
-              for (final queue in data.queues)
+            (snapshot) => {
+              for (final queue in snapshot.data.queues)
                 queue.queueId: BilingualName(
                   arabic: queue.nameAr,
                   english: queue.nameEn,

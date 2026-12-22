@@ -218,5 +218,18 @@
   "reviewSubmitAction": "إرسال التقييم",
   "reviewSubmittedConfirmation": "شكرًا لملاحظتك. تقييمك خاص بمسؤول المنشأة فقط.",
   "reviewRatingRequired": "اختر تقييمًا من ١ إلى ٥ نجوم قبل الإرسال.",
-  "reviewOfflineDisabled": "غير متصل — إرسال التقييم متوقف حتى تعود الشبكة."
+  "reviewOfflineDisabled": "غير متصل — إرسال التقييم متوقف حتى تعود الشبكة.",
+  "offlineSince": "غير متصل · آخر مزامنة {time}. الإجراءات متوقفة حتى عودة الاتصال.",
+  "offlineUnknown": "غير متصل · لا توجد مزامنة حديثة. الإجراءات متوقفة.",
+  "ticketLeave": "مغادرة الطابور",
+  "ticketLeaveWarning": "ستفقد مكانك، وسيتعين عليك الانتظار {duration} قبل الانضمام إلى هذا الطابور مرة أخرى.",
+  "ticketStay": "الاحتفاظ بمكاني",
+  "alertApproaching": "اقترب دورك في {queue}. استعد للتذكرة {number}.",
+  "alertCalled": "حان دورك، {number}. توجّه إلى {queue}. المهلة {duration} من النداء.",
+  "alertCalledNoTimer": "حان دورك، {number}. توجّه إلى {queue}.",
+  "alertMissed": "فات دورك في {queue} (التذكرة {number}).",
+  "alertPaused": "توقف طابور {queue} مؤقتًا. احتفظ بتذكرتك {number}.",
+  "alertClosed": "أُغلق طابور {queue} وأُلغيت تذكرتك {number}.",
+  "ticketLeaving": "جارٍ مغادرة الطابور…",
+  "alertCalledExpired": "انتهت مهلة {number} في {queue}. راجع تذكرتك."
 }

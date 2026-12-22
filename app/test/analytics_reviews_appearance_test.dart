@@ -186,6 +186,11 @@ void main() {
 
           await tester.pumpWidget(
             ProviderScope(
+              overrides: [
+                connectivitySourceProvider.overrideWithValue(
+                  const _AlwaysOnline(),
+                ),
+              ],
               child: MaterialApp(
                 theme: PaperPassTypography.localize(theme, locale),
                 locale: locale,
@@ -274,6 +279,7 @@ Future<void> _pumpScopedRoute(
         ),
         fakeBackendProvider.overrideWithValue(backend),
         authRepositoryProvider.overrideWithValue(auth),
+        connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
         initialRouteProvider.overrideWithValue(initialLocation),
       ],
       child: _AppearanceRouterApp(brightness: brightness, language: language),
@@ -306,4 +312,11 @@ class _AppearanceRouterApp extends ConsumerWidget {
       supportedLocales: AppLocalizations.supportedLocales,
     );
   }
+}
+
+final class _AlwaysOnline implements ConnectivitySource {
+  const _AlwaysOnline();
+
+  @override
+  Stream<bool> watchOnline() => Stream.value(true);
 }

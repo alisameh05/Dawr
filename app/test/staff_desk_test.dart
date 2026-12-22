@@ -1,15 +1,34 @@
+import 'dart:async';
 import 'dart:ui' show CheckedState, SemanticsRole, Tristate;
 
+import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/field_patch.dart';
+import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
+import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/organization/data/fake_organization_repository.dart';
+import 'package:dawr/features/organization/organization.dart';
+import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
+import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/app_harness.dart';
 import 'support/flaky_queue_ops_repository.dart';
 import 'support/staff_desk_harness.dart';
+
+final class _DeskConnectivity implements ConnectivitySource {
+  final changes = StreamController<bool>();
+
+  @override
+  Stream<bool> watchOnline() => changes.stream;
+}
 
 void main() {
   const primary = Key('staff_primary_action');
@@ -365,36 +384,67 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('disables every mutating control through the offline seam', (
-        tester,
-      ) async {
-        final app = await pumpStaffDesk(
-          tester,
-          language: language,
-          canMutate: false,
-        );
-        app.backend.joinQueue(
-          'customer_off',
-          'Customer',
-          FakeBackend.primaryCode,
-        );
-        await tester.pumpAndSettle();
+      testWidgets(
+        'locks Staff commands and confirmations until live reads recover',
+        (tester) async {
+          final connectivity = _DeskConnectivity();
+          addTearDown(connectivity.changes.close);
+          connectivity.changes.add(true);
+          final app = await pumpStaffDesk(
+            tester,
+            language: language,
+            connectivity: connectivity,
+          );
+          app.backend.joinQueue(
+            'customer_off',
+            'Customer',
+            FakeBackend.primaryCode,
+          );
+          await tester.pumpAndSettle();
+          expect(enabled(tester, primary), isTrue);
 
-        expect(enabled(tester, primary), isFalse);
-        for (final key in const [
-          Key('staff_action_walkin'),
-          Key('staff_action_pause'),
-          Key('staff_action_close'),
-        ]) {
-          expect(enabled(tester, key), isFalse, reason: '$key');
-        }
-        // Read-only information stays visible.
-        expect(find.text(messages.queueStatusOpen), findsOneWidget);
-        expect(
-          find.text(messages.staffWaitingHeading(format.count(1))),
-          findsOneWidget,
-        );
-      });
+          await tapKey(tester, const Key('staff_action_close'));
+          await tapKey(tester, const Key('staff_close_cancel'));
+          const confirm = Key('staff_sheet_confirm');
+          expect(enabled(tester, confirm), isTrue);
+          connectivity.changes.add(false);
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('offline_banner')), findsOneWidget);
+          expect(enabled(tester, confirm), isFalse);
+          await tapKey(tester, const Key('staff_sheet_cancel'));
+
+          expect(enabled(tester, primary), isFalse);
+          for (final key in const [
+            Key('staff_action_walkin'),
+            Key('staff_action_pause'),
+            Key('staff_action_close'),
+          ]) {
+            expect(enabled(tester, key), isFalse, reason: '$key');
+          }
+          // Read-only information stays visible.
+          expect(find.text(messages.queueStatusOpen), findsOneWidget);
+          expect(
+            find.text(messages.staffWaitingHeading(format.count(1))),
+            findsOneWidget,
+          );
+
+          app.backend.joinQueue(
+            'customer_off_second',
+            'Customer',
+            FakeBackend.primaryCode,
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(format.identifier('A-002')), findsNothing);
+
+          connectivity.changes.add(true);
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('offline_banner')), findsNothing);
+          expect(find.text(format.identifier('A-002')), findsOneWidget);
+          expect(find.text(messages.queueStatusOpen), findsOneWidget);
+          expect(enabled(tester, primary), isTrue);
+          await tester.pumpWidget(const SizedBox.shrink());
+        },
+      );
 
       testWidgets('exposes the dock and sheets to assistive technology', (
         tester,
@@ -501,4 +551,606 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('dawr_staff_shell')), findsNothing);
   });
+
+  testWidgets(
+    'every Staff command and open sheet refuses offline dispatch and replay',
+    (tester) async {
+      final connectivity = _DeskConnectivity();
+      addTearDown(connectivity.changes.close);
+      connectivity.changes.add(true);
+      final spy = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(
+        tester,
+        connectivity: connectivity,
+        flaky: spy,
+      );
+      app.backend.joinQueue(
+        'customer_all_off',
+        'Customer',
+        FakeBackend.primaryCode,
+      );
+      await tester.pumpAndSettle();
+
+      Future<void> expectZeroDispatchedAcrossOffline(
+        Future<void> Function() attempts,
+      ) async {
+        final beforeWalkIn = spy.walkInCalls;
+        final beforeAdvance = spy.advanceCalls;
+        final beforeTransition = spy.transitionCalls;
+        connectivity.changes.add(false);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('offline_banner')), findsOneWidget);
+        await attempts();
+        connectivity.changes.add(true);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('offline_banner')), findsNothing);
+        expect(spy.walkInCalls, beforeWalkIn);
+        expect(spy.advanceCalls, beforeAdvance);
+        expect(spy.transitionCalls, beforeTransition);
+      }
+
+      // Open queue with waiting Ticket: Walk-in sheet, Call Next, Pause, Close.
+      await tapKey(tester, const Key('staff_action_walkin'));
+      await tester.enterText(
+        find.byKey(const Key('staff_walkin_label')),
+        'Offline guest',
+      );
+      await expectZeroDispatchedAcrossOffline(() async {
+        expect(enabled(tester, const Key('staff_walkin_submit')), isFalse);
+        await tester.tap(find.byKey(const Key('staff_walkin_submit')));
+        await tester.pumpAndSettle();
+        await tapKey(tester, const Key('staff_sheet_cancel'));
+        for (final key in const [
+          Key('staff_primary_action'),
+          Key('staff_action_walkin'),
+          Key('staff_action_pause'),
+          Key('staff_action_close'),
+        ]) {
+          expect(enabled(tester, key), isFalse, reason: '$key');
+          await tester.tap(find.byKey(key));
+          await tester.pumpAndSettle();
+        }
+      });
+
+      // Called Ticket: Mark Absent sheet, Start Serving, Mark Absent.
+      await tapKey(tester, primary);
+      expect(primaryLabel(tester), 'Start serving');
+      await tapKey(tester, const Key('staff_action_absent'));
+      await expectZeroDispatchedAcrossOffline(() async {
+        expect(enabled(tester, const Key('staff_sheet_confirm')), isFalse);
+        await tester.tap(find.byKey(const Key('staff_sheet_confirm')));
+        await tester.pumpAndSettle();
+        await tapKey(tester, const Key('staff_sheet_cancel'));
+        for (final key in const [
+          Key('staff_primary_action'),
+          Key('staff_action_absent'),
+        ]) {
+          expect(enabled(tester, key), isFalse, reason: '$key');
+          await tester.tap(find.byKey(key));
+          await tester.pumpAndSettle();
+        }
+      });
+
+      // Serving Ticket: Complete.
+      await tapKey(tester, primary);
+      expect(primaryLabel(tester), 'Complete');
+      await expectZeroDispatchedAcrossOffline(() async {
+        expect(enabled(tester, primary), isFalse);
+        await tester.tap(find.byKey(primary));
+        await tester.pumpAndSettle();
+      });
+
+      // Paused Queue: Resume.
+      await tapKey(tester, primary);
+      await tapKey(tester, const Key('staff_action_pause'));
+      expect(find.byKey(const Key('staff_action_resume')), findsOneWidget);
+      await expectZeroDispatchedAcrossOffline(() async {
+        expect(enabled(tester, const Key('staff_action_resume')), isFalse);
+        await tester.tap(find.byKey(const Key('staff_action_resume')));
+        await tester.pumpAndSettle();
+      });
+
+      // Closed Queue: Open Queue.
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_drain'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      expect(primaryLabel(tester), 'Open queue');
+      await expectZeroDispatchedAcrossOffline(() async {
+        expect(enabled(tester, primary), isFalse);
+        await tester.tap(find.byKey(primary));
+        await tester.pumpAndSettle();
+      });
+
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets(
+    'cache-only Staff reads stay quiet until a server attempt and lock mutations',
+    (tester) async {
+      final orgController =
+          StreamController<LiveSnapshot<OrganizationAndQueues>>.broadcast();
+      final ticketsController =
+          StreamController<LiveSnapshot<List<Ticket>>>.broadcast();
+      addTearDown(orgController.close);
+      addTearDown(ticketsController.close);
+
+      final user = AuthUser(
+        uid: 'staff_desk',
+        email: 'staff_desk@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: 'org_university',
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+
+      final platform = tester.binding.platformDispatcher;
+      platform.localesTestValue = const [Locale('en')];
+      platform.accessibilityFeaturesTestValue = const FakeAccessibilityFeatures(
+        disableAnimations: true,
+      );
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 884);
+      addTearDown(platform.clearLocalesTestValue);
+      addTearDown(platform.clearAccessibilityFeaturesTestValue);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            organizationRepositoryProvider.overrideWith((ref) {
+              final caller = ref.watch(providerCallerProvider);
+              if (caller == null) return null;
+              return _CacheableOrganizationRepository(
+                FakeOrganizationRepository(
+                  backend: ref.watch(fakeBackendProvider),
+                  caller: caller,
+                ),
+                orgController.stream,
+              );
+            }),
+            queueOpsRepositoryProvider.overrideWith((ref) {
+              final caller = ref.watch(providerCallerProvider);
+              if (caller == null) return null;
+              return _CacheableQueueOpsRepository(
+                FakeQueueOpsRepository(
+                  backend: ref.watch(fakeBackendProvider),
+                  caller: caller,
+                ),
+                ticketsController.stream,
+              );
+            }),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DawrApp)),
+      );
+      final backend = container.read(fakeBackendProvider);
+      final caller = container.read(providerCallerProvider)!;
+      final orgData = await backend
+          .watchOrganizationAndQueues(caller, 'org_university')
+          .first;
+
+      // Initial cached load before any server attempt: readable, no banner, locked.
+      orgController.add(
+        LiveSnapshot(orgData, isFromCache: true, serverAttempted: false),
+      );
+      await tester.pump();
+      ticketsController.add(
+        const LiveSnapshot(
+          <Ticket>[],
+          isFromCache: true,
+          serverAttempted: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Certificates Window'), findsOneWidget);
+      expect(find.byKey(const Key('offline_banner')), findsNothing);
+      expect(container.read(offlineGuardProvider).canMutate, isFalse);
+      expect(enabled(tester, const Key('staff_action_walkin')), isFalse);
+      expect(enabled(tester, const Key('staff_action_pause')), isFalse);
+      expect(enabled(tester, const Key('staff_action_close')), isFalse);
+
+      // Server attempt returns cache: banner appears, actions remain locked.
+      orgController.add(
+        LiveSnapshot(orgData, isFromCache: true, serverAttempted: true),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('offline_banner')), findsOneWidget);
+      expect(container.read(offlineGuardProvider).canMutate, isFalse);
+      expect(enabled(tester, const Key('staff_action_walkin')), isFalse);
+
+      // Fresh server snapshots clear the banner and enable mutations.
+      orgController.add(LiveSnapshot.server(orgData));
+      ticketsController.add(const LiveSnapshot.server(<Ticket>[]));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('offline_banner')), findsNothing);
+      expect(container.read(offlineGuardProvider).canMutate, isTrue);
+      expect(enabled(tester, const Key('staff_action_walkin')), isTrue);
+      expect(enabled(tester, const Key('staff_action_pause')), isTrue);
+      expect(enabled(tester, const Key('staff_action_close')), isTrue);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  for (final removeMembership in [false, true]) {
+    testWidgets(
+      removeMembership
+          ? 'membership removal disposes stale Staff reads and restores guard'
+          : 'sign-out disposes stale Staff reads and restores guard',
+      (tester) async {
+        final orgController =
+            StreamController<LiveSnapshot<OrganizationAndQueues>>.broadcast();
+        final ticketsController =
+            StreamController<LiveSnapshot<List<Ticket>>>.broadcast();
+        addTearDown(orgController.close);
+        addTearDown(ticketsController.close);
+
+        final user = AuthUser(
+          uid: 'staff_desk',
+          email: 'staff_desk@example.com',
+          emailVerified: true,
+          lastAuthAt: staffDeskNow,
+        );
+        final auth = FakeAuthRepository(
+          clock: FixedClock(staffDeskNow),
+          initialUser: user,
+          initialProfile: UserAccount(
+            uid: user.uid,
+            role: AccountRole.serviceProvider,
+            displayName: 'Nour Hassan',
+            language: 'en',
+            orgId: 'org_university',
+            memberRole: MemberRole.staff,
+            assignedQueueIds: const [FakeBackend.primaryQueueId],
+            hasFcmToken: false,
+            createdAt: staffDeskNow,
+            updatedAt: staffDeskNow,
+          ),
+        );
+        addTearDown(auth.dispose);
+
+        final platform = tester.binding.platformDispatcher;
+        platform.localesTestValue = const [Locale('en')];
+        platform.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = const Size(390, 884);
+        addTearDown(platform.clearLocalesTestValue);
+        addTearDown(platform.clearAccessibilityFeaturesTestValue);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+              preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+              buildInformationProvider.overrideWithValue(
+                const BuildInformation(number: 1),
+              ),
+              authRepositoryProvider.overrideWithValue(auth),
+              connectivitySourceProvider.overrideWithValue(
+                const _AlwaysOnline(),
+              ),
+              organizationRepositoryProvider.overrideWith((ref) {
+                final caller = ref.watch(providerCallerProvider);
+                if (caller == null) return null;
+                return _CacheableOrganizationRepository(
+                  FakeOrganizationRepository(
+                    backend: ref.watch(fakeBackendProvider),
+                    caller: caller,
+                  ),
+                  orgController.stream,
+                );
+              }),
+              queueOpsRepositoryProvider.overrideWith((ref) {
+                final caller = ref.watch(providerCallerProvider);
+                if (caller == null) return null;
+                return _CacheableQueueOpsRepository(
+                  FakeQueueOpsRepository(
+                    backend: ref.watch(fakeBackendProvider),
+                    caller: caller,
+                  ),
+                  ticketsController.stream,
+                );
+              }),
+            ],
+            child: const DawrApp(),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(DawrApp)),
+        );
+        final backend = container.read(fakeBackendProvider);
+        final caller = container.read(providerCallerProvider)!;
+        final orgData = await backend
+            .watchOrganizationAndQueues(caller, 'org_university')
+            .first;
+
+        orgController.add(
+          LiveSnapshot(orgData, isFromCache: true, serverAttempted: true),
+        );
+        await tester.pump();
+        ticketsController.add(
+          const LiveSnapshot(
+            <Ticket>[],
+            isFromCache: true,
+            serverAttempted: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
+        expect(find.byKey(const Key('offline_banner')), findsOneWidget);
+        expect(container.read(offlineGuardProvider).canMutate, isFalse);
+
+        if (removeMembership) {
+          backend.removeStaffMember(
+            CallerIdentity(
+              uid: 'admin_org_university',
+              role: CallerRole.serviceProvider,
+              displayName: 'Admin',
+              lastAuthAt: staffDeskNow,
+            ),
+            orgId: 'org_university',
+            staffUid: 'staff_desk',
+          );
+        } else {
+          await auth.signOut();
+        }
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('dawr_staff_shell')), findsNothing);
+        expect(find.byKey(const Key('offline_banner')), findsNothing);
+        expect(container.read(offlineGuardProvider).canMutate, isTrue);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+}
+
+final class _AlwaysOnline implements ConnectivitySource {
+  const _AlwaysOnline();
+
+  @override
+  Stream<bool> watchOnline() => Stream.value(true);
+}
+
+final class _CacheableOrganizationRepository implements OrganizationRepository {
+  _CacheableOrganizationRepository(this._inner, this._orgStream);
+
+  final OrganizationRepository _inner;
+  final Stream<LiveSnapshot<OrganizationAndQueues>> _orgStream;
+
+  @override
+  Stream<LiveSnapshot<OrganizationAndQueues>> watchOrganizationAndQueues(
+    String orgId, {
+    bool includeArchived = false,
+  }) => _orgStream;
+
+  @override
+  Stream<LiveSnapshot<OrganizationTeam>> watchOrganizationTeam(String orgId) =>
+      _inner.watchOrganizationTeam(orgId);
+
+  @override
+  Future<ArchiveQueueResult> archiveQueue({
+    required String orgId,
+    required String queueId,
+  }) => _inner.archiveQueue(orgId: orgId, queueId: queueId);
+
+  @override
+  Future<StaffMember> assignStaffQueues({
+    required String orgId,
+    required String staffUid,
+    required List<String> assignedQueueIds,
+  }) => _inner.assignStaffQueues(
+    orgId: orgId,
+    staffUid: staffUid,
+    assignedQueueIds: assignedQueueIds,
+  );
+
+  @override
+  Future<Organization> createOrganization({
+    required String requestId,
+    String? nameAr,
+    String? nameEn,
+    required OrganizationCategory category,
+  }) => _inner.createOrganization(
+    requestId: requestId,
+    nameAr: nameAr,
+    nameEn: nameEn,
+    category: category,
+  );
+
+  @override
+  Future<QueueConfig> createQueue({
+    required String requestId,
+    required String orgId,
+    String? nameAr,
+    String? nameEn,
+    String? prefix,
+    int? defaultServiceMinutes,
+    int? alertThreshold,
+    int? graceTimerMinutes,
+    int? capacityCap,
+  }) => _inner.createQueue(
+    requestId: requestId,
+    orgId: orgId,
+    nameAr: nameAr,
+    nameEn: nameEn,
+    prefix: prefix,
+    defaultServiceMinutes: defaultServiceMinutes,
+    alertThreshold: alertThreshold,
+    graceTimerMinutes: graceTimerMinutes,
+    capacityCap: capacityCap,
+  );
+
+  @override
+  Future<CreateStaffInviteResult> createStaffInvite({
+    required String requestId,
+    required String orgId,
+    required List<String> assignedQueueIds,
+    String? email,
+  }) => _inner.createStaffInvite(
+    requestId: requestId,
+    orgId: orgId,
+    assignedQueueIds: assignedQueueIds,
+    email: email,
+  );
+
+  @override
+  Future<DeleteOrganizationResult> deleteOrganization({
+    required String orgId,
+    required String confirmPhrase,
+  }) => _inner.deleteOrganization(orgId: orgId, confirmPhrase: confirmPhrase);
+
+  @override
+  Future<RedeemStaffInviteResult> redeemStaffInvite(String inviteCode) =>
+      _inner.redeemStaffInvite(inviteCode);
+
+  @override
+  Future<RegenerateQueueCodeResult> regenerateQueueCode({
+    required String orgId,
+    required String queueId,
+  }) => _inner.regenerateQueueCode(orgId: orgId, queueId: queueId);
+
+  @override
+  Future<void> removeStaffMember({
+    required String orgId,
+    required String staffUid,
+  }) => _inner.removeStaffMember(orgId: orgId, staffUid: staffUid);
+
+  @override
+  Future<void> revokeStaffInvite({
+    required String orgId,
+    required String inviteId,
+  }) => _inner.revokeStaffInvite(orgId: orgId, inviteId: inviteId);
+
+  @override
+  Future<Organization> updateOrganization({
+    required String orgId,
+    FieldPatch<String?> nameAr = const FieldPatch.keep(),
+    FieldPatch<String?> nameEn = const FieldPatch.keep(),
+    OrganizationCategory? category,
+  }) => _inner.updateOrganization(
+    orgId: orgId,
+    nameAr: nameAr,
+    nameEn: nameEn,
+    category: category,
+  );
+
+  @override
+  Future<QueueConfig> updateQueueConfig({
+    required String orgId,
+    required String queueId,
+    FieldPatch<String?> nameAr = const FieldPatch.keep(),
+    FieldPatch<String?> nameEn = const FieldPatch.keep(),
+    String? prefix,
+    int? defaultServiceMinutes,
+    int? alertThreshold,
+    int? graceTimerMinutes,
+    FieldPatch<int?> capacityCap = const FieldPatch.keep(),
+  }) => _inner.updateQueueConfig(
+    orgId: orgId,
+    queueId: queueId,
+    nameAr: nameAr,
+    nameEn: nameEn,
+    prefix: prefix,
+    defaultServiceMinutes: defaultServiceMinutes,
+    alertThreshold: alertThreshold,
+    graceTimerMinutes: graceTimerMinutes,
+    capacityCap: capacityCap,
+  );
+}
+
+final class _CacheableQueueOpsRepository implements QueueOpsRepository {
+  _CacheableQueueOpsRepository(this._inner, this._ticketsStream);
+
+  final QueueOpsRepository _inner;
+  final Stream<LiveSnapshot<List<Ticket>>> _ticketsStream;
+
+  @override
+  Stream<LiveSnapshot<List<Ticket>>> watchActiveSessionTickets({
+    required String orgId,
+    required String queueId,
+    required String sessionId,
+    required Set<TicketStatus> statuses,
+  }) => _ticketsStream;
+
+  @override
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  ) => _inner.watchPublicQueueProjection(queueId);
+
+  @override
+  Future<Ticket> addWalkInTicket({
+    required String requestId,
+    required String orgId,
+    required String queueId,
+    String? walkInLabel,
+  }) => _inner.addWalkInTicket(
+    requestId: requestId,
+    orgId: orgId,
+    queueId: queueId,
+    walkInLabel: walkInLabel,
+  );
+
+  @override
+  Future<AdvanceTicketResult> advanceTicket({
+    required String orgId,
+    required String queueId,
+    required AdvanceAction action,
+    String? requestId,
+    String? ticketId,
+  }) => _inner.advanceTicket(
+    orgId: orgId,
+    queueId: queueId,
+    action: action,
+    requestId: requestId,
+    ticketId: ticketId,
+  );
+
+  @override
+  Future<QueueTransitionResult> transitionQueueStatus({
+    required String orgId,
+    required String queueId,
+    required QueueTransitionAction action,
+  }) => _inner.transitionQueueStatus(
+    orgId: orgId,
+    queueId: queueId,
+    action: action,
+  );
 }

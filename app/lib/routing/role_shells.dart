@@ -398,47 +398,47 @@ class RoleTabPlaceholderScreen extends ConsumerWidget {
     return Scaffold(
       body: SafeArea(
         bottom: false,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: PaperPassMetrics.pageMargin,
-                vertical: PaperPassMetrics.sm,
-              ),
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: scheme.outlineVariant),
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PaperPassMetrics.pageMargin,
+                  vertical: PaperPassMetrics.sm,
                 ),
-              ),
-              child: Wrap(
-                alignment: WrapAlignment.spaceBetween,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: PaperPassMetrics.sm,
-                runSpacing: PaperPassMetrics.xs,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      DawrLogo(size: 32, semanticLabel: messages.logoLabel),
-                      const SizedBox(width: PaperPassMetrics.sm),
-                      Flexible(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            title,
-                            style: theme.textTheme.titleMedium,
+                decoration: BoxDecoration(
+                  border: Border(
+                    bottom: BorderSide(color: scheme.outlineVariant),
+                  ),
+                ),
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: PaperPassMetrics.sm,
+                  runSpacing: PaperPassMetrics.xs,
+                  children: [
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        DawrLogo(size: 32, semanticLabel: messages.logoLabel),
+                        const SizedBox(width: PaperPassMetrics.sm),
+                        Flexible(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: theme.textTheme.titleMedium,
+                            ),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
-                  _SettingsActionButton(onPressed: onOpenSettings),
-                ],
+                      ],
+                    ),
+                    _SettingsActionButton(onPressed: onOpenSettings),
+                  ],
+                ),
               ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
+              Padding(
                 padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -461,34 +461,43 @@ class RoleTabPlaceholderScreen extends ConsumerWidget {
                       const SizedBox(height: PaperPassMetrics.lg),
                       DawrDestructiveButton(
                         label: messages.signOutAction,
-                        onPressed: () async {
-                          try {
-                            await ref.read(authRepositoryProvider).signOut();
-                          } on ApiFailure catch (failure) {
-                            if (!context.mounted) return;
-                            final copy = errorPresenterFor(
-                              AppLocalizations.of(context)!,
-                            ).present(failure);
-                            ScaffoldMessenger.of(context)
-                                .showSnackBar(SnackBar(content: Text(copy)));
-                          } catch (_) {
-                            if (!context.mounted) return;
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  AppLocalizations.of(context)!.errorGeneric,
-                                ),
-                              ),
-                            );
-                          }
-                        },
+                        onPressed: !ref.watch(offlineGuardProvider).canMutate
+                            ? null
+                            : () async {
+                                if (!ref.read(offlineGuardProvider).canMutate) {
+                                  return;
+                                }
+                                try {
+                                  await ref
+                                      .read(authRepositoryProvider)
+                                      .signOut();
+                                } on ApiFailure catch (failure) {
+                                  if (!context.mounted) return;
+                                  final copy = errorPresenterFor(
+                                    AppLocalizations.of(context)!,
+                                  ).present(failure);
+                                  ScaffoldMessenger.of(
+                                    context,
+                                  ).showSnackBar(SnackBar(content: Text(copy)));
+                                } catch (_) {
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        AppLocalizations.of(context)!
+                                            .errorGeneric,
+                                      ),
+                                    ),
+                                  );
+                                }
+                              },
                       ),
                     ],
                   ],
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
