@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 
@@ -40,12 +41,14 @@ abstract interface class QueueOpsRepository {
   });
 
   /// API-24 `watchPublicQueueProjection`.
-  Stream<PublicQueueProjection> watchPublicQueueProjection(String queueId);
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  );
 
   /// API-27 `watchActiveSessionTickets`: ordered by `sequenceNumber`.
   ///
   /// [statuses] is a non-empty subset of waiting, called, serving and missed.
-  Stream<List<Ticket>> watchActiveSessionTickets({
+  Stream<LiveSnapshot<List<Ticket>>> watchActiveSessionTickets({
     required String orgId,
     required String queueId,
     required String sessionId,

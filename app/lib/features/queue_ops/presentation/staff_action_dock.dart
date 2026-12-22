@@ -169,6 +169,7 @@ class _WalkInSheetState extends ConsumerState<_WalkInSheet> {
   }
 
   Future<void> _send() async {
+    if (_sending || !ref.read(queueOpsCanMutateProvider)) return;
     setState(() {
       _sending = true;
       _error = null;

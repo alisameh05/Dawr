@@ -3,6 +3,17 @@ abstract interface class Clock {
   DateTime now();
 }
 
+/// Emits the current network state on subscription and subsequent changes.
+/// A network interface can be available while live reads still serve cache.
+abstract interface class ConnectivitySource {
+  Stream<bool> watchOnline();
+}
+
+/// Plays the bundled turn alert. The ID identifies the event for test captures.
+abstract interface class ChimePlayer {
+  Future<void> play(String eventId);
+}
+
 /// Device-local preferences. A null write removes the value.
 abstract interface class PreferencesStore {
   Future<String?> readString(String key);

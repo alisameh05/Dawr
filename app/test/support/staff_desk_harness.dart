@@ -27,13 +27,12 @@ final staffDeskNow = DateTime.utc(2026, 12, 20, 12);
 /// Pumps the real app as the Staff member `staff_desk` assigned to the seeded
 /// `que_certificates` Queue of `org_university`.
 ///
-/// `canMutate` replaces the offline seam (`queueOpsCanMutateProvider`).
 Future<StaffDeskApp> pumpStaffDesk(
   WidgetTester tester, {
   String language = 'en',
   Brightness brightness = Brightness.light,
   double textScale = 1,
-  bool canMutate = true,
+  ConnectivitySource connectivity = const _Connected(),
   FlakyQueueOpsRepository? flaky,
   Size viewport = const Size(390, 884),
 }) async {
@@ -85,7 +84,7 @@ Future<StaffDeskApp> pumpStaffDesk(
         ),
         authRepositoryProvider.overrideWithValue(auth),
         requestIdGeneratorProvider.overrideWithValue(_SequentialRequestIds()),
-        queueOpsCanMutateProvider.overrideWithValue(canMutate),
+        connectivitySourceProvider.overrideWithValue(connectivity),
         if (flaky != null)
           queueOpsRepositoryProvider.overrideWith(
             (ref) => flaky
@@ -109,6 +108,13 @@ Future<StaffDeskApp> pumpStaffDesk(
     backend: container.read(fakeBackendProvider),
     auth: auth,
   );
+}
+
+final class _Connected implements ConnectivitySource {
+  const _Connected();
+
+  @override
+  Stream<bool> watchOnline() => Stream.value(true);
 }
 
 /// Deterministic UUID v4 values for repeatable assertions.

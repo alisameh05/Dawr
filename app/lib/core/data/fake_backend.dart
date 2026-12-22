@@ -100,11 +100,14 @@ final class FakeBackend {
   final _organizations = <String, Organization>{};
   final _queues = <String, _QueueState>{};
   final _tickets = <String, Ticket>{};
+  final _closedTicketIds = <String>{};
   final _cooldowns = <(String, String), DateTime>{};
   final _attemptWindows =
       <(String, _QueueCommand), ({DateTime expiresAt, int count})>{};
   final _activeChanges =
-      StreamController<({String uid, List<Ticket> tickets})>.broadcast();
+      StreamController<
+        ({String uid, List<Ticket> active, List<Ticket> finalized})
+      >.broadcast();
   final _projectionChanges =
       StreamController<PublicQueueProjection>.broadcast();
   int _nextTicketNumber = 0;
@@ -135,7 +138,7 @@ final class FakeBackend {
         status: QueueStatus.open,
         archived: false,
         defaultServiceMinutes: 5,
-        alertThreshold: 3,
+        alertThreshold: 2,
         graceTimerMinutes: 3,
         capacityCap: capacityCap,
         effectiveAvgServiceMinutes: 5,
@@ -253,11 +256,11 @@ final class FakeBackend {
     }
     final queue = _queueById(ticket.queueId);
     final now = _now;
-    final cooldownUntil = now.add(const Duration(minutes: 5));
+    final cooldownUntil = now.add(queueRejoinCooldown);
     _cooldowns[(customerUid, ticket.queueId)] = cooldownUntil;
     final canceled = ticket.copyWith(
       status: TicketStatus.canceled,
-      finalizedAt: now,
+      finalizedAt: _ticketTransitionTime(ticket.calledAt),
     );
 
     queue.countedSessionTickets--;
@@ -271,17 +274,20 @@ final class FakeBackend {
     return (ticket: canceled, cooldownUntil: cooldownUntil);
   }
 
-  Stream<List<Ticket>> watchCustomerActiveTickets(String customerUid) =>
-      Stream.multi((controller) {
-        final subscription = _activeChanges.stream
-            .where((event) => event.uid == customerUid)
-            .listen(
-              (event) => controller.add(event.tickets),
-              onDone: controller.close,
-            );
-        controller.onCancel = subscription.cancel;
-        controller.add(_activeTickets(customerUid));
-      }, isBroadcast: true);
+  Stream<({List<Ticket> active, List<Ticket> finalized})>
+  watchCustomerActiveTickets(String customerUid) => Stream.multi((controller) {
+    final subscription = _activeChanges.stream
+        .where((event) => event.uid == customerUid)
+        .listen(
+          (event) => controller.add((
+            active: event.active,
+            finalized: event.finalized,
+          )),
+          onDone: controller.close,
+        );
+    controller.onCancel = subscription.cancel;
+    controller.add((active: _activeTickets(customerUid), finalized: const []));
+  }, isBroadcast: true);
 
   Stream<PublicQueueProjection> watchPublicQueueProjection(String queueId) =>
       Stream.multi((controller) {
@@ -336,6 +342,9 @@ final class FakeBackend {
     );
   }
 
+  int readAlertThreshold(String queueId) =>
+      _queueById(queueId).config.alertThreshold;
+
   Ticket? _activeSlot(_QueueState queue) => _tickets[queue.activeTicketId];
 
   _QueueState _queueById(String queueId) =>
@@ -354,34 +363,79 @@ final class FakeBackend {
     if (queue.waitingTicketIds.isEmpty) {
       throw const ApiFailure(errorCode: 'queue_empty');
     }
-    final now = _now;
-    final ticket = _tickets[queue.waitingTicketIds.removeAt(0)]!.copyWith(
+    return _callTicket(queue, _tickets[queue.waitingTicketIds.removeAt(0)]!);
+  }
+
+  /// Simulates a Staff Recall of a missed Ticket in the current session.
+  Ticket recall(String ticketId) {
+    final ticket = _tickets[ticketId];
+    if (ticket == null) throw const ApiFailure(errorCode: 'not_found');
+    final queue = _queueById(ticket.queueId);
+    if ((queue.status != QueueStatus.open &&
+            queue.status != QueueStatus.draining) ||
+        queue.sessionId != ticket.sessionId) {
+      throw const ApiFailure(errorCode: 'recall_session_closed');
+    }
+    if (queue.activeTicketId != null) {
+      throw const ApiFailure(errorCode: 'active_slot_occupied');
+    }
+    if (ticket.status != TicketStatus.missed) {
+      throw const ApiFailure(errorCode: 'invalid_ticket_state');
+    }
+    return _callTicket(queue, ticket);
+  }
+
+  Ticket _callTicket(_QueueState queue, Ticket ticket) {
+    // A recall represents a new call even when the fake clock stays fixed.
+    final now = _ticketTransitionTime(
+      ticket.finalizedAt?.add(const Duration(microseconds: 1)),
+    );
+    final called = ticket.copyWith(
       status: TicketStatus.called,
       calledAt: now,
       graceExpiresAt: now.add(
         Duration(minutes: queue.config.graceTimerMinutes),
       ),
     );
-    queue.activeTicketId = ticket.ticketId;
-    _saveTicket(queue, ticket);
-    return ticket;
+    queue.activeTicketId = called.ticketId;
+    _saveTicket(queue, called);
+    return called;
+  }
+
+  DateTime _ticketTransitionTime(DateTime? earliest) {
+    final now = _now;
+    return earliest != null && now.isBefore(earliest) ? earliest : now;
   }
 
   void _saveTicket(_QueueState queue, Ticket ticket) {
     _tickets[ticket.ticketId] = ticket;
-    _publishActiveTickets(ticket.customerUid);
+    _publishActiveTickets(
+      ticket.customerUid,
+      finalized: ticket.status.isActive ? const [] : [ticket],
+    );
     _publishProjection(queue);
   }
 
-  void _publishActiveTickets(String? uid) {
+  void _publishActiveTickets(String? uid, {required List<Ticket> finalized}) {
     if (uid != null) {
-      _activeChanges.add((uid: uid, tickets: _activeTickets(uid)));
+      _activeChanges.add((
+        uid: uid,
+        active: _activeTickets(uid),
+        finalized: finalized,
+      ));
     }
   }
 
-  void _publishProjection(_QueueState queue) {
-    queue.updatedAt = _now;
+  void _publishProjection(_QueueState queue, {DateTime? updatedAt}) {
+    queue.updatedAt = updatedAt ?? _nextProjectionTime(queue);
     _projectionChanges.add(_projection(queue));
+  }
+
+  DateTime _nextProjectionTime(_QueueState queue) {
+    final now = _now;
+    return now.isAfter(queue.updatedAt)
+        ? now
+        : queue.updatedAt.add(const Duration(microseconds: 1));
   }
 
   String? _existingTicketId(List<Ticket> activeTickets, String queueId) {
@@ -473,7 +527,7 @@ final class FakeBackend {
     tick();
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.called);
-    final now = _now;
+    final now = _ticketTransitionTime(ticket.calledAt);
     final serving = ticket.copyWith(
       status: TicketStatus.serving,
       servingStartedAt: now,
@@ -486,7 +540,7 @@ final class FakeBackend {
   Ticket complete(String queueId) {
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.serving);
-    final now = _now;
+    final now = _ticketTransitionTime(ticket.servingStartedAt);
     final completed = ticket.copyWith(
       status: TicketStatus.completed,
       completedAt: now,
@@ -526,6 +580,7 @@ final class FakeBackend {
     final queue = _queueById(queueId);
     final previous = queue.status;
     if (previous == status) return;
+    final updatedAt = _nextProjectionTime(queue);
     switch ((previous, status)) {
       case (QueueStatus.closed, QueueStatus.open):
         queue.sessionId = 'ses_${queueId}_${++_nextSessionNumber}';
@@ -536,21 +591,23 @@ final class FakeBackend {
       case (QueueStatus.open || QueueStatus.paused, QueueStatus.draining):
         break;
       case (_, QueueStatus.closed):
-        _cancelRemaining(queue);
+        _cancelRemaining(queue, updatedAt);
       default:
         throw const ApiFailure(errorCode: 'invalid_queue_transition');
     }
     queue.status = status;
     _closeIfDrained(queue);
-    _publishProjection(queue);
+    _publishProjection(queue, updatedAt: updatedAt);
   }
 
-  void _cancelRemaining(_QueueState queue) {
+  bool wasCanceledByClosure(String ticketId) =>
+      _closedTicketIds.contains(ticketId);
+
+  void _cancelRemaining(_QueueState queue, DateTime updatedAt) {
     final slot = _activeSlot(queue);
     if (slot?.status == TicketStatus.serving) {
       throw const ApiFailure(errorCode: 'serving_ticket_active');
     }
-    final now = _now;
     final remaining = [
       for (final id in queue.waitingTicketIds) _tickets[id]!,
       ?slot,
@@ -559,13 +616,20 @@ final class FakeBackend {
     queue.activeTicketId = null;
     queue.countedSessionTickets -= remaining.length;
     for (final ticket in remaining) {
+      _closedTicketIds.add(ticket.ticketId);
       _tickets[ticket.ticketId] = ticket.copyWith(
         status: TicketStatus.canceled,
-        finalizedAt: now,
+        finalizedAt: updatedAt,
       );
     }
     for (final uid in remaining.map((ticket) => ticket.customerUid).toSet()) {
-      _publishActiveTickets(uid);
+      _publishActiveTickets(
+        uid,
+        finalized: [
+          for (final ticket in remaining)
+            if (ticket.customerUid == uid) _tickets[ticket.ticketId]!,
+        ],
+      );
     }
   }
 

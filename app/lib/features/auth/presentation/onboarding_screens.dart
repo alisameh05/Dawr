@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 Future<void> _signOutWithFeedback(BuildContext context, WidgetRef ref) async {
+  if (!ref.read(offlineGuardProvider).canMutate) return;
   try {
     await ref.read(authRepositoryProvider).signOut();
   } on ApiFailure catch (failure) {
@@ -30,25 +31,30 @@ class RoleSelectionScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final messages = AppLocalizations.of(context)!;
+    final canMutate = ref.watch(offlineGuardProvider).canMutate;
     return _OnboardingScaffold(
       screenKey: const Key('dawr_role_selection'),
       title: messages.roleSelectionTitle,
       body: messages.roleSelectionBody,
       onOpenSettings: onOpenSettings,
-      onSignOut: () => _signOutWithFeedback(context, ref),
+      onSignOut: canMutate ? () => _signOutWithFeedback(context, ref) : null,
       actions: [
         DawrPrimaryButton(
           label: messages.roleCustomerLabel,
-          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(messages.authPlaceholderAction)),
-          ),
+          onPressed: !canMutate
+              ? null
+              : () => ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(messages.authPlaceholderAction)),
+                ),
         ),
         const SizedBox(height: PaperPassMetrics.sm),
         DawrSecondaryButton(
           label: messages.roleProviderLabel,
-          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(messages.authPlaceholderAction)),
-          ),
+          onPressed: !canMutate
+              ? null
+              : () => ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(messages.authPlaceholderAction)),
+                ),
         ),
       ],
     );
@@ -65,25 +71,30 @@ class ProviderOnboardingScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final messages = AppLocalizations.of(context)!;
+    final canMutate = ref.watch(offlineGuardProvider).canMutate;
     return _OnboardingScaffold(
       screenKey: const Key('dawr_provider_onboarding'),
       title: messages.providerOnboardingTitle,
       body: messages.providerOnboardingBody,
       onOpenSettings: onOpenSettings,
-      onSignOut: () => _signOutWithFeedback(context, ref),
+      onSignOut: canMutate ? () => _signOutWithFeedback(context, ref) : null,
       actions: [
         DawrPrimaryButton(
           label: messages.createOrganizationAction,
-          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(messages.authPlaceholderAction)),
-          ),
+          onPressed: !canMutate
+              ? null
+              : () => ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(messages.authPlaceholderAction)),
+                ),
         ),
         const SizedBox(height: PaperPassMetrics.sm),
         DawrSecondaryButton(
           label: messages.redeemInviteAction,
-          onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(messages.authPlaceholderAction)),
-          ),
+          onPressed: !canMutate
+              ? null
+              : () => ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(messages.authPlaceholderAction)),
+                ),
         ),
       ],
     );
@@ -104,7 +115,7 @@ class _OnboardingScaffold extends StatelessWidget {
   final String title;
   final String body;
   final VoidCallback onOpenSettings;
-  final VoidCallback onSignOut;
+  final VoidCallback? onSignOut;
   final List<Widget> actions;
 
   @override

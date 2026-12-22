@@ -142,9 +142,9 @@ void defineQueueOpsRepositoryContract({
         expect(walk.sessionId, first.sessionId);
         expect(walk.sequenceNumber, 2);
 
-        final projection = await d.staff.queueOps
-            .watchPublicQueueProjection(d.queueId)
-            .first;
+        final projection =
+            (await d.staff.queueOps.watchPublicQueueProjection(d.queueId).first)
+                .data;
         expect(projection.waitingTicketIds, [
           first.ticketId,
           walk.ticketId,
@@ -209,9 +209,11 @@ void defineQueueOpsRepositoryContract({
           );
           expect(replay.ticketId, first.ticketId);
           expect(replay.status, TicketStatus.waiting);
-          final projection = await d.staff.queueOps
-              .watchPublicQueueProjection(d.queueId)
-              .first;
+          final projection =
+              (await d.staff.queueOps
+                      .watchPublicQueueProjection(d.queueId)
+                      .first)
+                  .data;
           expect(projection.countedSessionTickets, 1);
           final next = await walkIn(d.staff, d.orgId, d.queueId);
           expect(next.ticketNumber, 'A-002');
@@ -301,6 +303,7 @@ void defineQueueOpsRepositoryContract({
         final d = await desk(open: false);
         final closed = await d.admin.organization
             .watchOrganizationAndQueues(d.orgId)
+            .map((snapshot) => snapshot.data)
             .first;
         expect(closed.queues.single.currentSessionId, isNull);
 
@@ -403,10 +406,15 @@ void defineQueueOpsRepositoryContract({
           );
           expect(result.status, QueueStatus.closed);
           expect(result.canceledTicketCount, 3);
-          expect(await customer.watchCustomerActiveTickets().first, isEmpty);
-          final projection = await d.staff.queueOps
-              .watchPublicQueueProjection(d.queueId)
-              .first;
+          expect(
+            (await customer.watchCustomerActiveTickets().first).data,
+            isEmpty,
+          );
+          final projection =
+              (await d.staff.queueOps
+                      .watchPublicQueueProjection(d.queueId)
+                      .first)
+                  .data;
           expect(projection.waitingTicketIds, isEmpty);
           expect(projection.activeTicketStatus, isNull);
           await expectApiFailure(
@@ -440,9 +448,9 @@ void defineQueueOpsRepositoryContract({
           ),
           'serving_ticket_active',
         );
-        final projection = await d.staff.queueOps
-            .watchPublicQueueProjection(d.queueId)
-            .first;
+        final projection =
+            (await d.staff.queueOps.watchPublicQueueProjection(d.queueId).first)
+                .data;
         expect(projection.status, QueueStatus.open);
         expect(projection.waitingTicketIds, hasLength(1));
       });
@@ -501,9 +509,11 @@ void defineQueueOpsRepositoryContract({
             result.ticket.graceExpiresAt!.difference(result.ticket.calledAt!),
             const Duration(minutes: 4),
           );
-          final projection = await d.staff.queueOps
-              .watchPublicQueueProjection(d.queueId)
-              .first;
+          final projection =
+              (await d.staff.queueOps
+                      .watchPublicQueueProjection(d.queueId)
+                      .first)
+                  .data;
           expect(projection.nowServingNumber, 'A-001');
           expect(projection.activeTicketStatus, ActiveTicketStatus.called);
           expect(projection.waitingTicketIds, [walk.ticketId]);
@@ -543,9 +553,11 @@ void defineQueueOpsRepositoryContract({
           );
           expect(replay.ticket.ticketId, called.ticket.ticketId);
           expect(replay.ticket.status, TicketStatus.called);
-          final projection = await d.staff.queueOps
-              .watchPublicQueueProjection(d.queueId)
-              .first;
+          final projection =
+              (await d.staff.queueOps
+                      .watchPublicQueueProjection(d.queueId)
+                      .first)
+                  .data;
           expect(projection.activeTicketStatus, ActiveTicketStatus.serving);
           expect(projection.waitingTicketIds, hasLength(1));
         },
@@ -612,7 +624,7 @@ void defineQueueOpsRepositoryContract({
         final d = await desk();
         final customer = await joined(d.code);
         final ticket =
-            (await customer.watchCustomerActiveTickets().first).single;
+            (await customer.watchCustomerActiveTickets().first).data.single;
         await callNext(d.staff, d.orgId, d.queueId);
         await fixture.advanceClock(const Duration(minutes: 1));
         final serving = await advance(
@@ -637,7 +649,10 @@ void defineQueueOpsRepositoryContract({
         expect(done.ticket.waitDurationSeconds, 60);
         expect(done.ticket.serviceDurationSeconds, 240);
         expect(done.ticket.finalizedAt, isNotNull);
-        expect(await customer.watchCustomerActiveTickets().first, isEmpty);
+        expect(
+          (await customer.watchCustomerActiveTickets().first).data,
+          isEmpty,
+        );
         final history = await customer.listCustomerTicketHistory();
         expect(history.items.single.status, TicketStatus.completed);
       });
@@ -704,7 +719,7 @@ void defineQueueOpsRepositoryContract({
           final customer = await joined(d.code);
           final next = await walkIn(d.staff, d.orgId, d.queueId);
           final missed =
-              (await customer.watchCustomerActiveTickets().first).single;
+              (await customer.watchCustomerActiveTickets().first).data.single;
           await callNext(d.staff, d.orgId, d.queueId);
           final skipped = await advance(
             d.staff,
@@ -715,12 +730,17 @@ void defineQueueOpsRepositoryContract({
           );
           expect(skipped.ticket.status, TicketStatus.missed);
           expect(skipped.ticket.finalizedAt, isNotNull);
-          final projection = await d.staff.queueOps
-              .watchPublicQueueProjection(d.queueId)
-              .first;
+          final projection =
+              (await d.staff.queueOps
+                      .watchPublicQueueProjection(d.queueId)
+                      .first)
+                  .data;
           expect(projection.activeTicketStatus, isNull);
           expect(projection.waitingTicketIds, [next.ticketId]);
-          expect(await customer.watchCustomerActiveTickets().first, isEmpty);
+          expect(
+            (await customer.watchCustomerActiveTickets().first).data,
+            isEmpty,
+          );
           final history = await customer.listCustomerTicketHistory();
           expect(history.items.single.status, TicketStatus.missed);
         },
@@ -733,7 +753,7 @@ void defineQueueOpsRepositoryContract({
           final first = await walkIn(d.staff, d.orgId, d.queueId);
           final second = await walkIn(d.staff, d.orgId, d.queueId);
           await callNext(d.staff, d.orgId, d.queueId);
-          await advance(
+          final missed = await advance(
             d.staff,
             d.orgId,
             d.queueId,
@@ -775,6 +795,34 @@ void defineQueueOpsRepositoryContract({
           expect(recalled.ticket.status, TicketStatus.called);
           expect(recalled.ticket.finalizedAt, isNull);
           expect(recalled.ticket.graceExpiresAt, isNotNull);
+          expect(
+            recalled.ticket.calledAt!.isAfter(missed.ticket.finalizedAt!),
+            isTrue,
+          );
+          final missedAgain = await advance(
+            d.staff,
+            d.orgId,
+            d.queueId,
+            AdvanceAction.skip,
+            first.ticketId,
+          );
+          expect(
+            missedAgain.ticket.finalizedAt!.isBefore(recalled.ticket.calledAt!),
+            isFalse,
+          );
+          final recalledAgain = await advance(
+            d.staff,
+            d.orgId,
+            d.queueId,
+            AdvanceAction.recall,
+            first.ticketId,
+          );
+          expect(
+            recalledAgain.ticket.calledAt!.isAfter(
+              missedAgain.ticket.finalizedAt!,
+            ),
+            isTrue,
+          );
           await advance(
             d.staff,
             d.orgId,
@@ -815,9 +863,9 @@ void defineQueueOpsRepositoryContract({
           ),
           'invalid_ticket_state',
         );
-        final projection = await d.staff.queueOps
-            .watchPublicQueueProjection(d.queueId)
-            .first;
+        final projection =
+            (await d.staff.queueOps.watchPublicQueueProjection(d.queueId).first)
+                .data;
         expect(projection.activeTicketStatus, isNull);
         final again = await advance(
           d.staff,
@@ -872,10 +920,19 @@ void defineQueueOpsRepositoryContract({
         () async {
           final d = await desk();
           final ticket = await walkIn(d.staff, d.orgId, d.queueId);
+          final seenSnapshot = await d.staff.queueOps
+              .watchPublicQueueProjection(d.queueId)
+              .first;
+          expect(seenSnapshot.isFromCache, isFalse);
           final seen = expectLater(
             d.staff.queueOps
                 .watchPublicQueueProjection(d.queueId)
-                .map((p) => (p.waitingTicketIds.length, p.activeTicketStatus))
+                .map(
+                  (snapshot) => (
+                    snapshot.data.waitingTicketIds.length,
+                    snapshot.data.activeTicketStatus,
+                  ),
+                )
                 .distinct(),
             emitsInOrder([
               (1, null),
@@ -906,22 +963,27 @@ void defineQueueOpsRepositoryContract({
       test('the session stream is ordered, filtered and live', () async {
         final d = await desk();
         final app = await joined(d.code);
-        final appTicket = (await app.watchCustomerActiveTickets().first).single;
+        final appTicket =
+            (await app.watchCustomerActiveTickets().first).data.single;
         final walk = await walkIn(d.staff, d.orgId, d.queueId, 'Karim');
         final sessionId =
             (await d.staff.organization
                     .watchOrganizationAndQueues(d.orgId)
+                    .map((snapshot) => snapshot.data)
                     .first)
                 .queues
                 .single
                 .currentSessionId!;
-        Stream<List<Ticket>> watch(Set<TicketStatus> statuses) =>
-            d.staff.queueOps.watchActiveSessionTickets(
+        Stream<List<Ticket>> watch(Set<TicketStatus> statuses) => d
+            .staff
+            .queueOps
+            .watchActiveSessionTickets(
               orgId: d.orgId,
               queueId: d.queueId,
               sessionId: sessionId,
               statuses: statuses,
-            );
+            )
+            .map((snapshot) => snapshot.data);
         final all = {
           TicketStatus.waiting,
           TicketStatus.called,
@@ -941,6 +1003,7 @@ void defineQueueOpsRepositoryContract({
                 sessionId: 'ses_other',
                 statuses: all,
               )
+              .map((snapshot) => snapshot.data)
               .first),
           isEmpty,
         );
@@ -972,6 +1035,7 @@ void defineQueueOpsRepositoryContract({
           final sessionId =
               (await d.staff.organization
                       .watchOrganizationAndQueues(d.orgId)
+                      .map((snapshot) => snapshot.data)
                       .first)
                   .queues
                   .single

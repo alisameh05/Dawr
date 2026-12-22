@@ -4,6 +4,7 @@ import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/core/presentation/offline_guard.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/data/fake_organization_repository.dart';
 import 'package:dawr/features/organization/domain/organization_repository.dart';
@@ -86,7 +87,10 @@ final organizationAndQueuesProvider = StreamProvider.autoDispose
     .family<OrganizationAndQueues, String>((ref, orgId) {
       final repository = ref.watch(organizationRepositoryProvider);
       if (repository == null) return const Stream.empty();
-      return repository.watchOrganizationAndQueues(orgId);
+      return ref
+          .read(offlineGuardProvider.notifier)
+          .watch(() => repository.watchOrganizationAndQueues(orgId))
+          .map((snapshot) => snapshot.data);
     }, retry: _manualRetry);
 
 /// API-26 live Team (Admin only).
@@ -94,5 +98,8 @@ final organizationTeamProvider = StreamProvider.autoDispose
     .family<OrganizationTeam, String>((ref, orgId) {
       final repository = ref.watch(organizationRepositoryProvider);
       if (repository == null) return const Stream.empty();
-      return repository.watchOrganizationTeam(orgId);
+      return ref
+          .read(offlineGuardProvider.notifier)
+          .watch(() => repository.watchOrganizationTeam(orgId))
+          .map((snapshot) => snapshot.data);
     }, retry: _manualRetry);

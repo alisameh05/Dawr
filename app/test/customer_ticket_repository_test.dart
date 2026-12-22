@@ -35,17 +35,17 @@ void main() {
         customer: FakeCustomerTicketRepository(
           backend: backend,
           customerUid: 'customer_1',
-          displayLabel: 'Nour',
+          displayLabel: () => 'Nour',
         ),
         otherCustomer: FakeCustomerTicketRepository(
           backend: backend,
           customerUid: 'customer_2',
-          displayLabel: 'Salma',
+          displayLabel: () => 'Salma',
         ),
         createCustomer: (String uid) async => FakeCustomerTicketRepository(
           backend: backend,
           customerUid: uid,
-          displayLabel: 'Customer $uid',
+          displayLabel: () => 'Customer $uid',
         ),
         callNext: (String queueId) async => backend.callNext(queueId),
         startServing: (String queueId) async => backend.startServing(queueId),

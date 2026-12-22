@@ -1,5 +1,6 @@
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/queue_ops/domain/queue_ops_repository.dart';
@@ -54,20 +55,23 @@ final class FakeQueueOpsRepository implements QueueOpsRepository {
   );
 
   @override
-  Stream<PublicQueueProjection> watchPublicQueueProjection(String queueId) =>
-      _backend.watchPublicQueueProjection(queueId);
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  ) => _backend.watchPublicQueueProjection(queueId).map(LiveSnapshot.server);
 
   @override
-  Stream<List<Ticket>> watchActiveSessionTickets({
+  Stream<LiveSnapshot<List<Ticket>>> watchActiveSessionTickets({
     required String orgId,
     required String queueId,
     required String sessionId,
     required Set<TicketStatus> statuses,
-  }) => _backend.watchActiveSessionTickets(
-    _caller,
-    orgId: orgId,
-    queueId: queueId,
-    sessionId: sessionId,
-    statuses: statuses,
-  );
+  }) => _backend
+      .watchActiveSessionTickets(
+        _caller,
+        orgId: orgId,
+        queueId: queueId,
+        sessionId: sessionId,
+        statuses: statuses,
+      )
+      .map(LiveSnapshot.server);
 }

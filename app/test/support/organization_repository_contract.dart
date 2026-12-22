@@ -296,6 +296,7 @@ void defineOrganizationRepositoryContract({
           expect(retry.queueId, queue.queueId);
           final snapshot = await admin.organization
               .watchOrganizationAndQueues(orgId)
+              .map((snapshot) => snapshot.data)
               .first;
           expect(snapshot.queues, hasLength(1));
           expect(snapshot.organization.activeQueueCount, 1);
@@ -442,7 +443,10 @@ void defineOrganizationRepositoryContract({
         () async {
           final (:admin, :orgId, :queueId) = await adminWithQueue();
           final original =
-              (await admin.organization.watchOrganizationAndQueues(orgId).first)
+              (await admin.organization
+                      .watchOrganizationAndQueues(orgId)
+                      .map((snapshot) => snapshot.data)
+                      .first)
                   .queues
                   .single;
           final regenerated = await admin.organization.regenerateQueueCode(
@@ -476,11 +480,13 @@ void defineOrganizationRepositoryContract({
           await admin.organization.archiveQueue(orgId: orgId, queueId: queueId);
           final adminView = await admin.organization
               .watchOrganizationAndQueues(orgId, includeArchived: true)
+              .map((snapshot) => snapshot.data)
               .first;
           expect(adminView.queues.single.archived, isTrue);
           expect(adminView.organization.activeQueueCount, 0);
           final hidden = await admin.organization
               .watchOrganizationAndQueues(orgId)
+              .map((snapshot) => snapshot.data)
               .first;
           expect(hidden.queues, isEmpty);
           await expectApiFailure(
@@ -553,6 +559,7 @@ void defineOrganizationRepositoryContract({
         expect(replay.emailSent, isTrue);
         final team = await admin.organization
             .watchOrganizationTeam(orgId)
+            .map((snapshot) => snapshot.data)
             .first;
         expect(team.pendingInvites, hasLength(1));
       });
@@ -682,6 +689,7 @@ void defineOrganizationRepositoryContract({
         }
         final team = await admin.organization
             .watchOrganizationTeam(orgId)
+            .map((snapshot) => snapshot.data)
             .first;
         expect(team.staffMembers, hasLength(10));
         expect(team.pendingInvites, isEmpty);
@@ -696,6 +704,7 @@ void defineOrganizationRepositoryContract({
         );
         final members = await admin.organization
             .watchOrganizationAndQueues(orgId)
+            .map((snapshot) => snapshot.data)
             .first;
         expect(members.organization.staffCount, 10);
 
@@ -806,6 +815,7 @@ void defineOrganizationRepositoryContract({
 
         final team = await admin.organization
             .watchOrganizationTeam(orgId)
+            .map((snapshot) => snapshot.data)
             .first;
         expect(team.pendingInvites, isEmpty);
         expect(team.staffMembers.single.uid, staff.uid);
@@ -914,6 +924,7 @@ void defineOrganizationRepositoryContract({
         );
         final team = await admin.organization
             .watchOrganizationTeam(orgId)
+            .map((snapshot) => snapshot.data)
             .first;
         expect(team.pendingInvites, isEmpty);
       });
@@ -1000,10 +1011,12 @@ void defineOrganizationRepositoryContract({
           );
           final team = await admin.organization
               .watchOrganizationTeam(orgId)
+              .map((snapshot) => snapshot.data)
               .first;
           expect(team.staffMembers, isEmpty);
           final org = await admin.organization
               .watchOrganizationAndQueues(orgId)
+              .map((snapshot) => snapshot.data)
               .first;
           expect(org.organization.staffCount, 0);
           // A removed Staff member may start another Organization.
@@ -1043,10 +1056,12 @@ void defineOrganizationRepositoryContract({
 
           final adminView = await admin.organization
               .watchOrganizationAndQueues(orgId)
+              .map((snapshot) => snapshot.data)
               .first;
           expect(adminView.queues.map((q) => q.nameEn), ['First', 'Second']);
           final staffView = await staff.organization
               .watchOrganizationAndQueues(orgId)
+              .map((snapshot) => snapshot.data)
               .first;
           expect(staffView.queues.map((q) => q.queueId), [first.queueId]);
           expect(staffView.queues.single.fallbackCode, first.fallbackCode);
@@ -1058,7 +1073,7 @@ void defineOrganizationRepositoryContract({
         final statuses = expectLater(
           admin.organization
               .watchOrganizationAndQueues(orgId)
-              .map((s) => s.queues.single.status)
+              .map((s) => s.data.queues.single.status)
               .distinct(),
           emitsInOrder([
             QueueStatus.closed,
@@ -1097,7 +1112,10 @@ void defineOrganizationRepositoryContract({
           'forbidden_role',
         );
         expect(
-          (await admin.organization.watchOrganizationTeam(orgId).first)
+          (await admin.organization
+                  .watchOrganizationTeam(orgId)
+                  .map((snapshot) => snapshot.data)
+                  .first)
               .staffMembers,
           isEmpty,
         );
@@ -1118,6 +1136,7 @@ void defineOrganizationRepositoryContract({
         );
         final team = await admin.organization
             .watchOrganizationTeam(orgId)
+            .map((snapshot) => snapshot.data)
             .first;
         expect(team.pendingInvites.map((i) => i.inviteId), [
           newer.invite.inviteId,
@@ -1126,7 +1145,7 @@ void defineOrganizationRepositoryContract({
         final updates = expectLater(
           admin.organization
               .watchOrganizationTeam(orgId)
-              .map((t) => t.pendingInvites.length)
+              .map((t) => t.data.pendingInvites.length)
               .distinct(),
           emitsInOrder([2, 1, 0]),
         );

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dawr/core/domain/device_services.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
+import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/features/auth/domain/auth_models.dart';
 import 'package:dawr/features/auth/domain/auth_repository.dart';
 
@@ -294,8 +295,8 @@ final class FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Stream<UserAccount?> watchUserProfile(String uid) =>
-      Stream<UserAccount?>.multi((controller) {
+  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) =>
+      Stream<LiveSnapshot<UserAccount?>>.multi((controller) {
         final user = _currentUser;
         if (user == null) {
           controller.addError(const ApiFailure(errorCode: 'unauthenticated'));
@@ -310,14 +311,14 @@ final class FakeAuthRepository implements AuthRepository {
 
         final subscription = _profileController.stream
             .where((event) => event.uid == uid)
-            .map((event) => event.profile)
+            .map((event) => LiveSnapshot.server(event.profile))
             .listen(
               controller.add,
               onError: controller.addError,
               onDone: controller.close,
             );
         controller.onCancel = subscription.cancel;
-        controller.add(_profiles[uid]);
+        controller.add(LiveSnapshot.server(_profiles[uid]));
       });
 
   /// Replaces or clears the stored profile and notifies live listeners.

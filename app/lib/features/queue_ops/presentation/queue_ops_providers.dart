@@ -1,5 +1,6 @@
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/core/presentation/offline_guard.dart';
 import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
 import 'package:dawr/features/queue_ops/domain/queue_ops_repository.dart';
@@ -17,11 +18,9 @@ final queueOpsRepositoryProvider = Provider<QueueOpsRepository?>((ref) {
 
 /// Whether Queue desk controls may send commands right now.
 ///
-/// This is the single offline seam for the Staff desk: every mutating control
-/// (dock buttons, sheet confirmations) reads it and nothing else. SPEC-3.1.6
-/// (#70) replaces the default with the offline guard's `canMutate` so
-/// commands are never sent, queued or replayed while offline (NFR, AD-12).
-final queueOpsCanMutateProvider = Provider<bool>((ref) => true);
+final queueOpsCanMutateProvider = Provider<bool>(
+  (ref) => ref.watch(offlineGuardProvider.select((state) => state.canMutate)),
+);
 
 /// Statuses the desk lists; Completed and Canceled Tickets leave the session.
 const deskTicketStatuses = {
@@ -39,10 +38,15 @@ final deskTicketsProvider = StreamProvider.autoDispose
     .family<List<Ticket>, DeskTicketsKey>((ref, key) {
       final repository = ref.watch(queueOpsRepositoryProvider);
       if (repository == null) return const Stream.empty();
-      return repository.watchActiveSessionTickets(
-        orgId: key.orgId,
-        queueId: key.queueId,
-        sessionId: key.sessionId,
-        statuses: deskTicketStatuses,
-      );
+      return ref
+          .read(offlineGuardProvider.notifier)
+          .watch(
+            () => repository.watchActiveSessionTickets(
+              orgId: key.orgId,
+              queueId: key.queueId,
+              sessionId: key.sessionId,
+              statuses: deskTicketStatuses,
+            ),
+          )
+          .map((snapshot) => snapshot.data);
     }, retry: _manualRetry);

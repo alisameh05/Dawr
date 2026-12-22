@@ -38,13 +38,13 @@ class _TicketListState extends ConsumerState<_TicketList> {
   Widget build(BuildContext context) {
     final active = activeTicketsProvider(widget.repo);
     ref.listen(active, (before, after) {
-      if (after is! AsyncData<List<Ticket>>) return;
-      for (final current in after.value) {
+      if (after is! AsyncData<LiveSnapshot<List<Ticket>>>) return;
+      for (final current in after.value.data) {
         _departed.remove(current.queueId);
       }
-      for (final old in before?.value ?? const <Ticket>[]) {
+      for (final old in before?.value?.data ?? const <Ticket>[]) {
         if (old.status == TicketStatus.called &&
-            !after.value.any((t) => t.queueId == old.queueId)) {
+            !after.value.data.any((t) => t.queueId == old.queueId)) {
           _departed[old.queueId] = old;
         }
       }
@@ -60,7 +60,7 @@ class _TicketListState extends ConsumerState<_TicketList> {
             message: _message(context, tickets.error!),
             retry: () => ref.invalidate(active),
           )
-        else if (tickets.isLoading)
+        else if (!tickets.hasValue)
           const TicketSkeleton()
         else ...[
           for (final old in _departed.values)
@@ -69,20 +69,17 @@ class _TicketListState extends ConsumerState<_TicketList> {
               ticket: old,
               repo: widget.repo,
             ),
-          if (tickets.requireValue.isEmpty)
+          if (tickets.requireValue.data.isEmpty)
             EmptyTickets(action: join)
           else
-            for (final ticket in tickets.requireValue)
+            for (final ticket in tickets.requireValue.data)
               _LivePass(
                 key: ValueKey(ticket.ticketId),
                 repo: widget.repo,
                 ticket: ticket,
               ),
         ],
-        if (tickets.value?.isEmpty != true ||
-            tickets.isLoading ||
-            tickets.hasError)
-          join,
+        if (tickets.value?.data.isEmpty != true || tickets.hasError) join,
       ],
     );
   }
@@ -144,13 +141,110 @@ class _LivePass extends ConsumerWidget {
         retry: () => ref.invalidate(provider),
       );
     }
-    if (projection.isLoading) return const TicketSkeleton();
-    final data = projection.requireValue;
+    if (!projection.hasValue) return const TicketSkeleton();
+    final data = projection.requireValue.data;
     if (ticket.status == TicketStatus.called) ref.watch(ticketClockProvider);
-    return PaperPass(
-      ticket: ticket,
-      projection: data,
-      now: ref.read(clockProvider).now(),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: 16,
+      children: [
+        PaperPass(
+          ticket: ticket,
+          projection: data,
+          now: ref.read(clockProvider).now(),
+          announceCall: false,
+        ),
+        _LeaveQueue(repo: repo, ticket: ticket),
+      ],
+    );
+  }
+}
+
+class _LeaveQueue extends ConsumerStatefulWidget {
+  const _LeaveQueue({required this.repo, required this.ticket});
+
+  final CustomerTicketRepository repo;
+  final Ticket ticket;
+
+  @override
+  ConsumerState<_LeaveQueue> createState() => _LeaveQueueState();
+}
+
+class _LeaveQueueState extends ConsumerState<_LeaveQueue> {
+  bool _leaving = false;
+
+  bool get _canLeave =>
+      widget.ticket.status == TicketStatus.waiting ||
+      widget.ticket.status == TicketStatus.called;
+
+  Future<void> _leave() async {
+    if (_leaving || !_canLeave || !ref.read(offlineGuardProvider).canMutate) {
+      return;
+    }
+    final messages = AppLocalizations.of(context)!;
+    final duration = PaperPassFormat(
+      Localizations.localeOf(context).languageCode,
+    ).durationMinutes(queueRejoinCooldown.inMinutes);
+    try {
+      final confirmed = await showModalBottomSheet<bool>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        showDragHandle: true,
+        builder: (context) => Consumer(
+          builder: (context, ref, _) => SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: PaperPassMetrics.md,
+                children: [
+                  Text(
+                    messages.ticketLeave,
+                    style: Theme.of(context).textTheme.titleLarge,
+                  ),
+                  Text(messages.ticketLeaveWarning(duration)),
+                  DawrSecondaryButton(
+                    label: messages.ticketStay,
+                    onPressed: () => Navigator.of(context).pop(false),
+                  ),
+                  DawrDestructiveButton(
+                    label: messages.ticketLeave,
+                    onPressed: ref.watch(offlineGuardProvider).canMutate
+                        ? () => Navigator.of(context).pop(true)
+                        : null,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      if (confirmed == true &&
+          mounted &&
+          _canLeave &&
+          ref.read(offlineGuardProvider).canMutate) {
+        setState(() => _leaving = true);
+        await widget.repo.cancelTicket(widget.ticket.ticketId);
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(_message(context, error))));
+    } finally {
+      if (mounted && _leaving) setState(() => _leaving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final canMutate = ref.watch(offlineGuardProvider).canMutate;
+    final messages = AppLocalizations.of(context)!;
+    return DawrDestructiveButton(
+      label: _leaving ? messages.ticketLeaving : messages.ticketLeave,
+      onPressed: !_leaving && canMutate && _canLeave ? _leave : null,
     );
   }
 }
@@ -176,7 +270,11 @@ class _JoinFormState extends ConsumerState<_JoinForm> {
   }
 
   Future<void> _join() async {
-    if (_busy || !_form.currentState!.validate()) return;
+    if (_busy ||
+        !ref.read(offlineGuardProvider).canMutate ||
+        !_form.currentState!.validate()) {
+      return;
+    }
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
@@ -237,7 +335,10 @@ class _JoinFormState extends ConsumerState<_JoinForm> {
             ),
           DawrPrimaryButton(
             label: m.ticketJoin,
-            onPressed: _busy || locked ? null : _join,
+            onPressed:
+                _busy || locked || !ref.watch(offlineGuardProvider).canMutate
+                ? null
+                : _join,
           ),
         ],
       ),
