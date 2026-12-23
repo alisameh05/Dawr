@@ -65,7 +65,7 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    final isBusy = ref.watch(accountEntryProvider) != AccountEntryStatus.idle;
+    final isBusy = ref.watch(accountEntryProvider).isBusy;
     void changed(String _) => setState(() {});
     return AuthScaffold(
       key: const Key('dawr_sign_in'),

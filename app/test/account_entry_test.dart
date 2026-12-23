@@ -1,10 +1,11 @@
 import 'dart:async';
-import 'dart:ui' show CheckedState;
+import 'dart:ui' show CheckedState, SemanticsRole;
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
@@ -46,8 +47,12 @@ void main() {
     ) async {
       final auth = _repository(signedInAs: AccountRole.customer)
         ..profileErrors.addAll([_unavailable, _unavailable]);
+      final semantics = tester.ensureSemantics();
       await pumpDawrApp(tester, authRepository: auth);
       expect(_sessionError, findsOneWidget);
+      expect(_alerts(tester), [_en.sessionErrorBody]);
+      expect(_announced(tester), [_en.sessionErrorBody]);
+      semantics.dispose();
       expect(find.byKey(const Key('dawr_launch_marker')), findsNothing);
 
       await _tap(tester, _en.retryAction);
@@ -287,6 +292,10 @@ void main() {
         find.text('Enter a password of at least 8 characters.'),
         findsOneWidget,
       );
+      expect(_alerts(tester), [
+        'Enter a valid email address.',
+        'Enter a password of at least 8 characters.',
+      ]);
       // Only the mistake the person is taken to is read out.
       expect(_announced(tester), ['Enter a valid email address.']);
 
@@ -529,11 +538,8 @@ void main() {
     testWidgets('an account that already has a profile keeps its role', (
       tester,
     ) async {
-      final auth = _repository();
-      auth.inner.setUserProfile(
-        'usr_email_1',
-        _profile('usr_email_1', AccountRole.customer),
-      );
+      final auth = _repository()..signUpFindsAccount = true;
+      await _createAccount(auth, AccountRole.customer);
       await pumpDawrApp(tester, authRepository: auth);
       await _openRegister(tester, AccountRole.serviceProvider);
       await _fillRegister(tester);
@@ -739,6 +745,101 @@ void main() {
       expect(_providerHome, findsOneWidget);
     });
 
+    for (final (step, screen, start) in [
+      (
+        'registering',
+        _register,
+        (WidgetTester tester, FlakyAuthRepository auth) async {
+          await _openRegister(tester, AccountRole.customer);
+          await _fillRegister(tester);
+          await _tap(tester, _en.registerCustomerAction);
+        },
+      ),
+      (
+        'finishing',
+        _roleStep,
+        (WidgetTester tester, FlakyAuthRepository auth) async {
+          await auth.inner.signInWithGoogle();
+          await tester.pumpAndSettle();
+          await _choose(tester, _en.roleCustomerLabel);
+          await _tap(tester, _en.resumeAction);
+        },
+      ),
+    ]) {
+      testWidgets('a profile read that fails while $step holds the form until '
+          'it recovers', (tester) async {
+        final connectivity = TestConnectivity();
+        addTearDown(connectivity.close);
+        final auth = _repository()..registerGate = Completer<void>();
+        await pumpDawrApp(
+          tester,
+          authRepository: auth,
+          connectivity: connectivity,
+        );
+        await start(tester, auth);
+        expect(auth.registrations, hasLength(1));
+        auth.failOpenProfileReads(_refused);
+        await _expectStays(tester, screen);
+        expect(_isEnabled(tester, _en.registerPending), isFalse);
+
+        // Reconnecting reads the profile again.
+        connectivity.online = false;
+        await _expectStays(tester, screen);
+        connectivity.online = true;
+        await _expectStays(tester, screen);
+        expect(_isEnabled(tester, _en.registerPending), isFalse);
+
+        auth.registerGate!.complete();
+        await tester.pumpAndSettle();
+        expect(_customerHome, findsOneWidget);
+        expect(auth.registrations, hasLength(1));
+        await _close(tester);
+      });
+
+      testWidgets('a profile read that fails while $step is reported once '
+          'API-01 returns', (tester) async {
+        final auth = _repository()..registerGate = Completer<void>();
+        await pumpDawrApp(tester, authRepository: auth);
+        await start(tester, auth);
+        auth.failOpenProfileReads(_refused);
+        await _expectStays(tester, screen);
+
+        auth.registerGate!.complete();
+        await tester.pumpAndSettle();
+        expect(_sessionError, findsOneWidget);
+        await _tap(tester, _en.retryAction);
+        expect(_customerHome, findsOneWidget);
+        expect(auth.registrations, hasLength(1));
+        await _close(tester);
+      });
+    }
+
+    testWidgets('an empty cache on reconnect does not interrupt the step', (
+      tester,
+    ) async {
+      final connectivity = TestConnectivity();
+      addTearDown(connectivity.close);
+      final auth = _repository(signedIn: true);
+      await pumpDawrApp(
+        tester,
+        authRepository: auth,
+        connectivity: connectivity,
+      );
+      await _enter(tester, _en.nameLabel, 'Nour Hassan');
+      connectivity.online = false;
+      await _expectStays(tester, _roleStep);
+
+      auth
+        ..emptyCacheFirst = true
+        ..profileGate = Completer<void>();
+      connectivity.online = true;
+      await _expectStays(tester, _roleStep);
+      auth.profileGate!.complete();
+      await _expectStays(tester, _roleStep);
+      expect(_textIn(tester, _en.nameLabel), 'Nour Hassan');
+      expect(find.byKey(const Key('offline_banner')), findsNothing);
+    });
+
     testWidgets('signing out forgets the role and name', (tester) async {
       final auth = _repository()..registerErrors.add(_unavailable);
       await pumpDawrApp(tester, authRepository: auth);
@@ -825,7 +926,8 @@ void main() {
         await _fillRegister(tester);
         await _tap(tester, _en.registerCustomerAction);
         connectivity.online = false;
-        await tester.pumpAndSettle();
+        await _expectStays(tester, _register);
+        expect(_isEnabled(tester, _en.registerPending), isFalse);
         held.complete();
         await tester.pumpAndSettle();
         expect(auth.registrations, isEmpty);
@@ -901,6 +1003,7 @@ final _en = lookupAppLocalizations(const Locale('en'));
 const _email = 'nour@example.com';
 const _password = 'password123';
 const _unavailable = ApiFailure(errorCode: 'service_unavailable');
+const _refused = ApiFailure(errorCode: 'forbidden_role');
 
 final _welcome = find.byKey(const Key('dawr_welcome_screen'));
 final _roleStep = find.byKey(const Key('dawr_role_selection'));
@@ -1000,6 +1103,22 @@ List<String> _announced(WidgetTester tester) => [
     node.label,
 ];
 
+/// Errors marked as alerts, whether or not they are read out unasked.
+List<String> _alerts(WidgetTester tester) {
+  final labels = <String>[];
+  bool collect(SemanticsNode node) {
+    if (node.label.isNotEmpty) labels.add(node.label);
+    node.visitChildren(collect);
+    return true;
+  }
+
+  find.semantics
+      .byPredicate((node) => node.role == SemanticsRole.alert)
+      .evaluate()
+      .forEach(collect);
+  return labels;
+}
+
 /// Presses the keyboard's action while [label]'s field has focus.
 Future<void> _submitFromKeyboard(WidgetTester tester, String label) async {
   await tester.showKeyboard(findField(label));
@@ -1025,13 +1144,14 @@ Future<void> _expectHeld(
   expect(tester.widget<TextField>(field).enabled, isFalse);
 }
 
-/// Steps through frames, checking that only [screen] is up.
+/// Steps through frames, checking that no other screen takes over [screen].
 Future<void> _expectStays(WidgetTester tester, Finder screen) async {
   for (var frame = 0; frame < 30; frame++) {
     await tester.pump(const Duration(milliseconds: 16));
     expect(screen, findsOneWidget);
-    expect(_roleStep, findsNothing);
-    expect(_launch, findsNothing);
+    for (final other in [_roleStep, _launch, _sessionError, _signIn]) {
+      if (other != screen) expect(other, findsNothing);
+    }
   }
 }
 

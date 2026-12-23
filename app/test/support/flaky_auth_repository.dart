@@ -31,6 +31,10 @@ final class FlakyAuthRepository implements AuthRepository {
   /// never arrives.
   final lostRegisterResponses = <Object>[];
 
+  /// Makes sign-up land on the account that already uses the email, as when
+  /// another device registered it in between.
+  bool signUpFindsAccount = false;
+
   /// Errors that end a profile read, one per subscription.
   final profileErrors = <Object>[];
 
@@ -44,6 +48,23 @@ final class FlakyAuthRepository implements AuthRepository {
   /// Serves profile reads from the device cache, as before the server answers.
   bool profileFromCache = false;
   bool profileServerAttempted = false;
+
+  /// Answers each new profile read from an empty device cache first, before
+  /// the server snapshot that [profileGate] can hold.
+  bool emptyCacheFirst = false;
+
+  final _profileReads = <MultiStreamController<LiveSnapshot<UserAccount?>>>{};
+
+  /// Ends the profile reads that are open now, as when access is refused. Only
+  /// a new subscription reads the profile again.
+  void failOpenProfileReads(Object error) {
+    for (final read in _profileReads.toList()) {
+      read
+        ..addError(error)
+        ..close();
+    }
+    _profileReads.clear();
+  }
 
   @override
   AuthUser? get currentUser => inner.currentUser;
@@ -59,7 +80,9 @@ final class FlakyAuthRepository implements AuthRepository {
     signUpEmails.add(email);
     await signUpGate?.future;
     if (signUpErrors.isNotEmpty) throw signUpErrors.removeAt(0);
-    return inner.signUpWithEmail(email: email, password: password);
+    return signUpFindsAccount
+        ? inner.signInWithEmail(email: email, password: password)
+        : inner.signUpWithEmail(email: email, password: password);
   }
 
   @override
@@ -111,7 +134,7 @@ final class FlakyAuthRepository implements AuthRepository {
     if (profileErrors.isNotEmpty) {
       return Stream.error(profileErrors.removeAt(0));
     }
-    return inner.watchUserProfile(uid).asyncMap((snapshot) async {
+    final snapshots = inner.watchUserProfile(uid).asyncMap((snapshot) async {
       await profileGate?.future;
       return profileFromCache
           ? LiveSnapshot(
@@ -120,6 +143,23 @@ final class FlakyAuthRepository implements AuthRepository {
               serverAttempted: profileServerAttempted,
             )
           : snapshot;
+    });
+    return Stream.multi((read) {
+      if (emptyCacheFirst) {
+        read.add(
+          const LiveSnapshot(null, isFromCache: true, serverAttempted: false),
+        );
+      }
+      final subscription = snapshots.listen(
+        read.add,
+        onError: read.addError,
+        onDone: read.close,
+      );
+      _profileReads.add(read);
+      read.onCancel = () {
+        _profileReads.remove(read);
+        return subscription.cancel();
+      };
     });
   }
 

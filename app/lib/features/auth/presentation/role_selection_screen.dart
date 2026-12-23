@@ -5,6 +5,7 @@ import 'package:dawr/features/auth/domain/session_state.dart';
 import 'package:dawr/features/auth/presentation/account_entry.dart';
 import 'package:dawr/features/auth/presentation/account_form.dart';
 import 'package:dawr/features/auth/presentation/auth_scaffold.dart';
+import 'package:dawr/features/auth/presentation/role_presentation.dart';
 import 'package:dawr/features/auth/presentation/sign_out_button.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -143,7 +144,7 @@ class _FinishRegistrationState extends ConsumerState<_FinishRegistration> {
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    final isBusy = ref.watch(accountEntryProvider) != AccountEntryStatus.idle;
+    final isBusy = ref.watch(accountEntryProvider).isBusy;
     final (:role, displayName: _, :failure) = ref.watch(
       registrationDraftProvider,
     );
@@ -212,25 +213,12 @@ class _RoleCards extends ConsumerWidget {
         child: Column(
           spacing: PaperPassMetrics.md,
           children: [
-            for (final (role, icon, label, body) in [
-              (
-                AccountRole.customer,
-                Icons.confirmation_number_outlined,
-                messages.roleCustomerLabel,
-                messages.roleCustomerBody,
-              ),
-              (
-                AccountRole.serviceProvider,
-                Icons.storefront_outlined,
-                messages.roleProviderLabel,
-                messages.roleProviderBody,
-              ),
-            ])
+            for (final role in AccountRole.values)
               DawrRadioTile(
                 value: role,
-                icon: icon,
-                label: label,
-                body: body,
+                icon: role.icon,
+                label: role.label(messages),
+                body: role.description(messages),
                 enabled: enabled,
                 chosen: role == chosen,
               ),

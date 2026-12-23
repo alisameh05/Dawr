@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_theme.dart';
 import 'package:flutter/material.dart';
@@ -107,15 +109,20 @@ class DawrTextField extends StatelessWidget {
                   end: PaperPassMetrics.md,
                   top: PaperPassMetrics.sm,
                 ),
+                // An alert may not be a live region itself, so the text is.
                 child: Semantics(
+                  role: error == null ? null : SemanticsRole.alert,
                   container: true,
-                  liveRegion: error != null && focused,
-                  child: Text(
-                    note,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: error == null
-                          ? scheme.onSurfaceVariant
-                          : scheme.error,
+                  explicitChildNodes: true,
+                  child: Semantics(
+                    liveRegion: error != null && focused,
+                    child: Text(
+                      note,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: error == null
+                            ? scheme.onSurfaceVariant
+                            : scheme.error,
+                      ),
                     ),
                   ),
                 ),

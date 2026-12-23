@@ -4,6 +4,7 @@ import 'package:dawr/features/auth/domain/auth_validation.dart';
 import 'package:dawr/features/auth/presentation/account_entry.dart';
 import 'package:dawr/features/auth/presentation/account_form.dart';
 import 'package:dawr/features/auth/presentation/auth_scaffold.dart';
+import 'package:dawr/features/auth/presentation/role_presentation.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -88,7 +89,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    final isBusy = ref.watch(accountEntryProvider) != AccountEntryStatus.idle;
+    final isBusy = ref.watch(accountEntryProvider).isBusy;
     final passwordRejected = isRejectedField(_failure, 'password');
     final emailRejected = isRejectedField(_failure, 'email');
     void changed(String _) => setState(() {});
@@ -188,16 +189,6 @@ class _ChosenRole extends StatelessWidget {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final (icon, label) = switch (role) {
-      AccountRole.customer => (
-        Icons.confirmation_number_outlined,
-        messages.roleCustomerLabel,
-      ),
-      AccountRole.serviceProvider => (
-        Icons.storefront_outlined,
-        messages.roleProviderLabel,
-      ),
-    };
     return MergeSemantics(
       child: DecoratedBox(
         decoration: BoxDecoration(
@@ -210,7 +201,7 @@ class _ChosenRole extends StatelessWidget {
             spacing: PaperPassMetrics.md,
             children: [
               IconBadge(
-                icon,
+                role.icon,
                 fill: scheme.surface,
                 foreground: scheme.onSurface,
               ),
@@ -218,7 +209,10 @@ class _ChosenRole extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(label, style: theme.textTheme.labelLarge),
+                    Text(
+                      role.label(messages),
+                      style: theme.textTheme.labelLarge,
+                    ),
                     Text(
                       messages.rolePermanentNote,
                       style: theme.textTheme.bodySmall?.copyWith(

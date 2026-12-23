@@ -35,7 +35,7 @@ class AccountSubmit extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isBusy = ref.watch(accountEntryProvider) != AccountEntryStatus.idle;
+    final isBusy = ref.watch(accountEntryProvider).isBusy;
     final connection = ref.watch(offlineGuardProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

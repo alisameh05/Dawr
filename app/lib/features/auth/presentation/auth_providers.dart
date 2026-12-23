@@ -35,7 +35,10 @@ final userProfileProvider = StreamProvider<UserAccount?>((ref) {
 
   // A device cache without a profile proves nothing: treating it as "no
   // profile" could register an account twice. Wait for the server, and report
-  // a failed read once the app is offline and the server can't answer.
+  // a failed read once the app is offline and the server can't answer. After
+  // the server has answered, a reconnect may serve that empty cache again
+  // before the fresh snapshot, which says nothing new.
+  var serverAnswered = false;
   var awaitingServer = false;
   void failIfOffline() {
     if (!awaitingServer || !ref.read(offlineGuardProvider).isOffline) return;
@@ -48,7 +51,10 @@ final userProfileProvider = StreamProvider<UserAccount?>((ref) {
       .read(offlineGuardProvider.notifier)
       .watch(() => repository.watchUserProfile(user.uid))
       .listen((snapshot) {
-        awaitingServer = snapshot.data == null && snapshot.isFromCache;
+        final isEmptyCache = snapshot.data == null && snapshot.isFromCache;
+        if (isEmptyCache && serverAnswered) return;
+        serverAnswered |= !snapshot.isFromCache;
+        awaitingServer = isEmptyCache;
         if (awaitingServer) {
           failIfOffline();
         } else {

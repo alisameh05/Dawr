@@ -8,17 +8,21 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Session state used by `go_router` guards and every signed-in feature.
 ///
-/// Creating credentials signs the person in before their profile exists. While
-/// a form's own submission is in flight, the signed-out session is held so the
-/// form stays up and pending instead of flashing the launch or role step.
+/// Creating credentials signs the person in before their profile exists, and a
+/// profile read can fail while API-01 is still on its way. While a form's own
+/// submission is in flight, the session it started from is held so the form
+/// stays up and pending. Whatever the account's session is by then shows once
+/// the submission ends.
 final sessionStateProvider = Provider<SessionState>((ref) {
   final session = ref.watch(accountSessionProvider);
   return switch ((ref.watch(accountEntryProvider), session)) {
     (AccountEntryStatus.signingIn, SessionLoading()) ||
     (
       AccountEntryStatus.registering,
-      SessionLoading() || SessionNeedsRole(),
+      SessionLoading() || SessionNeedsRole() || SessionCheckFailed(),
     ) => const SessionSignedOut(),
+    (AccountEntryStatus.completing, SessionCheckFailed(:final user)) =>
+      SessionNeedsRole(user),
     _ => session,
   };
 });
@@ -69,7 +73,15 @@ final class RegistrationDraftNotifier extends Notifier<RegistrationDraft> {
   void clear() => state = _empty;
 }
 
-enum AccountEntryStatus { idle, signingIn, registering, completing }
+enum AccountEntryStatus {
+  idle,
+  signingIn,
+  registering,
+  completing;
+
+  /// Whether a submission is in flight, so forms lock.
+  bool get isBusy => this != idle;
+}
 
 final accountEntryProvider = NotifierProvider<AccountEntry, AccountEntryStatus>(
   AccountEntry.new,
@@ -130,7 +142,6 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
         .signUpWithEmail(email: email, password: password);
     final session = await _sessionAfter(
       (session) => session is! SessionLoading,
-      orElse: connection,
     );
     // Sending API-01 after a dropped connection would replay the submission.
     if (session is! SessionNeedsRole || connection.wasLost) return;
@@ -152,8 +163,7 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
     AccountEntryStatus status,
     Future<void> Function(_Connection connection) send,
   ) async {
-    if (state != AccountEntryStatus.idle ||
-        !ref.read(offlineGuardProvider).canMutate) {
+    if (state.isBusy || !ref.read(offlineGuardProvider).canMutate) {
       return;
     }
     state = status;
@@ -192,12 +202,11 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
     );
   }
 
-  /// Waits until the signed-in account's session is [settled], the person is
-  /// signed out from elsewhere, or [orElse] loses its connection.
+  /// Waits until the signed-in account's session is [settled] or the person is
+  /// signed out from elsewhere.
   Future<SessionState> _sessionAfter(
-    bool Function(SessionState session) settled, {
-    _Connection? orElse,
-  }) async {
+    bool Function(SessionState session) settled,
+  ) async {
     final result = Completer<SessionState>();
     void check() {
       final session = ref.read(accountSessionProvider);
@@ -208,13 +217,12 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
       final done = session is SessionSignedOut
           ? ref.read(authRepositoryProvider).currentUser == null
           : settled(session);
-      if (done || (orElse?.wasLost ?? false)) result.complete(session);
+      if (done) result.complete(session);
     }
 
     final subscriptions = [
       ref.listen(accountSessionProvider, (_, _) => check()),
       ref.listen(authStateProvider, (_, _) => check()),
-      ref.listen(offlineGuardProvider, (_, _) => check()),
     ];
     check();
     try {

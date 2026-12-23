@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/presentation/auth_app_bar.dart';
 import 'package:dawr/features/auth/presentation/auth_providers.dart';
@@ -78,13 +80,19 @@ class _SessionErrorScreenState extends ConsumerState<SessionErrorScreen> {
                 ),
               ),
               const SizedBox(height: PaperPassMetrics.sm),
+              // An alert may not be a live region itself, so the text is.
               Semantics(
-                // A newer failure below is announced instead.
-                liveRegion: failure == null,
-                child: Text(
-                  messages.sessionErrorBody,
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                role: SemanticsRole.alert,
+                container: true,
+                explicitChildNodes: true,
+                child: Semantics(
+                  // A newer failure below is announced instead.
+                  liveRegion: failure == null,
+                  child: Text(
+                    messages.sessionErrorBody,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ),

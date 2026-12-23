@@ -84,7 +84,7 @@ void main() {
       expect(derive(authLoading: true), isA<SessionLoading>());
     });
 
-    test('derives all six settled session states accurately', () {
+    test('derives every settled session state with a readable profile', () {
       final user = makeUser('u1');
 
       expect(
