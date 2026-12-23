@@ -160,12 +160,14 @@ void main() {
     final missed = find.byKey(const Key('missed_ticket'));
     for (final text in look.pick(
       en: [
+        'Engineering Student Affairs Office',
         'Certificates Window',
         'A-001',
         'Missed',
         'Your turn was missed. Only staff can recall this ticket.',
       ],
       ar: [
+        'شؤون الطلاب - كلية الهندسة',
         'شباك الشهادات',
         'A-001',
         'فاتك الدور',
@@ -215,6 +217,11 @@ void main() {
       findsOneWidget,
     );
 
+    expect(
+      tester.getSemantics(find.byKey(const Key('staff_no_active'))),
+      isSemantics(isHeader: true),
+    );
+
     backend
       ..joinQueue('guest_1', 'Mona', FakeBackend.primaryCode)
       ..joinQueue('guest_2', 'Karim', FakeBackend.primaryCode);
@@ -251,6 +258,15 @@ void main() {
     await tester.pumpAndSettle();
     backend.callNext(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
+    expect(
+      tester.getSemantics(
+        find.descendant(
+          of: find.byKey(const Key('staff_active_ticket')),
+          matching: find.textContaining('A-001'),
+        ),
+      ),
+      isSemantics(isHeader: true),
+    );
     final absent = find.byKey(const Key('staff_action_absent'));
     await tester.ensureVisible(absent);
     await tester.tap(absent);

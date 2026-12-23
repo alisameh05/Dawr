@@ -35,5 +35,6 @@ export 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 export 'package:dawr/core/presentation/theme/paper_pass_theme.dart';
 export 'package:dawr/core/presentation/theme/paper_pass_typography.dart';
 export 'package:dawr/core/presentation/ticket_grace_indicator.dart';
+export 'package:dawr/core/presentation/ticket_number.dart';
 export 'package:dawr/core/presentation/ticket_states.dart';
 export 'package:dawr/core/presentation/ticket_status_badge.dart';

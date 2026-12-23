@@ -471,10 +471,13 @@ class _FreeDesk extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  messages.staffNoActiveTicket,
-                  key: const Key('staff_no_active'),
-                  style: theme.textTheme.titleMedium,
+                Semantics(
+                  header: true,
+                  child: Text(
+                    messages.staffNoActiveTicket,
+                    key: const Key('staff_no_active'),
+                    style: theme.textTheme.titleMedium,
+                  ),
                 ),
                 Text(
                   next == null
@@ -517,10 +520,11 @@ class _ActiveTicket extends StatelessWidget {
           spacing: PaperPassMetrics.xs,
           children: [
             TicketStatusBadge(ticket.status),
-            Text(
-              format.identifier(ticket.ticketNumber),
-              style: PaperPassTypography.displayTicketCompact.copyWith(
-                color: scheme.primary,
+            Semantics(
+              header: true,
+              child: TicketNumber(
+                format.identifier(ticket.ticketNumber),
+                compact: true,
               ),
             ),
             Wrap(

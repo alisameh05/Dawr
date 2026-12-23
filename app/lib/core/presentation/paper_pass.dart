@@ -5,8 +5,8 @@ import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/pass_surface.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
-import 'package:dawr/core/presentation/theme/paper_pass_typography.dart';
 import 'package:dawr/core/presentation/ticket_grace_indicator.dart';
+import 'package:dawr/core/presentation/ticket_number.dart';
 import 'package:dawr/core/presentation/ticket_states.dart';
 import 'package:dawr/core/presentation/ticket_status_badge.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -98,17 +98,7 @@ class PaperPass extends StatelessWidget {
               const SizedBox(height: PaperPassMetrics.md),
               TicketStatusBadge(ticket.status),
               const SizedBox(height: PaperPassMetrics.sm),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  ticket.ticketNumber,
-                  textDirection: TextDirection.ltr,
-                  maxLines: 1,
-                  style: PaperPassTypography.displayTicket.copyWith(
-                    color: theme.colorScheme.primary,
-                  ),
-                ),
-              ),
+              TicketNumber(ticket.ticketNumber),
               if (estimate != null) ...[
                 const SizedBox(height: PaperPassMetrics.xs),
                 Text(

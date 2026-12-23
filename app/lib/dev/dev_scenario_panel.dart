@@ -16,23 +16,33 @@ final devScenarioConnectivity = connectivitySourceProvider.overrideWith((ref) {
   return connectivity;
 });
 
-/// The signed-in person's Queue: the Customer's first active Ticket (kept after
-/// that Ticket ends), the Staff member's first assignment, else the seeded one.
+/// The Queue the demo Customer last had a Ticket in. It outlives the open panel
+/// and role switches, so a Queue paused there can still be resumed.
+final class _LastCustomerQueue {
+  String queueId = FakeBackend.primaryQueueId;
+}
+
+final _lastCustomerQueueProvider = Provider((_) => _LastCustomerQueue());
+
+/// The signed-in person's Queue: the Customer's oldest active Ticket (or their
+/// last one), the Staff member's first assignment, else the seeded one.
 final _currentQueueIdProvider = StreamProvider.autoDispose<String>((ref) {
-  var queueId = FakeBackend.primaryQueueId;
   switch (ref.watch(sessionStateProvider)) {
     case SessionCustomer(:final user):
+      final last = ref.watch(_lastCustomerQueueProvider);
       return ref
           .watch(fakeBackendProvider)
           .watchCustomerActiveTickets(user.uid)
           .map(
-            (tickets) =>
-                queueId = tickets.active.firstOrNull?.queueId ?? queueId,
+            (tickets) => last.queueId =
+                tickets.active.firstOrNull?.queueId ?? last.queueId,
           );
     case SessionStaff(:final profile):
-      return Stream.value(profile.assignedQueueIds.firstOrNull ?? queueId);
+      return Stream.value(
+        profile.assignedQueueIds.firstOrNull ?? FakeBackend.primaryQueueId,
+      );
     default:
-      return Stream.value(queueId);
+      return Stream.value(FakeBackend.primaryQueueId);
   }
 });
 
@@ -230,10 +240,13 @@ class _ControlsState extends ConsumerState<_Controls> {
                               selected: option == persona,
                               onSelected: isOffline
                                   ? null
-                                  : (_) => option.signIn(
-                                      ref,
-                                      language: messages.localeName,
-                                    ),
+                                  : (_) {
+                                      setState(() => _failure = null);
+                                      option.signIn(
+                                        ref,
+                                        language: messages.localeName,
+                                      );
+                                    },
                             ),
                         ],
                       ),

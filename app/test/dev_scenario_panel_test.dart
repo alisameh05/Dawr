@@ -238,6 +238,47 @@ void main() {
     expect(_inPanel('Customer Service Desk'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets('A paused Queue can be resumed after the Customer leaves it', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages);
+    await _joinAsCustomer(tester, messages, code: FakeBackend.englishOnlyCode);
+    await _tapInPanel(tester, messages.staffActionPause);
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+    await tester.pumpAndSettle();
+
+    final leave = find.text(messages.ticketLeave);
+    await tester.ensureVisible(leave);
+    await tester.pumpAndSettle();
+    await tester.tap(leave);
+    await tester.pumpAndSettle();
+    await tester.tap(leave.last);
+    await tester.pumpAndSettle();
+    expect(find.byType(PaperPass), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+    await tester.pumpAndSettle();
+    expect(_inPanel('Customer Service Desk'), findsOneWidget);
+    await _tapInPanel(tester, messages.staffActionResume);
+    expect(_inPanel(messages.staffActionPause), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('A refused command stops being reported after a role switch', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages);
+    await _tapInPanel(tester, messages.staffActionCallNext);
+    expect(_inPanel(messages.errorQueueEmpty), findsOneWidget);
+
+    await _tapInPanel(tester, messages.devRoleStaff);
+    expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
+    expect(_inPanel(messages.errorQueueEmpty), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 }
 
 final class _DeviceNetwork implements ConnectivitySource {

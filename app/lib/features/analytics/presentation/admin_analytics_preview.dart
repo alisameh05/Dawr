@@ -215,8 +215,6 @@ class _ReportHero extends StatelessWidget {
                   served,
                   style: theme.textTheme.headlineLarge?.copyWith(
                     color: colors.onPass,
-                    fontSize: 32,
-                    height: 40 / 32,
                   ),
                 ),
                 Text(

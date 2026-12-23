@@ -152,6 +152,14 @@ class _MissedTicket extends StatelessWidget {
         children: [
           Text(
             BilingualName(
+              arabic: ticket.orgNameAr,
+              english: ticket.orgNameEn,
+            ).resolveLocalized(messages),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),
+          ),
+          Text(
+            BilingualName(
               arabic: ticket.queueNameAr,
               english: ticket.queueNameEn,
             ).resolveLocalized(messages),
@@ -161,13 +169,7 @@ class _MissedTicket extends StatelessWidget {
           const SizedBox(height: PaperPassMetrics.sm),
           TicketStatusBadge(ticket.status),
           const SizedBox(height: PaperPassMetrics.sm),
-          Text(
-            ticket.ticketNumber,
-            textDirection: TextDirection.ltr,
-            style: PaperPassTypography.displayTicketCompact.copyWith(
-              color: theme.colorScheme.primary,
-            ),
-          ),
+          TicketNumber(ticket.ticketNumber, compact: true),
         ],
       ),
     );

@@ -44,7 +44,6 @@ class RoleSelectionScreen extends ConsumerWidget {
           icon: Icons.confirmation_number_outlined,
           label: messages.roleCustomerLabel,
           body: messages.roleCustomerBody,
-          emphasized: true,
           onPressed: !canMutate
               ? null
               : () => ScaffoldMessenger.of(context).showSnackBar(
@@ -124,14 +123,12 @@ class _RoleCard extends StatelessWidget {
     required this.label,
     required this.body,
     required this.onPressed,
-    this.emphasized = false,
   });
 
   final IconData icon;
   final String label;
   final String body;
   final VoidCallback? onPressed;
-  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
@@ -148,8 +145,8 @@ class _RoleCard extends StatelessWidget {
         children: [
           IconBadge(
             icon,
-            fill: emphasized ? scheme.primary : scheme.surfaceContainer,
-            foreground: emphasized ? scheme.onPrimary : scheme.onSurface,
+            fill: scheme.surfaceContainer,
+            foreground: scheme.onSurface,
           ),
           Expanded(
             child: Column(
