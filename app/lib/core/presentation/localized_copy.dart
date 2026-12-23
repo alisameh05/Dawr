@@ -75,6 +75,13 @@ final class ArbErrorCatalog implements ErrorMessageCatalog {
 ErrorPresenter errorPresenterFor(AppLocalizations messages) =>
     ErrorPresenter(messages.localeName, ArbErrorCatalog(messages));
 
+/// Copy for anything a repository call may throw. Untyped errors carry nothing
+/// a person can act on, so they read as the generic message.
+String failureCopy(AppLocalizations messages, Object failure) =>
+    failure is ApiFailure
+    ? errorPresenterFor(messages).present(failure)
+    : messages.errorGeneric;
+
 /// Resolves a [BilingualName] using the locale and placeholder from [messages].
 extension BilingualNameLocalization on BilingualName {
   String resolveLocalized(AppLocalizations messages) =>

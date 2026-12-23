@@ -4,13 +4,14 @@ import 'package:dawr/core/core.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 
-/// Brand header with the Settings action, shared by the screens before a
-/// person reaches their role's shell.
+/// Brand header with the Settings action, and Back where there is somewhere to
+/// go, shared by the screens before a person reaches their role's shell.
 class AuthAppBar extends StatelessWidget implements PreferredSizeWidget {
   AuthAppBar({
     required TextScaler textScaler,
     required this.onOpenSettings,
     this.showAlternateName = false,
+    this.busy = false,
     super.key,
   }) : preferredSize = Size.fromHeight(
          math.max(
@@ -27,6 +28,9 @@ class AuthAppBar extends StatelessWidget implements PreferredSizeWidget {
   /// Whether the name also appears in the other script, as on Welcome.
   final bool showAlternateName;
 
+  /// Disables Back and Settings while a submission is pending.
+  final bool busy;
+
   @override
   final Size preferredSize;
 
@@ -34,10 +38,18 @@ class AuthAppBar extends StatelessWidget implements PreferredSizeWidget {
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final canGoBack = ModalRoute.canPopOf(context) ?? false;
     return AppBar(
       automaticallyImplyLeading: false,
+      leading: canGoBack
+          ? IconButton(
+              onPressed: busy ? null : () => Navigator.maybePop(context),
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              icon: const BackButtonIcon(),
+            )
+          : null,
       toolbarHeight: preferredSize.height,
-      titleSpacing: PaperPassMetrics.pageMargin,
+      titleSpacing: canGoBack ? 0 : PaperPassMetrics.pageMargin,
       // Large text gives the labeled Settings action the room it needs.
       title: FittedBox(
         fit: BoxFit.scaleDown,
@@ -60,7 +72,7 @@ class AuthAppBar extends StatelessWidget implements PreferredSizeWidget {
         Padding(
           padding: const EdgeInsetsDirectional.only(end: PaperPassMetrics.sm),
           child: TextButton.icon(
-            onPressed: onOpenSettings,
+            onPressed: busy ? null : onOpenSettings,
             icon: const Icon(Icons.settings_outlined, size: 20),
             label: Text(messages.settingsTitle),
             style: TextButton.styleFrom(

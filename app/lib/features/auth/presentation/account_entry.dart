@@ -1,0 +1,242 @@
+import 'dart:async';
+
+import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/domain/auth_models.dart';
+import 'package:dawr/features/auth/domain/session_state.dart';
+import 'package:dawr/features/auth/presentation/auth_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Session state used by `go_router` guards and every signed-in feature.
+///
+/// Creating credentials signs the person in before their profile exists. While
+/// a form's own submission is in flight, the signed-out session is held so the
+/// form stays up and pending instead of flashing the launch or role step.
+final sessionStateProvider = Provider<SessionState>((ref) {
+  final session = ref.watch(accountSessionProvider);
+  return switch ((ref.watch(accountEntryProvider), session)) {
+    (AccountEntryStatus.signingIn, SessionLoading()) ||
+    (
+      AccountEntryStatus.registering,
+      SessionLoading() || SessionNeedsRole(),
+    ) => const SessionSignedOut(),
+    _ => session,
+  };
+});
+
+/// What a person has chosen on the way to an account. It lives in memory only
+/// and never holds an email or password.
+typedef RegistrationDraft = ({
+  AccountRole? role,
+  String displayName,
+
+  /// Why the last API-01 call failed, for the step that resumes it.
+  Object? failure,
+});
+
+final registrationDraftProvider =
+    NotifierProvider<RegistrationDraftNotifier, RegistrationDraft>(
+      RegistrationDraftNotifier.new,
+    );
+
+final class RegistrationDraftNotifier extends Notifier<RegistrationDraft> {
+  static const RegistrationDraft _empty = (
+    role: null,
+    displayName: '',
+    failure: null,
+  );
+
+  @override
+  RegistrationDraft build() => _empty;
+
+  void chooseRole(AccountRole role) => state = (
+    role: role,
+    displayName: state.displayName,
+    failure: state.failure,
+  );
+
+  void rename(String displayName) => state = (
+    role: state.role,
+    displayName: displayName,
+    failure: state.failure,
+  );
+
+  void reportFailure(Object? failure) => state = (
+    role: state.role,
+    displayName: state.displayName,
+    failure: failure,
+  );
+
+  void clear() => state = _empty;
+}
+
+enum AccountEntryStatus { idle, signingIn, registering, completing }
+
+final accountEntryProvider = NotifierProvider<AccountEntry, AccountEntryStatus>(
+  AccountEntry.new,
+);
+
+/// Runs one sign-in or registration at a time and stays busy until the session
+/// it leads to is known, so its form can't be submitted twice.
+///
+/// Every method does nothing while another submission runs or the app can't
+/// mutate, and nothing is sent later on the person's behalf.
+final class AccountEntry extends Notifier<AccountEntryStatus> {
+  @override
+  AccountEntryStatus build() {
+    ref.listen(accountSessionProvider, (previous, next) {
+      final reachedAnAccount = switch (next) {
+        SessionCustomer() ||
+        SessionProviderNeedsOrg() ||
+        SessionStaff() ||
+        SessionAdmin() => true,
+        _ => false,
+      };
+      final signedOut =
+          next is SessionSignedOut && previous is! SessionSignedOut;
+      if (!reachedAnAccount && !signedOut) return;
+      // This can run while another provider builds, when Riverpod forbids
+      // changing a third one.
+      scheduleMicrotask(() {
+        if (ref.mounted) ref.read(registrationDraftProvider.notifier).clear();
+      });
+    });
+    return AccountEntryStatus.idle;
+  }
+
+  /// Signs in, then waits for the account's saved role. Throws the repository's
+  /// failure for the form to explain.
+  Future<void> signIn({required String email, required String password}) =>
+      _submit(AccountEntryStatus.signingIn, (_) async {
+        await ref
+            .read(authRepositoryProvider)
+            .signInWithEmail(email: email, password: password);
+        await _sessionAfter((session) => session is! SessionLoading);
+      });
+
+  /// Creates credentials, then registers [role] with API-01 unless the account
+  /// already has a profile, which always wins.
+  ///
+  /// Throws only when no credentials were created. Later failures are reported
+  /// in the draft, because the person continues from the missing step.
+  Future<void> register({
+    required AccountRole role,
+    required String displayName,
+    required String email,
+    required String password,
+    required String language,
+  }) => _submit(AccountEntryStatus.registering, (connection) async {
+    await ref
+        .read(authRepositoryProvider)
+        .signUpWithEmail(email: email, password: password);
+    final session = await _sessionAfter(
+      (session) => session is! SessionLoading,
+      orElse: connection,
+    );
+    // Sending API-01 after a dropped connection would replay the submission.
+    if (session is! SessionNeedsRole || connection.wasLost) return;
+    await _registerProfile(role, displayName, language);
+  });
+
+  /// Registers the missing role and name of a signed-in account. Failures are
+  /// reported in the draft.
+  Future<void> complete({
+    required AccountRole role,
+    required String displayName,
+    required String language,
+  }) => _submit(AccountEntryStatus.completing, (_) async {
+    if (ref.read(accountSessionProvider) is! SessionNeedsRole) return;
+    await _registerProfile(role, displayName, language);
+  });
+
+  Future<void> _submit(
+    AccountEntryStatus status,
+    Future<void> Function(_Connection connection) send,
+  ) async {
+    if (state != AccountEntryStatus.idle ||
+        !ref.read(offlineGuardProvider).canMutate) {
+      return;
+    }
+    state = status;
+    final connection = _Connection(ref);
+    ref.read(registrationDraftProvider.notifier).reportFailure(null);
+    try {
+      await send(connection);
+    } finally {
+      connection.close();
+      if (ref.mounted) state = AccountEntryStatus.idle;
+    }
+  }
+
+  Future<void> _registerProfile(
+    AccountRole role,
+    String displayName,
+    String language,
+  ) async {
+    try {
+      await ref
+          .read(authRepositoryProvider)
+          .registerUser(
+            role: role,
+            displayName: displayName,
+            language: language,
+          );
+    } catch (failure) {
+      if (!ref.mounted) return;
+      ref.read(registrationDraftProvider.notifier).reportFailure(failure);
+      return;
+    }
+    // The profile arrives on its own stream. Going idle before it does would
+    // show the role step for a moment.
+    await _sessionAfter(
+      (session) => session is! SessionLoading && session is! SessionNeedsRole,
+    );
+  }
+
+  /// Waits until the signed-in account's session is [settled], the person is
+  /// signed out from elsewhere, or [orElse] loses its connection.
+  Future<SessionState> _sessionAfter(
+    bool Function(SessionState session) settled, {
+    _Connection? orElse,
+  }) async {
+    final result = Completer<SessionState>();
+    void check() {
+      final session = ref.read(accountSessionProvider);
+      // Reading it can recompute it and run this check again first.
+      if (result.isCompleted) return;
+      // The Auth stream reports new credentials just after the call returns, so
+      // a signed-out session only counts when nobody is signed in.
+      final done = session is SessionSignedOut
+          ? ref.read(authRepositoryProvider).currentUser == null
+          : settled(session);
+      if (done || (orElse?.wasLost ?? false)) result.complete(session);
+    }
+
+    final subscriptions = [
+      ref.listen(accountSessionProvider, (_, _) => check()),
+      ref.listen(authStateProvider, (_, _) => check()),
+      ref.listen(offlineGuardProvider, (_, _) => check()),
+    ];
+    check();
+    try {
+      return await result.future;
+    } finally {
+      for (final subscription in subscriptions) {
+        subscription.close();
+      }
+    }
+  }
+}
+
+/// Remembers whether the connection dropped at any point of one submission.
+final class _Connection {
+  _Connection(Ref ref) {
+    _subscription = ref.listen(offlineGuardProvider, (_, next) {
+      wasLost |= next.isOffline;
+    });
+  }
+
+  late final ProviderSubscription<OfflineState> _subscription;
+  bool wasLost = false;
+
+  void close() => _subscription.close();
+}

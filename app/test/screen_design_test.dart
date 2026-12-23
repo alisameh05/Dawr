@@ -47,7 +47,13 @@ void main() {
     );
     expect(
       tester.getSemantics(find.bySemanticsLabel(customer)),
-      isSemantics(isButton: true, isEnabled: true, hasTapAction: true),
+      isSemantics(
+        isInMutuallyExclusiveGroup: true,
+        hasCheckedState: true,
+        isChecked: false,
+        isEnabled: true,
+        hasTapAction: true,
+      ),
     );
     expect(
       find.text(

@@ -125,7 +125,6 @@
       }
     }
   },
-  "signInWithEmail": "Sign in with email",
   "authPlaceholderAction": "Sign-in flows arrive in the next update.",
   "roleSelectionTitle": "Choose your account type",
   "roleSelectionBody": "Pick how you’ll use Dawr. Your account type can’t change after registration.",
@@ -444,5 +443,77 @@
   "staffNoWaitingBody": "New app and walk-in visitors appear here in order",
   "staffAppTicket": "App ticket",
   "staffAbsentKeep": "Keep waiting",
-  "staffWalkInHint": "Walk-ins get the next number in the same line. They don’t receive app alerts."
+  "staffWalkInHint": "Walk-ins get the next number in the same line. They don’t receive app alerts.",
+  "getStartedAction": "Get started",
+  "signInAction": "Sign in",
+  "createAccountAction": "Create account",
+  "continueAction": "Continue",
+  "retryAction": "Retry",
+  "haveAccountPrompt": "Already have an account?",
+  "noAccountPrompt": "New to Dawr?",
+  "roleGroupLabel": "Account type",
+  "registerTitle": "Create your account",
+  "registerBody": "Your account type is permanent once your account is created.",
+  "rolePermanentNote": "Permanent account type",
+  "registerCustomerAction": "Create Customer account",
+  "registerProviderAction": "Create Service Provider account",
+  "registerPending": "Creating account…",
+  "registerOffline": "You’re offline. Connect to the internet to create your account.",
+  "registerEmailRejected": "We couldn’t create an account with this email. Try signing in instead.",
+  "signInInsteadAction": "Sign in instead",
+  "resumeTitle": "Finish setting up your account",
+  "resumeBody": "You’re signed in. We only need your account type and name. Your account type can’t change after registration.",
+  "resumeAction": "Finish registration",
+  "resumeOffline": "You’re offline. Connect to the internet to finish registration.",
+  "signInTitle": "Sign in to Dawr",
+  "signInBody": "Enter your email and password to open your saved account.",
+  "signInPending": "Signing in…",
+  "signInFailed": "Incorrect email or password. Check your details and try again.",
+  "signInOffline": "You’re offline. Connect to the internet to sign in.",
+  "nameLabel": "Name",
+  "nameHint": "Use {min} to {max} characters.",
+  "@nameHint": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "nameInvalid": "Enter a name of {min} to {max} characters.",
+  "@nameInvalid": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      },
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "emailLabel": "Email",
+  "emailInvalid": "Enter a valid email address.",
+  "passwordLabel": "Password",
+  "passwordHint": "Use at least {min} characters.",
+  "@passwordHint": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "passwordInvalid": "Enter a password of at least {min} characters.",
+  "@passwordInvalid": {
+    "placeholders": {
+      "min": {
+        "type": "String"
+      }
+    }
+  },
+  "passwordRejected": "This password can’t be used. Choose a different one.",
+  "sessionRestoring": "Restoring your account…",
+  "sessionErrorTitle": "Account check failed",
+  "sessionErrorBody": "We couldn’t check your account. Retry, or sign in to avoid creating a duplicate account."
 }

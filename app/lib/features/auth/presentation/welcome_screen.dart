@@ -6,11 +6,22 @@ import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Signed-out Welcome placeholder replaced by full Auth UI in SPEC-3.2.
+/// The signed-out front door: what Dawr does, then the ways in.
 class WelcomeScreen extends ConsumerWidget {
-  const WelcomeScreen({required this.onOpenSettings, super.key});
+  const WelcomeScreen({
+    required this.onOpenSettings,
+    required this.onGetStarted,
+    required this.onSignIn,
+    required this.languageSwitch,
+    super.key,
+  });
 
   final VoidCallback onOpenSettings;
+  final VoidCallback onGetStarted;
+  final VoidCallback onSignIn;
+
+  /// Passed in because Settings owns the language choice.
+  final Widget languageSwitch;
 
   Future<void> _signInWithGoogle(BuildContext context, WidgetRef ref) async {
     if (!ref.read(offlineGuardProvider).canMutate) return;
@@ -22,12 +33,6 @@ class WelcomeScreen extends ConsumerWidget {
           .present(failure);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(copy)));
     }
-  }
-
-  void _showPlaceholderNotice(BuildContext context) {
-    final messages = AppLocalizations.of(context)!;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(messages.authPlaceholderAction)));
   }
 
   @override
@@ -63,6 +68,7 @@ class WelcomeScreen extends ConsumerWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      languageSwitch,
                       const SizedBox(height: PaperPassMetrics.lg),
                       Semantics(
                         header: true,
@@ -87,16 +93,20 @@ class WelcomeScreen extends ConsumerWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        GoogleSignInButton(
-                          onPressed: canMutate
-                              ? () => _signInWithGoogle(context, ref)
-                              : null,
+                        // Opening a form sends nothing, so both work offline.
+                        DawrPrimaryButton(
+                          label: messages.getStartedAction,
+                          onPressed: onGetStarted,
                         ),
                         const SizedBox(height: PaperPassMetrics.sm),
                         DawrSecondaryButton(
-                          label: messages.signInWithEmail,
+                          label: messages.signInAction,
+                          onPressed: onSignIn,
+                        ),
+                        const SizedBox(height: PaperPassMetrics.sm),
+                        GoogleSignInButton(
                           onPressed: canMutate
-                              ? () => _showPlaceholderNotice(context)
+                              ? () => _signInWithGoogle(context, ref)
                               : null,
                         ),
                         const SizedBox(height: PaperPassMetrics.sm),

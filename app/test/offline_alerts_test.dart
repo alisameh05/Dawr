@@ -34,7 +34,8 @@ void main() {
         const PaperPassFormat('en').identifier('Google'),
       ),
     );
-    final email = find.text(messages.signInWithEmail);
+    await tester.ensureVisible(google);
+    await tester.pumpAndSettle();
     expect(
       tester
           .getSemantics(google)
@@ -43,7 +44,6 @@ void main() {
       isFalse,
     );
     await tester.tap(google);
-    await tester.tap(email);
     expect(auth.currentUser, isNull);
 
     connectivity.online = true;
@@ -52,13 +52,10 @@ void main() {
     await tester.tap(google);
     await tester.pumpAndSettle();
     final uid = auth.currentUser!.uid;
+    await tester.tap(find.text(messages.roleCustomerLabel));
     connectivity.online = false;
     await tester.pumpAndSettle();
-    for (final label in [
-      messages.roleCustomerLabel,
-      messages.roleProviderLabel,
-      messages.signOutAction,
-    ]) {
+    for (final label in [messages.resumeAction, messages.signOutAction]) {
       final control = find.text(label);
       await tester.ensureVisible(control);
       await tester.pump();
@@ -68,7 +65,6 @@ void main() {
       );
       await tester.tap(control);
     }
-    expect(find.text(messages.authPlaceholderAction), findsNothing);
     connectivity.online = true;
     await tester.pumpAndSettle();
     expect(auth.currentUser!.uid, uid);
@@ -936,25 +932,6 @@ final class _Replay<T> {
     yield _value;
     yield* changes;
   }
-
-  Future<void> close() => _changes.close();
-}
-
-final class TestConnectivity implements ConnectivitySource {
-  final _changes = StreamController<bool>.broadcast();
-  bool _online = true;
-
-  set online(bool value) {
-    _online = value;
-    _changes.add(value);
-  }
-
-  @override
-  Stream<bool> watchOnline() => Stream.multi((controller) {
-    final subscription = _changes.stream.listen(controller.add);
-    controller.onCancel = subscription.cancel;
-    controller.add(_online);
-  });
 
   Future<void> close() => _changes.close();
 }

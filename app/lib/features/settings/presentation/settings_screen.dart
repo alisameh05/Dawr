@@ -29,7 +29,7 @@ class SettingsScreen extends ConsumerWidget {
                 const Locale('en'): messages.languageEnglish,
               },
               onChanged: (value) =>
-                  _save(context, preferences.setLanguage(value)),
+                  saveDisplayChoice(context, preferences.setLanguage(value)),
             ),
             const SizedBox(height: PaperPassMetrics.lg),
             _SettingsRadioGroup(
@@ -42,25 +42,12 @@ class SettingsScreen extends ConsumerWidget {
                 ThemeMode.dark: messages.appearanceDark,
               },
               onChanged: (value) =>
-                  _save(context, preferences.setAppearance(value)),
+                  saveDisplayChoice(context, preferences.setAppearance(value)),
             ),
           ],
         ),
       ),
     );
-  }
-
-  Future<void> _save(BuildContext context, Future<void> write) async {
-    try {
-      await write;
-    } catch (_) {
-      if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(AppLocalizations.of(context)!.settingsSaveFailed),
-        ),
-      );
-    }
   }
 }
 
@@ -99,7 +86,7 @@ class _SettingsRadioGroup<T extends Object> extends StatelessWidget {
             for (final option in options.entries)
               Padding(
                 padding: const EdgeInsets.only(bottom: PaperPassMetrics.sm),
-                child: _SettingsRadioOption(
+                child: DawrRadioTile(
                   value: option.key,
                   label: option.value,
                   enabled: enabled,
@@ -109,59 +96,6 @@ class _SettingsRadioGroup<T extends Object> extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-class _SettingsRadioOption<T extends Object> extends StatefulWidget {
-  const _SettingsRadioOption({
-    required this.value,
-    required this.label,
-    required this.enabled,
-    required this.chosen,
-  });
-
-  final T value;
-  final String label;
-  final bool enabled;
-  final bool chosen;
-
-  @override
-  State<_SettingsRadioOption<T>> createState() =>
-      _SettingsRadioOptionState<T>();
-}
-
-class _SettingsRadioOptionState<T extends Object>
-    extends State<_SettingsRadioOption<T>> {
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final tile = RadioListTile<T>(
-      value: widget.value,
-      title: Text(widget.label, style: theme.textTheme.labelLarge),
-      enabled: widget.enabled,
-      minTileHeight: PaperPassMetrics.minimumTarget,
-      controlAffinity: ListTileControlAffinity.trailing,
-      contentPadding: const EdgeInsetsDirectional.only(
-        start: PaperPassMetrics.md,
-        end: PaperPassMetrics.xs,
-      ),
-      onFocusChange: (focused) => setState(() => _focused = focused),
-      shape: RoundedRectangleBorder(
-        side: widget.chosen
-            ? BorderSide(color: theme.colorScheme.primary, width: 2)
-            : BorderSide(color: theme.colorScheme.outline),
-        borderRadius: const BorderRadius.all(
-          Radius.circular(PaperPassMetrics.largeRadius),
-        ),
-      ),
-    );
-    return PaperPassTheme.focusRing(
-      theme.colorScheme.surface,
-      tile,
-      focused: _focused,
     );
   }
 }

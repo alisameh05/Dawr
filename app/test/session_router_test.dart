@@ -52,6 +52,38 @@ void main() {
       );
     });
 
+    test('a failed profile read is its own state, not loading or no role', () {
+      SessionState derive({
+        AuthUser? user,
+        bool authLoading = false,
+        bool profileLoading = false,
+        UserAccount? profile,
+      }) => deriveSessionState(
+        authLoading: authLoading,
+        user: user,
+        profileLoading: profileLoading,
+        profileFailed: true,
+        profile: profile,
+      );
+      final user = makeUser('u1');
+
+      final failed = derive(user: user);
+      expect(failed, isA<SessionCheckFailed>());
+      expect((failed as SessionCheckFailed).user, user);
+      // A denied read must not keep granting the role it showed before.
+      expect(
+        derive(
+          user: user,
+          profile: makeProfile(uid: 'u1', role: AccountRole.customer),
+        ),
+        isA<SessionCheckFailed>(),
+      );
+      // Retry shows the check again instead of the previous failure.
+      expect(derive(user: user, profileLoading: true), isA<SessionLoading>());
+      expect(derive(), isA<SessionSignedOut>());
+      expect(derive(authLoading: true), isA<SessionLoading>());
+    });
+
     test('derives all six settled session states accurately', () {
       final user = makeUser('u1');
 
@@ -166,7 +198,19 @@ void main() {
         'signed out',
         const SessionSignedOut(),
         AppRoutes.welcome,
-        [AppRoutes.welcome, AppRoutes.settings],
+        [
+          AppRoutes.welcome,
+          AppRoutes.roleSelection,
+          AppRoutes.register,
+          AppRoutes.signIn,
+          AppRoutes.settings,
+        ],
+      ),
+      (
+        'account check failed',
+        SessionCheckFailed(user),
+        AppRoutes.sessionError,
+        [AppRoutes.sessionError, AppRoutes.settings],
       ),
       (
         'needs role',
@@ -239,6 +283,9 @@ void main() {
       AppRoutes.launch,
       AppRoutes.welcome,
       AppRoutes.roleSelection,
+      AppRoutes.register,
+      AppRoutes.signIn,
+      AppRoutes.sessionError,
       AppRoutes.providerOnboarding,
       AppRoutes.customerHome,
       AppRoutes.customerDetail,

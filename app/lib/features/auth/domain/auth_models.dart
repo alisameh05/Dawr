@@ -159,6 +159,8 @@ final class ProfileFieldSet<T> extends ProfileFieldUpdate<T> {
 /// Contract constants shared between fakes and future Firebase adapters.
 abstract final class AuthContractLimits {
   static const int minPasswordLength = 8;
+  static const int minDisplayNameLength = 2;
+  static const int maxDisplayNameLength = 50;
   static const int maxReauthAgeSeconds = 300;
   static const String deleteConfirmPhrase = 'DELETE';
 }

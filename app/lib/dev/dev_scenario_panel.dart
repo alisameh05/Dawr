@@ -343,7 +343,7 @@ enum _Persona {
   admin;
 
   static _Persona? of(SessionState session) => switch (session) {
-    SessionLoading() => null,
+    SessionLoading() || SessionCheckFailed() => null,
     SessionSignedOut() => signedOut,
     SessionNeedsRole() => newAccount,
     SessionCustomer() => customer,

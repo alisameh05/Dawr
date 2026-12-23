@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/data/fake_auth_repository.dart';
 import 'package:dawr/features/auth/domain/auth_models.dart';
@@ -20,28 +22,51 @@ final authStateProvider = StreamProvider<AuthUser?>((ref) {
   return ref.watch(authRepositoryProvider).watchAuthState();
 });
 
-/// Live API-22 stream of the signed-in user's own [UserAccount] profile.
-final userProfileProvider = StreamProvider<UserAccount?>(
-  (ref) {
-    final authAsync = ref.watch(authStateProvider);
-    final user = authAsync.value;
-    if (user == null) return Stream.value(null);
-    final repository = ref.watch(authRepositoryProvider);
-    return ref
-        .read(offlineGuardProvider.notifier)
-        .watch(() => repository.watchUserProfile(user.uid))
-        .map((snapshot) => snapshot.data);
-  },
-  retry: (count, error) {
-    if (error is ApiFailure && error.errorCode == 'service_unavailable') {
-      return ProviderContainer.defaultRetry(count, error);
-    }
-    return null;
-  },
-);
+/// Live API-22 stream of the signed-in user's own [UserAccount] profile, or
+/// `null` once the server confirms that there is none.
+///
+/// Failed reads stay visible until the person retries or the connection
+/// returns, when [OfflineGuard] attaches the same stream again.
+final userProfileProvider = StreamProvider<UserAccount?>((ref) {
+  final user = ref.watch(authStateProvider).value;
+  if (user == null) return Stream.value(null);
+  final repository = ref.watch(authRepositoryProvider);
+  final profiles = StreamController<UserAccount?>();
 
-/// Derived role/membership session state used by `go_router` guards.
-final sessionStateProvider = Provider<SessionState>((ref) {
+  // A device cache without a profile proves nothing: treating it as "no
+  // profile" could register an account twice. Wait for the server, and report
+  // a failed read once the app is offline and the server can't answer.
+  var awaitingServer = false;
+  void failIfOffline() {
+    if (!awaitingServer || !ref.read(offlineGuardProvider).isOffline) return;
+    awaitingServer = false;
+    profiles.addError(const ApiFailure(errorCode: 'service_unavailable'));
+  }
+
+  ref.listen(offlineGuardProvider, (_, _) => failIfOffline());
+  final subscription = ref
+      .read(offlineGuardProvider.notifier)
+      .watch(() => repository.watchUserProfile(user.uid))
+      .listen((snapshot) {
+        awaitingServer = snapshot.data == null && snapshot.isFromCache;
+        if (awaitingServer) {
+          failIfOffline();
+        } else {
+          profiles.add(snapshot.data);
+        }
+      }, onError: profiles.addError);
+  ref.onDispose(() {
+    unawaited(subscription.cancel());
+    unawaited(profiles.close());
+  });
+  return profiles.stream;
+}, retry: (_, _) => null);
+
+/// The account's session exactly as the Auth and own-profile streams report it.
+///
+/// Screens and guards read `sessionStateProvider` instead, which keeps a form
+/// in place while its own submission changes this one.
+final accountSessionProvider = Provider<SessionState>((ref) {
   final authAsync = ref.watch(authStateProvider);
   final user = authAsync.value;
   final profileAsync = ref.watch(userProfileProvider);
@@ -55,9 +80,9 @@ final sessionStateProvider = Provider<SessionState>((ref) {
   return deriveSessionState(
     authLoading: !authAsync.hasValue && authAsync.isLoading,
     user: user,
-    profileLoading:
-        user != null &&
-        (profileAsync.isLoading || hasStaleProfile || profileAsync.hasError),
+    // Retry keeps the previous error while it loads, so loading comes first.
+    profileLoading: user != null && (profileAsync.isLoading || hasStaleProfile),
+    profileFailed: profileAsync.hasError,
     profile: profileAsync.value,
   );
 });
