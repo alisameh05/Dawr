@@ -44,7 +44,9 @@ void main() {
                     : repo.watchCustomerActiveTickets(),
               ),
             ],
-            child: const Scaffold(body: SafeArea(child: CustomerTickets())),
+            child: Scaffold(
+              body: SafeArea(child: CustomerTickets(onOpenTicket: (_) {})),
+            ),
           ),
         );
         final field = find.byType(TextField);
@@ -130,6 +132,8 @@ void main() {
       await tester.tap(join);
       await tester.pumpAndSettle();
       expect(find.text('A-002'), findsOneWidget);
+      await tester.tap(find.text('A-002'));
+      await tester.pumpAndSettle();
       expect(
         find.text(m.ticketPosition(language == 'ar' ? '٢' : '2')),
         findsOneWidget,
@@ -158,6 +162,9 @@ void main() {
       expect(find.text(m.ticketCallInstruction), findsNothing);
 
       // A later visit must retire the missed notice for this Queue.
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.text(m.ticketStatusMissed), findsOneWidget);
       await tester.enterText(field, FakeBackend.primaryCode);
       await tester.ensureVisible(join);
       await tester.tap(join);

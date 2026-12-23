@@ -2,9 +2,12 @@ import 'dart:async';
 import 'dart:ui' show Tristate;
 
 import 'package:dawr/core/core.dart';
+import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -165,11 +168,14 @@ void main() {
               .getSemanticsData();
           expect(historySemantics.flagsCollection.isSelected, Tristate.isFalse);
 
-          // Open detail placeholder: tab bar hidden and back arrow mirrors in AR.
-          await tester.tap(
-            find.text(language == 'ar' ? 'فتح التفاصيل' : 'Open details'),
-          );
+          // Open a Live Ticket: tab bar hidden and back arrow mirrors in AR.
+          ProviderScope.containerOf(tester.element(navBar))
+              .read(fakeBackendProvider)
+              .joinQueue(user.uid, 'Nour', FakeBackend.primaryCode);
           await tester.pumpAndSettle();
+          await tester.tap(find.text('A-001'));
+          await tester.pumpAndSettle();
+          expect(find.byKey(const Key('live_ticket_screen')), findsOneWidget);
           expect(find.byKey(const Key('dawr_bottom_nav')), findsNothing);
           final backButton = find.byType(BackButton);
           expect(backButton, findsOneWidget);

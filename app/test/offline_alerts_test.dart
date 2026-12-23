@@ -7,7 +7,6 @@ import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
-import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/customer_ticket/data/fake_customer_ticket_repository.dart';
 import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -16,6 +15,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
+import 'support/snapshot_repository.dart';
 
 void main() {
   testWidgets('Offline account and role actions do not run on reconnect', (
@@ -77,7 +77,7 @@ void main() {
     tester,
   ) async {
     final clock = FixedClock(DateTime.utc(2026));
-    final auth = _customer(clock);
+    final auth = customerAuth(clock);
     final connectivity = TestConnectivity();
     final backend = FakeBackend(clock: clock);
     final fake = FakeCustomerTicketRepository(
@@ -87,10 +87,10 @@ void main() {
     );
     final ticket = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
     final cancellation = Completer<void>();
-    final repository = _SnapshotRepository(
+    final repository = SnapshotRepository(
       fake,
       tickets: LiveSnapshot.server([ticket]),
-      projection: LiveSnapshot.server(_projection(ticket)),
+      projection: LiveSnapshot.server(projectionFor(ticket)),
       cancelGate: cancellation.future,
     );
     addTearDown(auth.dispose);
@@ -110,6 +110,7 @@ void main() {
     final messages = AppLocalizations.of(
       tester.element(find.byType(TextField)),
     )!;
+    await scrollAndTap(tester, find.text(ticket.ticketNumber));
     final leave = find.text(messages.ticketLeave);
     await tester.ensureVisible(leave);
     await tester.tap(leave);
@@ -146,7 +147,7 @@ void main() {
     'An already expired call gives no instruction to go to the desk',
     (tester) async {
       final clock = FixedClock(DateTime.utc(2026));
-      final auth = _customer(clock);
+      final auth = customerAuth(clock);
       final backend = FakeBackend(clock: clock);
       final fake = FakeCustomerTicketRepository(
         backend: backend,
@@ -156,10 +157,10 @@ void main() {
       final joined = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
       final called = backend.callNext(joined.queueId);
       clock.time = clock.time.add(const Duration(minutes: 4));
-      final repository = _SnapshotRepository(
+      final repository = SnapshotRepository(
         fake,
         tickets: LiveSnapshot.server([called]),
-        projection: LiveSnapshot.server(_projection(called)),
+        projection: LiveSnapshot.server(projectionFor(called)),
       );
       addTearDown(auth.dispose);
       addTearDown(backend.close);
@@ -186,7 +187,7 @@ void main() {
     tester,
   ) async {
     final clock = FixedClock(DateTime.utc(2026));
-    final auth = _customer(clock);
+    final auth = customerAuth(clock);
     final backend = FakeBackend(clock: clock);
     final fake = FakeCustomerTicketRepository(
       backend: backend,
@@ -194,10 +195,10 @@ void main() {
       displayLabel: () => 'Nour',
     );
     final ticket = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
-    final repository = _SnapshotRepository(
+    final repository = SnapshotRepository(
       fake,
       tickets: LiveSnapshot.server([ticket]),
-      projection: LiveSnapshot.server(_projection(ticket)),
+      projection: LiveSnapshot.server(projectionFor(ticket)),
     );
     addTearDown(auth.dispose);
     addTearDown(backend.close);
@@ -233,7 +234,7 @@ void main() {
     'A fresh projection rechecks the alert threshold after a read fails',
     (tester) async {
       final clock = FixedClock(DateTime.utc(2026));
-      final auth = _customer(clock);
+      final auth = customerAuth(clock);
       final connectivity = TestConnectivity();
       final backend = FakeBackend(clock: clock);
       final fake = FakeCustomerTicketRepository(
@@ -242,10 +243,10 @@ void main() {
         displayLabel: () => 'Nour',
       );
       final ticket = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
-      final repository = _SnapshotRepository(
+      final repository = SnapshotRepository(
         fake,
         tickets: LiveSnapshot.server([ticket]),
-        projection: LiveSnapshot.server(_projection(ticket)),
+        projection: LiveSnapshot.server(projectionFor(ticket)),
       );
       repository.threshold = 3;
       repository.failNextThreshold = true;
@@ -277,7 +278,7 @@ void main() {
     'An immediate recall preserves the missed alert while history is delayed',
     (tester) async {
       final clock = FixedClock(DateTime.utc(2026));
-      final auth = _customer(clock);
+      final auth = customerAuth(clock);
       final backend = FakeBackend(clock: clock);
       final fake = FakeCustomerTicketRepository(
         backend: backend,
@@ -287,10 +288,10 @@ void main() {
       final joined = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
       final called = backend.callNext(joined.queueId);
       final historyGate = Completer<void>();
-      final repository = _SnapshotRepository(
+      final repository = SnapshotRepository(
         fake,
         tickets: LiveSnapshot.server([called]),
-        projection: LiveSnapshot.server(_projection(called)),
+        projection: LiveSnapshot.server(projectionFor(called)),
         delegateTickets: true,
         historyGate: historyGate.future,
       );
@@ -325,7 +326,7 @@ void main() {
     tester,
   ) async {
     final clock = FixedClock(DateTime.utc(2026));
-    final auth = _customer(clock);
+    final auth = customerAuth(clock);
     final backend = FakeBackend(clock: clock);
     final fake = FakeCustomerTicketRepository(
       backend: backend,
@@ -333,8 +334,8 @@ void main() {
       displayLabel: () => 'Nour',
     );
     final ticket = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
-    final projection = LiveSnapshot.server(_projection(ticket));
-    final repository = _SnapshotRepository(
+    final projection = LiveSnapshot.server(projectionFor(ticket));
+    final repository = SnapshotRepository(
       fake,
       tickets: LiveSnapshot.server([ticket]),
       projection: projection,
@@ -385,7 +386,7 @@ void main() {
         final semantics = tester.ensureSemantics();
         final clock = FixedClock(DateTime(2026, 12, 21, 12));
         final connectivity = TestConnectivity();
-        final auth = _customer(clock);
+        final auth = customerAuth(clock);
         final backend = FakeBackend(clock: clock);
         final fake = FakeCustomerTicketRepository(
           backend: backend,
@@ -393,8 +394,8 @@ void main() {
           displayLabel: () => 'Nour',
         );
         final ticket = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
-        final projection = _projection(ticket);
-        final repository = _SnapshotRepository(
+        final projection = projectionFor(ticket);
+        final repository = SnapshotRepository(
           fake,
           tickets: LiveSnapshot(
             [ticket],
@@ -458,6 +459,7 @@ void main() {
           Tristate.isTrue,
         );
 
+        await scrollAndTap(tester, find.text(ticket.ticketNumber));
         connectivity.online = false;
         await tester.pumpAndSettle();
         expect(
@@ -481,6 +483,8 @@ void main() {
         );
         await tester.tap(leave);
         expect(find.text(messages.ticketStay), findsNothing);
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
         final field = find.byType(TextField);
         await tester.ensureVisible(field);
         await tester.enterText(field, FakeBackend.longNameCode);
@@ -524,7 +528,7 @@ void main() {
     'Repeated and reordered snapshots keep one readable Arabic alert',
     (tester) async {
       final clock = FixedClock(DateTime.utc(2026));
-      final auth = _customer(clock);
+      final auth = customerAuth(clock);
       final backend = FakeBackend(clock: clock);
       final fake = FakeCustomerTicketRepository(
         backend: backend,
@@ -533,8 +537,8 @@ void main() {
       );
       final waiting = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
       final called = backend.callNext(waiting.queueId);
-      final projection = _projection(called);
-      final repository = _SnapshotRepository(
+      final projection = projectionFor(called);
+      final repository = SnapshotRepository(
         fake,
         tickets: LiveSnapshot.server([called]),
         projection: LiveSnapshot.server(projection),
@@ -583,7 +587,7 @@ void main() {
     tester,
   ) async {
     final clock = FixedClock(DateTime.utc(2026));
-    final auth = _customer(clock);
+    final auth = customerAuth(clock);
     final chime = _CaptureChime();
     addTearDown(auth.dispose);
     await pumpDawrApp(tester, authRepository: auth, clock: clock, chime: chime);
@@ -650,7 +654,7 @@ void main() {
     'Leaving the last Ticket in a draining Queue is a voluntary leave',
     (tester) async {
       final clock = FixedClock(DateTime.utc(2026));
-      final auth = _customer(clock);
+      final auth = customerAuth(clock);
       final chime = _CaptureChime();
       addTearDown(auth.dispose);
       await pumpDawrApp(
@@ -664,6 +668,7 @@ void main() {
       ).read(fakeBackendProvider);
       final ticket = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
       await tester.pumpAndSettle();
+      await scrollAndTap(tester, find.text(ticket.ticketNumber));
       backend.setQueueStatus(ticket.queueId, QueueStatus.draining);
       final leave = find.text('Leave queue');
       await tester.ensureVisible(leave);
@@ -671,6 +676,10 @@ void main() {
       await tester.pumpAndSettle();
       final confirm = leave.last;
       await tester.tap(confirm);
+      await tester.pumpAndSettle();
+      expect(find.byType(PaperPass), findsNothing);
+      expect(find.text('Canceled'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.text(ticket.ticketNumber), findsNothing);
       expect(chime.ids.any((id) => id.startsWith('closed:')), isFalse);
@@ -682,7 +691,7 @@ void main() {
     'Immediate Recall through QueueOpsRepository fires distinct alerts on a fixed clock',
     (tester) async {
       final clock = FixedClock(DateTime.utc(2026));
-      final auth = _customer(clock);
+      final auth = customerAuth(clock);
       final chime = _CaptureChime();
       addTearDown(auth.dispose);
       await pumpDawrApp(
@@ -764,50 +773,6 @@ void main() {
   });
 }
 
-FakeAuthRepository _customer(Clock clock) => FakeAuthRepository(
-  clock: clock,
-  initialUser: AuthUser(uid: 'c1', lastAuthAt: clock.now()),
-  initialProfile: UserAccount(
-    uid: 'c1',
-    role: AccountRole.customer,
-    displayName: 'Nour',
-    language: 'en',
-    orgId: null,
-    memberRole: null,
-    assignedQueueIds: const [],
-    hasFcmToken: false,
-    createdAt: clock.now(),
-    updatedAt: clock.now(),
-  ),
-);
-
-PublicQueueProjection _projection(Ticket ticket) => PublicQueueProjection(
-  queueId: ticket.queueId,
-  orgId: ticket.orgId,
-  orgNameAr: ticket.orgNameAr,
-  orgNameEn: ticket.orgNameEn,
-  queueNameAr: ticket.queueNameAr,
-  queueNameEn: ticket.queueNameEn,
-  status: QueueStatus.open,
-  sessionId: ticket.sessionId,
-  effectiveAvgServiceMinutes: 5,
-  capacityCap: 100,
-  countedSessionTickets: 4,
-  waitingTicketIds: [
-    'ahead_1',
-    'ahead_2',
-    'ahead_3',
-    if (ticket.status == TicketStatus.waiting) ticket.ticketId,
-  ],
-  nowServingNumber: ticket.status == TicketStatus.called
-      ? ticket.ticketNumber
-      : null,
-  activeTicketStatus: ticket.status == TicketStatus.called
-      ? ActiveTicketStatus.called
-      : null,
-  updatedAt: ticket.calledAt ?? ticket.joinedAt,
-);
-
 final class _CaptureChime implements ChimePlayer {
   _CaptureChime({this.silent = false});
 
@@ -819,138 +784,4 @@ final class _CaptureChime implements ChimePlayer {
     ids.add(eventId);
     if (silent) throw StateError('Audio output unavailable');
   }
-}
-
-final class _SnapshotRepository implements CustomerTicketRepository {
-  _SnapshotRepository(
-    this._delegate, {
-    required LiveSnapshot<List<Ticket>> tickets,
-    required LiveSnapshot<PublicQueueProjection> projection,
-    this.delegateTickets = false,
-    this.historyGate,
-    this.cancelGate,
-  }) : tickets = _Replay(tickets),
-       projection = _Replay(projection);
-
-  final CustomerTicketRepository _delegate;
-  final bool delegateTickets;
-  final Future<void>? historyGate;
-  final Future<void>? cancelGate;
-  final _Replay<LiveSnapshot<List<Ticket>>> tickets;
-  final _Replay<LiveSnapshot<PublicQueueProjection>> projection;
-  int joins = 0;
-  int cancels = 0;
-  int? threshold;
-  bool failNextThreshold = false;
-
-  @override
-  Stream<LiveSnapshot<List<Ticket>>> watchCustomerActiveTickets() =>
-      delegateTickets
-      ? _delegate.watchCustomerActiveTickets()
-      : tickets.watch();
-
-  @override
-  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
-    String queueId,
-  ) => projection.watch();
-
-  @override
-  Future<Ticket> joinQueue(String codeOrUrl) {
-    joins++;
-    return _delegate.joinQueue(codeOrUrl);
-  }
-
-  @override
-  Future<CancelTicketResult> cancelTicket(String ticketId) async {
-    cancels++;
-    await cancelGate;
-    return _delegate.cancelTicket(ticketId);
-  }
-
-  @override
-  Future<TicketHistoryPage> listCustomerTicketHistory({
-    int pageSize = 20,
-    TicketHistoryCursor? startAfterCursor,
-  }) async {
-    await historyGate;
-    return _delegate.listCustomerTicketHistory(
-      pageSize: pageSize,
-      startAfterCursor: startAfterCursor,
-    );
-  }
-
-  @override
-  Future<QueuePreview> lookupQueue(String codeOrUrl) =>
-      _delegate.lookupQueue(codeOrUrl);
-
-  @override
-  Future<int> readAlertThreshold(String queueId) async {
-    if (failNextThreshold) {
-      failNextThreshold = false;
-      throw const ApiFailure(errorCode: 'service_unavailable');
-    }
-    return threshold ?? await _delegate.readAlertThreshold(queueId);
-  }
-
-  Future<void> close() async {
-    await Future.wait([tickets.close(), projection.close()]);
-  }
-}
-
-final class _Replay<T> {
-  _Replay(this._value);
-
-  T _value;
-  var _changes = StreamController<T>.broadcast();
-  int subscriptions = 0;
-  bool failNextSubscription = false;
-  bool closeNextSubscription = false;
-
-  void disconnect() {
-    unawaited(_changes.close());
-    _changes = StreamController<T>.broadcast();
-  }
-
-  void fail(ApiFailure failure) => _changes.addError(failure);
-
-  void set(T value) {
-    _value = value;
-    _changes.add(value);
-  }
-
-  Stream<T> watch() async* {
-    subscriptions++;
-    if (failNextSubscription) {
-      failNextSubscription = false;
-      throw const ApiFailure(errorCode: 'service_unavailable');
-    }
-    if (closeNextSubscription) {
-      closeNextSubscription = false;
-      return;
-    }
-    final changes = _changes.stream;
-    yield _value;
-    yield* changes;
-  }
-
-  Future<void> close() => _changes.close();
-}
-
-final class TestConnectivity implements ConnectivitySource {
-  final _changes = StreamController<bool>.broadcast();
-  bool _online = true;
-
-  set online(bool value) {
-    _online = value;
-    _changes.add(value);
-  }
-
-  @override
-  Stream<bool> watchOnline() => Stream.multi((controller) {
-    final subscription = _changes.stream.listen(controller.add);
-    controller.onCancel = subscription.cancel;
-    controller.add(_online);
-  });
-
-  Future<void> close() => _changes.close();
 }

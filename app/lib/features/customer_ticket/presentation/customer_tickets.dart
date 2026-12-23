@@ -1,32 +1,41 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
+import 'package:dawr/features/customer_ticket/presentation/live_ticket_state.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_card.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_messages.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_outcome.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Home's cards for the active Tickets and the code entry to take another.
 class CustomerTickets extends ConsumerWidget {
-  const CustomerTickets({super.key});
+  const CustomerTickets({required this.onOpenTicket, super.key});
+
+  final ValueChanged<String> onOpenTicket;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final repo = ref.watch(customerTicketRepositoryProvider);
     if (repo == null) return const SizedBox.shrink();
-    return _TicketList(key: ObjectKey(repo), repo: repo);
+    return _TicketList(
+      key: ObjectKey(repo),
+      repo: repo,
+      onOpenTicket: onOpenTicket,
+    );
   }
 }
 
-String _message(BuildContext context, Object error) {
-  final m = AppLocalizations.of(context)!;
-  return error is ApiFailure
-      ? errorPresenterFor(m).present(error)
-      : m.errorGeneric;
-}
-
 class _TicketList extends ConsumerStatefulWidget {
-  const _TicketList({required this.repo, super.key});
+  const _TicketList({
+    required this.repo,
+    required this.onOpenTicket,
+    super.key,
+  });
   final CustomerTicketRepository repo;
+  final ValueChanged<String> onOpenTicket;
   @override
   ConsumerState<_TicketList> createState() => _TicketListState();
 }
@@ -34,6 +43,12 @@ class _TicketList extends ConsumerStatefulWidget {
 class _TicketListState extends ConsumerState<_TicketList> {
   final _departed = <String, Ticket>{};
   final _joinKey = GlobalKey();
+
+  /// Set once the server has answered, so its empty list stays believable.
+  bool _confirmed = false;
+
+  FutureProvider<Ticket?> _ending(Ticket old) =>
+      finalTicketProvider((repository: widget.repo, ticketId: old.ticketId));
 
   @override
   Widget build(BuildContext context) {
@@ -48,21 +63,70 @@ class _TicketListState extends ConsumerState<_TicketList> {
                 old.status == TicketStatus.serving) &&
             !after.value.data.any((t) => t.queueId == old.queueId)) {
           _departed[old.queueId] = old;
+          // A covered Home may still hold this Ticket's previous ending.
+          ref.invalidate(_ending(old));
+        }
+      }
+    });
+    // Listened to here because a covered Home's watches are paused.
+    ref.listen(offlineGuardProvider.select((status) => status.isOffline), (
+      before,
+      offline,
+    ) {
+      if (before != true || offline) return;
+      for (final old in _departed.values) {
+        final provider = _ending(old);
+        // Only a recall reverses an ending, and only a Missed one.
+        final status = ref.read(provider).value?.status;
+        if (status == null || status == TicketStatus.missed) {
+          ref.invalidate(provider);
         }
       }
     });
     final tickets = ref.watch(active);
+    final offline = ref.watch(
+      offlineGuardProvider.select((status) => status.isOffline),
+    );
+    final snapshot = tickets.value;
+    final projections = [
+      if (!tickets.hasError)
+        for (final ticket in snapshot?.data ?? const <Ticket>[])
+          ref.watch(
+            projectionProvider((
+              repository: widget.repo,
+              queueId: ticket.queueId,
+            )),
+          ),
+    ];
+    final endings = [
+      for (final old in _departed.values) ref.watch(_ending(old)),
+    ];
+    if (isSessionExpired([tickets, ...projections, ...endings])) {
+      return const SessionExpiredState();
+    }
+    if (snapshot != null && !snapshot.isFromCache) _confirmed = true;
+    final nothingSaved =
+        offline &&
+        (snapshot == null ||
+            (!tickets.hasError &&
+                !_confirmed &&
+                snapshot.isFromCache &&
+                snapshot.data.isEmpty));
+    final loaded = !nothingSaved && !tickets.hasError && snapshot != null;
+    final empty = loaded && snapshot.data.isEmpty;
     final join = _JoinForm(key: _joinKey, repo: widget.repo);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
       children: [
-        if (tickets.hasError)
+        if (nothingSaved)
+          const NoSavedTicketsState()
+        else if (tickets.hasError)
           TicketRetry(
-            message: _message(context, tickets.error!),
+            message: ticketErrorMessage(context, tickets.error!),
             retry: () => ref.invalidate(active),
           )
-        else if (!tickets.hasValue)
+        else if (snapshot == null)
           const TicketSkeleton()
         else ...[
           for (final old in _departed.values)
@@ -71,17 +135,24 @@ class _TicketListState extends ConsumerState<_TicketList> {
               ticket: old,
               repo: widget.repo,
             ),
-          if (tickets.requireValue.data.isEmpty)
+          if (empty)
             EmptyTickets(action: join)
           else
-            for (final ticket in tickets.requireValue.data)
-              _LivePass(
+            for (final ticket in snapshot.data)
+              _HomeCard(
                 key: ValueKey(ticket.ticketId),
                 repo: widget.repo,
                 ticket: ticket,
+                lastKnown: offline,
+                onTap: () => widget.onOpenTicket(ticket.ticketId),
               ),
+          if (offline &&
+              snapshot.data.any(
+                (ticket) => ticket.status == TicketStatus.waiting,
+              ))
+            const MayHaveBeenCalledNote(),
         ],
-        if (tickets.value?.data.isEmpty != true || tickets.hasError) join,
+        if (!empty) join,
       ],
     );
   }
@@ -102,23 +173,17 @@ class _FinalStatus extends ConsumerWidget {
     final result = ref.watch(provider);
     if (result.hasError) {
       return TicketRetry(
-        message: _message(context, result.error!),
+        message: ticketErrorMessage(context, result.error!),
         retry: () => ref.invalidate(provider),
       );
     }
-    if (result.isLoading) return const TicketSkeleton();
+    // A re-read keeps the previous answer on screen until the new one is in.
+    if (result.isLoading && !result.hasValue) return const TicketSkeleton();
     final finalTicket = result.value;
     if (finalTicket == null) {
       return const SizedBox.shrink();
     }
-    final completedAt = finalTicket.completedAt;
-    if (finalTicket.status == TicketStatus.completed &&
-        !finalTicket.reviewed &&
-        completedAt != null &&
-        !ref
-            .read(clockProvider)
-            .now()
-            .isAfter(completedAt.add(ReviewContractLimits.eligibilityWindow))) {
+    if (isAwaitingReview(finalTicket, ref.read(clockProvider).now())) {
       return ReviewSubmissionCard(
         key: ValueKey('review_${finalTicket.ticketId}'),
         ticket: finalTicket,
@@ -127,59 +192,22 @@ class _FinalStatus extends ConsumerWidget {
     if (finalTicket.status != TicketStatus.missed) {
       return const SizedBox.shrink();
     }
-    return _MissedTicket(finalTicket);
+    return TicketOutcomePass(finalTicket);
   }
 }
 
-class _MissedTicket extends StatelessWidget {
-  const _MissedTicket(this.ticket);
-
-  final Ticket ticket;
-
-  @override
-  Widget build(BuildContext context) {
-    final messages = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final colors = theme.extension<PaperPassColors>()!;
-    return PassSurface(
-      key: const Key('missed_ticket'),
-      stub: Text(
-        messages.ticketMissedBody,
-        textAlign: TextAlign.center,
-        style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),
-      ),
-      child: Column(
-        children: [
-          Text(
-            BilingualName(
-              arabic: ticket.orgNameAr,
-              english: ticket.orgNameEn,
-            ).resolveLocalized(messages),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),
-          ),
-          Text(
-            BilingualName(
-              arabic: ticket.queueNameAr,
-              english: ticket.queueNameEn,
-            ).resolveLocalized(messages),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.titleMedium?.copyWith(color: colors.onPass),
-          ),
-          const SizedBox(height: PaperPassMetrics.sm),
-          TicketStatusBadge(ticket.status),
-          const SizedBox(height: PaperPassMetrics.sm),
-          TicketNumber(ticket.ticketNumber, compact: true),
-        ],
-      ),
-    );
-  }
-}
-
-class _LivePass extends ConsumerWidget {
-  const _LivePass({required this.repo, required this.ticket, super.key});
+class _HomeCard extends ConsumerWidget {
+  const _HomeCard({
+    required this.repo,
+    required this.ticket,
+    required this.lastKnown,
+    required this.onTap,
+    super.key,
+  });
   final CustomerTicketRepository repo;
   final Ticket ticket;
+  final bool lastKnown;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -190,117 +218,15 @@ class _LivePass extends ConsumerWidget {
     final projection = ref.watch(provider);
     if (projection.hasError) {
       return TicketRetry(
-        message: _message(context, projection.error!),
+        message: ticketErrorMessage(context, projection.error!),
         retry: () => ref.invalidate(provider),
       );
     }
-    if (!projection.hasValue) return const TicketSkeleton();
-    final data = projection.requireValue.data;
-    if (ticket.status == TicketStatus.called) ref.watch(ticketClockProvider);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 16,
-      children: [
-        PaperPass(
-          ticket: ticket,
-          projection: data,
-          now: ref.read(clockProvider).now(),
-          announceCall: false,
-        ),
-        _LeaveQueue(repo: repo, ticket: ticket),
-      ],
-    );
-  }
-}
-
-class _LeaveQueue extends ConsumerStatefulWidget {
-  const _LeaveQueue({required this.repo, required this.ticket});
-
-  final CustomerTicketRepository repo;
-  final Ticket ticket;
-
-  @override
-  ConsumerState<_LeaveQueue> createState() => _LeaveQueueState();
-}
-
-class _LeaveQueueState extends ConsumerState<_LeaveQueue> {
-  bool _leaving = false;
-
-  bool get _canLeave =>
-      widget.ticket.status == TicketStatus.waiting ||
-      widget.ticket.status == TicketStatus.called;
-
-  Future<void> _leave() async {
-    if (_leaving || !_canLeave || !ref.read(offlineGuardProvider).canMutate) {
-      return;
-    }
-    final messages = AppLocalizations.of(context)!;
-    final duration = PaperPassFormat(
-      Localizations.localeOf(context).languageCode,
-    ).durationMinutes(queueRejoinCooldown.inMinutes);
-    try {
-      final confirmed = await showModalBottomSheet<bool>(
-        context: context,
-        isScrollControlled: true,
-        useSafeArea: true,
-        showDragHandle: true,
-        builder: (context) => Consumer(
-          builder: (context, ref, _) => SafeArea(
-            top: false,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                spacing: PaperPassMetrics.md,
-                children: [
-                  Semantics(
-                    header: true,
-                    child: Text(
-                      messages.ticketLeaveTitle,
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                  ),
-                  Text(messages.ticketLeaveWarning(duration)),
-                  DawrPrimaryButton(
-                    label: messages.ticketStay,
-                    onPressed: () => Navigator.of(context).pop(false),
-                  ),
-                  DawrDestructiveButton(
-                    label: messages.ticketLeave,
-                    onPressed: ref.watch(offlineGuardProvider).canMutate
-                        ? () => Navigator.of(context).pop(true)
-                        : null,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-      if (confirmed == true &&
-          mounted &&
-          _canLeave &&
-          ref.read(offlineGuardProvider).canMutate) {
-        setState(() => _leaving = true);
-        await widget.repo.cancelTicket(widget.ticket.ticketId);
-      }
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(_message(context, error))));
-    } finally {
-      if (mounted && _leaving) setState(() => _leaving = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final canMutate = ref.watch(offlineGuardProvider).canMutate;
-    final messages = AppLocalizations.of(context)!;
-    return DawrSecondaryButton(
-      label: _leaving ? messages.ticketLeaving : messages.ticketLeave,
-      onPressed: !_leaving && canMutate && _canLeave ? _leave : null,
+    return TicketCard(
+      ticket: ticket,
+      projection: projection.value?.data,
+      lastKnown: lastKnown,
+      onTap: onTap,
     );
   }
 }
@@ -385,7 +311,7 @@ class _JoinFormState extends ConsumerState<_JoinForm> {
             Semantics(
               liveRegion: true,
               child: Text(
-                _message(context, error),
+                ticketErrorMessage(context, error),
                 style: TextStyle(color: Theme.of(context).colorScheme.error),
               ),
             ),

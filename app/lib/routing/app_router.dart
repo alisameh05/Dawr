@@ -157,17 +157,25 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   return RoleTabPlaceholderScreen(
                     title: messages.navCustomerHome,
                     body: messages.customerHomePlaceholder,
-                    content: const CustomerTickets(),
+                    content: CustomerTickets(
+                      // `go`, so a double tap cannot stack two screens.
+                      onOpenTicket: (ticketId) =>
+                          context.go(AppRoutes.customerTicket(ticketId)),
+                    ),
                     onOpenSettings: () => context.push(AppRoutes.settings),
-                    onOpenDetail: () => context.push(AppRoutes.customerDetail),
                   );
                 },
                 routes: [
                   GoRoute(
-                    path: 'detail',
+                    path: AppRoutes.customerTicketPattern,
                     parentNavigatorKey: rootNavigatorKey,
-                    builder: (_, _) => const DetailPlaceholderScreen(
-                      fallbackRoute: AppRoutes.customerHome,
+                    builder: (context, state) => LiveTicketScreen(
+                      ticketId: state.pathParameters['ticketId']!,
+                      onBack: () => context.canPop()
+                          ? context.pop()
+                          : context.go(AppRoutes.customerHome),
+                      onHome: () => context.go(AppRoutes.customerHome),
+                      onHistory: () => context.go(AppRoutes.customerHistory),
                     ),
                   ),
                 ],

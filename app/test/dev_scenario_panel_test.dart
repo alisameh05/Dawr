@@ -347,6 +347,9 @@ Future<void> _joinAsCustomer(
   await tester.pumpAndSettle();
   await tester.tap(join);
   await tester.pumpAndSettle();
+  // The pass now lives behind the Home card.
+  await tester.tap(find.byType(TicketNumber));
+  await tester.pumpAndSettle();
   expect(find.byType(PaperPass), findsOneWidget);
   await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
   await tester.pumpAndSettle();

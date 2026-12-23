@@ -3,11 +3,23 @@ import 'dart:math' as math;
 import 'package:dawr/core/domain/ticket_models.dart';
 
 final class TicketEstimate {
-  const TicketEstimate(this.ahead, this.minutes, {required this.paused});
+  const TicketEstimate(
+    this.minutes, {
+    required this.paused,
+    this.waitingAhead = 0,
+    this.deskBusy = false,
+  });
 
-  final int ahead;
   final int? minutes;
   final bool paused;
+
+  /// Waiting Tickets before this one.
+  final int waitingAhead;
+
+  /// Whether someone is being called or served.
+  final bool deskBusy;
+
+  int get ahead => waitingAhead + (deskBusy ? 1 : 0);
   int get position => ahead + 1;
   bool get nextUp => !paused && ahead == 0;
 }
@@ -24,11 +36,12 @@ TicketEstimate? waitingEstimate({
   if (index < 0) return null;
   final ahead = index + (hasActiveTicket ? 1 : 0);
   return TicketEstimate(
-    ahead,
     paused || ahead == 0
         ? null
         : math.max(1, (ahead * effectiveAvgServiceMinutes).ceil()),
     paused: paused,
+    waitingAhead: index,
+    deskBusy: hasActiveTicket,
   );
 }
 
@@ -42,7 +55,7 @@ TicketEstimate? ticketEstimate(
   }
   final paused = projection.status == QueueStatus.paused;
   if (ticket.status == TicketStatus.called) {
-    return TicketEstimate(0, null, paused: paused);
+    return TicketEstimate(null, paused: paused);
   }
   if (ticket.status != TicketStatus.waiting) return null;
   return waitingEstimate(

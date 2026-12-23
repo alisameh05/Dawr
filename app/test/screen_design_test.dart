@@ -1,16 +1,14 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
-import 'package:dawr/core/presentation/fake_backend_provider.dart';
-import 'package:dawr/features/auth/auth.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
+import 'support/variants.dart';
 
 /// What the approved Stitch screens show, asserted on the running app.
 void main() {
-  _eachVariant('Welcome explains how Dawr works', (tester, look) async {
+  eachVariant('Welcome explains how Dawr works', (tester, look) async {
     await look.pump(tester);
     for (final text in look.pick(
       en: ['Wait without the line', 'How Dawr works', 'Scan', 'Get called'],
@@ -25,7 +23,7 @@ void main() {
     }
   });
 
-  _eachVariant('The Settings label is never clipped', (tester, look) async {
+  eachVariant('The Settings label is never clipped', (tester, look) async {
     await look.pump(tester);
     final label = tester.renderObject<RenderBox>(
       find.descendant(
@@ -39,7 +37,7 @@ void main() {
     );
   });
 
-  _eachVariant('Account types say what each one is for', (tester, look) async {
+  eachVariant('Account types say what each one is for', (tester, look) async {
     await look.pump(tester, user: 'new');
     final customer = look.pick(
       en: 'Customer\nJoin queues and track your turn',
@@ -66,7 +64,7 @@ void main() {
     );
   });
 
-  _eachVariant('Providers see what creating and joining mean', (
+  eachVariant('Providers see what creating and joining mean', (
     tester,
     look,
   ) async {
@@ -85,7 +83,7 @@ void main() {
     }
   });
 
-  _eachVariant('Home without Tickets says what to do next', (
+  eachVariant('Home without Tickets says what to do next', (
     tester,
     look,
   ) async {
@@ -97,7 +95,7 @@ void main() {
     expect(find.byType(QueueCodeField), findsOneWidget);
   });
 
-  _eachVariant('The Paper Pass leads with people ahead in words', (
+  eachVariant('The Paper Pass leads with people ahead in words', (
     tester,
     look,
   ) async {
@@ -105,12 +103,15 @@ void main() {
     for (var guest = 0; guest < 3; guest++) {
       backend.joinQueue('guest_$guest', 'Guest', FakeBackend.primaryCode);
     }
-    backend.joinQueue(_customer, 'Nour', FakeBackend.primaryCode);
+    backend.joinQueue(variantCustomer, 'Nour', FakeBackend.primaryCode);
     await tester.pumpAndSettle();
-    expect(
-      find.text(look.pick(en: '3 people ahead', ar: 'أمامك ٣ أشخاص')),
-      findsOneWidget,
+    final threeAhead = find.text(
+      look.pick(en: '3 people ahead', ar: 'أمامك ٣ أشخاص'),
     );
+    // The Home card says it, and so does the pass it opens.
+    expect(threeAhead, findsOneWidget);
+    await scrollAndTap(tester, find.byType(TicketNumber));
+    expect(threeAhead, findsOneWidget);
 
     backend
       ..callNext(FakeBackend.primaryQueueId)
@@ -131,10 +132,11 @@ void main() {
     );
   });
 
-  _eachVariant('Leaving asks first and favors staying', (tester, look) async {
+  eachVariant('Leaving asks first and favors staying', (tester, look) async {
     final backend = await look.pump(tester, user: 'customer');
-    backend.joinQueue(_customer, 'Nour', FakeBackend.primaryCode);
+    backend.joinQueue(variantCustomer, 'Nour', FakeBackend.primaryCode);
     await tester.pumpAndSettle();
+    await scrollAndTap(tester, find.byType(TicketNumber));
     final leave = find.text(look.pick(en: 'Leave queue', ar: 'مغادرة الطابور'));
     await tester.ensureVisible(leave);
     await tester.tap(leave);
@@ -152,12 +154,12 @@ void main() {
     );
   });
 
-  _eachVariant('A missed Ticket keeps its venue and the way back', (
+  eachVariant('A missed Ticket keeps its venue and the way back', (
     tester,
     look,
   ) async {
     final backend = await look.pump(tester, user: 'customer');
-    backend.joinQueue(_customer, 'Nour', FakeBackend.primaryCode);
+    backend.joinQueue(variantCustomer, 'Nour', FakeBackend.primaryCode);
     await tester.pumpAndSettle();
     backend.callNext(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
@@ -188,7 +190,7 @@ void main() {
     }
   });
 
-  _eachVariant('The desk names its venue, its Queue and who is next', (
+  eachVariant('The desk names its venue, its Queue and who is next', (
     tester,
     look,
   ) async {
@@ -255,7 +257,7 @@ void main() {
     expect(secondRow, findsOneWidget);
   });
 
-  _eachVariant('Marking absent is destructive and easy to back out of', (
+  eachVariant('Marking absent is destructive and easy to back out of', (
     tester,
     look,
   ) async {
@@ -290,7 +292,7 @@ void main() {
     expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
   });
 
-  _eachVariant('Adding a walk-in says what the visitor will get', (
+  eachVariant('Adding a walk-in says what the visitor will get', (
     tester,
     look,
   ) async {
@@ -310,9 +312,9 @@ void main() {
     );
   });
 
-  _eachVariant('The review form says who can read it', (tester, look) async {
+  eachVariant('The review form says who can read it', (tester, look) async {
     final backend = await look.pump(tester, user: 'customer');
-    backend.joinQueue(_customer, 'Nour', FakeBackend.primaryCode);
+    backend.joinQueue(variantCustomer, 'Nour', FakeBackend.primaryCode);
     await tester.pumpAndSettle();
     backend.callNext(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
@@ -331,7 +333,7 @@ void main() {
     );
   });
 
-  _eachVariant('Reports lead with the people served', (tester, look) async {
+  eachVariant('Reports lead with the people served', (tester, look) async {
     await look.pump(tester, user: 'admin');
     await tester.tap(find.byKey(const Key('dawr_nav_tab_2')));
     await tester.pumpAndSettle();
@@ -347,83 +349,4 @@ void main() {
       );
     }
   });
-}
-
-const _customer = 'design_customer';
-
-typedef _Body = Future<void> Function(WidgetTester tester, _Look look);
-
-/// Runs [body] in both languages, both themes and at 1× and 2× text.
-void _eachVariant(String description, _Body body) {
-  for (final brightness in Brightness.values) {
-    for (final language in ['en', 'ar']) {
-      for (final scale in [1.0, 2.0]) {
-        testWidgets('$description (${brightness.name} $language ${scale}x)', (
-          tester,
-        ) async {
-          final semantics = tester.ensureSemantics();
-          await body(tester, _Look(language, brightness, scale));
-          expect(tester.takeException(), isNull);
-          semantics.dispose();
-          await tester.pumpWidget(const SizedBox.shrink());
-        });
-      }
-    }
-  }
-}
-
-final class _Look {
-  const _Look(this.language, this.brightness, this.textScale);
-
-  final String language;
-  final Brightness brightness;
-  final double textScale;
-
-  T pick<T>({required T en, required T ar}) => language == 'ar' ? ar : en;
-
-  /// Pumps the app signed in as [user], or signed out when it is null.
-  Future<FakeBackend> pump(WidgetTester tester, {String? user}) async {
-    final now = DateTime.utc(2026, 12, 20, 12);
-    final clock = FixedClock(now);
-    final isMember = user == 'staff' || user == 'admin';
-    final uid = user == 'admin' ? FakeBackend.primaryAdminUid : 'design_$user';
-    final auth = FakeAuthRepository(
-      clock: clock,
-      initialUser: user == null ? null : AuthUser(uid: uid, lastAuthAt: now),
-      initialProfile: user == null || user == 'new'
-          ? null
-          : UserAccount(
-              uid: uid,
-              role: user == 'customer'
-                  ? AccountRole.customer
-                  : AccountRole.serviceProvider,
-              displayName: 'Nour',
-              language: language,
-              orgId: isMember ? FakeBackend.primaryOrgId : null,
-              memberRole: switch (user) {
-                'staff' => MemberRole.staff,
-                'admin' => MemberRole.admin,
-                _ => null,
-              },
-              assignedQueueIds: [
-                if (user == 'staff') FakeBackend.primaryQueueId,
-              ],
-              hasFcmToken: false,
-              createdAt: now,
-              updatedAt: now,
-            ),
-    );
-    addTearDown(auth.dispose);
-    await pumpDawrApp(
-      tester,
-      clock: clock,
-      authRepository: auth,
-      locales: [Locale(language)],
-      brightness: brightness,
-      textScale: textScale,
-    );
-    return ProviderScope.containerOf(
-      tester.element(find.byType(Navigator).first),
-    ).read(fakeBackendProvider);
-  }
 }

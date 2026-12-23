@@ -5,11 +5,20 @@ import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 /// A Ticket's status. Waiting only ever shows on the pass, so its neutral
-/// outline uses the pass colors.
+/// outline uses the pass colors. A [lastKnown] status is marked as stale.
 class TicketStatusBadge extends StatelessWidget {
-  const TicketStatusBadge(this.status, {super.key});
+  const TicketStatusBadge(
+    this.status, {
+    this.lastKnown = false,
+    this.announce = true,
+    super.key,
+  });
 
   final TicketStatus status;
+  final bool lastKnown;
+
+  /// False when an alert already speaks this change.
+  final bool announce;
 
   @override
   Widget build(BuildContext context) {
@@ -55,22 +64,45 @@ class TicketStatusBadge extends StatelessWidget {
         scheme.onError,
       ),
     };
+    // Coral still marks a call; every other stale status turns into a warning.
+    final warns = lastKnown && status != TicketStatus.called;
     return _StatusLabel(
-      label: label,
-      icon: icon,
-      fill: fill,
-      foreground: foreground,
-      outline: status == TicketStatus.waiting ? colors.passDivider : null,
+      label: lastKnown ? messages.ticketLastKnownStatus(label) : label,
+      icon: lastKnown ? Icons.history : icon,
+      fill: warns ? colors.warning : fill,
+      foreground: warns ? colors.onWarning : foreground,
+      outline: status == TicketStatus.waiting && !lastKnown
+          ? colors.passDivider
+          : null,
       radius: PaperPassMetrics.fullRadius,
-      liveRegion: status != TicketStatus.called,
+      // One announcement per change: the alert banner speaks Called and Missed,
+      // nothing changes into Waiting and the offline banner speaks staleness.
+      liveRegion:
+          announce &&
+          !lastKnown &&
+          switch (status) {
+            TicketStatus.serving ||
+            TicketStatus.completed ||
+            TicketStatus.completedAutoClosed ||
+            TicketStatus.canceled => true,
+            _ => false,
+          },
     );
   }
 }
 
 class QueueStatusRibbon extends StatelessWidget {
-  const QueueStatusRibbon(this.status, {this.expand = false, super.key});
+  const QueueStatusRibbon(
+    this.status, {
+    this.expand = false,
+    this.announce = true,
+    super.key,
+  });
 
   final QueueStatus status;
+
+  /// False when an alert already speaks this change.
+  final bool announce;
 
   /// Fills the available width, as above the Paper Pass.
   final bool expand;
@@ -113,7 +145,7 @@ class QueueStatusRibbon extends StatelessWidget {
       fill: fill,
       foreground: foreground,
       radius: PaperPassMetrics.largeRadius,
-      liveRegion: true,
+      liveRegion: announce,
       expand: expand,
     );
   }

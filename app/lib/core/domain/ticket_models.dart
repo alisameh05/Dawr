@@ -1,3 +1,5 @@
+import 'package:dawr/core/domain/bilingual_name.dart';
+
 const queueRejoinCooldown = Duration(minutes: 5);
 
 /// Queue status from the API.md shared objects.
@@ -171,6 +173,11 @@ final class PublicQueueProjection {
   final String? nowServingNumber;
   final ActiveTicketStatus? activeTicketStatus;
   final DateTime updatedAt;
+
+  BilingualName get venueName =>
+      BilingualName(arabic: orgNameAr, english: orgNameEn);
+  BilingualName get queueName =>
+      BilingualName(arabic: queueNameAr, english: queueNameEn);
 }
 
 final class Ticket {
@@ -228,6 +235,11 @@ final class Ticket {
   final int? waitDurationSeconds;
   final int? serviceDurationSeconds;
   final bool reviewed;
+
+  BilingualName get venueName =>
+      BilingualName(arabic: orgNameAr, english: orgNameEn);
+  BilingualName get queueName =>
+      BilingualName(arabic: queueNameAr, english: queueNameEn);
 
   Ticket copyWith({
     required TicketStatus status,

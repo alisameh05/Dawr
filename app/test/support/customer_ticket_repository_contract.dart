@@ -97,6 +97,11 @@ void defineCustomerTicketRepositoryContract({
           isFalse,
         );
         expect(history.items.single.graceExpiresAt, isNull);
+        // Ended Tickets are listed for their owner only.
+        expect(
+          (await fixture.otherCustomer.listCustomerTicketHistory()).items,
+          isEmpty,
+        );
       },
     );
 

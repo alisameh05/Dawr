@@ -12,7 +12,20 @@ abstract final class AppRoutes {
   static const String providerOnboarding = '/provider/onboarding';
 
   static const String customerHome = '/customer/home';
-  static const String customerDetail = '/customer/home/detail';
+  static const String _ticketSegment = 'ticket';
+  static const String customerTicketPattern = '$_ticketSegment/:ticketId';
+  static const String _customerTicketPrefix = '$customerHome/$_ticketSegment/';
+
+  /// The Live Ticket of one Ticket, by ID.
+  static String customerTicket(String ticketId) =>
+      '$_customerTicketPrefix${Uri.encodeComponent(ticketId)}';
+
+  static bool _isCustomerTicket(String location) {
+    if (!location.startsWith(_customerTicketPrefix)) return false;
+    final id = location.substring(_customerTicketPrefix.length);
+    return id.isNotEmpty && !id.contains('/');
+  }
+
   static const String customerHistory = '/customer/history';
   static const String customerAccount = '/customer/account';
 
@@ -33,7 +46,6 @@ abstract final class AppRoutes {
   };
   static const Set<String> _customerRoutes = {
     customerHome,
-    customerDetail,
     customerHistory,
     customerAccount,
   };
@@ -80,7 +92,10 @@ String? resolveRoleRedirect({
       null,
     SessionCheckFailed() when location == AppRoutes.sessionError => null,
     SessionNeedsRole() when location == AppRoutes.roleSelection => null,
-    SessionCustomer() when AppRoutes._customerRoutes.contains(location) => null,
+    SessionCustomer()
+        when AppRoutes._customerRoutes.contains(location) ||
+            AppRoutes._isCustomerTicket(location) =>
+      null,
     SessionProviderNeedsOrg() when location == AppRoutes.providerOnboarding =>
       null,
     SessionStaff() when AppRoutes._staffRoutes.contains(location) => null,

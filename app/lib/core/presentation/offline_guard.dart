@@ -20,6 +20,17 @@ typedef OfflineState = ({
 final class OfflineGuard extends Notifier<OfflineState> {
   static const _retrySeconds = [1, 2, 4, 8, 16, 30];
 
+  /// Answers that say the read itself is not allowed or not possible, which an
+  /// outage cannot explain.
+  static const _refusals = {
+    'unauthenticated',
+    'app_check_failed',
+    'forbidden_role',
+    'forbidden_org_access',
+    'not_found',
+    'invalid_input',
+  };
+
   bool? _online;
   DateTime? _lastSyncedAt;
   final _reads = <_LiveRead>{};
@@ -57,14 +68,14 @@ final class OfflineGuard extends Notifier<OfflineState> {
     late final void Function() attach;
 
     void failed(Object error, StackTrace stack) {
-      final transient =
-          error is ApiFailure &&
-          switch (error.errorCode) {
-            'service_unavailable' ||
-            'unavailable' ||
-            'deadline_exceeded' => true,
-            _ => false,
-          };
+      final code = error is ApiFailure ? error.errorCode : null;
+      // Until an outage is over, anything but a refusal is one more failed
+      // attempt at ending it.
+      final transient = switch (code) {
+        'service_unavailable' || 'unavailable' || 'deadline_exceeded' => true,
+        _ =>
+          (_online == false || read.reconnecting) && !_refusals.contains(code),
+      };
       read.failed = true;
       read.reconnecting = transient && (hasValue || read.reconnecting);
       if (!transient) {
