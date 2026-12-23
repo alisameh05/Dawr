@@ -548,6 +548,18 @@ final class FakeBackend {
     return serving;
   }
 
+  /// Marks the called Ticket missed, freeing the desk without a next call.
+  Ticket skip(String queueId) {
+    final queue = _queueById(queueId);
+    final ticket = _requireSlot(queue, TicketStatus.called);
+    final missed = ticket.copyWith(
+      status: TicketStatus.missed,
+      finalizedAt: _ticketTransitionTime(ticket.calledAt),
+    );
+    _finishSlot(queue, missed);
+    return missed;
+  }
+
   Ticket complete(String queueId) {
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.serving);

@@ -401,5 +401,19 @@
         "type": "String"
       }
     }
-  }
+  },
+  "devScenariosOpen": "Open developer scenarios",
+  "devScenariosTitle": "Developer scenarios",
+  "devScenariosClose": "Close developer scenarios",
+  "devRoleHeading": "Signed-in role",
+  "devRoleSignedOut": "Signed out",
+  "devRoleNewAccount": "New account",
+  "devRoleCustomer": "Customer",
+  "devRoleNewProvider": "New provider",
+  "devRoleStaff": "Staff",
+  "devRoleAdmin": "Admin",
+  "devOffline": "Offline",
+  "devMaintenance": "Maintenance",
+  "devCurrentQueue": "Current queue",
+  "devSkip": "Skip"
 }

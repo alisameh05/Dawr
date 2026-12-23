@@ -9,7 +9,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Root widget for the DAWR mobile application.
 class DawrApp extends ConsumerStatefulWidget {
-  const DawrApp({super.key});
+  const DawrApp({this.debugTools, super.key});
+
+  /// Wraps the whole app, including the startup gate and offline banner, with
+  /// debug-only tools. `main` passes it in debug builds only.
+  final Widget Function({required Widget child})? debugTools;
 
   @override
   ConsumerState<DawrApp> createState() => _DawrAppState();
@@ -67,6 +71,25 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
       themeAnimationCurve: PaperPassMetrics.stateChangeCurve,
       builder: (context, child) {
         final theme = Theme.of(context);
+        final shell = Column(
+          // Paint banners after the Navigator so a route's modal
+          // semantics cannot hide their live regions from TalkBack.
+          verticalDirection: VerticalDirection.up,
+          children: [
+            Expanded(
+              child: StartupGate(
+                child: Column(
+                  verticalDirection: VerticalDirection.up,
+                  children: [
+                    Expanded(child: child!),
+                    const CustomerAlerts(),
+                  ],
+                ),
+              ),
+            ),
+            const OfflineBanner(),
+          ],
+        );
         final iconBrightness = theme.brightness == Brightness.dark
             ? Brightness.light
             : Brightness.dark;
@@ -84,25 +107,7 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
               theme,
               Localizations.localeOf(context),
             ),
-            child: Column(
-              // Paint banners after the Navigator so a route's modal
-              // semantics cannot hide their live regions from TalkBack.
-              verticalDirection: VerticalDirection.up,
-              children: [
-                Expanded(
-                  child: StartupGate(
-                    child: Column(
-                      verticalDirection: VerticalDirection.up,
-                      children: [
-                        Expanded(child: child!),
-                        const CustomerAlerts(),
-                      ],
-                    ),
-                  ),
-                ),
-                const OfflineBanner(),
-              ],
-            ),
+            child: widget.debugTools?.call(child: shell) ?? shell,
           ),
         );
       },

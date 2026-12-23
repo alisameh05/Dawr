@@ -41,12 +41,19 @@ flutter build apk --debug
 
 Use `test/support/app_harness.dart` to pump `DawrApp` with a test clock, preferences and build number. Visual checks are widget tests, not golden images: `test/paper_pass_screens_test.dart` pumps the launch, buttons, Settings, gates, Welcome and role shells in all eight locale, appearance and text-scale combinations and asserts the key widgets with no overflow exceptions. Run `flutter test test/paper_pass_screens_test.dart` to check them.
 
+### Dev Scenario Panel (debug builds)
+
+Run `flutter run` and tap the tab on the trailing edge of the screen. The panel signs in as each synthetic role, forces the app offline and back, toggles the maintenance gate, and runs Call next, Skip and Pause on the signed-in person's Queue. It drives the shared in-memory `FakeBackend` and `FakeConnectivity`, so it needs no backend. While offline only the Offline and Maintenance switches respond.
+
+`main.dart` adds the panel behind the compile-time constant `kDebugMode`. `test/release_build_test.dart` compiles the app the way `flutter build --release` does and checks that the panel is gone. The compile takes about a minute.
+
 ## Feature-First Architecture & `AD-11` Boundaries
 
 ```text
 lib/
 ├── main.dart                     # Runs DawrApp inside the root ProviderScope
 ├── app.dart                      # Root DawrApp widget
+├── dev/                          # Debug-only Dev Scenario Panel (absent from release builds)
 ├── core/
 │   ├── core.dart                 # Public core exports
 │   ├── data/                     # Shared device adapters

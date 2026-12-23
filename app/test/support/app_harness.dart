@@ -55,6 +55,7 @@ Future<void> pumpDawrApp(
   bool reduceMotion = true,
   bool settle = true,
   Size viewport = const Size(390, 884),
+  Widget app = const DawrApp(),
 }) async {
   final platform = tester.binding.platformDispatcher;
   platform.localesTestValue = locales;
@@ -99,7 +100,7 @@ Future<void> pumpDawrApp(
         if (initialLocation != null)
           initialRouteProvider.overrideWithValue(initialLocation),
       ],
-      child: const DawrApp(),
+      child: app,
     ),
   );
   if (settle) await tester.pumpAndSettle();

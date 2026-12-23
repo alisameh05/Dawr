@@ -231,5 +231,19 @@
   "alertPaused": "توقف طابور {queue} مؤقتًا. احتفظ بتذكرتك {number}.",
   "alertClosed": "أُغلق طابور {queue} وأُلغيت تذكرتك {number}.",
   "ticketLeaving": "جارٍ مغادرة الطابور…",
-  "alertCalledExpired": "انتهت مهلة {number} في {queue}. راجع تذكرتك."
+  "alertCalledExpired": "انتهت مهلة {number} في {queue}. راجع تذكرتك.",
+  "devScenariosOpen": "افتح سيناريوهات المطوّر",
+  "devScenariosTitle": "سيناريوهات المطوّر",
+  "devScenariosClose": "أغلق سيناريوهات المطوّر",
+  "devRoleHeading": "الدور المسجّل",
+  "devRoleSignedOut": "بلا تسجيل دخول",
+  "devRoleNewAccount": "حساب جديد",
+  "devRoleCustomer": "عميل",
+  "devRoleNewProvider": "مقدّم خدمة جديد",
+  "devRoleStaff": "موظف",
+  "devRoleAdmin": "مسؤول",
+  "devOffline": "غير متصل",
+  "devMaintenance": "وضع الصيانة",
+  "devCurrentQueue": "الطابور الحالي",
+  "devSkip": "تخطَّ"
 }

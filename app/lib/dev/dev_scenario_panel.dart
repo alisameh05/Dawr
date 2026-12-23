@@ -1,0 +1,386 @@
+import 'package:dawr/core/core.dart';
+import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/data/fake_connectivity.dart';
+import 'package:dawr/core/data/fake_startup_config_repository.dart';
+import 'package:dawr/core/data/platform_connectivity.dart';
+import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/l10n/generated/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Lets the panel force the app offline on top of the device's real network.
+final devScenarioConnectivity = connectivitySourceProvider.overrideWith((ref) {
+  final connectivity = FakeConnectivity(PlatformConnectivity());
+  ref.onDispose(connectivity.close);
+  return connectivity;
+});
+
+/// The signed-in person's Queue: the Customer's first active Ticket (kept after
+/// that Ticket ends), the Staff member's first assignment, else the seeded one.
+final _currentQueueIdProvider = StreamProvider.autoDispose<String>((ref) {
+  var queueId = FakeBackend.primaryQueueId;
+  switch (ref.watch(sessionStateProvider)) {
+    case SessionCustomer(:final user):
+      return ref
+          .watch(fakeBackendProvider)
+          .watchCustomerActiveTickets(user.uid)
+          .map(
+            (tickets) =>
+                queueId = tickets.active.firstOrNull?.queueId ?? queueId,
+          );
+    case SessionStaff(:final profile):
+      return Stream.value(profile.assignedQueueIds.firstOrNull ?? queueId);
+    default:
+      return Stream.value(queueId);
+  }
+});
+
+final _currentQueueProvider = StreamProvider.autoDispose<PublicQueueProjection>(
+  (ref) async* {
+    final queueId = await ref.watch(_currentQueueIdProvider.future);
+    yield* ref.watch(fakeBackendProvider).watchPublicQueueProjection(queueId);
+  },
+);
+
+/// Debug-only controls that drive the shared fakes while the app keeps running
+/// behind them (SPEC-3.1.9). It wraps the startup gate, so a tester can always
+/// leave the offline and maintenance states again.
+class DevScenarioPanel extends StatefulWidget {
+  const DevScenarioPanel({required this.child, super.key});
+
+  final Widget child;
+
+  @override
+  State<DevScenarioPanel> createState() => _DevScenarioPanelState();
+}
+
+class _DevScenarioPanelState extends State<DevScenarioPanel> {
+  bool _open = false;
+
+  void _toggle() => setState(() => _open = !_open);
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      widget.child,
+      if (_open)
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: _Controls(onClose: _toggle),
+        )
+      else
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: _OpenHandle(onPressed: _toggle),
+        ),
+    ],
+  );
+}
+
+class _OpenHandle extends StatelessWidget {
+  const _OpenHandle({required this.onPressed});
+
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Material(
+      color: scheme.inverseSurface,
+      borderRadius: const BorderRadiusDirectional.horizontal(
+        start: Radius.circular(PaperPassMetrics.largeRadius),
+      ),
+      child: IconButton(
+        color: scheme.onInverseSurface,
+        onPressed: onPressed,
+        // A tooltip needs an Overlay, which only exists below the Navigator.
+        icon: Icon(
+          Icons.tune_rounded,
+          semanticLabel: AppLocalizations.of(context)!.devScenariosOpen,
+        ),
+      ),
+    );
+  }
+}
+
+class _Controls extends ConsumerStatefulWidget {
+  const _Controls({required this.onClose});
+
+  final VoidCallback onClose;
+
+  @override
+  ConsumerState<_Controls> createState() => _ControlsState();
+}
+
+class _ControlsState extends ConsumerState<_Controls> {
+  String? _failure;
+
+  void _runOnQueue(void Function(FakeBackend backend) command) {
+    if (!ref.read(offlineGuardProvider).canMutate) return;
+    String? failure;
+    try {
+      command(ref.read(fakeBackendProvider));
+    } on ApiFailure catch (error) {
+      failure = errorPresenterFor(AppLocalizations.of(context)!).present(error);
+    }
+    setState(() => _failure = failure);
+  }
+
+  FakeConnectivity get _connectivity =>
+      ref.read(connectivitySourceProvider) as FakeConnectivity;
+
+  void _setMaintenance(bool enabled) {
+    final current =
+        ref.read(startupConfigProvider).value ?? StartupConfig.defaults;
+    (ref.read(startupConfigRepositoryProvider) as FakeStartupConfigRepository)
+        .setActivated(
+          StartupConfig(
+            maintenanceEnabled: enabled,
+            maintenanceMessageAr: current.maintenanceMessageAr,
+            maintenanceMessageEn: current.maintenanceMessageEn,
+            minSupportedBuildNumber: current.minSupportedBuildNumber,
+            updateDownloadUrl: current.updateDownloadUrl,
+          ),
+        );
+    ref.invalidate(startupConfigProvider);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final persona = _Persona.of(ref.watch(sessionStateProvider));
+    final (:isOffline, :canMutate, lastSyncedAt: _) = ref.watch(
+      offlineGuardProvider,
+    );
+    final queue = ref.watch(_currentQueueProvider).value;
+    final isPaused = queue?.status == QueueStatus.paused;
+    VoidCallback? onQueue(void Function(FakeBackend, String) command) =>
+        queue == null || !canMutate
+        ? null
+        : () => _runOnQueue((backend) => command(backend, queue.queueId));
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * .5,
+      ),
+      child: Material(
+        key: const Key('dev_scenario_panel'),
+        color: theme.colorScheme.surface,
+        elevation: 3,
+        borderRadius: const BorderRadius.vertical(
+          top: Radius.circular(PaperPassMetrics.passRadius),
+        ),
+        child: SafeArea(
+          top: false,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: PaperPassMetrics.pageMargin,
+                  end: PaperPassMetrics.sm,
+                  top: PaperPassMetrics.sm,
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: Text(
+                          messages.devScenariosTitle,
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: widget.onClose,
+                      icon: Icon(
+                        Icons.close_rounded,
+                        semanticLabel: messages.devScenariosClose,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  primary: false,
+                  padding: const EdgeInsets.fromLTRB(
+                    PaperPassMetrics.pageMargin,
+                    0,
+                    PaperPassMetrics.pageMargin,
+                    PaperPassMetrics.md,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        messages.devRoleHeading,
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      Wrap(
+                        spacing: PaperPassMetrics.sm,
+                        children: [
+                          for (final option in _Persona.values)
+                            ChoiceChip(
+                              label: Text(option.label(messages)),
+                              selected: option == persona,
+                              onSelected: isOffline
+                                  ? null
+                                  : (_) => option.signIn(
+                                      ref,
+                                      language: messages.localeName,
+                                    ),
+                            ),
+                        ],
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(messages.devOffline),
+                        value: _connectivity.forcedOffline,
+                        onChanged: (value) =>
+                            setState(() => _connectivity.forcedOffline = value),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(messages.devMaintenance),
+                        value:
+                            ref
+                                .watch(startupConfigProvider)
+                                .value
+                                ?.maintenanceEnabled ??
+                            false,
+                        onChanged: _setMaintenance,
+                      ),
+                      Text(
+                        messages.devCurrentQueue,
+                        style: theme.textTheme.labelLarge,
+                      ),
+                      if (queue != null)
+                        Text(
+                          BilingualName(
+                            arabic: queue.queueNameAr,
+                            english: queue.queueNameEn,
+                          ).resolveLocalized(messages),
+                        ),
+                      const SizedBox(height: PaperPassMetrics.sm),
+                      Wrap(
+                        spacing: PaperPassMetrics.sm,
+                        runSpacing: PaperPassMetrics.sm,
+                        children: [
+                          DawrSecondaryButton(
+                            label: messages.staffActionCallNext,
+                            onPressed: onQueue(
+                              (backend, id) => backend.callNext(id),
+                            ),
+                          ),
+                          DawrSecondaryButton(
+                            label: messages.devSkip,
+                            onPressed: onQueue(
+                              (backend, id) => backend.skip(id),
+                            ),
+                          ),
+                          DawrSecondaryButton(
+                            label: isPaused
+                                ? messages.staffActionResume
+                                : messages.staffActionPause,
+                            onPressed: onQueue(
+                              (backend, id) => backend.setQueueStatus(
+                                id,
+                                isPaused
+                                    ? QueueStatus.open
+                                    : QueueStatus.paused,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (_failure case final failure?)
+                        Semantics(
+                          liveRegion: true,
+                          child: Text(
+                            failure,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.error,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One synthetic account per session state the router separates.
+enum _Persona {
+  signedOut,
+  newAccount,
+  customer,
+  newProvider,
+  staff,
+  admin;
+
+  static _Persona? of(SessionState session) => switch (session) {
+    SessionLoading() => null,
+    SessionSignedOut() => signedOut,
+    SessionNeedsRole() => newAccount,
+    SessionCustomer() => customer,
+    SessionProviderNeedsOrg() => newProvider,
+    SessionStaff() => staff,
+    SessionAdmin() => admin,
+  };
+
+  String label(AppLocalizations messages) => switch (this) {
+    signedOut => messages.devRoleSignedOut,
+    newAccount => messages.devRoleNewAccount,
+    customer => messages.devRoleCustomer,
+    newProvider => messages.devRoleNewProvider,
+    staff => messages.devRoleStaff,
+    admin => messages.devRoleAdmin,
+  };
+
+  void signIn(WidgetRef ref, {required String language}) {
+    final auth = ref.read(authRepositoryProvider) as FakeAuthRepository;
+    if (this == signedOut) return auth.setActiveSession();
+    final now = ref.read(clockProvider).now();
+    final uid = this == admin ? FakeBackend.primaryAdminUid : 'dev_$name';
+    final isMember = this == staff || this == admin;
+    auth.setActiveSession(
+      user: AuthUser(
+        uid: uid,
+        email: '$uid@example.com',
+        emailVerified: true,
+        lastAuthAt: now,
+      ),
+      profile: this == newAccount
+          ? null
+          : UserAccount(
+              uid: uid,
+              role: this == customer
+                  ? AccountRole.customer
+                  : AccountRole.serviceProvider,
+              displayName: 'Demo $name',
+              language: language,
+              orgId: isMember ? FakeBackend.primaryOrgId : null,
+              memberRole: switch (this) {
+                staff => MemberRole.staff,
+                admin => MemberRole.admin,
+                _ => null,
+              },
+              assignedQueueIds: [if (this == staff) FakeBackend.primaryQueueId],
+              hasFcmToken: false,
+              createdAt: now,
+              updatedAt: now,
+            ),
+    );
+  }
+}
