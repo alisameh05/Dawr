@@ -78,7 +78,12 @@ void main() {
             final identifier = tester.widget<Text>(find.text('REG-004'));
             expect(identifier.textDirection, TextDirection.ltr);
             if (ticketStatus == TicketStatus.waiting) {
-              expect(find.text(language == 'ar' ? '٣' : '3'), findsOneWidget);
+              expect(
+                find.text(
+                  language == 'ar' ? 'أمامك ٣ أشخاص' : '3 people ahead',
+                ),
+                findsOneWidget,
+              );
               expect(
                 find.text(
                   language == 'ar' ? 'حوالي ٩ دقائق' : 'About 9 minutes',

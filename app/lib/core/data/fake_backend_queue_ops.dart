@@ -248,13 +248,8 @@ extension FakeBackendQueueOps on FakeBackend {
   }
 
   Ticket _skipCalled(_QueueState queue, String ticketId) {
-    final ticket = _requireTicket(queue, ticketId, TicketStatus.called);
-    final missed = ticket.copyWith(
-      status: TicketStatus.missed,
-      finalizedAt: _ticketTransitionTime(ticket.calledAt),
-    );
-    _finishSlot(queue, missed);
-    return missed;
+    _requireTicket(queue, ticketId, TicketStatus.called);
+    return skip(queue.config.queueId);
   }
 
   Ticket _recallMissed(_QueueState queue, String ticketId) {

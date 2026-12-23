@@ -1,4 +1,6 @@
 import 'package:dawr/core/presentation/dawr_buttons.dart';
+import 'package:dawr/core/presentation/dawr_logo.dart';
+import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 
@@ -71,10 +73,36 @@ class TicketRetry extends StatelessWidget {
 class EmptyTickets extends StatelessWidget {
   const EmptyTickets({required this.action, super.key});
   final Widget action;
+
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: 16,
-    children: [Text(AppLocalizations.of(context)!.ticketEmpty), action],
-  );
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: PaperPassMetrics.xl),
+        const Center(child: DawrLogo(size: 72)),
+        const SizedBox(height: PaperPassMetrics.md),
+        Semantics(
+          header: true,
+          child: Text(
+            messages.ticketEmptyTitle,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.headlineLarge,
+          ),
+        ),
+        const SizedBox(height: PaperPassMetrics.xs),
+        Text(
+          messages.ticketEmpty,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: PaperPassMetrics.lg),
+        action,
+      ],
+    );
+  }
 }

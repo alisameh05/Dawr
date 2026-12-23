@@ -1,5 +1,6 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -116,11 +117,10 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
     BuildContext context,
     List<String> queueIds,
     String? activeQueueId,
+    String Function(String queueId) queueName,
   ) async {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final localeTag = Localizations.localeOf(context).toLanguageTag();
-    final format = PaperPassFormat(localeTag);
 
     final chosen = await showModalBottomSheet<String>(
       context: context,
@@ -154,12 +154,8 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
                   minTileHeight: PaperPassMetrics.minimumTarget,
                   selected: queueId == activeQueueId,
                   title: Text(
-                    format.identifier(queueId),
-                    style: PaperPassTypography.identifier.copyWith(
-                      color: theme.colorScheme.onSurface,
-                      fontSize: 16,
-                      height: 23 / 16,
-                    ),
+                    queueName(queueId),
+                    style: theme.textTheme.labelLarge,
                   ),
                   trailing: queueId == activeQueueId
                       ? Icon(
@@ -197,6 +193,21 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
     final activeQueueId = queueIds.contains(_selectedQueueId)
         ? _selectedQueueId
         : queueIds.firstOrNull;
+    final queues = orgId == null
+        ? null
+        : ref.watch(organizationAndQueuesProvider(orgId)).value?.queues;
+    // The ID stands in until the Organization read delivers the names.
+    String queueName(String queueId) {
+      final queue = queues
+          ?.where((queue) => queue.queueId == queueId)
+          .firstOrNull;
+      return queue == null
+          ? format.identifier(queueId)
+          : BilingualName(
+              arabic: queue.nameAr,
+              english: queue.nameEn,
+            ).resolveLocalized(messages);
+    }
 
     return Scaffold(
       key: const Key('dawr_staff_shell'),
@@ -272,8 +283,12 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
                     alignment: AlignmentDirectional.centerStart,
                     child: OutlinedButton(
                       key: const Key('staff_queue_switcher'),
-                      onPressed: () =>
-                          _showQueuePicker(context, queueIds, activeQueueId),
+                      onPressed: () => _showQueuePicker(
+                        context,
+                        queueIds,
+                        activeQueueId,
+                        queueName,
+                      ),
                       style: OutlinedButton.styleFrom(
                         minimumSize: const Size(
                           PaperPassMetrics.minimumTarget,
@@ -295,14 +310,8 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
                             child: Text(
                               activeQueueId == null
                                   ? messages.staffQueueSwitcherLabel
-                                  : format.identifier(activeQueueId),
-                              style: activeQueueId == null
-                                  ? theme.textTheme.labelLarge
-                                  : PaperPassTypography.identifier.copyWith(
-                                      color: scheme.onSurface,
-                                      fontSize: 16,
-                                      height: 23 / 16,
-                                    ),
+                                  : queueName(activeQueueId),
+                              style: theme.textTheme.labelLarge,
                             ),
                           ),
                           const SizedBox(width: PaperPassMetrics.xs),

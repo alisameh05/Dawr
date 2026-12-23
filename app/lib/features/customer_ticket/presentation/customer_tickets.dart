@@ -127,16 +127,51 @@ class _FinalStatus extends ConsumerWidget {
     if (finalTicket.status != TicketStatus.missed) {
       return const SizedBox.shrink();
     }
-    return Wrap(
-      spacing: 8,
-      children: [
-        TicketStatusBadge(finalTicket.status),
-        Text(
-          finalTicket.ticketNumber,
-          textDirection: TextDirection.ltr,
-          style: PaperPassTypography.identifier,
-        ),
-      ],
+    return _MissedTicket(finalTicket);
+  }
+}
+
+class _MissedTicket extends StatelessWidget {
+  const _MissedTicket(this.ticket);
+
+  final Ticket ticket;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colors = theme.extension<PaperPassColors>()!;
+    return PassSurface(
+      key: const Key('missed_ticket'),
+      stub: Text(
+        messages.ticketMissedBody,
+        textAlign: TextAlign.center,
+        style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),
+      ),
+      child: Column(
+        children: [
+          Text(
+            BilingualName(
+              arabic: ticket.orgNameAr,
+              english: ticket.orgNameEn,
+            ).resolveLocalized(messages),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),
+          ),
+          Text(
+            BilingualName(
+              arabic: ticket.queueNameAr,
+              english: ticket.queueNameEn,
+            ).resolveLocalized(messages),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.titleMedium?.copyWith(color: colors.onPass),
+          ),
+          const SizedBox(height: PaperPassMetrics.sm),
+          TicketStatusBadge(ticket.status),
+          const SizedBox(height: PaperPassMetrics.sm),
+          TicketNumber(ticket.ticketNumber, compact: true),
+        ],
+      ),
     );
   }
 }
@@ -219,12 +254,15 @@ class _LeaveQueueState extends ConsumerState<_LeaveQueue> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 spacing: PaperPassMetrics.md,
                 children: [
-                  Text(
-                    messages.ticketLeave,
-                    style: Theme.of(context).textTheme.titleLarge,
+                  Semantics(
+                    header: true,
+                    child: Text(
+                      messages.ticketLeaveTitle,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
                   ),
                   Text(messages.ticketLeaveWarning(duration)),
-                  DawrSecondaryButton(
+                  DawrPrimaryButton(
                     label: messages.ticketStay,
                     onPressed: () => Navigator.of(context).pop(false),
                   ),
@@ -260,7 +298,7 @@ class _LeaveQueueState extends ConsumerState<_LeaveQueue> {
   Widget build(BuildContext context) {
     final canMutate = ref.watch(offlineGuardProvider).canMutate;
     final messages = AppLocalizations.of(context)!;
-    return DawrDestructiveButton(
+    return DawrSecondaryButton(
       label: _leaving ? messages.ticketLeaving : messages.ticketLeave,
       onPressed: !_leaving && canMutate && _canLeave ? _leave : null,
     );

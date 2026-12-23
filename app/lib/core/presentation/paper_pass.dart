@@ -2,10 +2,11 @@ import 'package:dawr/core/domain/adaptive_eta.dart';
 import 'package:dawr/core/domain/bilingual_name.dart';
 import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
+import 'package:dawr/core/presentation/pass_surface.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
-import 'package:dawr/core/presentation/theme/paper_pass_typography.dart';
 import 'package:dawr/core/presentation/ticket_grace_indicator.dart';
+import 'package:dawr/core/presentation/ticket_number.dart';
 import 'package:dawr/core/presentation/ticket_states.dart';
 import 'package:dawr/core/presentation/ticket_status_badge.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -52,104 +53,59 @@ class PaperPass extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Align(
-          alignment: AlignmentDirectional.centerStart,
-          child: QueueStatusRibbon(projection.status),
-        ),
-        const SizedBox(height: PaperPassMetrics.sm),
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: colors.pass,
-            borderRadius: BorderRadius.circular(PaperPassMetrics.passRadius),
-            border: theme.brightness == Brightness.dark
-                ? Border.all(color: colors.passDivider)
-                : null,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(PaperPassMetrics.lg),
-                child: Column(
+        QueueStatusRibbon(projection.status, expand: true),
+        const SizedBox(height: PaperPassMetrics.md),
+        PassSurface(
+          stub: !called && estimate == null
+              ? null
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      venue,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: colors.passMuted,
-                      ),
-                    ),
-                    const SizedBox(height: PaperPassMetrics.xs),
-                    Text(
-                      queue,
-                      textAlign: TextAlign.center,
-                      style: theme.textTheme.headlineLarge?.copyWith(
-                        color: colors.onPass,
-                      ),
-                    ),
-                    const SizedBox(height: PaperPassMetrics.md),
-                    TicketStatusBadge(ticket.status),
-                    const SizedBox(height: PaperPassMetrics.sm),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(
-                        ticket.ticketNumber,
-                        textDirection: TextDirection.ltr,
-                        maxLines: 1,
-                        style: PaperPassTypography.displayTicket.copyWith(
-                          color: theme.colorScheme.primary,
-                        ),
-                      ),
-                    ),
+                    if (called) ...[
+                      if (calledAt != null && expiresAt != null)
+                        TicketGraceIndicator(
+                          key: ValueKey((ticket.ticketId, calledAt)),
+                          remaining: expiresAt.difference(now),
+                          window: expiresAt.difference(calledAt),
+                          announceCall: announceCall,
+                        )
+                      else
+                        TicketCallInstruction(announce: announceCall),
+                    ],
                     if (estimate != null) ...[
-                      const SizedBox(height: PaperPassMetrics.xs),
-                      Text(
-                        messages.ticketPosition(
-                          format.count(estimate.position),
-                        ),
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: colors.onPass,
-                        ),
-                      ),
+                      if (called) const SizedBox(height: PaperPassMetrics.lg),
+                      _WaitMetrics(estimate: estimate, format: format),
                     ],
                   ],
                 ),
-              ),
-              if (called || estimate != null) ...[
-                CustomPaint(
-                  painter: _Perforation(
-                    backdrop: theme.colorScheme.surface,
-                    divider: colors.passDivider,
-                  ),
-                  size: const Size.fromHeight(16),
+          child: Column(
+            children: [
+              Text(
+                venue,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.passMuted,
                 ),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(
-                    PaperPassMetrics.lg,
-                    PaperPassMetrics.md,
-                    PaperPassMetrics.lg,
-                    PaperPassMetrics.lg,
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (called) ...[
-                        if (calledAt != null && expiresAt != null)
-                          TicketGraceIndicator(
-                            key: ValueKey((ticket.ticketId, calledAt)),
-                            remaining: expiresAt.difference(now),
-                            window: expiresAt.difference(calledAt),
-                            announceCall: announceCall,
-                          )
-                        else
-                          TicketCallInstruction(announce: announceCall),
-                      ],
-                      if (estimate != null) ...[
-                        if (called) const SizedBox(height: PaperPassMetrics.lg),
-                        _WaitMetrics(estimate: estimate, format: format),
-                      ],
-                    ],
+              ),
+              const SizedBox(height: PaperPassMetrics.xs),
+              Text(
+                queue,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineLarge?.copyWith(
+                  color: colors.onPass,
+                ),
+              ),
+              const SizedBox(height: PaperPassMetrics.md),
+              TicketStatusBadge(ticket.status),
+              const SizedBox(height: PaperPassMetrics.sm),
+              TicketNumber(ticket.ticketNumber),
+              if (estimate != null) ...[
+                const SizedBox(height: PaperPassMetrics.xs),
+                Text(
+                  messages.ticketPosition(format.count(estimate.position)),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: colors.onPass,
                   ),
                 ),
               ],
@@ -180,112 +136,67 @@ class _WaitMetrics extends StatelessWidget {
     };
     final ahead = _WaitMetric(
       icon: Icons.groups_outlined,
-      label: messages.ticketPeopleAhead,
-      value: format.count(estimate.ahead),
+      text: messages.ticketPeopleAhead(
+        estimate.ahead,
+        format.count(estimate.ahead),
+      ),
     );
     final duration = _WaitMetric(
       icon: estimate.paused ? Icons.pause_circle_outline : Icons.schedule,
-      label: messages.ticketEstimatedWait,
-      value: wait,
+      text: wait,
     );
+    final theme = Theme.of(context);
     final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
 
-    if (largeText) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          ahead,
-          const SizedBox(height: PaperPassMetrics.md),
-          duration,
-        ],
-      );
-    }
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: PaperPassMetrics.md,
       children: [
-        Expanded(child: ahead),
-        const SizedBox(width: PaperPassMetrics.md),
-        Expanded(child: duration),
+        if (largeText) ...[
+          ahead,
+          duration,
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: PaperPassMetrics.md,
+            children: [
+              Expanded(child: ahead),
+              Expanded(child: duration),
+            ],
+          ),
+        if (estimate.paused)
+          Text(
+            messages.ticketPlaceSaved,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: theme.extension<PaperPassColors>()!.passMuted,
+            ),
+          ),
       ],
     );
   }
 }
 
 class _WaitMetric extends StatelessWidget {
-  const _WaitMetric({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
+  const _WaitMetric({required this.icon, required this.text});
 
   final IconData icon;
-  final String label;
-  final String value;
+  final String text;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.extension<PaperPassColors>()!;
-    return Semantics(
-      label: label,
-      value: value,
-      excludeSemantics: true,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(icon, size: 20, color: colors.passMuted),
-          const SizedBox(width: PaperPassMetrics.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  value,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: colors.onPass,
-                  ),
-                ),
-                Text(
-                  label,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.passMuted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return Column(
+      children: [
+        Icon(icon, color: colors.passMuted),
+        const SizedBox(height: PaperPassMetrics.xs),
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.labelLarge?.copyWith(color: colors.onPass),
+        ),
+      ],
     );
   }
-}
-
-class _Perforation extends CustomPainter {
-  const _Perforation({required this.backdrop, required this.divider});
-
-  final Color backdrop;
-  final Color divider;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final centerY = size.height / 2;
-    final ends = Paint()..color = backdrop;
-    canvas.drawCircle(Offset(0, centerY), centerY, ends);
-    canvas.drawCircle(Offset(size.width, centerY), centerY, ends);
-
-    final ink = Paint()..color = divider;
-    const dash = 5.0;
-    const step = dash + 4;
-    final available = size.width - 2 * PaperPassMetrics.lg;
-    final count = (available / step).floor();
-    final start = (size.width - count * step + step - dash) / 2;
-    for (var i = 0; i < count; i++) {
-      final x = start + i * step;
-      canvas.drawLine(Offset(x, centerY), Offset(x + dash, centerY), ink);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_Perforation oldDelegate) =>
-      backdrop != oldDelegate.backdrop || divider != oldDelegate.divider;
 }

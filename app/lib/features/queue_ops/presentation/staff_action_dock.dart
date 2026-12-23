@@ -221,6 +221,14 @@ class _WalkInSheetState extends ConsumerState<_WalkInSheet> {
               labelText: messages.staffWalkInLabelField,
             ),
           ),
+          const SizedBox(height: PaperPassMetrics.xs),
+          Text(
+            messages.staffWalkInHint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: PaperPassMetrics.sm),
           if (_error case final error?) ...[
             Semantics(
               role: SemanticsRole.alert,
@@ -307,7 +315,7 @@ class _ConfirmSheet extends ConsumerWidget {
           const SizedBox(height: PaperPassMetrics.sm),
           Text(body(messages), style: theme.textTheme.bodyMedium),
           const SizedBox(height: PaperPassMetrics.lg),
-          DawrPrimaryButton(
+          DawrDestructiveButton(
             key: const Key('staff_sheet_confirm'),
             label: confirmLabel(messages),
             onPressed: enabled ? () => Navigator.of(context).pop(true) : null,
@@ -315,7 +323,7 @@ class _ConfirmSheet extends ConsumerWidget {
           const SizedBox(height: PaperPassMetrics.sm),
           DawrSecondaryButton(
             key: const Key('staff_sheet_cancel'),
-            label: messages.staffSheetCancel,
+            label: messages.staffAbsentKeep,
             onPressed: () => Navigator.of(context).pop(false),
           ),
         ],
@@ -476,54 +484,58 @@ class _OutcomeCard extends StatelessWidget {
       hint: body,
       excludeSemantics: true,
       onTap: onSelected,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
-        onTap: onSelected,
-        child: Ink(
-          padding: const EdgeInsets.all(PaperPassMetrics.md),
-          decoration: BoxDecoration(
-            color: selected ? scheme.surfaceContainer : null,
-            borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
-            border: Border.all(
-              color: disabled
-                  ? scheme.outline
-                  : selected
-                  ? accent
-                  : scheme.outline,
-              width: selected ? 2 : 1,
+      // Its own Material keeps the card's ink inside the scrolling clip.
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+          onTap: onSelected,
+          child: Ink(
+            padding: const EdgeInsets.all(PaperPassMetrics.md),
+            decoration: BoxDecoration(
+              color: selected ? scheme.surfaceContainer : null,
+              borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+              border: Border.all(
+                color: disabled
+                    ? scheme.outline
+                    : selected
+                    ? accent
+                    : scheme.outline,
+                width: selected ? 2 : 1,
+              ),
             ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(
-                selected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                color: disabled ? scheme.outline : accent,
-              ),
-              const SizedBox(width: PaperPassMetrics.sm),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: disabled ? scheme.outline : accent,
-                      ),
-                    ),
-                    const SizedBox(height: PaperPassMetrics.xs),
-                    Text(
-                      body,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(
+                  selected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                  color: disabled ? scheme.outline : accent,
                 ),
-              ),
-            ],
+                const SizedBox(width: PaperPassMetrics.sm),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: disabled ? scheme.outline : accent,
+                        ),
+                      ),
+                      const SizedBox(height: PaperPassMetrics.xs),
+                      Text(
+                        body,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

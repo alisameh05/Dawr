@@ -1,0 +1,361 @@
+import 'dart:async';
+
+import 'package:dawr/app.dart';
+import 'package:dawr/core/core.dart';
+import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/data/fake_connectivity.dart';
+import 'package:dawr/dev/dev_scenario_panel.dart';
+import 'package:dawr/l10n/generated/app_localizations.dart';
+import 'package:dawr/main.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_harness.dart';
+
+void main() {
+  testWidgets('The debug build opens the panel from its own entry point', (
+    tester,
+  ) async {
+    const connectivity = 'dev.fluttercommunity.plus/connectivity';
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger
+      ..setMockMethodCallHandler(
+        const MethodChannel(connectivity),
+        (_) async => ['wifi'],
+      )
+      ..setMockStreamHandler(
+        const EventChannel('${connectivity}_status'),
+        MockStreamHandler.inline(onListen: (_, _) {}),
+      );
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await tester.pumpWidget(dawrRoot(const BuildInformation(number: 1)));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);
+    expect(_panel, findsNothing);
+
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+    await tester.pumpAndSettle();
+    await _tapInPanel(tester, messages.devOffline);
+    expect(find.byKey(const Key('offline_banner')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final brightness in Brightness.values) {
+    for (final language in ['en', 'ar']) {
+      for (final scale in [1.0, 2.0]) {
+        testWidgets(
+          'Every control is reachable at ${brightness.name} $language ${scale}x',
+          (tester) async {
+            final semantics = tester.ensureSemantics();
+            final messages = lookupAppLocalizations(Locale(language));
+            await _pumpWithPanel(
+              tester,
+              messages,
+              brightness: brightness,
+              textScale: scale,
+            );
+            for (final label in [
+              messages.devRoleSignedOut,
+              messages.devRoleNewAccount,
+              messages.devRoleCustomer,
+              messages.devRoleNewProvider,
+              messages.devRoleStaff,
+              messages.devRoleAdmin,
+              messages.devOffline,
+              messages.devMaintenance,
+              messages.staffActionCallNext,
+              messages.devSkip,
+              messages.staffActionPause,
+            ]) {
+              final control = _inPanel(label);
+              await tester.ensureVisible(control);
+              await tester.pumpAndSettle();
+              expect(control.hitTestable(), findsOneWidget, reason: label);
+              await expectLater(
+                tester,
+                meetsGuideline(androidTapTargetGuideline),
+              );
+              await expectLater(
+                tester,
+                meetsGuideline(labeledTapTargetGuideline),
+              );
+            }
+            // The app above the panel stays in view while controls change it.
+            expect(
+              tester.getSize(_panel).height,
+              lessThanOrEqualTo(tester.view.physicalSize.height / 2),
+            );
+            expect(tester.takeException(), isNull);
+            semantics.dispose();
+            await tester.pumpWidget(const SizedBox.shrink());
+          },
+        );
+      }
+    }
+  }
+
+  for (final language in ['en', 'ar']) {
+    testWidgets(
+      'Each role in the panel re-routes the running app ($language)',
+      (tester) async {
+        final messages = lookupAppLocalizations(Locale(language));
+        await _pumpWithPanel(tester, messages);
+
+        for (final (role, home) in [
+          (messages.devRoleNewAccount, 'dawr_role_selection'),
+          (messages.devRoleCustomer, 'dawr_customer_shell'),
+          (messages.devRoleNewProvider, 'dawr_provider_onboarding'),
+          (messages.devRoleStaff, 'dawr_staff_shell'),
+          (messages.devRoleAdmin, 'dawr_admin_shell'),
+          (messages.devRoleSignedOut, 'dawr_welcome_screen'),
+        ]) {
+          await _tapInPanel(tester, role);
+          expect(find.byKey(Key(home)), findsOneWidget, reason: role);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  testWidgets('Offline shows the banner and locks actions until reconnect', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    final device = _DeviceNetwork();
+    await _pumpWithPanel(tester, messages, device: device);
+    await _tapInPanel(tester, messages.devRoleNewAccount);
+    expect(find.byKey(const Key('offline_banner')), findsNothing);
+    expect(_enabled(tester, messages.roleCustomerLabel), isTrue);
+
+    await _tapInPanel(tester, messages.devOffline);
+    expect(find.byKey(const Key('offline_banner')), findsOneWidget);
+    expect(_enabled(tester, messages.roleCustomerLabel), isFalse);
+    // Signing in as someone else is an account action, locked like the rest.
+    await _tapInPanel(tester, messages.devRoleStaff);
+    expect(find.byKey(const Key('dawr_role_selection')), findsOneWidget);
+
+    await _tapInPanel(tester, messages.devOffline);
+    expect(find.byKey(const Key('offline_banner')), findsNothing);
+    expect(_enabled(tester, messages.roleCustomerLabel), isTrue);
+    expect(find.byKey(const Key('dawr_role_selection')), findsOneWidget);
+
+    // Losing the real network still counts while the panel reads online.
+    device.online = false;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('offline_banner')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Maintenance shows the gate and can be turned off again', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages);
+    await _tapInPanel(tester, messages.devRoleCustomer);
+
+    await _tapInPanel(tester, messages.devMaintenance);
+    expect(find.byType(MaintenanceScreen), findsOneWidget);
+    expect(find.byKey(const Key('dawr_customer_shell')), findsNothing);
+
+    await _tapInPanel(tester, messages.devMaintenance);
+    expect(find.byType(MaintenanceScreen), findsNothing);
+    expect(find.byKey(const Key('dawr_customer_shell')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Queue actions update the Paper Pass', (tester) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages);
+    await _joinAsCustomer(tester, messages);
+    final pass = find.byType(PaperPass);
+    Finder onPass(String text) =>
+        find.descendant(of: pass, matching: find.text(text));
+    expect(onPass(messages.ticketStatusWaiting), findsOneWidget);
+
+    await _tapInPanel(tester, messages.staffActionPause);
+    expect(onPass(messages.queueStatusPaused), findsOneWidget);
+    expect(onPass(messages.ticketEstimatePaused), findsOneWidget);
+    await _tapInPanel(tester, messages.staffActionResume);
+    expect(onPass(messages.queueStatusOpen), findsOneWidget);
+
+    await _tapInPanel(tester, messages.staffActionCallNext);
+    expect(onPass(messages.ticketStatusCalled), findsOneWidget);
+    expect(onPass(messages.ticketCallInstruction), findsOneWidget);
+
+    await _tapInPanel(tester, messages.devSkip);
+    expect(pass, findsNothing);
+    expect(find.text(messages.ticketStatusMissed), findsOneWidget);
+
+    await _tapInPanel(tester, messages.staffActionCallNext);
+    expect(_inPanel(messages.errorQueueEmpty), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Queue actions update the desk and stay locked offline', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages);
+    await _joinAsCustomer(tester, messages);
+    await _tapInPanel(tester, messages.devRoleStaff);
+    final desk = find.byKey(const Key('staff_desk_list'));
+    Finder onDesk(String text) =>
+        find.descendant(of: desk, matching: find.text(text));
+    expect(onDesk(messages.staffWaitingHeading('1')), findsOneWidget);
+
+    await _tapInPanel(tester, messages.devOffline);
+    await _tapInPanel(tester, messages.staffActionCallNext);
+    await _tapInPanel(tester, messages.staffActionPause);
+    await _tapInPanel(tester, messages.devOffline);
+    // Nothing tapped while offline runs after the reconnect.
+    expect(onDesk(messages.staffWaitingHeading('1')), findsOneWidget);
+    expect(onDesk(messages.queueStatusOpen), findsOneWidget);
+
+    await _tapInPanel(tester, messages.staffActionCallNext);
+    expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+    expect(onDesk(messages.staffWaitingHeading('0')), findsOneWidget);
+    await _tapInPanel(tester, messages.devSkip);
+    expect(find.byKey(const Key('staff_no_active')), findsOneWidget);
+    await _tapInPanel(tester, messages.staffActionPause);
+    expect(onDesk(messages.queueStatusPaused), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Queue actions follow the Queue the Customer joined', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages);
+    expect(_inPanel('Certificates Window'), findsOneWidget);
+    await _joinAsCustomer(tester, messages, code: FakeBackend.englishOnlyCode);
+    expect(_inPanel('Customer Service Desk'), findsOneWidget);
+
+    await _tapInPanel(tester, messages.staffActionCallNext);
+    await _tapInPanel(tester, messages.devSkip);
+    // The Queue stays current after its Ticket leaves.
+    expect(_inPanel('Customer Service Desk'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('A paused Queue can be resumed after the Customer leaves it', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages);
+    await _joinAsCustomer(tester, messages, code: FakeBackend.englishOnlyCode);
+    await _tapInPanel(tester, messages.staffActionPause);
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+    await tester.pumpAndSettle();
+
+    final leave = find.text(messages.ticketLeave);
+    await tester.ensureVisible(leave);
+    await tester.pumpAndSettle();
+    await tester.tap(leave);
+    await tester.pumpAndSettle();
+    await tester.tap(leave.last);
+    await tester.pumpAndSettle();
+    expect(find.byType(PaperPass), findsNothing);
+
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+    await tester.pumpAndSettle();
+    expect(_inPanel('Customer Service Desk'), findsOneWidget);
+    await _tapInPanel(tester, messages.staffActionResume);
+    expect(_inPanel(messages.staffActionPause), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('A refused command stops being reported after a role switch', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages);
+    await _tapInPanel(tester, messages.staffActionCallNext);
+    expect(_inPanel(messages.errorQueueEmpty), findsOneWidget);
+
+    await _tapInPanel(tester, messages.devRoleStaff);
+    expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
+    expect(_inPanel(messages.errorQueueEmpty), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}
+
+final class _DeviceNetwork implements ConnectivitySource {
+  final _changes = StreamController<bool>.broadcast();
+
+  set online(bool value) => _changes.add(value);
+
+  @override
+  Stream<bool> watchOnline() async* {
+    yield true;
+    yield* _changes.stream;
+  }
+}
+
+/// Whether the app's own button (not the panel's) accepts a tap.
+bool _enabled(WidgetTester tester, String label) => tester
+    .widgetList<ButtonStyleButton>(
+      find.ancestor(
+        of: find.text(label),
+        matching: find.bySubtype<ButtonStyleButton>(),
+      ),
+    )
+    .single
+    .enabled;
+
+final _panel = find.byKey(const Key('dev_scenario_panel'));
+
+/// Pumps the app as debug builds compose it and opens the panel.
+Future<void> _pumpWithPanel(
+  WidgetTester tester,
+  AppLocalizations messages, {
+  _DeviceNetwork? device,
+  Brightness brightness = Brightness.light,
+  double textScale = 1,
+}) async {
+  final connectivity = FakeConnectivity(device ?? _DeviceNetwork());
+  addTearDown(connectivity.close);
+  await pumpDawrApp(
+    tester,
+    app: const DawrApp(debugTools: DevScenarioPanel.new),
+    connectivity: connectivity,
+    locales: [Locale(messages.localeName)],
+    brightness: brightness,
+    textScale: textScale,
+  );
+  await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+  await tester.pumpAndSettle();
+  expect(_panel, findsOneWidget);
+}
+
+Finder _inPanel(String text) =>
+    find.descendant(of: _panel, matching: find.text(text));
+
+/// Signs in as the demo Customer and joins through the app's own form.
+Future<void> _joinAsCustomer(
+  WidgetTester tester,
+  AppLocalizations messages, {
+  String code = FakeBackend.primaryCode,
+}) async {
+  await _tapInPanel(tester, messages.devRoleCustomer);
+  await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+  await tester.pumpAndSettle();
+  await tester.enterText(find.byType(TextField), code);
+  final join = find.text(messages.ticketJoin);
+  await tester.ensureVisible(join);
+  await tester.pumpAndSettle();
+  await tester.tap(join);
+  await tester.pumpAndSettle();
+  expect(find.byType(PaperPass), findsOneWidget);
+  await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+  await tester.pumpAndSettle();
+}
+
+Future<void> _tapInPanel(WidgetTester tester, String label) async {
+  final control = _inPanel(label);
+  await tester.ensureVisible(control);
+  await tester.pumpAndSettle();
+  await tester.tap(control);
+  await tester.pumpAndSettle();
+}

@@ -4,6 +4,8 @@ import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+/// A Ticket's status. Waiting only ever shows on the pass, so its neutral
+/// outline uses the pass colors.
 class TicketStatusBadge extends StatelessWidget {
   const TicketStatusBadge(this.status, {super.key});
 
@@ -18,11 +20,9 @@ class TicketStatusBadge extends StatelessWidget {
     final (label, icon, fill, foreground) = switch (status) {
       TicketStatus.waiting => (
         messages.ticketStatusWaiting,
-        Icons.schedule,
-        theme.brightness == Brightness.dark
-            ? colors.passDivider
-            : scheme.surfaceContainer,
-        scheme.onSurface,
+        Icons.hourglass_top_rounded,
+        colors.pass,
+        colors.passMuted,
       ),
       TicketStatus.called => (
         messages.ticketStatusCalled,
@@ -44,9 +44,9 @@ class TicketStatusBadge extends StatelessWidget {
       ),
       TicketStatus.missed => (
         messages.ticketStatusMissed,
-        Icons.error_outline,
-        scheme.error,
-        scheme.onError,
+        Icons.schedule,
+        colors.warning,
+        colors.onWarning,
       ),
       TicketStatus.canceled => (
         messages.ticketStatusCanceled,
@@ -60,6 +60,7 @@ class TicketStatusBadge extends StatelessWidget {
       icon: icon,
       fill: fill,
       foreground: foreground,
+      outline: status == TicketStatus.waiting ? colors.passDivider : null,
       radius: PaperPassMetrics.fullRadius,
       liveRegion: status != TicketStatus.called,
     );
@@ -67,9 +68,12 @@ class TicketStatusBadge extends StatelessWidget {
 }
 
 class QueueStatusRibbon extends StatelessWidget {
-  const QueueStatusRibbon(this.status, {super.key});
+  const QueueStatusRibbon(this.status, {this.expand = false, super.key});
 
   final QueueStatus status;
+
+  /// Fills the available width, as above the Paper Pass.
+  final bool expand;
 
   @override
   Widget build(BuildContext context) {
@@ -110,6 +114,7 @@ class QueueStatusRibbon extends StatelessWidget {
       foreground: foreground,
       radius: PaperPassMetrics.largeRadius,
       liveRegion: true,
+      expand: expand,
     );
   }
 }
@@ -122,6 +127,8 @@ class _StatusLabel extends StatelessWidget {
     required this.foreground,
     required this.radius,
     required this.liveRegion,
+    this.outline,
+    this.expand = false,
   });
 
   final String label;
@@ -130,6 +137,8 @@ class _StatusLabel extends StatelessWidget {
   final Color foreground;
   final double radius;
   final bool liveRegion;
+  final Color? outline;
+  final bool expand;
 
   @override
   Widget build(BuildContext context) => Semantics(
@@ -140,6 +149,7 @@ class _StatusLabel extends StatelessWidget {
       decoration: BoxDecoration(
         color: fill,
         borderRadius: BorderRadius.circular(radius),
+        border: outline == null ? null : Border.all(color: outline!),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(
@@ -147,7 +157,8 @@ class _StatusLabel extends StatelessWidget {
           vertical: PaperPassMetrics.sm,
         ),
         child: Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(icon, color: foreground, size: 18),
             const SizedBox(width: PaperPassMetrics.xs),

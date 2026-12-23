@@ -63,7 +63,33 @@ abstract final class PaperPassTypography {
       labelMedium: smallLabel,
       labelSmall: smallLabel,
     );
+    final scheme = theme.colorScheme;
     return theme.copyWith(
+      chipTheme: ChipThemeData(
+        shape: const StadiumBorder(),
+        side: WidgetStateBorderSide.resolveWith(
+          (states) => BorderSide(
+            color: states.contains(WidgetState.selected)
+                ? Colors.transparent
+                : scheme.outline,
+          ),
+        ),
+        color: WidgetStateProperty.resolveWith(
+          (states) => states.contains(WidgetState.selected)
+              ? scheme.onSurface
+              : scheme.surface,
+        ),
+        checkmarkColor: scheme.surface,
+        labelStyle: smallLabel.copyWith(
+          color: WidgetStateColor.resolveWith(
+            (states) => states.contains(WidgetState.selected)
+                ? scheme.surface
+                : states.contains(WidgetState.disabled)
+                ? scheme.onSurface.withValues(alpha: 0.38)
+                : scheme.onSurface,
+          ),
+        ),
+      ),
       textTheme: theme.textTheme.merge(typography),
       primaryTextTheme: theme.primaryTextTheme.merge(typography),
     );

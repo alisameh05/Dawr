@@ -1,4 +1,5 @@
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/presentation/auth_app_bar.dart';
 import 'package:dawr/features/auth/presentation/auth_providers.dart';
 import 'package:dawr/features/auth/presentation/google_sign_in_button.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -38,26 +39,10 @@ class WelcomeScreen extends ConsumerWidget {
 
     return Scaffold(
       key: const Key('dawr_welcome_screen'),
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        actions: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: PaperPassMetrics.sm),
-            child: TextButton.icon(
-              onPressed: onOpenSettings,
-              icon: const Icon(Icons.settings_outlined, size: 20),
-              label: Text(messages.settingsTitle),
-              style: TextButton.styleFrom(
-                foregroundColor: scheme.onSurface,
-                minimumSize: const Size(
-                  PaperPassMetrics.minimumTarget,
-                  PaperPassMetrics.minimumTarget,
-                ),
-                textStyle: theme.textTheme.labelLarge,
-              ),
-            ),
-          ),
-        ],
+      appBar: AuthAppBar(
+        textScaler: MediaQuery.textScalerOf(context),
+        onOpenSettings: onOpenSettings,
+        showAlternateName: true,
       ),
       body: SafeArea(
         child: LayoutBuilder(
@@ -76,33 +61,14 @@ class WelcomeScreen extends ConsumerWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Column(
-                    crossAxisAlignment: CrossAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       const SizedBox(height: PaperPassMetrics.lg),
-                      const DawrLogo(size: 56),
-                      const SizedBox(height: PaperPassMetrics.md),
-                      Wrap(
-                        spacing: PaperPassMetrics.sm,
-                        alignment: WrapAlignment.center,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text(
-                            messages.appName,
-                            style: theme.textTheme.headlineLarge,
-                          ),
-                          Text(
-                            messages.alternateAppName,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: PaperPassMetrics.sm),
                       Semantics(
                         header: true,
                         child: Text(
                           messages.welcomeTitle,
-                          style: theme.textTheme.titleMedium,
-                          textAlign: TextAlign.center,
+                          style: theme.textTheme.headlineLarge,
                         ),
                       ),
                       const SizedBox(height: PaperPassMetrics.xs),
@@ -111,8 +77,9 @@ class WelcomeScreen extends ConsumerWidget {
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: scheme.onSurfaceVariant,
                         ),
-                        textAlign: TextAlign.center,
                       ),
+                      const SizedBox(height: PaperPassMetrics.lg),
+                      const _HowItWorks(),
                     ],
                   ),
                   Padding(
@@ -140,6 +107,82 @@ class WelcomeScreen extends ConsumerWidget {
               ),
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The three steps of a visit, drawn on a pass.
+class _HowItWorks extends StatelessWidget {
+  const _HowItWorks();
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colors = theme.extension<PaperPassColors>()!;
+    return PassSurface(
+      stub: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: PaperPassMetrics.md,
+        children: [
+          for (final (icon, title, body) in [
+            (
+              Icons.qr_code_scanner_rounded,
+              messages.welcomeScanTitle,
+              messages.welcomeScanBody,
+            ),
+            (
+              Icons.schedule_rounded,
+              messages.welcomeWaitTitle,
+              messages.welcomeWaitBody,
+            ),
+            (
+              Icons.notifications_active_outlined,
+              messages.welcomeCalledTitle,
+              messages.welcomeCalledBody,
+            ),
+          ])
+            MergeSemantics(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: PaperPassMetrics.md,
+                children: [
+                  IconBadge(
+                    icon,
+                    fill: colors.passDivider,
+                    foreground: colors.onPass,
+                  ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colors.onPass,
+                          ),
+                        ),
+                        Text(
+                          body,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.passMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+      child: Semantics(
+        header: true,
+        child: Text(
+          messages.welcomeHowTitle,
+          style: theme.textTheme.labelLarge?.copyWith(color: colors.onPass),
         ),
       ),
     );
