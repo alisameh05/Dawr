@@ -12,6 +12,22 @@ import 'package:dawr/core/presentation/ticket_status_badge.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 
+/// The wait as the pass and the Home card word it.
+String ticketWaitText(
+  AppLocalizations messages,
+  TicketEstimate estimate, {
+  required bool lastKnown,
+}) {
+  final minutes = estimate.minutes;
+  if (estimate.paused) return messages.ticketEstimatePaused;
+  if (minutes == null) return messages.ticketNextUp;
+  final duration = PaperPassFormat(messages.localeName)
+      .durationMinutes(minutes);
+  return lastKnown
+      ? messages.ticketLastEstimate(duration)
+      : messages.ticketAboutMinutes(duration);
+}
+
 /// The Customer's Live Ticket and its separate Queue status ribbon.
 class PaperPass extends StatelessWidget {
   const PaperPass({
@@ -19,6 +35,7 @@ class PaperPass extends StatelessWidget {
     required this.projection,
     required this.now,
     this.announceCall = true,
+    this.lastKnown = false,
     super.key,
   });
 
@@ -26,6 +43,9 @@ class PaperPass extends StatelessWidget {
   final PublicQueueProjection projection;
   final DateTime now;
   final bool announceCall;
+
+  /// The app is offline, so this is the last state it heard of.
+  final bool lastKnown;
 
   @override
   Widget build(BuildContext context) {
@@ -36,7 +56,7 @@ class PaperPass extends StatelessWidget {
     final format = PaperPassFormat(locale);
     final estimate = ticketEstimate(ticket, projection);
     if (ticket.status == TicketStatus.waiting && estimate == null) {
-      return const TicketSkeleton();
+      return TicketSkeleton(label: messages.ticketChecking);
     }
     final called = ticket.status == TicketStatus.called;
     final calledAt = ticket.calledAt;
@@ -53,7 +73,14 @@ class PaperPass extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        QueueStatusRibbon(projection.status, expand: true),
+        QueueStatusRibbon(
+          projection.status,
+          expand: true,
+          // The paused alert speaks to a Waiting Customer.
+          announce:
+              projection.status != QueueStatus.paused ||
+              ticket.status != TicketStatus.waiting,
+        ),
         const SizedBox(height: PaperPassMetrics.md),
         PassSurface(
           stub: !called && estimate == null
@@ -74,7 +101,30 @@ class PaperPass extends StatelessWidget {
                     ],
                     if (estimate != null) ...[
                       if (called) const SizedBox(height: PaperPassMetrics.lg),
-                      _WaitMetrics(estimate: estimate, format: format),
+                      _WaitMetrics(
+                        estimate: estimate,
+                        format: format,
+                        lastKnown: lastKnown,
+                      ),
+                      if (ticket.status == TicketStatus.waiting) ...[
+                        if (estimate.nextUp) ...[
+                          const SizedBox(height: PaperPassMetrics.md),
+                          _PassNote(messages.ticketWaitForCall),
+                        ],
+                        if (projection.status == QueueStatus.draining) ...[
+                          const SizedBox(height: PaperPassMetrics.md),
+                          _PassNote(messages.ticketDraining),
+                        ],
+                        if (estimate.minutes != null) ...[
+                          const SizedBox(height: PaperPassMetrics.sm),
+                          _EstimateExplanation(
+                            estimate: estimate,
+                            averageMinutes:
+                                projection.effectiveAvgServiceMinutes,
+                            format: format,
+                          ),
+                        ],
+                      ],
                     ],
                   ],
                 ),
@@ -96,13 +146,19 @@ class PaperPass extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: PaperPassMetrics.md),
-              TicketStatusBadge(ticket.status),
+              TicketStatusBadge(ticket.status, lastKnown: lastKnown),
               const SizedBox(height: PaperPassMetrics.sm),
               TicketNumber(ticket.ticketNumber),
               if (estimate != null) ...[
                 const SizedBox(height: PaperPassMetrics.xs),
                 Text(
-                  messages.ticketPosition(format.count(estimate.position)),
+                  lastKnown
+                      ? messages.ticketLastKnownPosition(
+                          format.count(estimate.position),
+                        )
+                      : messages.ticketPosition(
+                          format.count(estimate.position),
+                        ),
                   textAlign: TextAlign.center,
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: colors.onPass,
@@ -118,22 +174,20 @@ class PaperPass extends StatelessWidget {
 }
 
 class _WaitMetrics extends StatelessWidget {
-  const _WaitMetrics({required this.estimate, required this.format});
+  const _WaitMetrics({
+    required this.estimate,
+    required this.format,
+    required this.lastKnown,
+  });
 
   final TicketEstimate estimate;
   final PaperPassFormat format;
+  final bool lastKnown;
 
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    final minutes = estimate.minutes;
-    final wait = switch ((estimate.paused, minutes)) {
-      (true, _) => messages.ticketEstimatePaused,
-      (false, null) => messages.ticketNextUp,
-      (false, final int minutes) => messages.ticketAboutMinutes(
-        format.durationMinutes(minutes),
-      ),
-    };
+    final wait = ticketWaitText(messages, estimate, lastKnown: lastKnown);
     final ahead = _WaitMetric(
       icon: Icons.groups_outlined,
       text: messages.ticketPeopleAhead(
@@ -145,7 +199,6 @@ class _WaitMetrics extends StatelessWidget {
       icon: estimate.paused ? Icons.pause_circle_outline : Icons.schedule,
       text: wait,
     );
-    final theme = Theme.of(context);
     final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
 
     return Column(
@@ -164,15 +217,86 @@ class _WaitMetrics extends StatelessWidget {
               Expanded(child: duration),
             ],
           ),
-        if (estimate.paused)
-          Text(
-            messages.ticketPlaceSaved,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: theme.extension<PaperPassColors>()!.passMuted,
+        if (lastKnown && estimate.minutes != null)
+          _PassNote(messages.ticketEstimateFrozen),
+        if (estimate.paused) _PassNote(messages.ticketPlaceSaved),
+      ],
+    );
+  }
+}
+
+/// The inputs of the current estimate (PRD R-16), shown on request.
+class _EstimateExplanation extends StatefulWidget {
+  const _EstimateExplanation({
+    required this.estimate,
+    required this.averageMinutes,
+    required this.format,
+  });
+
+  final TicketEstimate estimate;
+  final double averageMinutes;
+  final PaperPassFormat format;
+
+  @override
+  State<_EstimateExplanation> createState() => _EstimateExplanationState();
+}
+
+class _EstimateExplanationState extends State<_EstimateExplanation> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final colors = Theme.of(context).extension<PaperPassColors>()!;
+    final estimate = widget.estimate;
+    final format = widget.format;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        MergeSemantics(
+          child: Semantics(
+            expanded: _open,
+            child: TextButton.icon(
+              onPressed: () => setState(() => _open = !_open),
+              style: TextButton.styleFrom(foregroundColor: colors.onPass),
+              icon: Icon(_open ? Icons.expand_less : Icons.expand_more),
+              label: Text(messages.estimateHow, textAlign: TextAlign.center),
             ),
           ),
+        ),
+        if (_open)
+          for (final line in [
+            messages.estimateWaitingAhead(
+              estimate.waitingAhead,
+              format.count(estimate.waitingAhead),
+            ),
+            estimate.deskBusy
+                ? messages.estimateDeskBusy
+                : messages.estimateDeskFree,
+            messages.estimateAverage(
+              format.averageMinutes(widget.averageMinutes),
+            ),
+          ]) ...[const SizedBox(height: PaperPassMetrics.xs), _PassNote(line)],
       ],
+    );
+  }
+}
+
+/// A quiet line under the wait metrics.
+class _PassNote extends StatelessWidget {
+  const _PassNote(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Text(
+      text,
+      textAlign: TextAlign.center,
+      style: theme.textTheme.labelSmall?.copyWith(
+        color: theme.extension<PaperPassColors>()!.passMuted,
+      ),
     );
   }
 }

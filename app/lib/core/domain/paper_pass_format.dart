@@ -40,6 +40,17 @@ final class PaperPassFormat {
     );
   }
 
+  /// An average service time, kept to one decimal so that the estimate built
+  /// from it can be checked.
+  String averageMinutes(double minutes) {
+    final tenths = (minutes * 10).round();
+    if (tenths % 10 == 0) return durationMinutes(tenths ~/ 10);
+    final value = _localDigits(
+      NumberFormat('0.0', _locale).format(tenths / 10),
+    );
+    return _isArabic ? '$value دقيقة' : '$value minutes';
+  }
+
   String starCount(int stars) => '${count(stars)}/${count(5)}';
 
   /// Formats a Cairo hour label such as `09:00` (EN) or `٠٩:٠٠` (AR).

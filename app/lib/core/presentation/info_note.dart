@@ -1,20 +1,30 @@
+import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:flutter/material.dart';
 
-/// A quiet grouped note with an icon, such as who can read private content.
+/// A quiet grouped note with an icon, such as who can read private content. A
+/// [warning] note uses the warning colors.
 class InfoNote extends StatelessWidget {
-  const InfoNote({required this.icon, required this.text, super.key});
+  const InfoNote({
+    required this.icon,
+    required this.text,
+    this.warning = false,
+    super.key,
+  });
 
   final IconData icon;
   final String text;
+  final bool warning;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final colors = theme.extension<PaperPassColors>()!;
+    final foreground = warning ? colors.onWarning : scheme.onSurfaceVariant;
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
+        color: warning ? colors.warning : scheme.surfaceContainer,
         borderRadius: BorderRadius.circular(PaperPassMetrics.mediumPlusRadius),
       ),
       child: Padding(
@@ -23,13 +33,11 @@ class InfoNote extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           spacing: PaperPassMetrics.sm,
           children: [
-            Icon(icon, size: 20, color: scheme.onSurfaceVariant),
+            Icon(icon, size: 20, color: foreground),
             Expanded(
               child: Text(
                 text,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: theme.textTheme.bodySmall?.copyWith(color: foreground),
               ),
             ),
           ],

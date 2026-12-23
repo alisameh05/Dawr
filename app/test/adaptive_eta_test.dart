@@ -14,6 +14,21 @@ void main() {
     expect(result.ahead, 2);
     expect(result.position, 3);
     expect(result.minutes, 5);
+    // What the pass explains the total with.
+    expect(result.waitingAhead, 1);
+    expect(result.deskBusy, isTrue);
+  });
+
+  test('R-16 a free desk adds nobody to the people ahead', () {
+    final result = waitingEstimate(
+      ticketId: 'mine',
+      waitingTicketIds: const ['one', 'two', 'mine'],
+      hasActiveTicket: false,
+      effectiveAvgServiceMinutes: 3.4,
+      paused: false,
+    )!;
+    expect((result.waitingAhead, result.deskBusy), (2, false));
+    expect((result.ahead, result.minutes), (2, 7));
   });
 
   for (final active in [null, ...ActiveTicketStatus.values]) {

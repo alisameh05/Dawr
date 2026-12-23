@@ -5,7 +5,10 @@ import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 
 class TicketSkeleton extends StatelessWidget {
-  const TicketSkeleton({super.key});
+  const TicketSkeleton({this.label, super.key});
+
+  /// What is being loaded, when it is more than the Ticket.
+  final String? label;
 
   @override
   Widget build(BuildContext context) {
@@ -16,7 +19,7 @@ class TicketSkeleton extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 8,
         children: [
-          Text(AppLocalizations.of(context)!.ticketLoading),
+          Text(label ?? AppLocalizations.of(context)!.ticketLoading),
           DecoratedBox(
             decoration: BoxDecoration(
               color: scheme.surfaceContainerLow,
@@ -102,6 +105,55 @@ class EmptyTickets extends StatelessWidget {
         ),
         const SizedBox(height: PaperPassMetrics.lg),
         action,
+      ],
+    );
+  }
+}
+
+/// A whole-screen Ticket state: what happened and what to do about it.
+class TicketMessageState extends StatelessWidget {
+  const TicketMessageState({
+    required this.icon,
+    required this.title,
+    required this.body,
+    this.actions = const [],
+    super.key,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final List<Widget> actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const SizedBox(height: PaperPassMetrics.xl),
+        Icon(icon, size: 72, color: theme.colorScheme.onSurfaceVariant),
+        const SizedBox(height: PaperPassMetrics.md),
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.headlineLarge,
+          ),
+        ),
+        const SizedBox(height: PaperPassMetrics.xs),
+        Text(
+          body,
+          textAlign: TextAlign.center,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+        for (final action in actions) ...[
+          const SizedBox(height: PaperPassMetrics.md),
+          action,
+        ],
       ],
     );
   }

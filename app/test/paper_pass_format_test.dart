@@ -76,4 +76,19 @@ void main() {
     expect(english.percent(95.2), '95.2%');
     expect(arabic.percent(95.2), '٩٥٫٢٪');
   });
+
+  test('an average service time keeps at most one decimal', () {
+    const arabic = PaperPassFormat('ar');
+    const english = PaperPassFormat('en');
+    expect(english.averageMinutes(3.4), '3.4 minutes');
+    expect(arabic.averageMinutes(3.4), '٣٫٤ دقيقة');
+    expect(english.averageMinutes(2.26), '2.3 minutes');
+    // Whole values read as durations, with their plural forms.
+    expect(english.averageMinutes(1), '1 minute');
+    expect(english.averageMinutes(4.96), '5 minutes');
+    expect(arabic.averageMinutes(1), 'دقيقة واحدة');
+    expect(arabic.averageMinutes(2), 'دقيقتان');
+    expect(arabic.averageMinutes(5), '٥ دقائق');
+    expect(arabic.averageMinutes(12), '١٢ دقيقة');
+  });
 }

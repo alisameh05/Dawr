@@ -1,0 +1,153 @@
+import 'package:dawr/core/core.dart';
+import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
+
+/// Whether any of [reads] was refused because the Customer is signed out.
+bool isSessionExpired(Iterable<AsyncValue<Object?>> reads) => reads.any(
+  (read) => switch (read.error) {
+    ApiFailure(errorCode: 'unauthenticated') => true,
+    _ => false,
+  },
+);
+
+/// What the Live Ticket of one Ticket ID shows. Sealed, so a new state cannot
+/// be left out of the screen.
+sealed class LiveTicketState {
+  const LiveTicketState();
+}
+
+final class CheckingTicket extends LiveTicketState {
+  const CheckingTicket();
+}
+
+final class LiveTicketPass extends LiveTicketState {
+  const LiveTicketPass(this.ticket, this.projection);
+
+  final Ticket ticket;
+  final PublicQueueProjection projection;
+}
+
+/// The Ticket has left the active list and History says how it ended.
+final class EndedTicket extends LiveTicketState {
+  const EndedTicket(this.ticket, {required this.canceledByClosure});
+
+  final Ticket ticket;
+  final bool canceledByClosure;
+}
+
+/// Neither active nor on the first History page: unknown, another Customer's or
+/// too old. The three read the same.
+final class UnavailableTicket extends LiveTicketState {
+  const UnavailableTicket();
+}
+
+/// Offline with nothing cached about this Ticket.
+final class NoSavedTicket extends LiveTicketState {
+  const NoSavedTicket();
+}
+
+final class ExpiredSession extends LiveTicketState {
+  const ExpiredSession();
+}
+
+/// A read failed; invalidating [read] retries it.
+final class FailedTicketRead extends LiveTicketState {
+  const FailedTicketRead(this.error, this.read);
+
+  final Object error;
+  final ProviderOrFamily read;
+}
+
+typedef LiveTicketKey = ({
+  CustomerTicketRepository repository,
+  String ticketId,
+});
+
+/// Looks in the most recent History page only, so that a link cannot make the
+/// app read every page. Disposed whenever the Ticket is active again, so a
+/// recalled Ticket's next ending is read afresh.
+final _endedTicketProvider = FutureProvider.autoDispose
+    .family<
+      ({Ticket? ticket, bool canceledByClosure, bool online}),
+      LiveTicketKey
+    >((ref, key) async {
+      // "Not found" while offline proves nothing: ask again on reconnecting.
+      var confirmed = false;
+      ref.listen(offlineGuardProvider.select((status) => status.isOffline), (
+        before,
+        offline,
+      ) {
+        if (before == true && !offline && !confirmed) ref.invalidateSelf();
+      });
+      final page = await key.repository.listCustomerTicketHistory();
+      final ticket = page.items
+          .where((ticket) => ticket.ticketId == key.ticketId)
+          .firstOrNull;
+      final online = ref.mounted && !ref.read(offlineGuardProvider).isOffline;
+      confirmed = online || ticket != null;
+      return (
+        ticket: ticket,
+        canceledByClosure: page.closedTicketIds.contains(key.ticketId),
+        online: online,
+      );
+    }, retry: (_, _) => null);
+
+final liveTicketProvider = Provider.autoDispose
+    .family<LiveTicketState, LiveTicketKey>((ref, key) {
+      final active = ref.watch(activeTicketsProvider(key.repository));
+      final offline = ref.watch(
+        offlineGuardProvider.select((status) => status.isOffline),
+      );
+      // Waiting on a read: offline, it may never answer.
+      final pending = offline ? const NoSavedTicket() : const CheckingTicket();
+
+      if (active.hasError) {
+        if (isSessionExpired([active])) return const ExpiredSession();
+        // Never loaded and offline is the same as nothing saved.
+        return !active.hasValue && offline
+            ? const NoSavedTicket()
+            : FailedTicketRead(
+                active.error!,
+                activeTicketsProvider(key.repository),
+              );
+      }
+      final snapshot = active.value;
+      if (snapshot == null) return pending;
+      final ticket = snapshot.data
+          .where((ticket) => ticket.ticketId == key.ticketId)
+          .firstOrNull;
+      if (ticket != null) {
+        final read = projectionProvider((
+          repository: key.repository,
+          queueId: ticket.queueId,
+        ));
+        final projection = ref.watch(read);
+        if (projection.hasError) {
+          return isSessionExpired([projection])
+              ? const ExpiredSession()
+              : FailedTicketRead(projection.error!, read);
+        }
+        final data = projection.value?.data;
+        return data == null ? pending : LiveTicketPass(ticket, data);
+      }
+
+      final read = _endedTicketProvider(key);
+      final lookup = ref.watch(read);
+      if (isSessionExpired([lookup])) return const ExpiredSession();
+      if (lookup.hasError && !lookup.isLoading) {
+        return offline
+            ? const NoSavedTicket()
+            : FailedTicketRead(lookup.error!, read);
+      }
+      final answer = lookup.value;
+      if (answer == null) return pending;
+      if (answer.ticket case final ended?) {
+        return EndedTicket(ended, canceledByClosure: answer.canceledByClosure);
+      }
+      // Gone only once the server said so: a cached active list may be behind.
+      return answer.online && (offline || !snapshot.isFromCache)
+          ? const UnavailableTicket()
+          : pending;
+    });
