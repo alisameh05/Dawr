@@ -12,6 +12,7 @@ class GoogleSignInSection extends ConsumerStatefulWidget {
   const GoogleSignInSection({
     this.role,
     this.onStart,
+    this.showsResult = true,
     this.onSignInWithEmail,
     super.key,
   });
@@ -23,6 +24,10 @@ class GoogleSignInSection extends ConsumerStatefulWidget {
   /// Lets the screen's own form drop what it was saying, so two results never
   /// show together.
   final VoidCallback? onStart;
+
+  /// False once the screen's own form was submitted after the last attempt, so
+  /// only the form's result shows.
+  final bool showsResult;
 
   /// Offered after an unsuccessful attempt where the screen has no email form.
   final VoidCallback? onSignInWithEmail;
@@ -55,16 +60,17 @@ class _GoogleSignInSectionState extends ConsumerState<GoogleSignInSection> {
     });
     final status = ref.watch(accountEntryProvider);
     final canMutate = ref.watch(offlineGuardProvider).canMutate;
+    final outcome = widget.showsResult ? _outcome : null;
     final note = status == AccountEntryStatus.connectingGoogle
         ? messages.googlePending(provider)
-        : switch (_outcome) {
+        : switch (outcome) {
             GoogleSignInOutcome.canceled => messages.googleCanceled(provider),
             GoogleSignInOutcome.declined => messages.googleDeclined(provider),
             GoogleSignInOutcome.failed => messages.googleFailed(provider),
             GoogleSignInOutcome.signedIn || null => null,
           };
     final isUnsuccessful =
-        _outcome != null && _outcome != GoogleSignInOutcome.signedIn;
+        outcome != null && outcome != GoogleSignInOutcome.signedIn;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: PaperPassMetrics.sm,
@@ -72,7 +78,7 @@ class _GoogleSignInSectionState extends ConsumerState<GoogleSignInSection> {
         if (note != null)
           InlineStatus(
             text: note,
-            isAlert: _outcome == GoogleSignInOutcome.failed,
+            isAlert: outcome == GoogleSignInOutcome.failed,
           ),
         GoogleSignInButton(
           onPressed: status.isBusy || !canMutate ? null : _continue,

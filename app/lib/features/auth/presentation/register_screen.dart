@@ -172,6 +172,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
         const SizedBox(height: PaperPassMetrics.md),
         GoogleSignInSection(
           role: _role,
+          showsResult: !_showErrors,
           onStart: () => setState(() {
             _showErrors = false;
             _failure = null;

@@ -74,6 +74,8 @@ void main() {
         final auth = fakeAuth();
         final semantics = tester.ensureSemantics();
         await pumpDawrApp(tester, authRepository: auth);
+        await tapButton(tester, en.getStartedAction);
+        await chooseRole(tester, en.roleProviderLabel);
         await tapButton(tester, en.signInAction);
         await enterInField(tester, en.emailLabel, testEmail);
         await enterInField(tester, en.passwordLabel, testPassword);
@@ -90,6 +92,7 @@ void main() {
 
         await _tapGoogle(tester);
         expect(roleStep, findsOneWidget);
+        expect(checkedState(tester, providerCard), CheckedState.isTrue);
         semantics.dispose();
       });
 
@@ -135,6 +138,34 @@ void main() {
       expect(auth.registrations.single.displayName, 'Nour Hassan');
       await closeApp(tester);
     });
+
+    for (final (screen, submit, open) in [
+      (
+        'Register',
+        en.registerCustomerAction,
+        (WidgetTester tester) => openRegister(tester, AccountRole.customer),
+      ),
+      (
+        'Sign in',
+        en.signInAction,
+        (WidgetTester tester) => tapButton(tester, en.signInAction),
+      ),
+    ]) {
+      testWidgets('gives way to the mistakes in the $screen form', (
+        tester,
+      ) async {
+        final auth = fakeAuth()
+          ..inner.nextGoogleOutcome = GoogleSignInOutcome.canceled;
+        await pumpDawrApp(tester, authRepository: auth);
+        await open(tester);
+        await _tapGoogle(tester);
+        expect(find.text(_canceled), findsOneWidget);
+
+        await tapButton(tester, submit);
+        expect(find.text(en.emailInvalid), findsOneWidget);
+        expect(find.text(_canceled), findsNothing);
+      });
+    }
 
     testWidgets('replaces what Register was saying about its form', (
       tester,
@@ -271,6 +302,33 @@ void main() {
       await tapButton(tester, en.getStartedAction);
       expect(isButtonEnabled(tester, en.continueAction), isFalse);
       expect(checkedState(tester, customerCard), CheckedState.isFalse);
+    });
+
+    testWidgets('is asked for one when Google shares one that is too long', (
+      tester,
+    ) async {
+      final auth = fakeAuth();
+      auth.inner.setActiveSession(
+        user: AuthUser(
+          uid: 'long_name',
+          email: 'google.user@example.com',
+          emailVerified: true,
+          displayName: 'n' * 51,
+          lastAuthAt: DateTime.utc(2026, 12, 20, 12),
+        ),
+      );
+      await auth.inner.signOut();
+      await pumpDawrApp(tester, authRepository: auth);
+      await openRegister(tester, AccountRole.serviceProvider);
+      await _tapGoogle(tester);
+
+      expect(find.text('Add your display name'), findsOneWidget);
+      expect(textIn(tester, en.nameLabel), 'n' * 51);
+      expect(auth.registrations, isEmpty);
+      await enterInField(tester, en.nameLabel, 'Nour Hassan');
+      await tapButton(tester, en.resumeAction);
+      expect(providerHome, findsOneWidget);
+      expect(auth.registrations.single.displayName, 'Nour Hassan');
     });
 
     testWidgets('keeps a name already typed on Register', (tester) async {
@@ -465,6 +523,37 @@ void main() {
       expect(auth.googleSignIns, 1);
       semantics.dispose();
       await closeApp(tester);
+    });
+  });
+
+  group('While an email submission is pending', () {
+    testWidgets('Google is locked on Register', (tester) async {
+      final auth = fakeAuth()..signUpGate = Completer<void>();
+      final semantics = tester.ensureSemantics();
+      await pumpDawrApp(tester, authRepository: auth);
+      await openRegister(tester, AccountRole.customer);
+      await fillRegister(tester);
+      await tapButton(tester, en.registerCustomerAction);
+      expect(_isGoogleEnabled(tester), isFalse);
+      await _tapGoogle(tester);
+      expect(auth.googleSignIns, 0);
+      expect(announced(tester), [en.registerPending]);
+      semantics.dispose();
+    });
+
+    testWidgets('Google is locked on Sign in', (tester) async {
+      final auth = fakeAuth()..signInGate = Completer<void>();
+      final semantics = tester.ensureSemantics();
+      await pumpDawrApp(tester, authRepository: auth);
+      await tapButton(tester, en.signInAction);
+      await enterInField(tester, en.emailLabel, testEmail);
+      await enterInField(tester, en.passwordLabel, testPassword);
+      await tapButton(tester, en.signInAction);
+      expect(_isGoogleEnabled(tester), isFalse);
+      await _tapGoogle(tester);
+      expect(auth.googleSignIns, 0);
+      expect(announced(tester), [en.signInPending]);
+      semantics.dispose();
     });
   });
 
