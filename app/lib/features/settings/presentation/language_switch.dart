@@ -19,7 +19,7 @@ class LanguageSwitch extends ConsumerWidget {
       groupValue: current,
       onChanged: (selected) {
         if (selected == null) return;
-        saveDisplayChoice(
+        _save(
           context,
           ref.read(displayPreferencesProvider.notifier).setLanguage(selected),
         );
@@ -44,6 +44,20 @@ class LanguageSwitch extends ConsumerWidget {
         ),
       ),
     );
+  }
+
+  /// The choice already applies on screen, so only a failed save needs words.
+  Future<void> _save(BuildContext context, Future<void> write) async {
+    try {
+      await write;
+    } catch (_) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(AppLocalizations.of(context)!.settingsSaveFailed),
+        ),
+      );
+    }
   }
 }
 

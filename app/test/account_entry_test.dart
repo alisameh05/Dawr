@@ -109,7 +109,7 @@ void main() {
     testWidgets('a check that failed offline recovers on reconnect', (
       tester,
     ) async {
-      final connectivity = TestConnectivity()..online = false;
+      final connectivity = SwitchableConnectivity()..online = false;
       addTearDown(connectivity.close);
       final auth = _repository(signedInAs: AccountRole.customer)
         ..profileErrors.add(_unavailable);
@@ -131,7 +131,7 @@ void main() {
     testWidgets('an empty device cache does not prove there is no profile', (
       tester,
     ) async {
-      final connectivity = TestConnectivity();
+      final connectivity = SwitchableConnectivity();
       addTearDown(connectivity.close);
       final auth = _repository(signedIn: true)..profileFromCache = true;
       await pumpDawrApp(
@@ -185,7 +185,7 @@ void main() {
     testWidgets('Get started asks for a permanent role before Continue', (
       tester,
     ) async {
-      final connectivity = TestConnectivity()..online = false;
+      final connectivity = SwitchableConnectivity()..online = false;
       addTearDown(connectivity.close);
       // Choosing sends nothing, so it works offline.
       await pumpDawrApp(tester, connectivity: connectivity);
@@ -404,7 +404,7 @@ void main() {
 
     testWidgets('a dropped connection keeps the form pending until the role '
         'is known', (tester) async {
-      final connectivity = TestConnectivity();
+      final connectivity = SwitchableConnectivity();
       addTearDown(connectivity.close);
       final auth = _repository()..profileGate = Completer<void>();
       await _createAccount(auth, AccountRole.customer);
@@ -768,7 +768,7 @@ void main() {
     ]) {
       testWidgets('a profile read that fails while $step holds the form until '
           'it recovers', (tester) async {
-        final connectivity = TestConnectivity();
+        final connectivity = SwitchableConnectivity();
         addTearDown(connectivity.close);
         final auth = _repository()..registerGate = Completer<void>();
         await pumpDawrApp(
@@ -817,7 +817,7 @@ void main() {
     testWidgets('an empty cache on reconnect does not interrupt the step', (
       tester,
     ) async {
-      final connectivity = TestConnectivity();
+      final connectivity = SwitchableConnectivity();
       addTearDown(connectivity.close);
       final auth = _repository(signedIn: true);
       await pumpDawrApp(
@@ -858,7 +858,7 @@ void main() {
     testWidgets('forms are locked with a reason and send nothing later', (
       tester,
     ) async {
-      final connectivity = TestConnectivity();
+      final connectivity = SwitchableConnectivity();
       addTearDown(connectivity.close);
       final auth = _repository();
       final semantics = tester.ensureSemantics();
@@ -913,7 +913,7 @@ void main() {
     ]) {
       testWidgets('losing the connection $moment never registers a role '
           'on reconnect', (tester) async {
-        final connectivity = TestConnectivity();
+        final connectivity = SwitchableConnectivity();
         addTearDown(connectivity.close);
         final auth = _repository();
         final held = gate(auth);
@@ -949,7 +949,7 @@ void main() {
     testWidgets('a connection that returns mid-submission still needs a tap', (
       tester,
     ) async {
-      final connectivity = TestConnectivity();
+      final connectivity = SwitchableConnectivity();
       addTearDown(connectivity.close);
       final auth = _repository()..signUpGate = Completer<void>();
       await pumpDawrApp(
@@ -973,7 +973,7 @@ void main() {
     testWidgets('finishing registration waits for a tap after reconnecting', (
       tester,
     ) async {
-      final connectivity = TestConnectivity();
+      final connectivity = SwitchableConnectivity();
       addTearDown(connectivity.close);
       final auth = _repository(signedIn: true);
       await pumpDawrApp(

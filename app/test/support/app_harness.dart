@@ -113,26 +113,6 @@ final class _Connected implements ConnectivitySource {
   Stream<bool> watchOnline() => Stream.value(true);
 }
 
-/// Connectivity a test can switch while the app runs.
-final class TestConnectivity implements ConnectivitySource {
-  final _changes = StreamController<bool>.broadcast();
-  bool _online = true;
-
-  set online(bool value) {
-    _online = value;
-    _changes.add(value);
-  }
-
-  @override
-  Stream<bool> watchOnline() => Stream.multi((controller) {
-    final subscription = _changes.stream.listen(controller.add);
-    controller.onCancel = subscription.cancel;
-    controller.add(_online);
-  });
-
-  Future<void> close() => _changes.close();
-}
-
 final class _SilentChime implements ChimePlayer {
   const _SilentChime();
 

@@ -328,7 +328,7 @@ final class _Look {
   final String language;
   final Brightness brightness;
   final double textScale;
-  final connectivity = TestConnectivity();
+  final connectivity = SwitchableConnectivity();
 
   late final messages = lookupAppLocalizations(Locale(language));
 

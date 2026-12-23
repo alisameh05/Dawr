@@ -1,5 +1,4 @@
 import 'package:dawr/core/core.dart';
-import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,19 +6,6 @@ final displayPreferencesProvider =
     AsyncNotifierProvider<DisplayPreferences, DisplayChoices>(
       DisplayPreferences.new,
     );
-
-/// Waits for a choice that already applies on screen to reach the device, and
-/// says so when it could not be saved.
-Future<void> saveDisplayChoice(BuildContext context, Future<void> write) async {
-  try {
-    await write;
-  } catch (_) {
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(AppLocalizations.of(context)!.settingsSaveFailed)),
-    );
-  }
-}
 
 typedef DisplayChoices = ({Locale? locale, ThemeMode appearance});
 

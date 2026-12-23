@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dawr/core/domain/device_services.dart';
 import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/features/auth/auth.dart';
 
@@ -191,4 +192,24 @@ final class FlakyAuthRepository implements AuthRepository {
   @override
   Future<DeleteAccountResult> deleteAccount({required String confirmPhrase}) =>
       inner.deleteAccount(confirmPhrase: confirmPhrase);
+}
+
+/// Connectivity a test can switch while the app runs.
+final class SwitchableConnectivity implements ConnectivitySource {
+  final _changes = StreamController<bool>.broadcast();
+  bool _online = true;
+
+  set online(bool value) {
+    _online = value;
+    _changes.add(value);
+  }
+
+  @override
+  Stream<bool> watchOnline() => Stream.multi((controller) {
+    final subscription = _changes.stream.listen(controller.add);
+    controller.onCancel = subscription.cancel;
+    controller.add(_online);
+  });
+
+  Future<void> close() => _changes.close();
 }
