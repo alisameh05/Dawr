@@ -5,6 +5,7 @@ import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/features/auth/domain/auth_models.dart';
 import 'package:dawr/features/auth/domain/auth_repository.dart';
+import 'package:dawr/features/auth/domain/auth_validation.dart';
 
 /// Stateful in-memory [AuthRepository] for isolated frontend development,
 /// contract tests, and app-seam widget tests (AD-11, SPEC-3.1.4).
@@ -41,8 +42,6 @@ final class FakeAuthRepository implements AuthRepository {
   int _nextUid = 1;
   bool _disposed = false;
 
-  static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-
   List<String> get passwordResetRecipients =>
       List.unmodifiable(_passwordResetRecipients);
 
@@ -66,7 +65,7 @@ final class FakeAuthRepository implements AuthRepository {
     required String password,
   }) async {
     final normalizedEmail = _validateEmail(email);
-    if (password.length < AuthContractLimits.minPasswordLength) {
+    if (!isValidPassword(password)) {
       throw const ApiFailure(
         errorCode: 'invalid_input',
         params: {'field': 'password'},
@@ -187,13 +186,7 @@ final class FakeAuthRepository implements AuthRepository {
       return RegisterUserResult(user: existing, requiresTokenRefresh: false);
     }
 
-    final trimmedName = displayName.trim();
-    if (trimmedName.isEmpty) {
-      throw const ApiFailure(
-        errorCode: 'invalid_input',
-        params: {'field': 'displayName'},
-      );
-    }
+    final trimmedName = _validateDisplayName(displayName);
     final normalizedLanguage = _validateLanguage(language);
     final now = _clock.now();
     final account = UserAccount(
@@ -229,17 +222,9 @@ final class FakeAuthRepository implements AuthRepository {
       throw const ApiFailure(errorCode: 'invalid_input');
     }
 
-    String? nextName;
-    if (displayName != null) {
-      nextName = displayName.trim();
-      if (nextName.isEmpty) {
-        throw const ApiFailure(
-          errorCode: 'invalid_input',
-          params: {'field': 'displayName'},
-        );
-      }
-    }
-
+    final nextName = displayName == null
+        ? null
+        : _validateDisplayName(displayName);
     final nextLanguage = language != null ? _validateLanguage(language) : null;
     final nextHasFcm = switch (fcmToken) {
       ProfileFieldUnchanged<String?>() => existing.hasFcmToken,
@@ -384,14 +369,23 @@ final class FakeAuthRepository implements AuthRepository {
   String _allocateUid(String prefix) => '${prefix}_${_nextUid++}';
 
   String _validateEmail(String email) {
-    final normalized = email.trim().toLowerCase();
-    if (!_emailPattern.hasMatch(normalized)) {
+    if (!isValidEmail(email)) {
       throw const ApiFailure(
         errorCode: 'invalid_input',
         params: {'field': 'email'},
       );
     }
-    return normalized;
+    return email.trim().toLowerCase();
+  }
+
+  String _validateDisplayName(String displayName) {
+    if (!isValidDisplayName(displayName)) {
+      throw const ApiFailure(
+        errorCode: 'invalid_input',
+        params: {'field': 'displayName'},
+      );
+    }
+    return displayName.trim();
   }
 
   String _validateLanguage(String language) {

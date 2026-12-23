@@ -1,10 +1,9 @@
-import 'dart:ui' show SemanticsRole;
-
 import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/domain/startup_config.dart';
 import 'package:dawr/core/presentation/dawr_buttons.dart';
 import 'package:dawr/core/presentation/dawr_logo.dart';
 import 'package:dawr/core/presentation/device_providers.dart';
+import 'package:dawr/core/presentation/inline_status.dart';
 import 'package:dawr/core/presentation/launch_screen.dart';
 import 'package:dawr/core/presentation/startup_providers.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
@@ -233,10 +232,7 @@ class MaintenanceScreen extends StatelessWidget {
         ],
       ),
       inlineStatus: showStillBlocked && !isChecking
-          ? _InlineStatus(
-              text: messages.startupStillMaintenance,
-              isAlert: false,
-            )
+          ? InlineStatus(text: messages.startupStillMaintenance, isAlert: false)
           : null,
       footer: DawrSecondaryButton(
         label: isChecking
@@ -287,15 +283,15 @@ class UpdateRequiredScreen extends StatelessWidget {
       linkOpenFailed,
       showStillBlocked && !isChecking,
     )) {
-      (true, _, _) => _InlineStatus(
+      (true, _, _) => InlineStatus(
         text: messages.startupUpdateLinkUnavailable,
         isAlert: true,
       ),
-      (false, true, _) => _InlineStatus(
+      (false, true, _) => InlineStatus(
         text: messages.startupUpdateLinkOpenFailed,
         isAlert: true,
       ),
-      (false, false, true) => _InlineStatus(
+      (false, false, true) => InlineStatus(
         text: messages.startupUpdateStillRequired(minimumLabel),
         isAlert: false,
       ),
@@ -640,59 +636,6 @@ class _BuildMetric extends StatelessWidget {
             textAlign: TextAlign.center,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _InlineStatus extends StatelessWidget {
-  const _InlineStatus({required this.text, required this.isAlert});
-
-  final String text;
-  final bool isAlert;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final color = isAlert ? scheme.error : scheme.onSurfaceVariant;
-    final icon = isAlert
-        ? Icons.error_outline_rounded
-        : Icons.info_outline_rounded;
-    return Semantics(
-      role: isAlert ? SemanticsRole.alert : SemanticsRole.status,
-      container: true,
-      explicitChildNodes: true,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: PaperPassMetrics.md,
-          vertical: PaperPassMetrics.sm,
-        ),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainer,
-          borderRadius: const BorderRadius.all(
-            Radius.circular(PaperPassMetrics.largeRadius),
-          ),
-          border: Border.all(
-            color: isAlert ? scheme.error : scheme.outlineVariant,
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, size: 18, color: color),
-            const SizedBox(width: PaperPassMetrics.sm),
-            Expanded(
-              child: Semantics(
-                liveRegion: true,
-                child: Text(
-                  text,
-                  style: theme.textTheme.bodySmall?.copyWith(color: color),
-                ),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }

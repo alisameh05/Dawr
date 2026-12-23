@@ -1,0 +1,442 @@
+import 'dart:async';
+
+import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/l10n/generated/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_harness.dart';
+import 'support/flaky_auth_repository.dart';
+
+/// Every state of the sign-in and registration screens, in both languages and
+/// themes and at 1× and 2× text.
+///
+/// The default test font is kept on purpose: its solid glyphs give the contrast
+/// check true colors, and its wide ones make the overflow check stricter.
+void main() {
+  _eachVariant('Session restore', (tester, look) async {
+    final auth = look.repository(signedIn: true)
+      ..profileGate = Completer<void>()
+      ..profileErrors.add(_unavailable);
+    await look.pump(tester, auth);
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: ['Account check failed', 'Retry', 'Sign in'],
+        ar: ['تعذّر التحقق من الحساب', 'إعادة المحاولة', 'تسجيل الدخول'],
+      ),
+      announces: look.messages.sessionErrorBody,
+    );
+
+    auth.signOutErrors.add(_unavailable);
+    await look.tap(tester, look.messages.signInAction);
+    await look.expectSound(
+      tester,
+      shows: [look.messages.sessionErrorTitle],
+      announces: look.messages.errorServiceUnavailable,
+    );
+
+    await look.tap(tester, look.messages.retryAction);
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: ['Restoring your account…'],
+        ar: ['جارٍ استعادة حسابك…'],
+      ),
+      announces: look.messages.sessionRestoring,
+    );
+  });
+
+  _eachVariant('Session error offline', (tester, look) async {
+    look.connectivity.online = false;
+    await look.pump(
+      tester,
+      look.repository(signedIn: true)..profileErrors.add(_unavailable),
+    );
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: ['You’re offline. Connect to the internet to sign in.'],
+        ar: ['أنت غير متصل. اتصل بالإنترنت لتسجيل الدخول.'],
+      ),
+      // The screen and the app's banner each announce their own change.
+      announces: null,
+    );
+  });
+
+  _eachVariant('Welcome and role choice', (tester, look) async {
+    await look.pump(tester, look.repository());
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: ['Get started', 'Sign in', 'العربية', 'English'],
+        ar: ['ابدأ الآن', 'تسجيل الدخول', 'العربية', 'English'],
+      ),
+    );
+
+    await look.tap(tester, look.messages.getStartedAction);
+    final permanent = look.pick(
+      en:
+          'Pick how you’ll use Dawr. '
+          'Your account type can’t change after registration.',
+      ar: 'حدّد كيف ستستخدم دور. لا يمكن تغيير نوع الحساب بعد التسجيل.',
+    );
+    await look.expectSound(
+      tester,
+      shows: [
+        permanent,
+        look.pick(en: 'Continue', ar: 'متابعة'),
+      ],
+    );
+    final back = tester.getCenter(find.byIcon(Icons.arrow_back)).dx;
+    expect(back, look.pick(en: lessThan(195), ar: greaterThan(195)));
+
+    await look.tap(tester, look.messages.roleCustomerLabel);
+    await look.expectSound(tester, shows: [permanent]);
+  });
+
+  _eachVariant('Registration', (tester, look) async {
+    final auth = look.repository()..signUpGate = Completer<void>();
+    await look.pump(tester, auth);
+    await look.openRegister(tester);
+    final submit = look.pick(
+      en: 'Create Service Provider account',
+      ar: 'إنشاء حساب مقدّم خدمة',
+    );
+    await look.expectSound(
+      tester,
+      shows: [
+        submit,
+        ...look.pick(
+          en: [
+            'Create your account',
+            'Permanent account type',
+            'Use 2 to 50 characters.',
+            'Use at least 8 characters.',
+          ],
+          ar: [
+            'أنشئ حسابك',
+            'نوع حساب دائم',
+            'استخدم من ٢ إلى ٥٠ حرفًا.',
+            'استخدم ٨ أحرف على الأقل.',
+          ],
+        ),
+      ],
+    );
+
+    await look.tap(tester, submit);
+    await look.expectSound(
+      tester,
+      shows: [
+        look.nameError,
+        ...look.pick(
+          en: [
+            'Enter a valid email address.',
+            'Enter a password of at least 8 characters.',
+          ],
+          ar: [
+            'أدخل بريدًا إلكترونيًا صحيحًا.',
+            'أدخل كلمة مرور من ٨ أحرف على الأقل.',
+          ],
+        ),
+      ],
+      announces: look.nameError,
+    );
+
+    await look.fill(tester);
+    final email = tester.widget<EditableText>(
+      find.descendant(
+        of: findField(look.messages.emailLabel),
+        matching: find.byType(EditableText),
+      ),
+    );
+    expect(email.textDirection, TextDirection.ltr);
+    look.connectivity.online = false;
+    await tester.pumpAndSettle();
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: ['You’re offline. Connect to the internet to create your account.'],
+        ar: ['أنت غير متصل. اتصل بالإنترنت لإنشاء حسابك.'],
+      ),
+      // Only the app's banner speaks; the reason under the form stays quiet.
+      announces: tester
+          .widget<StatusBanner>(find.byKey(const Key('offline_banner')))
+          .message,
+    );
+    look.connectivity.online = true;
+    await tester.pumpAndSettle();
+
+    await look.tap(tester, submit, settles: true);
+    final pending = look.pick(
+      en: 'Creating account…',
+      ar: 'جارٍ إنشاء الحساب…',
+    );
+    await look.expectSound(
+      tester,
+      shows: [look.messages.registerTitle],
+      announces: pending,
+    );
+
+    auth.signUpErrors.add(
+      const ApiFailure(errorCode: 'invalid_input', params: {'field': 'email'}),
+    );
+    auth.signUpGate!.complete();
+    await tester.pumpAndSettle();
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: ['Sign in instead'],
+        ar: ['تسجيل الدخول بدلًا من ذلك'],
+      ),
+      announces: look.pick(
+        en:
+            'We couldn’t create an account with this email. '
+            'Try signing in instead.',
+        ar:
+            'تعذّر إنشاء حساب بهذا البريد الإلكتروني. '
+            'جرّب تسجيل الدخول بدلًا من ذلك.',
+      ),
+    );
+  });
+
+  _eachVariant('Sign-in', (tester, look) async {
+    final auth = look.repository()..signInGate = Completer<void>();
+    await look.pump(tester, auth);
+    await look.tap(tester, look.messages.signInAction);
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: ['Sign in to Dawr', 'Create account'],
+        ar: ['تسجيل الدخول إلى دور', 'إنشاء حساب'],
+      ),
+    );
+
+    await look.tap(tester, look.messages.signInAction);
+    await look.expectSound(
+      tester,
+      shows: [look.messages.emailInvalid],
+      announces: look.messages.emailInvalid,
+    );
+
+    await look.fill(tester, name: null);
+    await look.tap(tester, look.messages.signInAction, settles: true);
+    await look.expectSound(
+      tester,
+      shows: [look.messages.signInTitle],
+      announces: look.pick(en: 'Signing in…', ar: 'جارٍ تسجيل الدخول…'),
+    );
+
+    auth.signInGate!.complete();
+    await tester.pumpAndSettle();
+    await look.expectSound(
+      tester,
+      shows: [look.messages.signInTitle],
+      announces: look.pick(
+        en: 'Incorrect email or password. Check your details and try again.',
+        ar:
+            'البريد الإلكتروني أو كلمة المرور غير صحيحة. '
+            'راجع بياناتك وحاول مرة أخرى.',
+      ),
+    );
+
+    look.connectivity.online = false;
+    await tester.pumpAndSettle();
+    await look.expectSound(
+      tester,
+      shows: [look.messages.signInOffline],
+      announces: null,
+    );
+  });
+
+  _eachVariant('Finishing registration', (tester, look) async {
+    final auth = look.repository(signedIn: true)
+      ..registerGate = Completer<void>()
+      ..registerErrors.add(_unavailable);
+    await look.pump(tester, auth);
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: ['Finish setting up your account', 'Finish registration'],
+        ar: ['أكمل إعداد حسابك', 'إكمال التسجيل'],
+      ),
+    );
+    await look.tap(tester, look.messages.roleProviderLabel);
+    await look.tap(tester, look.messages.resumeAction);
+    await look.expectSound(
+      tester,
+      shows: [look.nameError],
+      announces: look.nameError,
+    );
+
+    await tester.enterText(find.byType(TextField), 'Nour');
+    await look.tap(tester, look.messages.resumeAction, settles: true);
+    await look.expectSound(
+      tester,
+      shows: [look.messages.resumeTitle],
+      announces: look.messages.registerPending,
+    );
+    auth.registerGate!.complete();
+    await tester.pumpAndSettle();
+    await look.expectSound(
+      tester,
+      shows: [look.messages.resumeTitle],
+      announces: look.messages.errorServiceUnavailable,
+    );
+
+    look.connectivity.online = false;
+    await tester.pumpAndSettle();
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: ['You’re offline. Connect to the internet to finish registration.'],
+        ar: ['أنت غير متصل. اتصل بالإنترنت لإكمال التسجيل.'],
+      ),
+      announces: null,
+    );
+  });
+}
+
+const _unavailable = ApiFailure(errorCode: 'service_unavailable');
+
+void _eachVariant(
+  String description,
+  Future<void> Function(WidgetTester tester, _Look look) body,
+) {
+  for (final brightness in Brightness.values) {
+    for (final language in ['en', 'ar']) {
+      for (final scale in [1.0, 2.0]) {
+        testWidgets('$description (${brightness.name} $language ${scale}x)', (
+          tester,
+        ) async {
+          final semantics = tester.ensureSemantics();
+          final look = _Look(language, brightness, scale);
+          addTearDown(look.connectivity.close);
+          await body(tester, look);
+          semantics.dispose();
+          await tester.pumpWidget(const SizedBox.shrink());
+        });
+      }
+    }
+  }
+}
+
+final class _Look {
+  _Look(this.language, this.brightness, this.textScale);
+
+  final String language;
+  final Brightness brightness;
+  final double textScale;
+  final connectivity = SwitchableConnectivity();
+
+  late final messages = lookupAppLocalizations(Locale(language));
+
+  String get nameError => pick(
+    en: 'Enter a name of 2 to 50 characters.',
+    ar: 'أدخل اسمًا من ٢ إلى ٥٠ حرفًا.',
+  );
+
+  T pick<T>({required T en, required T ar}) => language == 'ar' ? ar : en;
+
+  FlakyAuthRepository repository({bool signedIn = false}) {
+    final now = DateTime.utc(2026, 12, 20, 12);
+    final inner = FakeAuthRepository(
+      clock: FixedClock(now),
+      initialUser: signedIn ? AuthUser(uid: 'u1', lastAuthAt: now) : null,
+    );
+    addTearDown(inner.dispose);
+    return FlakyAuthRepository(inner);
+  }
+
+  Future<void> pump(WidgetTester tester, AuthRepository auth) => pumpDawrApp(
+    tester,
+    authRepository: auth,
+    connectivity: connectivity,
+    locales: [Locale(language)],
+    brightness: brightness,
+    textScale: textScale,
+  );
+
+  Future<void> openRegister(WidgetTester tester) async {
+    await tap(tester, messages.getStartedAction);
+    await tap(tester, messages.roleProviderLabel);
+    await tap(tester, messages.continueAction);
+  }
+
+  Future<void> fill(WidgetTester tester, {String? name = 'Nour'}) async {
+    for (final (label, text) in [
+      if (name != null) (messages.nameLabel, name),
+      (messages.emailLabel, 'nour@example.com'),
+      (messages.passwordLabel, 'password123'),
+    ]) {
+      await tester.enterText(findField(label), text);
+    }
+    await tester.pumpAndSettle();
+  }
+
+  /// Taps [label]. With [settles], the result must be still within a few
+  /// frames, as reduced motion asks.
+  Future<void> tap(
+    WidgetTester tester,
+    String label, {
+    bool settles = false,
+  }) async {
+    final target = find.text(label).last;
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+    await tester.tap(target);
+    if (settles) {
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.hasRunningAnimations, isFalse);
+    }
+    await tester.pumpAndSettle();
+  }
+
+  /// Checks everything on the current page, visible or not.
+  ///
+  /// [announces] is the only live text allowed; an empty string means none and
+  /// null skips the check where two changes were announced in turn.
+  Future<void> expectSound(
+    WidgetTester tester, {
+    required List<String> shows,
+    String? announces = '',
+  }) async {
+    expect(tester.takeException(), isNull);
+    for (final text in shows) {
+      expect(find.text(text), findsWidgets, reason: text);
+      expect(
+        Directionality.of(tester.element(find.text(text).first)),
+        pick(en: TextDirection.ltr, ar: TextDirection.rtl),
+      );
+      expect(
+        Theme.of(tester.element(find.text(text).first)).brightness,
+        brightness,
+      );
+    }
+    if (announces != null) {
+      expect(
+        [
+          for (final node
+              in find.semantics
+                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                  .evaluate())
+            node.label,
+        ],
+        [if (announces.isNotEmpty) announces],
+      );
+    }
+    // A tall window shows the whole page at once. Scrolled to an edge instead,
+    // a control cut in half would count as a small target.
+    final phone = tester.view.physicalSize;
+    tester.view.physicalSize = Size(phone.width, 4000);
+    await tester.pumpAndSettle();
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    tester.view.physicalSize = phone;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  }
+}

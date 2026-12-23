@@ -16,6 +16,14 @@ final class SessionSignedOut extends SessionState {
   const SessionSignedOut();
 }
 
+/// Signed in via Auth, but the own-profile read failed, so whether the account
+/// is registered is unknown.
+final class SessionCheckFailed extends SessionState {
+  const SessionCheckFailed(this.user);
+
+  final AuthUser user;
+}
+
 /// Signed in via Auth, but no API-01 role registration profile exists yet.
 final class SessionNeedsRole extends SessionState {
   const SessionNeedsRole(this.user);
@@ -63,11 +71,13 @@ SessionState deriveSessionState({
   required bool authLoading,
   required AuthUser? user,
   required bool profileLoading,
+  bool profileFailed = false,
   required UserAccount? profile,
 }) {
   if (authLoading) return const SessionLoading();
   if (user == null) return const SessionSignedOut();
   if (profileLoading) return const SessionLoading();
+  if (profileFailed) return SessionCheckFailed(user);
   if (profile == null || profile.uid != user.uid) {
     return SessionNeedsRole(user);
   }

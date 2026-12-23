@@ -127,18 +127,18 @@ void main() {
     await _pumpWithPanel(tester, messages, device: device);
     await _tapInPanel(tester, messages.devRoleNewAccount);
     expect(find.byKey(const Key('offline_banner')), findsNothing);
-    expect(_enabled(tester, messages.roleCustomerLabel), isTrue);
+    expect(_enabled(tester, messages.signOutAction), isTrue);
 
     await _tapInPanel(tester, messages.devOffline);
     expect(find.byKey(const Key('offline_banner')), findsOneWidget);
-    expect(_enabled(tester, messages.roleCustomerLabel), isFalse);
+    expect(_enabled(tester, messages.signOutAction), isFalse);
     // Signing in as someone else is an account action, locked like the rest.
     await _tapInPanel(tester, messages.devRoleStaff);
     expect(find.byKey(const Key('dawr_role_selection')), findsOneWidget);
 
     await _tapInPanel(tester, messages.devOffline);
     expect(find.byKey(const Key('offline_banner')), findsNothing);
-    expect(_enabled(tester, messages.roleCustomerLabel), isTrue);
+    expect(_enabled(tester, messages.signOutAction), isTrue);
     expect(find.byKey(const Key('dawr_role_selection')), findsOneWidget);
 
     // Losing the real network still counts while the panel reads online.

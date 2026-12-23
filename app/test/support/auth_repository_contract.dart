@@ -204,6 +204,54 @@ void defineAuthRepositoryContract({
       expect(cleared.hasFcmToken, isFalse);
     });
 
+    for (final (description, name, saved) in [
+      ('1 character', 'N', null),
+      ('1 character padded to 3', ' N ', null),
+      ('only spaces', '   ', null),
+      ('2 characters', 'No', 'No'),
+      ('2 characters inside spaces', '  No  ', 'No'),
+      ('50 characters', _name50, _name50),
+      ('50 characters inside spaces', ' $_name50 ', _name50),
+      ('51 characters', '${_name50}x', null),
+      ('a control character', 'Nour\u0007Ali', null),
+    ]) {
+      test('API-01 and API-02 ${saved == null ? 'reject' : 'accept'} a name '
+          'of $description', () async {
+        final rejected = throwsA(
+          isA<ApiFailure>()
+              .having((e) => e.errorCode, 'code', 'invalid_input')
+              .having((e) => e.params['field'], 'field', 'displayName'),
+        );
+        final user = await repo.signUpWithEmail(
+          email: 'name@example.com',
+          password: 'password123',
+        );
+        Future<RegisterUserResult> register(String displayName) =>
+            repo.registerUser(
+              role: AccountRole.customer,
+              displayName: displayName,
+              language: 'ar',
+            );
+
+        if (saved == null) {
+          await expectLater(() => register(name), rejected);
+          expect((await repo.watchUserProfile(user.uid).first).data, isNull);
+          await register('Nour Hassan');
+          await expectLater(
+            () => repo.updateUserProfile(displayName: name),
+            rejected,
+          );
+          final kept = await repo.watchUserProfile(user.uid).first;
+          expect(kept.data!.displayName, 'Nour Hassan');
+        } else {
+          expect((await register(name)).user.displayName, saved);
+          await repo.updateUserProfile(displayName: 'Nour Hassan');
+          final updated = await repo.updateUserProfile(displayName: name);
+          expect(updated.displayName, saved);
+        }
+      });
+    }
+
     test('API-22 watchUserProfile streams live updates and denies reading another user', () async {
       final user = await repo.signInWithGoogle();
       final events = <UserAccount?>[];
@@ -398,3 +446,6 @@ void defineAuthRepositoryContract({
     });
   });
 }
+
+/// Exactly 50 characters.
+const _name50 = 'Nour Hassan Nour Hassan Nour Hassan Nour Hassan No';

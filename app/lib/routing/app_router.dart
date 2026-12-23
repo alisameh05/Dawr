@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -24,14 +26,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       : initialRoute;
 
   late final GoRouter router;
+
+  bool hasChosenRole() => ref.read(registrationDraftProvider).role != null;
+
+  /// Rebuilds the stack as [location] with Welcome beneath it.
+  void openOverWelcome(String location) {
+    router.go(AppRoutes.welcome);
+    unawaited(router.push(location));
+  }
+
   ref.listen<SessionState>(sessionStateProvider, (previous, next) {
     if (next is SessionLoading) {
       refreshNotifier.refresh();
       return;
     }
+    if (previous is SessionCheckFailed && next is SessionSignedOut) {
+      // The person asked to sign in again, perhaps to another account, so the
+      // location the failed check was holding no longer applies.
+      pendingLocation = null;
+      openOverWelcome(AppRoutes.signIn);
+      return;
+    }
     final nextHome = homeRouteForSession(next);
     final prevHome = previous == null ? null : homeRouteForSession(previous);
-    if (previous is SessionLoading && pendingLocation != null) {
+    // A failed check settles nothing: keep the location for Retry or recovery.
+    if ((previous is SessionLoading || previous is SessionCheckFailed) &&
+        next is! SessionCheckFailed &&
+        pendingLocation != null) {
       final target = pendingLocation!;
       pendingLocation = null;
       final resolved = resolveRoleRedirect(session: next, location: target);
@@ -54,7 +75,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (_, state) {
       final session = ref.read(sessionStateProvider);
       final location = state.uri.path;
-      if (session is SessionLoading && location != AppRoutes.launch) {
+      if (session is SessionLoading &&
+          location != AppRoutes.launch &&
+          location != AppRoutes.sessionError) {
         pendingLocation = location;
       }
       return resolveRoleRedirect(session: session, location: location);
@@ -62,18 +85,52 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(
         path: AppRoutes.launch,
-        builder: (_, _) => const LaunchScreen(reserveSettingsSpace: true),
+        builder: (context, _) => LaunchScreen(
+          reserveSettingsSpace: true,
+          status: AppLocalizations.of(context)!.sessionRestoring,
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.sessionError,
+        builder: (context, _) => SessionErrorScreen(
+          onOpenSettings: () => context.push(AppRoutes.settings),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.signIn,
+        builder: (context, _) => SignInScreen(
+          onOpenSettings: () => context.push(AppRoutes.settings),
+          // The forms replace each other so Back leaves them in one step.
+          // Without a role, start again at the choice instead of stacking a
+          // second one above it.
+          onCreateAccount: () => hasChosenRole()
+              ? context.pushReplacement(AppRoutes.register)
+              : openOverWelcome(AppRoutes.roleSelection),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.register,
+        redirect: (_, _) => hasChosenRole() ? null : AppRoutes.roleSelection,
+        builder: (context, _) => RegisterScreen(
+          onOpenSettings: () => context.push(AppRoutes.settings),
+          onSignIn: () => context.pushReplacement(AppRoutes.signIn),
+        ),
       ),
       GoRoute(
         path: AppRoutes.welcome,
         builder: (context, _) => WelcomeScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
+          onGetStarted: () => context.push(AppRoutes.roleSelection),
+          onSignIn: () => context.push(AppRoutes.signIn),
+          languageSwitch: const LanguageSwitch(),
         ),
       ),
       GoRoute(
         path: AppRoutes.roleSelection,
         builder: (context, _) => RoleSelectionScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
+          onContinue: () => context.push(AppRoutes.register),
+          onSignIn: () => context.push(AppRoutes.signIn),
         ),
       ),
       GoRoute(

@@ -34,7 +34,8 @@ void main() {
         const PaperPassFormat('en').identifier('Google'),
       ),
     );
-    final email = find.text(messages.signInWithEmail);
+    await tester.ensureVisible(google);
+    await tester.pumpAndSettle();
     expect(
       tester
           .getSemantics(google)
@@ -43,7 +44,6 @@ void main() {
       isFalse,
     );
     await tester.tap(google);
-    await tester.tap(email);
     expect(auth.currentUser, isNull);
 
     connectivity.online = true;
@@ -52,13 +52,10 @@ void main() {
     await tester.tap(google);
     await tester.pumpAndSettle();
     final uid = auth.currentUser!.uid;
+    await tester.tap(find.text(messages.roleCustomerLabel));
     connectivity.online = false;
     await tester.pumpAndSettle();
-    for (final label in [
-      messages.roleCustomerLabel,
-      messages.roleProviderLabel,
-      messages.signOutAction,
-    ]) {
+    for (final label in [messages.resumeAction, messages.signOutAction]) {
       final control = find.text(label);
       await tester.ensureVisible(control);
       await tester.pump();
@@ -68,7 +65,6 @@ void main() {
       );
       await tester.tap(control);
     }
-    expect(find.text(messages.authPlaceholderAction), findsNothing);
     connectivity.online = true;
     await tester.pumpAndSettle();
     expect(auth.currentUser!.uid, uid);

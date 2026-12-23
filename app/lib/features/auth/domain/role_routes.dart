@@ -6,6 +6,9 @@ abstract final class AppRoutes {
   static const String welcome = '/welcome';
   static const String settings = '/settings';
   static const String roleSelection = '/onboarding/role';
+  static const String register = '/register';
+  static const String signIn = '/sign-in';
+  static const String sessionError = '/session-error';
   static const String providerOnboarding = '/provider/onboarding';
 
   static const String customerHome = '/customer/home';
@@ -22,6 +25,12 @@ abstract final class AppRoutes {
   static const String adminAnalytics = '/admin/analytics';
   static const String adminReviews = '/admin/reviews';
 
+  static const Set<String> _signedOutRoutes = {
+    welcome,
+    roleSelection,
+    register,
+    signIn,
+  };
   static const Set<String> _customerRoutes = {
     customerHome,
     customerDetail,
@@ -42,6 +51,7 @@ abstract final class AppRoutes {
 String homeRouteForSession(SessionState session) => switch (session) {
   SessionLoading() => AppRoutes.launch,
   SessionSignedOut() => AppRoutes.welcome,
+  SessionCheckFailed() => AppRoutes.sessionError,
   SessionNeedsRole() => AppRoutes.roleSelection,
   SessionCustomer() => AppRoutes.customerHome,
   SessionProviderNeedsOrg() => AppRoutes.providerOnboarding,
@@ -66,7 +76,9 @@ String? resolveRoleRedirect({
 
   final home = homeRouteForSession(session);
   return switch (session) {
-    SessionSignedOut() when location == AppRoutes.welcome => null,
+    SessionSignedOut() when AppRoutes._signedOutRoutes.contains(location) =>
+      null,
+    SessionCheckFailed() when location == AppRoutes.sessionError => null,
     SessionNeedsRole() when location == AppRoutes.roleSelection => null,
     SessionCustomer() when AppRoutes._customerRoutes.contains(location) => null,
     SessionProviderNeedsOrg() when location == AppRoutes.providerOnboarding =>

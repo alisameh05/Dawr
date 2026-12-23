@@ -120,6 +120,12 @@ final class _SilentChime implements ChimePlayer {
   Future<void> play(String eventId) async {}
 }
 
+/// The text input of the shared field labeled [label].
+Finder findField(String label) => find.descendant(
+  of: find.widgetWithText(DawrTextField, label),
+  matching: find.byType(TextField),
+);
+
 /// Opens a test screen under the real app's theme, locale and provider scope.
 Future<void> pushDawrScreen(WidgetTester tester, Widget screen) async {
   final navigator = tester.state<NavigatorState>(find.byType(Navigator));

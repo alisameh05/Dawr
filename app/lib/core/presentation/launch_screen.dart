@@ -32,6 +32,7 @@ class LaunchScreen extends StatelessWidget {
     super.key,
     this.onOpenSettings,
     this.reserveSettingsSpace = false,
+    this.status,
   });
 
   final VoidCallback? onOpenSettings;
@@ -39,6 +40,10 @@ class LaunchScreen extends StatelessWidget {
   /// Keeps the bottom slot height reserved while startup gates are still
   /// resolving so the brand mark never shifts when Settings becomes reachable.
   final bool reserveSettingsSpace;
+
+  /// What the app is waiting for, shown in the reserved bottom slot. It is
+  /// scaled down to one line rather than growing the slot and moving the mark.
+  final String? status;
 
   @override
   Widget build(BuildContext context) {
@@ -66,11 +71,25 @@ class LaunchScreen extends StatelessWidget {
           ),
         ),
       ),
-      (null, true) => const SafeArea(
+      (null, true) => SafeArea(
         top: false,
         child: Padding(
-          padding: EdgeInsets.all(PaperPassMetrics.pageMargin),
-          child: SizedBox(height: PaperPassMetrics.minimumTarget),
+          padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+          child: SizedBox(
+            height: PaperPassMetrics.minimumTarget,
+            child: switch (status) {
+              final status? => Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(status, style: textTheme.bodySmall),
+                  ),
+                ),
+              ),
+              null => null,
+            },
+          ),
         ),
       ),
       (null, false) => null,

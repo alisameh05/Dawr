@@ -635,13 +635,14 @@ void main() {
     );
 
     testWidgets(
-      'profile stream error holds signed-in user on launch instead of role selection',
+      'profile stream error offers Retry and Sign in instead of role selection',
       (tester) async {
         final user = makeUser('err_profile');
         final repo = _ErrorProfileAuthRepository(authUser: user);
         await pumpDawrApp(tester, authRepository: repo);
 
-        expect(find.byKey(const Key('dawr_launch_marker')), findsOneWidget);
+        expect(find.byKey(const Key('dawr_session_error')), findsOneWidget);
+        expect(find.byKey(const Key('dawr_launch_marker')), findsNothing);
         expect(find.byKey(const Key('dawr_role_selection')), findsNothing);
         expect(tester.takeException(), isNull);
       },

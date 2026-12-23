@@ -34,6 +34,10 @@ abstract interface class AuthRepository {
   Future<void> signOut();
 
   /// API-01 `registerUser`: writes the immutable role claim and profile.
+  ///
+  /// When the response has `requiresTokenRefresh`, the implementation refreshes
+  /// the ID token before this completes, so every later call already carries
+  /// the role claim (SC-02). Callers don't refresh it themselves.
   Future<RegisterUserResult> registerUser({
     required AccountRole role,
     required String displayName,
