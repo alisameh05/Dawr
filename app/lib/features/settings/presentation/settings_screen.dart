@@ -97,10 +97,14 @@ class _SettingsRadioGroup<T extends Object> extends StatelessWidget {
             ),
             const SizedBox(height: PaperPassMetrics.sm),
             for (final option in options.entries)
-              _SettingsRadioOption(
-                value: option.key,
-                label: option.value,
-                enabled: enabled,
+              Padding(
+                padding: const EdgeInsets.only(bottom: PaperPassMetrics.sm),
+                child: _SettingsRadioOption(
+                  value: option.key,
+                  label: option.value,
+                  enabled: enabled,
+                  chosen: option.key == value,
+                ),
               ),
           ],
         ),
@@ -114,11 +118,13 @@ class _SettingsRadioOption<T extends Object> extends StatefulWidget {
     required this.value,
     required this.label,
     required this.enabled,
+    required this.chosen,
   });
 
   final T value;
   final String label;
   final bool enabled;
+  final bool chosen;
 
   @override
   State<_SettingsRadioOption<T>> createState() =>
@@ -137,12 +143,17 @@ class _SettingsRadioOptionState<T extends Object>
       title: Text(widget.label, style: theme.textTheme.labelLarge),
       enabled: widget.enabled,
       minTileHeight: PaperPassMetrics.minimumTarget,
-      contentPadding: const EdgeInsets.symmetric(
-        horizontal: PaperPassMetrics.sm,
+      controlAffinity: ListTileControlAffinity.trailing,
+      contentPadding: const EdgeInsetsDirectional.only(
+        start: PaperPassMetrics.md,
+        end: PaperPassMetrics.xs,
       ),
       onFocusChange: (focused) => setState(() => _focused = focused),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(
+      shape: RoundedRectangleBorder(
+        side: widget.chosen
+            ? BorderSide(color: theme.colorScheme.primary, width: 2)
+            : BorderSide(color: theme.colorScheme.outline),
+        borderRadius: const BorderRadius.all(
           Radius.circular(PaperPassMetrics.largeRadius),
         ),
       ),

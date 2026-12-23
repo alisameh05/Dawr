@@ -159,6 +159,7 @@ void main() {
 
       // A later visit must retire the missed notice for this Queue.
       await tester.enterText(field, FakeBackend.primaryCode);
+      await tester.ensureVisible(join);
       await tester.tap(join);
       await tester.pumpAndSettle();
       expect(find.text('A-003'), findsOneWidget);

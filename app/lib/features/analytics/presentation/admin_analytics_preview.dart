@@ -132,11 +132,7 @@ class _AdminAnalyticsPreviewState extends ConsumerState<AdminAnalyticsPreview> {
     final completionRate = summary.completionRatePercent;
     final missedRate = summary.missedRatePercent;
 
-    final kpis = [
-      (
-        label: messages.analyticsServedLabel,
-        value: format.count(summary.totalServed),
-      ),
+    final metrics = [
       (
         label: messages.analyticsAvgWaitLabel,
         value: avgWait == null
@@ -160,26 +156,9 @@ class _AdminAnalyticsPreviewState extends ConsumerState<AdminAnalyticsPreview> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LayoutBuilder(
-          builder: (context, constraints) {
-            final twoColumns =
-                constraints.maxWidth >= 280 &&
-                MediaQuery.textScalerOf(context).scale(16) < 28;
-            final cardWidth = twoColumns
-                ? (constraints.maxWidth - PaperPassMetrics.sm) / 2
-                : constraints.maxWidth;
-            return Wrap(
-              spacing: PaperPassMetrics.sm,
-              runSpacing: PaperPassMetrics.sm,
-              children: [
-                for (final kpi in kpis)
-                  SizedBox(
-                    width: cardWidth,
-                    child: _KpiCard(label: kpi.label, value: kpi.value),
-                  ),
-              ],
-            );
-          },
+        _ReportHero(
+          served: format.count(summary.totalServed),
+          metrics: metrics,
         ),
         const SizedBox(height: PaperPassMetrics.md),
         DawrHourlyBars(hourlyCounts: summary.hourlyCounts),
@@ -188,41 +167,80 @@ class _AdminAnalyticsPreviewState extends ConsumerState<AdminAnalyticsPreview> {
   }
 }
 
-class _KpiCard extends StatelessWidget {
-  const _KpiCard({required this.label, required this.value});
+/// People served first, with the rates that explain it below.
+class _ReportHero extends StatelessWidget {
+  const _ReportHero({required this.served, required this.metrics});
 
-  final String label;
-  final String value;
+  final String served;
+  final List<({String label, String value})> metrics;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.all(PaperPassMetrics.md),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: const BorderRadius.all(
-          Radius.circular(PaperPassMetrics.largeRadius),
+    final colors = theme.extension<PaperPassColors>()!;
+    final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
+    final cells = [
+      for (final (:label, :value) in metrics)
+        MergeSemantics(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                value,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colors.onPass,
+                ),
+              ),
+              Text(
+                label,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colors.passMuted,
+                ),
+              ),
+            ],
+          ),
         ),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
+    ];
+    return PassSurface(
+      key: const Key('analytics_hero'),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            label,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+          MergeSemantics(
+            child: Wrap(
+              crossAxisAlignment: WrapCrossAlignment.end,
+              spacing: PaperPassMetrics.sm,
+              children: [
+                Text(
+                  served,
+                  style: theme.textTheme.headlineLarge?.copyWith(
+                    color: colors.onPass,
+                    fontSize: 32,
+                    height: 40 / 32,
+                  ),
+                ),
+                Text(
+                  AppLocalizations.of(context)!.analyticsServedLabel,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: colors.onPass,
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(height: PaperPassMetrics.xs),
-          Text(
-            value,
-            style: theme.textTheme.titleMedium?.copyWith(
-              color: scheme.onSurface,
+          Divider(height: PaperPassMetrics.xl, color: colors.passDivider),
+          if (largeText)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: PaperPassMetrics.md,
+              children: cells,
+            )
+          else
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: PaperPassMetrics.sm,
+              children: [for (final cell in cells) Expanded(child: cell)],
             ),
-          ),
         ],
       ),
     );

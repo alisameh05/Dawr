@@ -1,4 +1,5 @@
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/presentation/auth_app_bar.dart';
 import 'package:dawr/features/auth/presentation/auth_providers.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -39,17 +40,22 @@ class RoleSelectionScreen extends ConsumerWidget {
       onOpenSettings: onOpenSettings,
       onSignOut: canMutate ? () => _signOutWithFeedback(context, ref) : null,
       actions: [
-        DawrPrimaryButton(
+        _RoleCard(
+          icon: Icons.confirmation_number_outlined,
           label: messages.roleCustomerLabel,
+          body: messages.roleCustomerBody,
+          emphasized: true,
           onPressed: !canMutate
               ? null
               : () => ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text(messages.authPlaceholderAction)),
                 ),
         ),
-        const SizedBox(height: PaperPassMetrics.sm),
-        DawrSecondaryButton(
+        const SizedBox(height: PaperPassMetrics.md),
+        _RoleCard(
+          icon: Icons.storefront_outlined,
           label: messages.roleProviderLabel,
+          body: messages.roleProviderBody,
           onPressed: !canMutate
               ? null
               : () => ScaffoldMessenger.of(context).showSnackBar(
@@ -79,24 +85,151 @@ class ProviderOnboardingScreen extends ConsumerWidget {
       onOpenSettings: onOpenSettings,
       onSignOut: canMutate ? () => _signOutWithFeedback(context, ref) : null,
       actions: [
-        DawrPrimaryButton(
-          label: messages.createOrganizationAction,
-          onPressed: !canMutate
-              ? null
-              : () => ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(messages.authPlaceholderAction)),
-                ),
+        _WorkspaceCard(
+          icon: Icons.domain_add_outlined,
+          title: messages.createOrganizationTitle,
+          body: messages.createOrganizationBody,
+          action: DawrPrimaryButton(
+            label: messages.createOrganizationAction,
+            onPressed: !canMutate
+                ? null
+                : () => ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(messages.authPlaceholderAction)),
+                  ),
+          ),
         ),
-        const SizedBox(height: PaperPassMetrics.sm),
-        DawrSecondaryButton(
-          label: messages.redeemInviteAction,
-          onPressed: !canMutate
-              ? null
-              : () => ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(messages.authPlaceholderAction)),
-                ),
+        const SizedBox(height: PaperPassMetrics.md),
+        _WorkspaceCard(
+          icon: Icons.mail_outline_rounded,
+          title: messages.redeemInviteTitle,
+          body: messages.redeemInviteBody,
+          action: DawrSecondaryButton(
+            label: messages.redeemInviteAction,
+            onPressed: !canMutate
+                ? null
+                : () => ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(messages.authPlaceholderAction)),
+                  ),
+          ),
         ),
       ],
+    );
+  }
+}
+
+/// An account type as one button with its explanation.
+class _RoleCard extends StatelessWidget {
+  const _RoleCard({
+    required this.icon,
+    required this.label,
+    required this.body,
+    required this.onPressed,
+    this.emphasized = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final String body;
+  final VoidCallback? onPressed;
+  final bool emphasized;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return OutlinedButton(
+      onPressed: onPressed,
+      clipBehavior: Clip.none,
+      style: OutlinedButton.styleFrom(
+        padding: const EdgeInsets.all(PaperPassMetrics.md),
+      ),
+      child: Row(
+        spacing: PaperPassMetrics.md,
+        children: [
+          IconBadge(
+            icon,
+            fill: emphasized ? scheme.primary : scheme.surfaceContainer,
+            foreground: emphasized ? scheme.onPrimary : scheme.onSurface,
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label),
+                Text(
+                  body,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: onPressed == null ? null : scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded),
+        ],
+      ),
+    );
+  }
+}
+
+/// One way into an Organization: what it means, then its action.
+class _WorkspaceCard extends StatelessWidget {
+  const _WorkspaceCard({
+    required this.icon,
+    required this.title,
+    required this.body,
+    required this.action,
+  });
+
+  final IconData icon;
+  final String title;
+  final String body;
+  final Widget action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(PaperPassMetrics.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: PaperPassMetrics.md,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: PaperPassMetrics.md,
+              children: [
+                IconBadge(
+                  icon,
+                  fill: scheme.surfaceContainer,
+                  foreground: scheme.onSurface,
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: theme.textTheme.labelLarge),
+                      Text(
+                        body,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            action,
+          ],
+        ),
+      ),
     );
   }
 }
@@ -126,34 +259,9 @@ class _OnboardingScaffold extends StatelessWidget {
 
     return Scaffold(
       key: screenKey,
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const DawrLogo(size: 32),
-            const SizedBox(width: PaperPassMetrics.sm),
-            Flexible(child: Text(messages.appName)),
-          ],
-        ),
-        actions: [
-          Padding(
-            padding: const EdgeInsetsDirectional.only(end: PaperPassMetrics.sm),
-            child: TextButton.icon(
-              onPressed: onOpenSettings,
-              icon: const Icon(Icons.settings_outlined, size: 20),
-              label: Text(messages.settingsTitle),
-              style: TextButton.styleFrom(
-                foregroundColor: scheme.onSurface,
-                minimumSize: const Size(
-                  PaperPassMetrics.minimumTarget,
-                  PaperPassMetrics.minimumTarget,
-                ),
-                textStyle: theme.textTheme.labelLarge,
-              ),
-            ),
-          ),
-        ],
+      appBar: AuthAppBar(
+        textScaler: MediaQuery.textScalerOf(context),
+        onOpenSettings: onOpenSettings,
       ),
       body: SafeArea(
         child: SingleChildScrollView(

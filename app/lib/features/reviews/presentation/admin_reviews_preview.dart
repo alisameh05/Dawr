@@ -74,8 +74,6 @@ class _AdminReviewsPreviewState extends ConsumerState<AdminReviewsPreview> {
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
     final localeTag = Localizations.localeOf(context).toLanguageTag();
     final format = PaperPassFormat(localeTag);
     final session = ref.watch(sessionStateProvider);
@@ -97,11 +95,9 @@ class _AdminReviewsPreviewState extends ConsumerState<AdminReviewsPreview> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(
-          messages.reviewsPrivateNotice,
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: scheme.onSurfaceVariant,
-          ),
+        InfoNote(
+          icon: Icons.lock_outline_rounded,
+          text: messages.reviewsPrivateNotice,
         ),
         const SizedBox(height: PaperPassMetrics.sm),
         Wrap(
@@ -249,18 +245,19 @@ class _ReviewCard extends StatelessWidget {
       key: Key('review_card_${review.reviewId}'),
       padding: const EdgeInsets.all(PaperPassMetrics.md),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
+        color: scheme.surface,
         borderRadius: const BorderRadius.all(
           Radius.circular(PaperPassMetrics.largeRadius),
         ),
         border: Border.all(color: scheme.outlineVariant),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           DawrStarRating(value: review.rating, readOnly: true),
           const SizedBox(height: PaperPassMetrics.xs),
           Wrap(
+            alignment: WrapAlignment.spaceBetween,
             spacing: PaperPassMetrics.sm,
             runSpacing: PaperPassMetrics.xs,
             crossAxisAlignment: WrapCrossAlignment.center,

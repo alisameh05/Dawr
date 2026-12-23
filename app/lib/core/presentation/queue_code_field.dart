@@ -48,9 +48,6 @@ class QueueCodeField extends StatelessWidget {
                   PaperPassFormat(m.localeName).identifier('K7M4P9'),
                 ),
                 hintTextDirection: TextDirection.ltr,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(16),
-                ),
                 errorMaxLines: 6,
                 suffixIcon: IconButton(
                   tooltip: m.ticketPaste,

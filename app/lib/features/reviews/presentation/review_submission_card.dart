@@ -104,7 +104,7 @@ class _ReviewSubmissionCardState extends ConsumerState<ReviewSubmissionCard> {
       key: const Key('review_submission_card'),
       padding: const EdgeInsets.all(PaperPassMetrics.md),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
+        color: scheme.surface,
         borderRadius: const BorderRadius.all(
           Radius.circular(PaperPassMetrics.largeRadius),
         ),
@@ -135,6 +135,13 @@ class _ReviewSubmissionCardState extends ConsumerState<ReviewSubmissionCard> {
             ],
           ),
           const SizedBox(height: PaperPassMetrics.md),
+          if (!_submitted) ...[
+            InfoNote(
+              icon: Icons.lock_outline_rounded,
+              text: messages.reviewPrivacyNotice,
+            ),
+            const SizedBox(height: PaperPassMetrics.md),
+          ],
           DawrStarRating(
             value: _rating,
             readOnly: _submitted,

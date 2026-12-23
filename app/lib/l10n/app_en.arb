@@ -115,8 +115,8 @@
   },
   "startupUpdateLinkUnavailable": "Download link is unavailable right now. Check again shortly.",
   "startupUpdateLinkOpenFailed": "We couldn’t open the download link. Open it in your browser and try again.",
-  "welcomeTitle": "Welcome to Dawr",
-  "welcomeBody": "Join a virtual queue or run your desk in one place.",
+  "welcomeTitle": "Wait without the line",
+  "welcomeBody": "Take your digital paper pass and walk in right when your number is called.",
   "continueWithGoogle": "Continue with {provider}",
   "@continueWithGoogle": {
     "placeholders": {
@@ -128,11 +128,11 @@
   "signInWithEmail": "Sign in with email",
   "authPlaceholderAction": "Sign-in flows arrive in the next update.",
   "roleSelectionTitle": "Choose your account type",
-  "roleSelectionBody": "Pick whether you join queues as a customer or manage them as a service provider.",
+  "roleSelectionBody": "Pick how you’ll use Dawr. Your account type can’t change after registration.",
   "roleCustomerLabel": "Customer",
   "roleProviderLabel": "Service Provider",
   "providerOnboardingTitle": "Set up your workspace",
-  "providerOnboardingBody": "Create an organization or redeem a staff invite to start serving queues.",
+  "providerOnboardingBody": "Choose how you want to use Dawr for your venue.",
   "createOrganizationAction": "Create organization",
   "redeemInviteAction": "Join with invite code",
   "navCustomerHome": "Home",
@@ -165,8 +165,7 @@
   "staffActionPause": "Pause queue",
   "staffActionResume": "Resume queue",
   "staffActionCloseQueue": "Close queue",
-  "staffActiveHeading": "At your desk",
-  "staffNoActiveTicket": "Nobody is at your desk.",
+  "staffNoActiveTicket": "Desk is free",
   "staffWaitingHeading": "Waiting ({count})",
   "@staffWaitingHeading": {
     "placeholders": {
@@ -175,7 +174,7 @@
       }
     }
   },
-  "staffNoWaiting": "No one is waiting.",
+  "staffNoWaiting": "No one is waiting",
   "staffWalkInBadge": "Walk-in",
   "staffWalkInTitle": "Add a walk-in",
   "staffWalkInLabelField": "Name or note (optional)",
@@ -222,7 +221,7 @@
   "ticketStatusCompleted": "Completed",
   "ticketStatusMissed": "Missed",
   "ticketStatusCanceled": "Canceled",
-  "ticketPosition": "Your position: {count}",
+  "ticketPosition": "Position {count}",
   "@ticketPosition": {
     "placeholders": {
       "count": {
@@ -230,8 +229,13 @@
       }
     }
   },
-  "ticketPeopleAhead": "People ahead",
-  "ticketEstimatedWait": "Estimated wait",
+  "ticketPeopleAhead": "{count, plural, =0{No one ahead} =1{1 person ahead} other{{countText} people ahead}}",
+  "@ticketPeopleAhead": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
   "ticketAboutMinutes": "About {duration}",
   "@ticketAboutMinutes": {
     "placeholders": {
@@ -250,7 +254,7 @@
   "ticketJoin": "Join queue",
   "ticketLoading": "Loading tickets…",
   "ticketRetry": "Try again",
-  "ticketEmpty": "Enter a queue code to get your first ticket.",
+  "ticketEmpty": "Enter a queue code to take your turn.",
   "ticketDemo": "Try {code}",
   "@ticketDemo": { "placeholders": { "code": { "type": "String" } } },
   "starRatingLabel": "Rating",
@@ -415,5 +419,30 @@
   "devOffline": "Offline",
   "devMaintenance": "Maintenance",
   "devCurrentQueue": "Current queue",
-  "devSkip": "Skip"
+  "devSkip": "Skip",
+  "welcomeHowTitle": "How Dawr works",
+  "welcomeScanTitle": "Scan",
+  "welcomeScanBody": "Scan the venue QR or enter a code",
+  "welcomeWaitTitle": "Wait",
+  "welcomeWaitBody": "Track your live position from anywhere",
+  "welcomeCalledTitle": "Get called",
+  "welcomeCalledBody": "Head to the desk when your turn arrives",
+  "roleCustomerBody": "Join queues and track your turn",
+  "roleProviderBody": "Manage queues or serve visitors",
+  "createOrganizationTitle": "Create an organization",
+  "createOrganizationBody": "Set up your venue, create queues, and manage your team as an admin.",
+  "redeemInviteTitle": "Join with invite",
+  "redeemInviteBody": "Use an invite from your admin to work on assigned queues.",
+  "ticketEmptyTitle": "No active tickets",
+  "ticketPlaceSaved": "Your place is saved",
+  "ticketLeaveTitle": "Leave this queue?",
+  "ticketMissedBody": "Your turn was missed. Only staff can recall this ticket.",
+  "reviewPrivacyNotice": "Only venue admins can read this review. It is final once sent.",
+  "staffDeskFreeBody": "Ready when the next visitor arrives",
+  "staffNextInLine": "Next in line: {ticket}",
+  "@staffNextInLine": { "placeholders": { "ticket": { "type": "String" } } },
+  "staffNoWaitingBody": "New app and walk-in visitors appear here in order",
+  "staffAppTicket": "App ticket",
+  "staffAbsentKeep": "Keep waiting",
+  "staffWalkInHint": "Walk-ins get the next number in the same line. They don’t receive app alerts."
 }

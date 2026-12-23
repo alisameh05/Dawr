@@ -211,12 +211,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
             .where((candidate) => candidate.queueId == widget.queueId)
             .firstOrNull;
         if (queue == null) return widget.notConnected;
-        return _buildDesk(context, queue);
+        return _buildDesk(context, data.organization, queue);
       },
     );
   }
 
-  Widget _buildDesk(BuildContext context, QueueConfig queue) {
+  Widget _buildDesk(
+    BuildContext context,
+    Organization organization,
+    QueueConfig queue,
+  ) {
     final sessionId = queue.currentSessionId;
     final AsyncValue<List<Ticket>> tickets = sessionId == null
         ? const AsyncData(<Ticket>[])
@@ -239,6 +243,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         retry: () => ref.invalidate(deskTicketsProvider),
       ),
       data: (list) => _DeskBody(
+        organization: organization,
         queue: queue,
         tickets: list,
         busy: _busy,
@@ -265,6 +270,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
 
 class _DeskBody extends ConsumerWidget {
   const _DeskBody({
+    required this.organization,
     required this.queue,
     required this.tickets,
     required this.busy,
@@ -281,6 +287,7 @@ class _DeskBody extends ConsumerWidget {
     required this.onClose,
   });
 
+  final Organization organization;
   final QueueConfig queue;
   final List<Ticket> tickets;
   final bool busy;
@@ -369,11 +376,6 @@ class _DeskBody extends ConsumerWidget {
         ),
     ];
 
-    final queueName = BilingualName(
-      arabic: queue.nameAr,
-      english: queue.nameEn,
-    ).resolveLocalized(messages);
-
     return LayoutBuilder(
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -383,36 +385,28 @@ class _DeskBody extends ConsumerWidget {
               key: const Key('staff_desk_list'),
               padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
               children: [
-                Semantics(
-                  header: true,
-                  child: Text(queueName, style: theme.textTheme.titleLarge),
+                Text(
+                  BilingualName(
+                    arabic: organization.nameAr,
+                    english: organization.nameEn,
+                  ).resolveLocalized(messages),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
                 ),
                 const SizedBox(height: PaperPassMetrics.sm),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: QueueStatusRibbon(status),
                 ),
-                const SizedBox(height: PaperPassMetrics.lg),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    messages.staffActiveHeading,
-                    style: theme.textTheme.titleMedium,
-                  ),
-                ),
-                const SizedBox(height: PaperPassMetrics.sm),
+                const SizedBox(height: PaperPassMetrics.md),
                 if (active == null)
-                  Text(
-                    messages.staffNoActiveTicket,
-                    key: const Key('staff_no_active'),
-                    style: theme.textTheme.bodyMedium,
-                  )
+                  _FreeDesk(next: waiting.firstOrNull, format: format)
                 else
-                  _TicketRow(
+                  _ActiveTicket(
                     key: const Key('staff_active_ticket'),
                     ticket: active,
                     format: format,
-                    emphasized: true,
                   ),
                 const SizedBox(height: PaperPassMetrics.lg),
                 Semantics(
@@ -425,22 +419,9 @@ class _DeskBody extends ConsumerWidget {
                 ),
                 const SizedBox(height: PaperPassMetrics.sm),
                 if (waiting.isEmpty)
-                  Text(
-                    messages.staffNoWaiting,
-                    style: theme.textTheme.bodyMedium,
-                  )
+                  const _EmptyLine()
                 else
-                  for (final ticket in waiting)
-                    Padding(
-                      padding: const EdgeInsets.only(
-                        bottom: PaperPassMetrics.sm,
-                      ),
-                      child: _TicketRow(
-                        key: Key('staff_waiting_${ticket.ticketId}'),
-                        ticket: ticket,
-                        format: format,
-                      ),
-                    ),
+                  _WaitingLine(tickets: waiting, format: format),
                 if (footer != null) ...[
                   const SizedBox(height: PaperPassMetrics.lg),
                   footer!,
@@ -462,68 +443,301 @@ class _DeskBody extends ConsumerWidget {
   }
 }
 
-class _TicketRow extends StatelessWidget {
-  const _TicketRow({
-    required this.ticket,
-    required this.format,
-    this.emphasized = false,
-    super.key,
-  });
+/// Shown while nobody is at the desk, naming who Call next will bring.
+class _FreeDesk extends StatelessWidget {
+  const _FreeDesk({required this.next, required this.format});
 
-  final Ticket ticket;
+  final Ticket? next;
   final PaperPassFormat format;
-  final bool emphasized;
 
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final label = ticket.displayLabel?.trim();
-    return Semantics(
-      container: true,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: emphasized ? scheme.surfaceContainer : null,
-          borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
-          border: Border.all(
-            color: emphasized ? scheme.outline : scheme.outlineVariant,
+    final next = this.next;
+    return _DeskCard(
+      filled: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: PaperPassMetrics.md,
+        children: [
+          IconBadge(
+            Icons.desk_outlined,
+            fill: scheme.surface,
+            foreground: scheme.onSurface,
           ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(PaperPassMetrics.md),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Wrap(
-                crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: PaperPassMetrics.md,
-                runSpacing: PaperPassMetrics.xs,
-                children: [
-                  Text(
-                    format.identifier(ticket.ticketNumber),
-                    style: PaperPassTypography.displayTicketCompact.copyWith(
-                      color: emphasized ? scheme.primary : scheme.onSurface,
-                    ),
-                  ),
-                  if (emphasized) TicketStatusBadge(ticket.status),
-                ],
-              ),
-              if (ticket.isWalkIn)
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  messages.staffWalkInBadge,
-                  style: theme.textTheme.labelMedium?.copyWith(
+                  messages.staffNoActiveTicket,
+                  key: const Key('staff_no_active'),
+                  style: theme.textTheme.titleMedium,
+                ),
+                Text(
+                  next == null
+                      ? messages.staffDeskFreeBody
+                      : messages.staffNextInLine(
+                          [
+                            format.identifier(next.ticketNumber),
+                            ?_labelOf(next),
+                          ].join(' · '),
+                        ),
+                  style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
                 ),
-              if (label != null && label.isNotEmpty)
-                Text(label, style: theme.textTheme.bodyMedium),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ActiveTicket extends StatelessWidget {
+  const _ActiveTicket({required this.ticket, required this.format, super.key});
+
+  final Ticket ticket;
+  final PaperPassFormat format;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      container: true,
+      child: _DeskCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: PaperPassMetrics.xs,
+          children: [
+            TicketStatusBadge(ticket.status),
+            Text(
+              format.identifier(ticket.ticketNumber),
+              style: PaperPassTypography.displayTicketCompact.copyWith(
+                color: scheme.primary,
+              ),
+            ),
+            Wrap(
+              spacing: PaperPassMetrics.sm,
+              children: [
+                if (_labelOf(ticket) case final label?)
+                  Text(label, style: theme.textTheme.labelLarge),
+                Text(
+                  ticket.isWalkIn
+                      ? messages.staffWalkInBadge
+                      : messages.staffAppTicket,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The waiting Tickets in call order, one compact row each.
+class _WaitingLine extends StatelessWidget {
+  const _WaitingLine({required this.tickets, required this.format});
+
+  final List<Ticket> tickets;
+  final PaperPassFormat format;
+
+  @override
+  Widget build(BuildContext context) => _DeskCard(
+    padding: EdgeInsets.zero,
+    child: Column(
+      children: [
+        for (final (index, ticket) in tickets.indexed) ...[
+          if (index > 0)
+            Divider(
+              height: 1,
+              color: Theme.of(context).colorScheme.outlineVariant,
+            ),
+          _WaitingRow(
+            key: Key('staff_waiting_${ticket.ticketId}'),
+            ticket: ticket,
+            position: index + 1,
+            format: format,
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
+class _WaitingRow extends StatelessWidget {
+  const _WaitingRow({
+    required this.ticket,
+    required this.position,
+    required this.format,
+    super.key,
+  });
+
+  final Ticket ticket;
+  final int position;
+  final PaperPassFormat format;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return MergeSemantics(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(
+          minHeight: PaperPassMetrics.minimumTarget,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(
+            horizontal: PaperPassMetrics.md,
+            vertical: PaperPassMetrics.sm,
+          ),
+          child: Row(
+            spacing: PaperPassMetrics.sm,
+            children: [
+              Icon(
+                ticket.isWalkIn
+                    ? Icons.directions_walk_rounded
+                    : Icons.person_outline_rounded,
+                size: 20,
+                color: scheme.onSurfaceVariant,
+              ),
+              Expanded(
+                child: Wrap(
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: PaperPassMetrics.sm,
+                  children: [
+                    Text(
+                      format.identifier(ticket.ticketNumber),
+                      style: PaperPassTypography.identifier.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    if (ticket.isWalkIn)
+                      _Pill(text: messages.staffWalkInBadge, outlined: true),
+                    if (_labelOf(ticket) case final label?)
+                      Text(label, style: theme.textTheme.bodyMedium),
+                  ],
+                ),
+              ),
+              _Pill(text: '#${format.count(position)}'),
             ],
           ),
         ),
       ),
     );
   }
+}
+
+class _Pill extends StatelessWidget {
+  const _Pill({required this.text, this.outlined = false});
+
+  final String text;
+  final bool outlined;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(PaperPassMetrics.fullRadius),
+        border: outlined ? Border.all(color: scheme.outlineVariant) : null,
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(
+          horizontal: PaperPassMetrics.sm,
+          vertical: 2,
+        ),
+        child: Text(
+          text,
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: scheme.onSurfaceVariant,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EmptyLine extends StatelessWidget {
+  const _EmptyLine();
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return _DeskCard(
+      filled: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Center(
+            child: IconBadge(
+              Icons.hourglass_empty_rounded,
+              fill: scheme.surface,
+              foreground: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: PaperPassMetrics.sm),
+          Text(
+            messages.staffNoWaiting,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelLarge,
+          ),
+          Text(
+            messages.staffNoWaitingBody,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DeskCard extends StatelessWidget {
+  const _DeskCard({
+    required this.child,
+    this.filled = false,
+    this.padding = const EdgeInsets.all(PaperPassMetrics.md),
+  });
+
+  final Widget child;
+  final bool filled;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: filled ? scheme.surfaceContainer : scheme.surface,
+        borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Padding(padding: padding, child: child),
+    );
+  }
+}
+
+String? _labelOf(Ticket ticket) {
+  final label = ticket.displayLabel?.trim();
+  return label == null || label.isEmpty ? null : label;
 }
 
 class _DeskMessage extends StatelessWidget {

@@ -121,6 +121,13 @@ abstract final class PaperPassTheme {
             ),
           ),
         ),
+        inputDecorationTheme: const InputDecorationThemeData(
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.all(
+              Radius.circular(PaperPassMetrics.largeRadius),
+            ),
+          ),
+        ),
         appBarTheme: const AppBarThemeData(
           elevation: 0,
           scrolledUnderElevation: 0,

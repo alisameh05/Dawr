@@ -101,7 +101,7 @@ class _DawrHourlyBarsState extends State<DawrHourlyBars> {
     return Container(
       padding: const EdgeInsets.all(PaperPassMetrics.md),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
+        color: scheme.surface,
         borderRadius: const BorderRadius.all(
           Radius.circular(PaperPassMetrics.largeRadius),
         ),
