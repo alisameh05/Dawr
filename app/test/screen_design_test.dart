@@ -3,6 +3,7 @@ import 'package:dawr/core/data/fake_backend.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/app_harness.dart';
 import 'support/variants.dart';
 
 /// What the approved Stitch screens show, asserted on the running app.
@@ -103,7 +104,7 @@ void main() {
     );
     // The Home card says it, and so does the pass it opens.
     expect(threeAhead, findsOneWidget);
-    await _openTicket(tester);
+    await scrollAndTap(tester, find.byType(TicketNumber));
     expect(threeAhead, findsOneWidget);
 
     backend
@@ -129,7 +130,7 @@ void main() {
     final backend = await look.pump(tester, user: 'customer');
     backend.joinQueue(variantCustomer, 'Nour', FakeBackend.primaryCode);
     await tester.pumpAndSettle();
-    await _openTicket(tester);
+    await scrollAndTap(tester, find.byType(TicketNumber));
     final leave = find.text(look.pick(en: 'Leave queue', ar: 'مغادرة الطابور'));
     await tester.ensureVisible(leave);
     await tester.tap(leave);
@@ -342,13 +343,4 @@ void main() {
       );
     }
   });
-}
-
-/// Opens the Live Ticket from the only Home card.
-Future<void> _openTicket(WidgetTester tester) async {
-  final card = find.byType(TicketNumber);
-  await tester.ensureVisible(card);
-  await tester.pumpAndSettle();
-  await tester.tap(card);
-  await tester.pumpAndSettle();
 }

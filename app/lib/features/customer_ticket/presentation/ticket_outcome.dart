@@ -1,16 +1,6 @@
 import 'package:dawr/core/core.dart';
-import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
-
-/// Whether an ended Ticket still invites a review (PRD R-21).
-bool isAwaitingReview(Ticket ticket, DateTime now) {
-  final completedAt = ticket.completedAt;
-  return ticket.status == TicketStatus.completed &&
-      !ticket.reviewed &&
-      completedAt != null &&
-      !now.isAfter(completedAt.add(ReviewContractLimits.eligibilityWindow));
-}
 
 /// An ended Ticket as a pass: where it was, its number and how it ended.
 class TicketOutcomePass extends StatelessWidget {
@@ -45,18 +35,12 @@ class TicketOutcomePass extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            BilingualName(
-              arabic: ticket.orgNameAr,
-              english: ticket.orgNameEn,
-            ).resolveLocalized(messages),
+            ticket.venueName.resolveLocalized(messages),
             textAlign: TextAlign.center,
             style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),
           ),
           Text(
-            BilingualName(
-              arabic: ticket.queueNameAr,
-              english: ticket.queueNameEn,
-            ).resolveLocalized(messages),
+            ticket.queueName.resolveLocalized(messages),
             textAlign: TextAlign.center,
             style: theme.textTheme.titleMedium?.copyWith(color: colors.onPass),
           ),

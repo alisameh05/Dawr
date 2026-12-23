@@ -187,3 +187,11 @@ final class PendingAuthRepository implements AuthRepository {
   Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) =>
       Stream.multi((_) {});
 }
+
+/// Brings [target] into view and taps it, as a Customer opening a card does.
+Future<void> scrollAndTap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}

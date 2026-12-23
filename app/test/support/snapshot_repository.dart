@@ -59,6 +59,7 @@ final class SnapshotRepository implements CustomerTicketRepository {
     required LiveSnapshot<PublicQueueProjection> projection,
     this.delegateTickets = false,
     this.silentTickets = false,
+    this.silentProjection = false,
     this.historyGate,
     this.cancelGate,
   }) : tickets = Replay(tickets),
@@ -69,7 +70,10 @@ final class SnapshotRepository implements CustomerTicketRepository {
 
   /// The active read never answers, as with nothing cached and no network.
   final bool silentTickets;
-  final Future<void>? historyGate;
+
+  /// The same for every Queue projection.
+  final bool silentProjection;
+  Future<void>? historyGate;
   final Future<void>? cancelGate;
   final Replay<LiveSnapshot<List<Ticket>>> tickets;
   final Replay<LiveSnapshot<PublicQueueProjection>> projection;
@@ -97,7 +101,9 @@ final class SnapshotRepository implements CustomerTicketRepository {
   @override
   Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
     String queueId,
-  ) => projection.watch();
+  ) => silentProjection
+      ? StreamController<LiveSnapshot<PublicQueueProjection>>().stream
+      : projection.watch();
 
   @override
   Future<Ticket> joinQueue(String codeOrUrl) {
@@ -152,6 +158,9 @@ final class Replay<T> {
   var _changes = StreamController<T>.broadcast();
   int subscriptions = 0;
   bool failNextSubscription = false;
+
+  /// Thrown by every new subscription while set.
+  ApiFailure? subscriptionFailure;
   bool closeNextSubscription = false;
 
   void disconnect() {
@@ -159,7 +168,7 @@ final class Replay<T> {
     _changes = StreamController<T>.broadcast();
   }
 
-  void fail(ApiFailure failure) => _changes.addError(failure);
+  void fail(Object failure) => _changes.addError(failure);
 
   void set(T value) {
     _value = value;
@@ -168,6 +177,7 @@ final class Replay<T> {
 
   Stream<T> watch() async* {
     subscriptions++;
+    if (subscriptionFailure case final failure?) throw failure;
     if (failNextSubscription) {
       failNextSubscription = false;
       throw const ApiFailure(errorCode: 'service_unavailable');

@@ -124,7 +124,11 @@ class _LiveTicketBody extends ConsumerWidget {
     ],
   );
 
-  Widget _pass(WidgetRef ref, Ticket ticket, PublicQueueProjection projection) {
+  Widget _pass(
+    WidgetRef ref,
+    Ticket ticket,
+    PublicQueueProjection? projection,
+  ) {
     if (ticket.status == TicketStatus.called) ref.watch(ticketClockProvider);
     final offline = ref.watch(
       offlineGuardProvider.select((status) => status.isOffline),

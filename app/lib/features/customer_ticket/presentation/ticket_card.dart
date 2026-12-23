@@ -40,17 +40,15 @@ class _TicketCardState extends State<TicketCard> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          BilingualName(
-            arabic: projection?.orgNameAr ?? ticket.orgNameAr,
-            english: projection?.orgNameEn ?? ticket.orgNameEn,
-          ).resolveLocalized(messages),
+          (projection?.venueName ?? ticket.venueName).resolveLocalized(
+            messages,
+          ),
           style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),
         ),
         Text(
-          BilingualName(
-            arabic: projection?.queueNameAr ?? ticket.queueNameAr,
-            english: projection?.queueNameEn ?? ticket.queueNameEn,
-          ).resolveLocalized(messages),
+          (projection?.queueName ?? ticket.queueName).resolveLocalized(
+            messages,
+          ),
           style: theme.textTheme.titleMedium?.copyWith(color: colors.onPass),
         ),
       ],

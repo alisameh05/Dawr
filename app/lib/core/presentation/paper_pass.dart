@@ -1,5 +1,4 @@
 import 'package:dawr/core/domain/adaptive_eta.dart';
-import 'package:dawr/core/domain/bilingual_name.dart';
 import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/pass_surface.dart';
@@ -7,7 +6,6 @@ import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:dawr/core/presentation/ticket_grace_indicator.dart';
 import 'package:dawr/core/presentation/ticket_number.dart';
-import 'package:dawr/core/presentation/ticket_states.dart';
 import 'package:dawr/core/presentation/ticket_status_badge.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -40,7 +38,9 @@ class PaperPass extends StatelessWidget {
   });
 
   final Ticket ticket;
-  final PublicQueueProjection projection;
+
+  /// Null while the Queue is unread; the pass still names the Ticket.
+  final PublicQueueProjection? projection;
   final DateTime now;
   final bool announceCall;
 
@@ -54,36 +54,41 @@ class PaperPass extends StatelessWidget {
     final messages = AppLocalizations.of(context)!;
     final locale = Localizations.localeOf(context).languageCode;
     final format = PaperPassFormat(locale);
-    final estimate = ticketEstimate(ticket, projection);
-    if (ticket.status == TicketStatus.waiting && estimate == null) {
-      return TicketSkeleton(label: messages.ticketChecking);
-    }
+    final projection = this.projection;
+    final estimate = projection == null
+        ? null
+        : ticketEstimate(ticket, projection);
     final called = ticket.status == TicketStatus.called;
     final calledAt = ticket.calledAt;
     final expiresAt = ticket.graceExpiresAt;
-    final venue = BilingualName(
-      arabic: projection.orgNameAr,
-      english: projection.orgNameEn,
-    ).resolve(locale, unnamed: messages.unnamedPlaceholder);
-    final queue = BilingualName(
-      arabic: projection.queueNameAr,
-      english: projection.queueNameEn,
-    ).resolve(locale, unnamed: messages.unnamedPlaceholder);
+    final venue = (projection?.venueName ?? ticket.venueName).resolve(
+      locale,
+      unnamed: messages.unnamedPlaceholder,
+    );
+    final queue = (projection?.queueName ?? ticket.queueName).resolve(
+      locale,
+      unnamed: messages.unnamedPlaceholder,
+    );
+    // Waiting with no estimate means the two reads have not met yet.
+    final checking =
+        ticket.status == TicketStatus.waiting && estimate == null && !lastKnown;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        QueueStatusRibbon(
-          projection.status,
-          expand: true,
-          // The paused alert speaks to a Waiting Customer.
-          announce:
-              projection.status != QueueStatus.paused ||
-              ticket.status != TicketStatus.waiting,
-        ),
-        const SizedBox(height: PaperPassMetrics.md),
+        if (projection != null) ...[
+          QueueStatusRibbon(
+            projection.status,
+            expand: true,
+            // The paused alert speaks to a Waiting Customer.
+            announce:
+                projection.status != QueueStatus.paused ||
+                ticket.status != TicketStatus.waiting,
+          ),
+          const SizedBox(height: PaperPassMetrics.md),
+        ],
         PassSurface(
-          stub: !called && estimate == null
+          stub: !called && !checking && estimate == null
               ? null
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -99,7 +104,8 @@ class PaperPass extends StatelessWidget {
                       else
                         TicketCallInstruction(announce: announceCall),
                     ],
-                    if (estimate != null) ...[
+                    if (checking) _PassNote(messages.ticketChecking),
+                    if (estimate != null && projection != null) ...[
                       if (called) const SizedBox(height: PaperPassMetrics.lg),
                       _WaitMetrics(
                         estimate: estimate,
@@ -122,6 +128,7 @@ class PaperPass extends StatelessWidget {
                             averageMinutes:
                                 projection.effectiveAvgServiceMinutes,
                             format: format,
+                            lastKnown: lastKnown,
                           ),
                         ],
                       ],
@@ -231,11 +238,15 @@ class _EstimateExplanation extends StatefulWidget {
     required this.estimate,
     required this.averageMinutes,
     required this.format,
+    required this.lastKnown,
   });
 
   final TicketEstimate estimate;
   final double averageMinutes;
   final PaperPassFormat format;
+
+  /// Offline, the inputs are those of the last sync and not of now.
+  final bool lastKnown;
 
   @override
   State<_EstimateExplanation> createState() => _EstimateExplanationState();
@@ -266,6 +277,7 @@ class _EstimateExplanationState extends State<_EstimateExplanation> {
         ),
         if (_open)
           for (final line in [
+            if (widget.lastKnown) messages.estimateAsOfSync,
             messages.estimateWaitingAhead(
               estimate.waitingAhead,
               format.count(estimate.waitingAhead),
@@ -273,7 +285,9 @@ class _EstimateExplanationState extends State<_EstimateExplanation> {
             estimate.deskBusy
                 ? messages.estimateDeskBusy
                 : messages.estimateDeskFree,
-            messages.estimateAverage(
+            (widget.lastKnown
+                ? messages.estimateAverageLastKnown
+                : messages.estimateAverage)(
               format.averageMinutes(widget.averageMinutes),
             ),
           ]) ...[const SizedBox(height: PaperPassMetrics.xs), _PassNote(line)],

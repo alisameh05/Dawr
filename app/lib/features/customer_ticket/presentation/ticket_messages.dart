@@ -36,12 +36,15 @@ class NoSavedTicketsState extends StatelessWidget {
       icon: Icons.cloud_off_outlined,
       title: messages.ticketNoSavedTitle,
       body: messages.ticketNoSavedBody,
+      // The offline banner speaks for the outage.
+      announce: false,
     );
   }
 }
 
-/// Signing out is what lets the Customer sign in again. It is not a Queue
-/// command, so the offline guard, locked by the refused read, does not apply.
+/// Signing out is what lets the Customer sign in again. It needs a connection
+/// but not the guard's permission for Queue commands, which the refused read
+/// keeps locked.
 class SessionExpiredState extends ConsumerStatefulWidget {
   const SessionExpiredState({super.key});
 
@@ -54,7 +57,7 @@ class _SessionExpiredStateState extends ConsumerState<SessionExpiredState> {
   bool _signingOut = false;
 
   Future<void> _signIn() async {
-    if (_signingOut) return;
+    if (_signingOut || ref.read(offlineGuardProvider).isOffline) return;
     setState(() => _signingOut = true);
     try {
       await ref.read(authRepositoryProvider).signOut();
@@ -71,6 +74,9 @@ class _SessionExpiredStateState extends ConsumerState<SessionExpiredState> {
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
+    final offline = ref.watch(
+      offlineGuardProvider.select((status) => status.isOffline),
+    );
     return TicketMessageState(
       icon: Icons.lock_outline,
       title: messages.ticketSessionExpiredTitle,
@@ -78,7 +84,7 @@ class _SessionExpiredStateState extends ConsumerState<SessionExpiredState> {
       actions: [
         DawrPrimaryButton(
           label: messages.ticketSignIn,
-          onPressed: _signingOut ? null : _signIn,
+          onPressed: _signingOut || offline ? null : _signIn,
         ),
       ],
     );

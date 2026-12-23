@@ -114,7 +114,7 @@ void main() {
     final messages = AppLocalizations.of(
       tester.element(find.byType(TextField)),
     )!;
-    await _openTicket(tester, ticket.ticketNumber);
+    await scrollAndTap(tester, find.text(ticket.ticketNumber));
     final leave = find.text(messages.ticketLeave);
     await tester.ensureVisible(leave);
     await tester.tap(leave);
@@ -463,7 +463,7 @@ void main() {
           Tristate.isTrue,
         );
 
-        await _openTicket(tester, ticket.ticketNumber);
+        await scrollAndTap(tester, find.text(ticket.ticketNumber));
         connectivity.online = false;
         await tester.pumpAndSettle();
         expect(
@@ -672,7 +672,7 @@ void main() {
       ).read(fakeBackendProvider);
       final ticket = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
       await tester.pumpAndSettle();
-      await _openTicket(tester, ticket.ticketNumber);
+      await scrollAndTap(tester, find.text(ticket.ticketNumber));
       backend.setQueueStatus(ticket.queueId, QueueStatus.draining);
       final leave = find.text('Leave queue');
       await tester.ensureVisible(leave);
@@ -788,13 +788,4 @@ final class _CaptureChime implements ChimePlayer {
     ids.add(eventId);
     if (silent) throw StateError('Audio output unavailable');
   }
-}
-
-/// Opens the Live Ticket from its Home card.
-Future<void> _openTicket(WidgetTester tester, String number) async {
-  final card = find.text(number);
-  await tester.ensureVisible(card);
-  await tester.pumpAndSettle();
-  await tester.tap(card);
-  await tester.pumpAndSettle();
 }

@@ -9,8 +9,9 @@ abstract final class AppRoutes {
   static const String providerOnboarding = '/provider/onboarding';
 
   static const String customerHome = '/customer/home';
-  static const String customerTicketPattern = 'ticket/:ticketId';
-  static const String _customerTicketPrefix = '$customerHome/ticket/';
+  static const String _ticketSegment = 'ticket';
+  static const String customerTicketPattern = '$_ticketSegment/:ticketId';
+  static const String _customerTicketPrefix = '$customerHome/$_ticketSegment/';
 
   /// The Live Ticket of one Ticket, by ID.
   static String customerTicket(String ticketId) =>

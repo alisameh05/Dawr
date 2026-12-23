@@ -26,7 +26,9 @@ final class LiveTicketPass extends LiveTicketState {
   const LiveTicketPass(this.ticket, this.projection);
 
   final Ticket ticket;
-  final PublicQueueProjection projection;
+
+  /// Null until the Queue has been read; the pass then has no metrics.
+  final PublicQueueProjection? projection;
 }
 
 /// The Ticket has left the active list and History says how it ended.
@@ -73,20 +75,21 @@ final _endedTicketProvider = FutureProvider.autoDispose
       ({Ticket? ticket, bool canceledByClosure, bool online}),
       LiveTicketKey
     >((ref, key) async {
-      // "Not found" while offline proves nothing: ask again on reconnecting.
-      var confirmed = false;
+      // "Not found" while offline proves nothing, and a recall made during the
+      // outage can undo a Missed ending: ask again on reconnecting.
+      var settled = false;
       ref.listen(offlineGuardProvider.select((status) => status.isOffline), (
         before,
         offline,
       ) {
-        if (before == true && !offline && !confirmed) ref.invalidateSelf();
+        if (before == true && !offline && !settled) ref.invalidateSelf();
       });
       final page = await key.repository.listCustomerTicketHistory();
       final ticket = page.items
           .where((ticket) => ticket.ticketId == key.ticketId)
           .firstOrNull;
       final online = ref.mounted && !ref.read(offlineGuardProvider).isOffline;
-      confirmed = online || ticket != null;
+      settled = ticket == null ? online : ticket.status != TicketStatus.missed;
       return (
         ticket: ticket,
         canceledByClosure: page.closedTicketIds.contains(key.ticketId),
@@ -129,8 +132,7 @@ final liveTicketProvider = Provider.autoDispose
               ? const ExpiredSession()
               : FailedTicketRead(projection.error!, read);
         }
-        final data = projection.value?.data;
-        return data == null ? pending : LiveTicketPass(ticket, data);
+        return LiveTicketPass(ticket, projection.value?.data);
       }
 
       final read = _endedTicketProvider(key);
@@ -142,10 +144,12 @@ final liveTicketProvider = Provider.autoDispose
             : FailedTicketRead(lookup.error!, read);
       }
       final answer = lookup.value;
-      if (answer == null) return pending;
+      // A read in flight is not "nothing saved", even while counted offline.
+      if (answer == null) return const CheckingTicket();
       if (answer.ticket case final ended?) {
         return EndedTicket(ended, canceledByClosure: answer.canceledByClosure);
       }
+      if (lookup.isLoading) return const CheckingTicket();
       // Gone only once the server said so: a cached active list may be behind.
       return answer.online && (offline || !snapshot.isFromCache)
           ? const UnavailableTicket()

@@ -47,6 +47,9 @@ class _TicketListState extends ConsumerState<_TicketList> {
   /// Set once the server has answered, so its empty list stays believable.
   bool _confirmed = false;
 
+  FutureProvider<Ticket?> _ending(Ticket old) =>
+      finalTicketProvider((repository: widget.repo, ticketId: old.ticketId));
+
   @override
   Widget build(BuildContext context) {
     final active = activeTicketsProvider(widget.repo);
@@ -60,6 +63,23 @@ class _TicketListState extends ConsumerState<_TicketList> {
                 old.status == TicketStatus.serving) &&
             !after.value.data.any((t) => t.queueId == old.queueId)) {
           _departed[old.queueId] = old;
+          // A covered Home may still hold this Ticket's previous ending.
+          ref.invalidate(_ending(old));
+        }
+      }
+    });
+    // Listened to here because a covered Home's watches are paused.
+    ref.listen(offlineGuardProvider.select((status) => status.isOffline), (
+      before,
+      offline,
+    ) {
+      if (before != true || offline) return;
+      for (final old in _departed.values) {
+        final provider = _ending(old);
+        // Only a recall reverses an ending, and only a Missed one.
+        final status = ref.read(provider).value?.status;
+        if (status == null || status == TicketStatus.missed) {
+          ref.invalidate(provider);
         }
       }
     });
@@ -79,13 +99,7 @@ class _TicketListState extends ConsumerState<_TicketList> {
           ),
     ];
     final endings = [
-      for (final old in _departed.values)
-        ref.watch(
-          finalTicketProvider((
-            repository: widget.repo,
-            ticketId: old.ticketId,
-          )),
-        ),
+      for (final old in _departed.values) ref.watch(_ending(old)),
     ];
     if (isSessionExpired([tickets, ...projections, ...endings])) {
       return const SessionExpiredState();
@@ -163,7 +177,8 @@ class _FinalStatus extends ConsumerWidget {
         retry: () => ref.invalidate(provider),
       );
     }
-    if (result.isLoading) return const TicketSkeleton();
+    // A re-read keeps the previous answer on screen until the new one is in.
+    if (result.isLoading && !result.hasValue) return const TicketSkeleton();
     final finalTicket = result.value;
     if (finalTicket == null) {
       return const SizedBox.shrink();

@@ -117,6 +117,7 @@ class TicketMessageState extends StatelessWidget {
     required this.title,
     required this.body,
     this.actions = const [],
+    this.announce = true,
     super.key,
   });
 
@@ -124,6 +125,9 @@ class TicketMessageState extends StatelessWidget {
   final String title;
   final String body;
   final List<Widget> actions;
+
+  /// False when something else already speaks this state.
+  final bool announce;
 
   @override
   Widget build(BuildContext context) {
@@ -136,6 +140,7 @@ class TicketMessageState extends StatelessWidget {
         const SizedBox(height: PaperPassMetrics.md),
         Semantics(
           header: true,
+          liveRegion: announce,
           child: Text(
             title,
             textAlign: TextAlign.center,
