@@ -250,6 +250,7 @@ class _ControlsState extends ConsumerState<_Controls> {
                             ),
                         ],
                       ),
+                      const _GoogleSignInControls(),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(messages.devOffline),
@@ -329,6 +330,59 @@ class _ControlsState extends ConsumerState<_Controls> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// What the next Google sign-in on the fake does. It only configures the fake,
+/// so it works offline too.
+class _GoogleSignInControls extends ConsumerStatefulWidget {
+  const _GoogleSignInControls();
+
+  @override
+  ConsumerState<_GoogleSignInControls> createState() =>
+      _GoogleSignInControlsState();
+}
+
+class _GoogleSignInControlsState extends ConsumerState<_GoogleSignInControls> {
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final provider = PaperPassFormat(messages.localeName).identifier('Google');
+    // The fake uses up a chosen outcome during a submission.
+    ref.watch(accountEntryProvider);
+    final auth = ref.watch(authRepositoryProvider) as FakeAuthRepository;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          messages.devGoogleHeading(provider),
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
+        Wrap(
+          spacing: PaperPassMetrics.sm,
+          children: [
+            for (final outcome in GoogleSignInOutcome.values)
+              ChoiceChip(
+                label: Text(switch (outcome) {
+                  GoogleSignInOutcome.signedIn => messages.devGoogleSignsIn,
+                  GoogleSignInOutcome.canceled => messages.devGoogleCanceled,
+                  GoogleSignInOutcome.declined => messages.devGoogleDeclined,
+                  GoogleSignInOutcome.failed => messages.devGoogleFailed,
+                }),
+                selected: outcome == auth.nextGoogleOutcome,
+                onSelected: (_) =>
+                    setState(() => auth.nextGoogleOutcome = outcome),
+              ),
+          ],
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(messages.devGoogleNoName(provider)),
+          value: !auth.googleSharesName,
+          onChanged: (value) => setState(() => auth.googleSharesName = !value),
+        ),
+      ],
     );
   }
 }

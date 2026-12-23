@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/domain/auth_models.dart';
+import 'package:dawr/features/auth/domain/auth_validation.dart';
 import 'package:dawr/features/auth/domain/session_state.dart';
 import 'package:dawr/features/auth/presentation/auth_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,7 +19,7 @@ final sessionStateProvider = Provider<SessionState>((ref) {
   return switch ((ref.watch(accountEntryProvider), session)) {
     (AccountEntryStatus.signingIn, SessionLoading()) ||
     (
-      AccountEntryStatus.registering,
+      AccountEntryStatus.registering || AccountEntryStatus.connectingGoogle,
       SessionLoading() || SessionNeedsRole() || SessionCheckFailed(),
     ) => const SessionSignedOut(),
     (AccountEntryStatus.completing, SessionCheckFailed(:final user)) =>
@@ -35,6 +36,10 @@ typedef RegistrationDraft = ({
 
   /// Why the last API-01 call failed, for the step that resumes it.
   Object? failure,
+
+  /// The role is settled for an account that shared no usable name, so only
+  /// the name is asked for.
+  bool nameOnly,
 });
 
 final registrationDraftProvider =
@@ -47,6 +52,7 @@ final class RegistrationDraftNotifier extends Notifier<RegistrationDraft> {
     role: null,
     displayName: '',
     failure: null,
+    nameOnly: false,
   );
 
   @override
@@ -56,18 +62,28 @@ final class RegistrationDraftNotifier extends Notifier<RegistrationDraft> {
     role: role,
     displayName: state.displayName,
     failure: state.failure,
+    nameOnly: state.nameOnly,
   );
 
   void rename(String displayName) => state = (
     role: state.role,
     displayName: displayName,
     failure: state.failure,
+    nameOnly: state.nameOnly,
   );
 
   void reportFailure(Object? failure) => state = (
     role: state.role,
     displayName: state.displayName,
     failure: failure,
+    nameOnly: state.nameOnly,
+  );
+
+  void requireName(AccountRole role) => state = (
+    role: role,
+    displayName: state.displayName,
+    failure: state.failure,
+    nameOnly: true,
   );
 
   void clear() => state = _empty;
@@ -77,7 +93,8 @@ enum AccountEntryStatus {
   idle,
   signingIn,
   registering,
-  completing;
+  completing,
+  connectingGoogle;
 
   /// Whether a submission is in flight, so forms lock.
   bool get isBusy => this != idle;
@@ -147,6 +164,41 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
     if (session is! SessionNeedsRole || connection.wasLost) return;
     await _registerProfile(role, displayName, language);
   });
+
+  /// Signs in with Google. A new account is registered under [role], the role
+  /// the calling screen shows; an existing profile always wins.
+  ///
+  /// Returns null when nothing was sent. Failures after sign-in are reported
+  /// in the draft.
+  Future<GoogleSignInOutcome?> continueWithGoogle({
+    required String language,
+    AccountRole? role,
+  }) async {
+    GoogleSignInOutcome? outcome;
+    await _submit(AccountEntryStatus.connectingGoogle, (connection) async {
+      try {
+        outcome = await ref.read(authRepositoryProvider).signInWithGoogle();
+      } catch (_) {
+        outcome = GoogleSignInOutcome.failed;
+      }
+      if (outcome != GoogleSignInOutcome.signedIn) return;
+      final session = await _sessionAfter(
+        (session) => session is! SessionLoading,
+      );
+      if (session is! SessionNeedsRole || role == null) return;
+      final name = session.user.displayName;
+      final draft = ref.read(registrationDraftProvider.notifier);
+      if (name == null || !isValidDisplayName(name)) {
+        return draft.requireName(role);
+      }
+      // Sending API-01 after a dropped connection would replay the submission.
+      if (connection.wasLost) return;
+      // The resume step offers the name API-01 was sent.
+      draft.rename(name);
+      await _registerProfile(role, name.trim(), language);
+    });
+    return outcome;
+  }
 
   /// Registers the missing role and name of a signed-in account. Failures are
   /// reported in the draft.

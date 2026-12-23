@@ -35,15 +35,19 @@ class AccountSubmit extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final isBusy = ref.watch(accountEntryProvider).isBusy;
+    final status = ref.watch(accountEntryProvider);
+    final isBusy = status.isBusy;
+    // Google says its own pending state, next to its button.
+    final isSubmitting =
+        isBusy && status != AccountEntryStatus.connectingGoogle;
     final connection = ref.watch(offlineGuardProvider);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: PaperPassMetrics.md,
       children: [
-        if (isBusy)
+        if (isSubmitting)
           InlineStatus(text: pendingLabel, isAlert: false)
-        else ...[
+        else if (!isBusy) ...[
           if (failure case final failure?)
             InlineStatus(text: failure, isAlert: true),
           ?failureAction,
@@ -52,7 +56,7 @@ class AccountSubmit extends ConsumerWidget {
             InfoNote(icon: Icons.cloud_off_outlined, text: offlineReason),
         ],
         DawrPrimaryButton(
-          label: isBusy ? pendingLabel : label,
+          label: isSubmitting ? pendingLabel : label,
           onPressed: isBusy || !connection.canMutate ? null : onSubmit,
         ),
       ],

@@ -32,6 +32,21 @@ enum MemberRole {
   }
 }
 
+/// How one Google sign-in attempt ended (EXT-01).
+///
+/// These are results the app sees on the device, not API.md error codes, so
+/// they are not `ApiFailure`s. SPEC-4.1 maps the Google SDK onto them.
+enum GoogleSignInOutcome {
+  signedIn,
+
+  /// The person closed the Google sheet.
+  canceled,
+
+  /// The person did not grant the permission Google asked for.
+  declined,
+  failed,
+}
+
 /// Authenticated identity snapshot from the Auth provider (EXT-01).
 final class AuthUser {
   const AuthUser({

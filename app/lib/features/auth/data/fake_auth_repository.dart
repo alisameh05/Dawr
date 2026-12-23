@@ -42,6 +42,14 @@ final class FakeAuthRepository implements AuthRepository {
   int _nextUid = 1;
   bool _disposed = false;
 
+  /// How the next Google sign-in ends. Only that one: the one after it signs in
+  /// again.
+  GoogleSignInOutcome nextGoogleOutcome = GoogleSignInOutcome.signedIn;
+
+  /// Whether the person picks the synthetic Google account that shares a name.
+  /// Without it they pick a second account that has none.
+  bool googleSharesName = true;
+
   List<String> get passwordResetRecipients =>
       List.unmodifiable(_passwordResetRecipients);
 
@@ -110,8 +118,14 @@ final class FakeAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<AuthUser> signInWithGoogle() async {
-    const email = 'google.user@example.com';
+  Future<GoogleSignInOutcome> signInWithGoogle() async {
+    final outcome = nextGoogleOutcome;
+    nextGoogleOutcome = GoogleSignInOutcome.signedIn;
+    if (outcome != GoogleSignInOutcome.signedIn) return outcome;
+
+    final email = googleSharesName
+        ? 'google.user@example.com'
+        : 'google.unnamed@example.com';
     final existingUid = _uidByEmail[email];
     if (existingUid != null && _usersByUid.containsKey(existingUid)) {
       final refreshed = _usersByUid[existingUid]!.copyWith(
@@ -119,7 +133,7 @@ final class FakeAuthRepository implements AuthRepository {
       );
       _usersByUid[existingUid] = refreshed;
       _setCurrentUser(refreshed);
-      return refreshed;
+      return outcome;
     }
 
     final uid = _allocateUid('usr_google');
@@ -127,14 +141,14 @@ final class FakeAuthRepository implements AuthRepository {
       uid: uid,
       email: email,
       emailVerified: true,
-      displayName: 'Dawr User',
+      displayName: googleSharesName ? 'Dawr User' : null,
       lastAuthAt: _clock.now(),
       hasPasswordProvider: false,
     );
     _usersByUid[uid] = user;
     _uidByEmail[email] = uid;
     _setCurrentUser(user);
-    return user;
+    return outcome;
   }
 
   @override

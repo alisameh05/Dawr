@@ -171,7 +171,7 @@ final class PendingAuthRepository implements AuthRepository {
   }) => throw UnimplementedError();
 
   @override
-  Future<AuthUser> signInWithGoogle() => throw UnimplementedError();
+  Future<GoogleSignInOutcome> signInWithGoogle() => throw UnimplementedError();
 
   @override
   Future<void> signOut() => throw UnimplementedError();

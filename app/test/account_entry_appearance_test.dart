@@ -296,8 +296,155 @@ void main() {
       announces: null,
     );
   });
+
+  for (final (screen, open) in [
+    ('Welcome', (_Look look, WidgetTester tester) async {}),
+    (
+      'Register',
+      (_Look look, WidgetTester tester) => look.openRegister(tester),
+    ),
+    (
+      'Sign-in',
+      (_Look look, WidgetTester tester) =>
+          look.tap(tester, look.messages.signInAction),
+    ),
+  ]) {
+    _eachVariant('Google on $screen', (tester, look) async {
+      final auth = look.repository();
+      await look.pump(tester, auth);
+      await open(look, tester);
+      final google = look.pick(
+        en: 'Continue with $_provider',
+        ar: 'المتابعة باستخدام $_provider',
+      );
+      await look.expectSound(tester, shows: [google]);
+
+      for (final (outcome, note) in [
+        (
+          GoogleSignInOutcome.canceled,
+          look.pick(
+            en:
+                '$_provider sign-in was canceled. You’re still signed out. '
+                'Try $_provider again or use your email.',
+            ar:
+                'أُلغي تسجيل الدخول باستخدام $_provider. '
+                'ما زلت غير مسجّل الدخول. '
+                'جرّب $_provider مرة أخرى أو استخدم بريدك الإلكتروني.',
+          ),
+        ),
+        (
+          GoogleSignInOutcome.declined,
+          look.pick(
+            en:
+                '$_provider permission wasn’t granted, so you’re still signed '
+                'out. Use your email or try $_provider again.',
+            ar:
+                'لم يُمنح إذن $_provider، لذلك ما زلت غير مسجّل الدخول. '
+                'استخدم بريدك الإلكتروني أو جرّب $_provider مرة أخرى.',
+          ),
+        ),
+        (
+          GoogleSignInOutcome.failed,
+          look.pick(
+            en:
+                '$_provider sign-in failed. You’re still signed out. '
+                'Try $_provider again or use your email.',
+            ar:
+                'تعذّر تسجيل الدخول باستخدام $_provider. '
+                'ما زلت غير مسجّل الدخول. '
+                'جرّب $_provider مرة أخرى أو استخدم بريدك الإلكتروني.',
+          ),
+        ),
+      ]) {
+        auth
+          ..googleGate = Completer<void>()
+          ..inner.nextGoogleOutcome = outcome;
+        // Later attempts start under a taller note. Where the page scrolls,
+        // its end then clamps and the app bar fades back from scrolled-under.
+        await look.tap(
+          tester,
+          google,
+          settles: outcome == GoogleSignInOutcome.canceled,
+        );
+        final pending = look.pick(
+          en: 'Connecting to $_provider…',
+          ar: 'جارٍ الاتصال بحساب $_provider…',
+        );
+        await look.expectSound(tester, shows: [pending], announces: pending);
+
+        auth.googleGate!.complete();
+        await tester.pumpAndSettle();
+        await look.expectSound(
+          tester,
+          shows: [
+            note,
+            google,
+            if (screen == 'Welcome')
+              look.pick(
+                en: 'Sign in with email',
+                ar: 'تسجيل الدخول بالبريد الإلكتروني',
+              ),
+          ],
+          announces: note,
+        );
+      }
+    });
+  }
+
+  _eachVariant('Google name step', (tester, look) async {
+    final auth = look.repository()
+      ..inner.googleSharesName = false
+      ..registerGate = Completer<void>();
+    await look.pump(tester, auth);
+    await look.openRegister(tester);
+    await look.tap(
+      tester,
+      look.pick(
+        en: 'Continue with $_provider',
+        ar: 'المتابعة باستخدام $_provider',
+      ),
+    );
+    final shows = look.pick(
+      en: [
+        'Add your display name',
+        '$_provider didn’t share a name we can use. '
+            'Enter the name Dawr should show for you.',
+        'Service Provider',
+        'Finish registration',
+        'Cancel',
+      ],
+      ar: [
+        'أضف اسمك المعروض',
+        'لم يشارك $_provider اسمًا يمكننا استخدامه. '
+            'أدخل الاسم الذي تريد أن يظهر في دور.',
+        'مقدّم خدمة',
+        'إكمال التسجيل',
+        'إلغاء',
+      ],
+    );
+    await look.expectSound(tester, shows: shows);
+
+    await look.tap(tester, look.messages.resumeAction);
+    await look.expectSound(
+      tester,
+      shows: [look.nameError],
+      announces: look.nameError,
+    );
+
+    await tester.enterText(find.byType(TextField), 'Nour');
+    await tester.pumpAndSettle();
+    await look.expectSound(tester, shows: shows);
+
+    await look.tap(tester, look.messages.resumeAction, settles: true);
+    await look.expectSound(
+      tester,
+      shows: [shows.first],
+      announces: look.messages.registerPending,
+    );
+  });
 }
 
+const _provider = '\u2066Google\u2069';
 const _unavailable = ApiFailure(errorCode: 'service_unavailable');
 
 void _eachVariant(

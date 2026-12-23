@@ -16,6 +16,10 @@ typedef AuthRepositoryContractTarget = ({
   })
   updateMembership,
   List<String> Function() passwordResetRecipients,
+
+  /// Arranges what the person does at the next Google sign-in, and whether the
+  /// account they pick then shares a name.
+  void Function(GoogleSignInOutcome outcome, {bool sharesName}) arrangeGoogle,
   Future<void> Function() dispose,
 });
 
@@ -124,15 +128,61 @@ void defineAuthRepositoryContract({
         await repo.sendPasswordResetEmail('  USER@Example.com ');
         expect(target.passwordResetRecipients(), ['user@example.com']);
 
-        final googleUser = await repo.signInWithGoogle();
+        expect(await repo.signInWithGoogle(), GoogleSignInOutcome.signedIn);
+        final googleUser = repo.currentUser!;
         expect(googleUser.uid, isNotEmpty);
         expect(googleUser.emailVerified, isTrue);
-        expect(repo.currentUser?.uid, googleUser.uid);
+        expect(googleUser.displayName, isNotEmpty);
       },
     );
 
+    for (final outcome in [
+      GoogleSignInOutcome.canceled,
+      GoogleSignInOutcome.declined,
+      GoogleSignInOutcome.failed,
+    ]) {
+      test('a ${outcome.name} Google sign-in reports it and leaves no session, '
+          'and the next one works', () async {
+        final states = <AuthUser?>[];
+        final sub = repo.watchAuthState().listen(states.add);
+        addTearDown(sub.cancel);
+
+        target.arrangeGoogle(outcome);
+        expect(await repo.signInWithGoogle(), outcome);
+        await pumpEventQueue();
+        expect(repo.currentUser, isNull);
+        expect(states.nonNulls, isEmpty);
+
+        expect(await repo.signInWithGoogle(), GoogleSignInOutcome.signedIn);
+        expect(repo.currentUser, isNotNull);
+      });
+    }
+
+    test('a Google account without a name signs in and registers under the '
+        'name it is given', () async {
+      target.arrangeGoogle(GoogleSignInOutcome.signedIn, sharesName: false);
+      expect(await repo.signInWithGoogle(), GoogleSignInOutcome.signedIn);
+      final user = repo.currentUser!;
+      expect(user.displayName, isNull);
+
+      final registered = await repo.registerUser(
+        role: AccountRole.customer,
+        displayName: 'Nour Hassan',
+        language: 'en',
+      );
+      expect(registered.user.uid, user.uid);
+      expect(registered.user.displayName, 'Nour Hassan');
+
+      // It stays a different account from the one that shares a name.
+      await repo.signOut();
+      target.arrangeGoogle(GoogleSignInOutcome.signedIn);
+      await repo.signInWithGoogle();
+      expect(repo.currentUser!.uid, isNot(user.uid));
+    });
+
     test('API-01 registerUser sets immutable role, is idempotent for same role, and rejects role change', () async {
-      final user = await repo.signInWithGoogle();
+      await repo.signInWithGoogle();
+      final user = repo.currentUser!;
 
       final first = await repo.registerUser(
         role: AccountRole.customer,
@@ -253,7 +303,8 @@ void defineAuthRepositoryContract({
     }
 
     test('API-22 watchUserProfile streams live updates and denies reading another user', () async {
-      final user = await repo.signInWithGoogle();
+      await repo.signInWithGoogle();
+      final user = repo.currentUser!;
       final events = <UserAccount?>[];
       final sub = repo
           .watchUserProfile(user.uid)

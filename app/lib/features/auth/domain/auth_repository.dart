@@ -23,7 +23,10 @@ abstract interface class AuthRepository {
     required String password,
   });
 
-  Future<AuthUser> signInWithGoogle();
+  /// Reports how the attempt ended instead of throwing. Every outcome except
+  /// [GoogleSignInOutcome.signedIn], which sets [currentUser], leaves no
+  /// session.
+  Future<GoogleSignInOutcome> signInWithGoogle();
 
   Future<void> sendPasswordResetEmail(String email);
 

@@ -33,6 +33,11 @@ void main() {
             },
         passwordResetRecipients: () =>
             List.unmodifiable(repo.passwordResetRecipients),
+        arrangeGoogle: (outcome, {bool sharesName = true}) {
+          repo
+            ..nextGoogleOutcome = outcome
+            ..googleSharesName = sharesName;
+        },
         dispose: repo.dispose,
       );
     },

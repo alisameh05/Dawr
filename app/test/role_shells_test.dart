@@ -835,7 +835,7 @@ final class _DelayedProfileAuthRepository implements AuthRepository {
   }) => throw UnimplementedError();
 
   @override
-  Future<AuthUser> signInWithGoogle() => throw UnimplementedError();
+  Future<GoogleSignInOutcome> signInWithGoogle() => throw UnimplementedError();
 
   @override
   Future<void> signOut() => throw UnimplementedError();
@@ -899,7 +899,7 @@ final class _ErrorProfileAuthRepository implements AuthRepository {
   }) => throw UnimplementedError();
 
   @override
-  Future<AuthUser> signInWithGoogle() => throw UnimplementedError();
+  Future<GoogleSignInOutcome> signInWithGoogle() => throw UnimplementedError();
 
   @override
   Future<void> signOut() => throw UnimplementedError();
@@ -967,7 +967,7 @@ final class _FailingSignOutAuthRepository implements AuthRepository {
   }) => throw UnimplementedError();
 
   @override
-  Future<AuthUser> signInWithGoogle() => throw UnimplementedError();
+  Future<GoogleSignInOutcome> signInWithGoogle() => throw UnimplementedError();
 
   @override
   Future<AuthUser> signUpWithEmail({
