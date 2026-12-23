@@ -3,6 +3,7 @@ import 'package:dawr/features/auth/domain/auth_validation.dart';
 import 'package:dawr/features/auth/presentation/account_entry.dart';
 import 'package:dawr/features/auth/presentation/account_form.dart';
 import 'package:dawr/features/auth/presentation/auth_scaffold.dart';
+import 'package:dawr/features/auth/presentation/google_sign_in_section.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -108,6 +109,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
           offlineReason: messages.signInOffline,
           failure: _failureCopy(messages),
           onSubmit: _submit,
+        ),
+        const SizedBox(height: PaperPassMetrics.md),
+        GoogleSignInSection(
+          showsResult: !_showErrors,
+          onStart: () => setState(() {
+            _showErrors = false;
+            _failure = null;
+          }),
         ),
         const SizedBox(height: PaperPassMetrics.md),
         AccountPrompt(

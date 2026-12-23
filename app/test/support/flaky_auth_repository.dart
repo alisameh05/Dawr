@@ -20,11 +20,13 @@ final class FlakyAuthRepository implements AuthRepository {
   final signUpEmails = <String>[];
   final signInEmails = <String>[];
   final registrations = <RegisterUserCall>[];
+  int googleSignIns = 0;
   int signOuts = 0;
 
   /// Errors thrown, one per call, before the call is applied.
   final signUpErrors = <Object>[];
   final signInErrors = <Object>[];
+  final googleErrors = <Object>[];
   final registerErrors = <Object>[];
   final signOutErrors = <Object>[];
 
@@ -41,6 +43,7 @@ final class FlakyAuthRepository implements AuthRepository {
 
   Completer<void>? signUpGate;
   Completer<void>? signInGate;
+  Completer<void>? googleGate;
   Completer<void>? registerGate;
 
   /// Holds every profile snapshot, as on a slow network.
@@ -165,7 +168,12 @@ final class FlakyAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<AuthUser> signInWithGoogle() => inner.signInWithGoogle();
+  Future<GoogleSignInOutcome> signInWithGoogle() async {
+    googleSignIns++;
+    await googleGate?.future;
+    if (googleErrors.isNotEmpty) throw googleErrors.removeAt(0);
+    return inner.signInWithGoogle();
+  }
 
   @override
   Future<void> sendPasswordResetEmail(String email) =>

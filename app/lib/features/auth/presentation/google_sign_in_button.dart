@@ -94,7 +94,9 @@ class _GoogleSignInButtonState extends State<GoogleSignInButton> {
       key: const Key('google_sign_in_button'),
       child: PaperPassTheme.focusRing(
         theme.colorScheme.surface,
-        button,
+        MergeSemantics(
+          child: Semantics(button: true, enabled: enabled, child: button),
+        ),
         focused: _focused,
       ),
     );

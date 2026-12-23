@@ -5,6 +5,7 @@ import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/data/fake_connectivity.dart';
 import 'package:dawr/dev/dev_scenario_panel.dart';
+import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:dawr/main.dart';
 import 'package:flutter/material.dart';
@@ -62,6 +63,11 @@ void main() {
               messages.devRoleNewProvider,
               messages.devRoleStaff,
               messages.devRoleAdmin,
+              messages.devGoogleSignsIn,
+              messages.devGoogleCanceled,
+              messages.devGoogleDeclined,
+              messages.devGoogleFailed,
+              messages.devGoogleNoName(_isolatedGoogle),
               messages.devOffline,
               messages.devMaintenance,
               messages.staffActionCallNext,
@@ -118,6 +124,61 @@ void main() {
       },
     );
   }
+
+  testWidgets('Each Google outcome applies to the next sign-in only', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _openSignInWithPanel(tester, messages);
+    bool isSelected(String label) => tester
+        .widget<ChoiceChip>(
+          find.ancestor(of: _inPanel(label), matching: find.byType(ChoiceChip)),
+        )
+        .selected;
+    expect(isSelected(messages.devGoogleSignsIn), isTrue);
+
+    for (final (choice, note) in [
+      (messages.devGoogleCanceled, messages.googleCanceled(_isolatedGoogle)),
+      (messages.devGoogleDeclined, messages.googleDeclined(_isolatedGoogle)),
+      (messages.devGoogleFailed, messages.googleFailed(_isolatedGoogle)),
+    ]) {
+      await _tapInPanel(tester, choice);
+      expect(isSelected(choice), isTrue);
+      await scrollAndTap(tester, find.byType(GoogleSignInButton));
+      expect(find.text(note), findsOneWidget);
+      // The panel stayed open and shows that the choice was used up.
+      expect(isSelected(messages.devGoogleSignsIn), isTrue);
+    }
+
+    await scrollAndTap(tester, find.byType(GoogleSignInButton));
+    expect(find.byKey(const Key('dawr_role_selection')), findsOneWidget);
+    expect(_textIn(tester, messages.nameLabel), 'Dawr User');
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('The next Google account can be one without a name', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _openSignInWithPanel(tester, messages);
+    await _tapInPanel(tester, messages.devGoogleNoName(_isolatedGoogle));
+    await scrollAndTap(tester, find.byType(GoogleSignInButton));
+    expect(find.byKey(const Key('dawr_role_selection')), findsOneWidget);
+    expect(_textIn(tester, messages.nameLabel), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('The Google controls only configure the fake, so they work '
+      'offline', (tester) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _openSignInWithPanel(tester, messages);
+    await _tapInPanel(tester, messages.devOffline);
+    await _tapInPanel(tester, messages.devGoogleCanceled);
+    await _tapInPanel(tester, messages.devOffline);
+    await scrollAndTap(tester, find.byType(GoogleSignInButton));
+    expect(find.text(messages.googleCanceled(_isolatedGoogle)), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('Offline shows the banner and locks actions until reconnect', (
     tester,
@@ -304,6 +365,25 @@ bool _enabled(WidgetTester tester, String label) => tester
     .single
     .enabled;
 
+const _isolatedGoogle = '\u2066Google\u2069';
+
+String _textIn(WidgetTester tester, String label) =>
+    tester.widget<TextField>(findField(label)).controller!.text;
+
+/// Opens the panel over Sign in, on a window tall enough that the app's Google
+/// button stays above it.
+Future<void> _openSignInWithPanel(
+  WidgetTester tester,
+  AppLocalizations messages,
+) async {
+  await _pumpWithPanel(tester, messages, viewport: const Size(390, 1800));
+  await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+  await tester.pumpAndSettle();
+  await scrollAndTap(tester, find.text(messages.signInAction));
+  await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+  await tester.pumpAndSettle();
+}
+
 final _panel = find.byKey(const Key('dev_scenario_panel'));
 
 /// Pumps the app as debug builds compose it and opens the panel.
@@ -313,6 +393,7 @@ Future<void> _pumpWithPanel(
   _DeviceNetwork? device,
   Brightness brightness = Brightness.light,
   double textScale = 1,
+  Size viewport = const Size(390, 884),
 }) async {
   final connectivity = FakeConnectivity(device ?? _DeviceNetwork());
   addTearDown(connectivity.close);
@@ -323,6 +404,7 @@ Future<void> _pumpWithPanel(
     locales: [Locale(messages.localeName)],
     brightness: brightness,
     textScale: textScale,
+    viewport: viewport,
   );
   await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
   await tester.pumpAndSettle();

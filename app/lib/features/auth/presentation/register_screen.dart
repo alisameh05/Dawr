@@ -4,6 +4,7 @@ import 'package:dawr/features/auth/domain/auth_validation.dart';
 import 'package:dawr/features/auth/presentation/account_entry.dart';
 import 'package:dawr/features/auth/presentation/account_form.dart';
 import 'package:dawr/features/auth/presentation/auth_scaffold.dart';
+import 'package:dawr/features/auth/presentation/google_sign_in_section.dart';
 import 'package:dawr/features/auth/presentation/role_presentation.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -100,7 +101,7 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
       onOpenSettings: widget.onOpenSettings,
       busy: isBusy,
       children: [
-        _ChosenRole(role: _role),
+        ChosenRoleCard(role: _role),
         const SizedBox(height: PaperPassMetrics.lg),
         AutofillGroup(
           child: Column(
@@ -169,63 +170,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
           onSubmit: _submit,
         ),
         const SizedBox(height: PaperPassMetrics.md),
+        GoogleSignInSection(
+          role: _role,
+          showsResult: !_showErrors,
+          onStart: () => setState(() {
+            _showErrors = false;
+            _failure = null;
+          }),
+        ),
+        const SizedBox(height: PaperPassMetrics.md),
         AccountPrompt(
           question: messages.haveAccountPrompt,
           action: messages.signInAction,
           onPressed: isBusy ? null : widget.onSignIn,
         ),
       ],
-    );
-  }
-}
-
-class _ChosenRole extends StatelessWidget {
-  const _ChosenRole({required this.role});
-
-  final AccountRole role;
-
-  @override
-  Widget build(BuildContext context) {
-    final messages = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return MergeSemantics(
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainer,
-          borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(PaperPassMetrics.md),
-          child: Row(
-            spacing: PaperPassMetrics.md,
-            children: [
-              IconBadge(
-                role.icon,
-                fill: scheme.surface,
-                foreground: scheme.onSurface,
-              ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      role.label(messages),
-                      style: theme.textTheme.labelLarge,
-                    ),
-                    Text(
-                      messages.rolePermanentNote,
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

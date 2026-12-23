@@ -1,7 +1,7 @@
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/presentation/account_entry.dart';
 import 'package:dawr/features/auth/presentation/auth_app_bar.dart';
-import 'package:dawr/features/auth/presentation/auth_providers.dart';
-import 'package:dawr/features/auth/presentation/google_sign_in_button.dart';
+import 'package:dawr/features/auth/presentation/google_sign_in_section.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -23,24 +23,12 @@ class WelcomeScreen extends ConsumerWidget {
   /// Passed in because Settings owns the language choice.
   final Widget languageSwitch;
 
-  Future<void> _signInWithGoogle(BuildContext context, WidgetRef ref) async {
-    if (!ref.read(offlineGuardProvider).canMutate) return;
-    try {
-      await ref.read(authRepositoryProvider).signInWithGoogle();
-    } on ApiFailure catch (failure) {
-      if (!context.mounted) return;
-      final copy = errorPresenterFor(AppLocalizations.of(context)!)
-          .present(failure);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(copy)));
-    }
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final canMutate = ref.watch(offlineGuardProvider).canMutate;
+    final isBusy = ref.watch(accountEntryProvider).isBusy;
 
     return Scaffold(
       key: const Key('dawr_welcome_screen'),
@@ -48,6 +36,7 @@ class WelcomeScreen extends ConsumerWidget {
         textScaler: MediaQuery.textScalerOf(context),
         onOpenSettings: onOpenSettings,
         showAlternateName: true,
+        busy: isBusy,
       ),
       body: SafeArea(
         child: LayoutBuilder(
@@ -96,19 +85,15 @@ class WelcomeScreen extends ConsumerWidget {
                         // Opening a form sends nothing, so both work offline.
                         DawrPrimaryButton(
                           label: messages.getStartedAction,
-                          onPressed: onGetStarted,
+                          onPressed: isBusy ? null : onGetStarted,
                         ),
                         const SizedBox(height: PaperPassMetrics.sm),
                         DawrSecondaryButton(
                           label: messages.signInAction,
-                          onPressed: onSignIn,
+                          onPressed: isBusy ? null : onSignIn,
                         ),
                         const SizedBox(height: PaperPassMetrics.sm),
-                        GoogleSignInButton(
-                          onPressed: canMutate
-                              ? () => _signInWithGoogle(context, ref)
-                              : null,
-                        ),
+                        GoogleSignInSection(onSignInWithEmail: onSignIn),
                         const SizedBox(height: PaperPassMetrics.sm),
                       ],
                     ),

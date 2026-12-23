@@ -96,7 +96,8 @@ class _RoleChoice extends ConsumerWidget {
   }
 }
 
-/// Sign-in worked but API-01 never finished: asks only for what is missing.
+/// Signed in without a profile, as when API-01 never finished or a new Google
+/// account shared no name: asks only for what is missing.
 class _FinishRegistration extends ConsumerStatefulWidget {
   const _FinishRegistration({required this.user, required this.onOpenSettings});
 
@@ -113,10 +114,16 @@ class _FinishRegistrationState extends ConsumerState<_FinishRegistration> {
   final _nameFocus = FocusNode();
   bool _showErrors = false;
 
+  // Read once, because the draft is cleared while this step slides away. Set
+  // when only the name is missing.
+  late final AccountRole? _settledRole;
+
   @override
   void initState() {
     super.initState();
-    final drafted = ref.read(registrationDraftProvider).displayName;
+    final draft = ref.read(registrationDraftProvider);
+    _settledRole = draft.nameOnly ? draft.role : null;
+    final drafted = draft.displayName;
     _name = TextEditingController(
       text: drafted.isEmpty ? widget.user.displayName : drafted,
     );
@@ -145,18 +152,28 @@ class _FinishRegistrationState extends ConsumerState<_FinishRegistration> {
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final isBusy = ref.watch(accountEntryProvider).isBusy;
-    final (:role, displayName: _, :failure) = ref.watch(
-      registrationDraftProvider,
-    );
+    final draft = ref.watch(registrationDraftProvider);
+    final settledRole = _settledRole;
+    final role = settledRole ?? draft.role;
+    final failure = draft.failure;
     final nameRejected = isRejectedField(failure, 'displayName');
     final submit = role == null ? null : () => _submit(role);
     return AuthScaffold(
-      title: messages.resumeTitle,
-      body: messages.resumeBody,
+      title: settledRole == null
+          ? messages.resumeTitle
+          : messages.nameStepTitle,
+      body: settledRole == null
+          ? messages.resumeBody
+          : messages.nameStepBody(
+              PaperPassFormat(messages.localeName).identifier('Google'),
+            ),
       onOpenSettings: widget.onOpenSettings,
       busy: isBusy,
       children: [
-        _RoleCards(enabled: !isBusy),
+        if (settledRole == null)
+          _RoleCards(enabled: !isBusy)
+        else
+          ChosenRoleCard(role: settledRole),
         const SizedBox(height: PaperPassMetrics.lg),
         DisplayNameField(
           controller: _name,
@@ -166,9 +183,9 @@ class _FinishRegistrationState extends ConsumerState<_FinishRegistration> {
               : null,
           enabled: !isBusy,
           onChanged: (name) {
-            final draft = ref.read(registrationDraftProvider.notifier);
-            draft.rename(name);
-            if (nameRejected) draft.reportFailure(null);
+            final notifier = ref.read(registrationDraftProvider.notifier);
+            notifier.rename(name);
+            if (nameRejected) notifier.reportFailure(null);
             setState(() {});
           },
           onSubmitted: submit,
@@ -184,7 +201,10 @@ class _FinishRegistrationState extends ConsumerState<_FinishRegistration> {
           onSubmit: submit,
         ),
         const SizedBox(height: PaperPassMetrics.lg),
-        SignOutButton(enabled: !isBusy),
+        if (settledRole == null)
+          SignOutButton(enabled: !isBusy)
+        else
+          SignOutButton.cancel(enabled: !isBusy),
       ],
     );
   }
