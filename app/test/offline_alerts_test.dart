@@ -7,9 +7,11 @@ import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/customer_ticket/data/fake_customer_ticket_repository.dart';
 import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
+import 'package:dawr/routing/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -110,7 +112,7 @@ void main() {
       textScale: 2,
     );
     final messages = AppLocalizations.of(
-      tester.element(find.byType(TextField)),
+      tester.element(find.byType(CustomerTickets)),
     )!;
     await scrollAndTap(tester, find.text(ticket.ticketNumber));
     final leave = find.text(messages.ticketLeave);
@@ -213,12 +215,15 @@ void main() {
       customerRepository: repository,
     );
     final messages = AppLocalizations.of(
-      tester.element(find.byType(TextField)),
+      tester.element(find.byType(CustomerTickets)),
     )!;
     repository.projection.fail(const ApiFailure(errorCode: 'forbidden_role'));
     await tester.pumpAndSettle();
     expect(find.text(messages.errorForbiddenRole), findsOneWidget);
     expect(find.text(ticket.ticketNumber), findsNothing);
+    await tester.pump(const Duration(seconds: 31));
+    expect(repository.projection.subscriptions, 1);
+    await _openPreview(tester, messages, FakeBackend.longNameCode);
     final join = find.text(messages.ticketJoin);
     await tester.ensureVisible(join);
     await tester.pump();
@@ -226,8 +231,10 @@ void main() {
       tester.getSemantics(join).flagsCollection.isEnabled,
       Tristate.isFalse,
     );
-    await tester.pump(const Duration(seconds: 31));
-    expect(repository.projection.subscriptions, 1);
+    expect(find.text(messages.joinLocked), findsOneWidget);
+    await tester.tap(join);
+    await tester.pump();
+    expect(repository.joins, 0);
     semantics.dispose();
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -359,11 +366,6 @@ void main() {
     await tester.pump();
     expect(banner, findsOneWidget);
     expect(find.text(ticket.ticketNumber), findsOneWidget);
-    final join = find.byType(FilledButton);
-    await tester.ensureVisible(join);
-    await tester.enterText(find.byType(TextField), FakeBackend.longNameCode);
-    await tester.tap(join);
-    await tester.pump();
     repository.projection.failNextSubscription = true;
     await tester.pump(const Duration(seconds: 1));
     expect(banner, findsOneWidget);
@@ -372,6 +374,32 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     expect(banner, findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(banner, findsNothing);
+
+    // A preview already open locks its Join when the read breaks again.
+    final messages = AppLocalizations.of(
+      tester.element(find.byType(CustomerTickets)),
+    )!;
+    await _openPreview(tester, messages, FakeBackend.longNameCode);
+    repository.projection.subscriptionFailure = const ApiFailure(
+      errorCode: 'service_unavailable',
+    );
+    repository.projection.disconnect();
+    await tester.pump();
+    await tester.pump();
+    expect(banner, findsOneWidget);
+    final join = find.text(messages.ticketJoin);
+    await tester.ensureVisible(join);
+    await tester.pump();
+    expect(
+      tester.getSemantics(join).flagsCollection.isEnabled,
+      Tristate.isFalse,
+    );
+    await tester.tap(join);
+    await tester.pump();
+    repository.projection.subscriptionFailure = null;
+    await tester.pump(const Duration(seconds: 31));
     await tester.pumpAndSettle();
     expect(banner, findsNothing);
     expect(repository.joins, 0);
@@ -427,12 +455,13 @@ void main() {
         const bannerKey = Key('offline_banner');
         final banner = find.byKey(bannerKey);
         final messages = AppLocalizations.of(
-          tester.element(find.byType(TextField)),
+          tester.element(find.byType(CustomerTickets)),
         )!;
         final leave = find.text(messages.ticketLeave);
         final join = find.text(messages.ticketJoin);
         expect(find.text(ticket.ticketNumber), findsOneWidget);
         expect(banner, findsNothing);
+        await _openPreview(tester, messages, FakeBackend.longNameCode);
         await tester.ensureVisible(join);
         await tester.pump();
         expect(
@@ -456,11 +485,18 @@ void main() {
         repository.projection.set(LiveSnapshot.server(projection));
         await tester.pumpAndSettle();
         expect(banner, findsNothing);
+        await tester.ensureVisible(join);
+        await tester.pump();
         expect(
           tester.getSemantics(join).flagsCollection.isEnabled,
           Tristate.isTrue,
         );
 
+        final router = ProviderScope.containerOf(
+          tester.element(find.byType(Navigator).first),
+        ).read(appRouterProvider);
+        router.go(AppRoutes.customerHome);
+        await tester.pumpAndSettle();
         await scrollAndTap(tester, find.text(ticket.ticketNumber));
         connectivity.online = false;
         await tester.pumpAndSettle();
@@ -485,12 +521,18 @@ void main() {
         );
         await tester.tap(leave);
         expect(find.text(messages.ticketStay), findsNothing);
-        await tester.tap(find.byType(BackButton));
+        connectivity.online = true;
         await tester.pumpAndSettle();
-        final field = find.byType(TextField);
-        await tester.ensureVisible(field);
-        await tester.enterText(field, FakeBackend.longNameCode);
+        expect(banner, findsNothing);
+
+        // A tap on Join while offline is dropped, not held for later.
+        router.go(AppRoutes.customerHome);
+        await tester.pumpAndSettle();
+        await _openPreview(tester, messages, FakeBackend.longNameCode);
+        connectivity.online = false;
+        await tester.pumpAndSettle();
         await tester.ensureVisible(join);
+        await tester.pump();
         await tester.tap(join);
         final previousSubscriptions = (
           repository.tickets.subscriptions,
@@ -594,7 +636,7 @@ void main() {
     addTearDown(auth.dispose);
     await pumpDawrApp(tester, authRepository: auth, clock: clock, chime: chime);
     final backend = ProviderScope.containerOf(
-      tester.element(find.byType(TextField)),
+      tester.element(find.byType(CustomerTickets)),
     ).read(fakeBackendProvider);
     const queueId = FakeBackend.primaryQueueId;
     for (var i = 0; i < 3; i++) {
@@ -666,7 +708,7 @@ void main() {
         chime: chime,
       );
       final backend = ProviderScope.containerOf(
-        tester.element(find.byType(TextField)),
+        tester.element(find.byType(CustomerTickets)),
       ).read(fakeBackendProvider);
       final ticket = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
       await tester.pumpAndSettle();
@@ -703,7 +745,7 @@ void main() {
         chime: chime,
       );
       final backend = ProviderScope.containerOf(
-        tester.element(find.byType(TextField)),
+        tester.element(find.byType(CustomerTickets)),
       ).read(fakeBackendProvider);
       final operator = FakeQueueOpsRepository(
         backend: backend,
@@ -786,4 +828,15 @@ final class _CaptureChime implements ChimePlayer {
     ids.add(eventId);
     if (silent) throw StateError('Audio output unavailable');
   }
+}
+
+/// Goes from Home to the preview of [code].
+Future<void> _openPreview(
+  WidgetTester tester,
+  AppLocalizations messages,
+  String code,
+) async {
+  await tapVisible(tester, find.text(messages.enterCodeAction));
+  await tester.enterText(find.byType(TextField), code);
+  await tapVisible(tester, find.text(messages.joinPreviewAction));
 }

@@ -34,14 +34,37 @@ TicketEstimate? waitingEstimate({
 }) {
   final index = waitingTicketIds.indexOf(ticketId);
   if (index < 0) return null;
-  final ahead = index + (hasActiveTicket ? 1 : 0);
+  return _estimate(
+    waitingAhead: index,
+    deskBusy: hasActiveTicket,
+    effectiveAvgServiceMinutes: effectiveAvgServiceMinutes,
+    paused: paused,
+  );
+}
+
+/// The wait for someone joining now, behind everyone already waiting.
+TicketEstimate previewEstimate(QueuePreview preview) => _estimate(
+  waitingAhead: preview.waitingCount,
+  deskBusy: preview.hasActiveTicket,
+  effectiveAvgServiceMinutes: preview.effectiveAvgServiceMinutes,
+  paused: preview.status == QueueStatus.paused,
+);
+
+/// The one rounding of R-16, so a preview and the Ticket cannot disagree.
+TicketEstimate _estimate({
+  required int waitingAhead,
+  required bool deskBusy,
+  required num effectiveAvgServiceMinutes,
+  required bool paused,
+}) {
+  final ahead = waitingAhead + (deskBusy ? 1 : 0);
   return TicketEstimate(
     paused || ahead == 0
         ? null
         : math.max(1, (ahead * effectiveAvgServiceMinutes).ceil()),
     paused: paused,
-    waitingAhead: index,
-    deskBusy: hasActiveTicket,
+    waitingAhead: waitingAhead,
+    deskBusy: deskBusy,
   );
 }
 

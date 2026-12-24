@@ -201,6 +201,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       // `go`, so a double tap cannot stack two screens.
                       onOpenTicket: (ticketId) =>
                           context.go(AppRoutes.customerTicket(ticketId)),
+                      onEnterCode: () => context.go(AppRoutes.customerJoin),
                     ),
                     onOpenSettings: () => context.go(AppRoutes.customerAccount),
                   );
@@ -217,6 +218,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       onHome: () => context.go(AppRoutes.customerHome),
                       onHistory: () => context.go(AppRoutes.customerHistory),
                     ),
+                  ),
+                  GoRoute(
+                    path: AppRoutes.customerJoinPattern,
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, _) => JoinCodeScreen(
+                      onBack: () => context.go(AppRoutes.customerHome),
+                      // `go`, so a double tap cannot stack two previews.
+                      onPreview: (code) =>
+                          context.go(AppRoutes.customerJoinPreview(code)),
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: AppRoutes.customerJoinPreviewPattern,
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (context, state) => QueuePreviewScreen(
+                          codeOrUrl: state.pathParameters['codeOrUrl']!,
+                          onBack: () => context.go(AppRoutes.customerJoin),
+                          onEditCode: () => context.go(AppRoutes.customerJoin),
+                          // Replaces the preview: Back from the Ticket is Home.
+                          onOpenTicket: (ticketId) =>
+                              context.go(AppRoutes.customerTicket(ticketId)),
+                          onViewTickets: () =>
+                              context.go(AppRoutes.customerHome),
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),

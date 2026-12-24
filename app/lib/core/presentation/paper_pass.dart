@@ -69,6 +69,7 @@ class PaperPass extends StatelessWidget {
     this.announceOutcome = true,
     this.onRefresh,
     this.takeCompletion,
+    this.takeReveal,
     super.key,
   });
 
@@ -97,6 +98,9 @@ class PaperPass extends StatelessWidget {
 
   /// Says whether the completion is still to be drawn; asked once.
   final bool Function()? takeCompletion;
+
+  /// Says whether the pass was just issued and is still to lift; asked once.
+  final bool Function()? takeReveal;
 
   @override
   Widget build(BuildContext context) {
@@ -145,115 +149,120 @@ class PaperPass extends StatelessWidget {
           ),
           const SizedBox(height: PaperPassMetrics.md),
         ],
-        PassSurface(
-          stub: !called && !checking && estimate == null && outcome == null
-              ? null
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (called) ...[
-                      if (calledAt != null && expiresAt != null)
-                        TicketGraceIndicator(
-                          key: ValueKey((ticket.ticketId, calledAt)),
-                          remaining: expiresAt.difference(now),
-                          window: expiresAt.difference(calledAt),
-                          announceCall: announceCall,
-                          onRefresh: onRefresh,
-                        )
-                      else
-                        TicketCallInstruction(announce: announceCall),
-                    ],
-                    if (checking) _PassNote(messages.ticketChecking),
-                    if (outcome != null) ...[
-                      if (ticket.status.isCompleted) ...[
-                        CompletionCheck(
-                          shouldDraw: takeCompletion ?? () => false,
-                        ),
-                        const SizedBox(height: PaperPassMetrics.md),
+        PassReveal(
+          // Keyed, as the ribbon above arrives later and would restart it.
+          key: ValueKey(ticket.ticketId),
+          shouldLift: takeReveal ?? () => false,
+          child: PassSurface(
+            stub: !called && !checking && estimate == null && outcome == null
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (called) ...[
+                        if (calledAt != null && expiresAt != null)
+                          TicketGraceIndicator(
+                            key: ValueKey((ticket.ticketId, calledAt)),
+                            remaining: expiresAt.difference(now),
+                            window: expiresAt.difference(calledAt),
+                            announceCall: announceCall,
+                            onRefresh: onRefresh,
+                          )
+                        else
+                          TicketCallInstruction(announce: announceCall),
                       ],
-                      Text(
-                        outcome.title,
-                        textAlign: TextAlign.center,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          color: colors.onPass,
-                        ),
-                      ),
-                      const SizedBox(height: PaperPassMetrics.xs),
-                      _PassNote(outcome.body),
-                    ],
-                    if (estimate != null && projection != null) ...[
-                      if (called) const SizedBox(height: PaperPassMetrics.lg),
-                      _WaitMetrics(
-                        estimate: estimate,
-                        format: format,
-                        lastKnown: lastKnown,
-                      ),
-                      if (ticket.status == TicketStatus.waiting) ...[
-                        if (estimate.nextUp) ...[
-                          const SizedBox(height: PaperPassMetrics.md),
-                          _PassNote(messages.ticketWaitForCall),
-                        ],
-                        if (projection.status == QueueStatus.draining) ...[
-                          const SizedBox(height: PaperPassMetrics.md),
-                          _PassNote(messages.ticketDraining),
-                        ],
-                        if (estimate.minutes != null) ...[
-                          const SizedBox(height: PaperPassMetrics.sm),
-                          _EstimateExplanation(
-                            estimate: estimate,
-                            averageMinutes:
-                                projection.effectiveAvgServiceMinutes,
-                            format: format,
-                            lastKnown: lastKnown,
+                      if (checking) _PassNote(messages.ticketChecking),
+                      if (outcome != null) ...[
+                        if (ticket.status.isCompleted) ...[
+                          CompletionCheck(
+                            shouldDraw: takeCompletion ?? () => false,
                           ),
+                          const SizedBox(height: PaperPassMetrics.md),
+                        ],
+                        Text(
+                          outcome.title,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            color: colors.onPass,
+                          ),
+                        ),
+                        const SizedBox(height: PaperPassMetrics.xs),
+                        _PassNote(outcome.body),
+                      ],
+                      if (estimate != null && projection != null) ...[
+                        if (called) const SizedBox(height: PaperPassMetrics.lg),
+                        _WaitMetrics(
+                          estimate: estimate,
+                          format: format,
+                          lastKnown: lastKnown,
+                        ),
+                        if (ticket.status == TicketStatus.waiting) ...[
+                          if (estimate.nextUp) ...[
+                            const SizedBox(height: PaperPassMetrics.md),
+                            _PassNote(messages.ticketWaitForCall),
+                          ],
+                          if (projection.status == QueueStatus.draining) ...[
+                            const SizedBox(height: PaperPassMetrics.md),
+                            _PassNote(messages.ticketDraining),
+                          ],
+                          if (estimate.minutes != null) ...[
+                            const SizedBox(height: PaperPassMetrics.sm),
+                            _EstimateExplanation(
+                              estimate: estimate,
+                              averageMinutes:
+                                  projection.effectiveAvgServiceMinutes,
+                              format: format,
+                              lastKnown: lastKnown,
+                            ),
+                          ],
                         ],
                       ],
                     ],
-                  ],
+                  ),
+            child: Column(
+              children: [
+                Text(
+                  venue,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.passMuted,
+                  ),
                 ),
-          child: Column(
-            children: [
-              Text(
-                venue,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.passMuted,
-                ),
-              ),
-              const SizedBox(height: PaperPassMetrics.xs),
-              Text(
-                queue,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineLarge?.copyWith(
-                  color: colors.onPass,
-                ),
-              ),
-              const SizedBox(height: PaperPassMetrics.md),
-              TicketStatusBadge(
-                ticket.status,
-                lastKnown: lastKnown,
-                calledAgain: calledAgain,
-                announce: announceOutcome && !canceledByClosure,
-              ),
-              const SizedBox(height: PaperPassMetrics.sm),
-              TicketNumber(ticket.ticketNumber),
-              if (estimate != null) ...[
                 const SizedBox(height: PaperPassMetrics.xs),
                 Text(
-                  lastKnown
-                      ? messages.ticketLastKnownPosition(
-                          format.count(estimate.position),
-                        )
-                      : messages.ticketPosition(
-                          format.count(estimate.position),
-                        ),
+                  queue,
                   textAlign: TextAlign.center,
-                  style: theme.textTheme.labelLarge?.copyWith(
+                  style: theme.textTheme.headlineLarge?.copyWith(
                     color: colors.onPass,
                   ),
                 ),
+                const SizedBox(height: PaperPassMetrics.md),
+                TicketStatusBadge(
+                  ticket.status,
+                  lastKnown: lastKnown,
+                  calledAgain: calledAgain,
+                  announce: announceOutcome && !canceledByClosure,
+                ),
+                const SizedBox(height: PaperPassMetrics.sm),
+                TicketNumber(ticket.ticketNumber),
+                if (estimate != null) ...[
+                  const SizedBox(height: PaperPassMetrics.xs),
+                  Text(
+                    lastKnown
+                        ? messages.ticketLastKnownPosition(
+                            format.count(estimate.position),
+                          )
+                        : messages.ticketPosition(
+                            format.count(estimate.position),
+                          ),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.onPass,
+                    ),
+                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ],

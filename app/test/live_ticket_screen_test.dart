@@ -559,11 +559,12 @@ void main() {
       }
 
       expectNothingSaved();
-      // Joining stays visible but locked.
+      // Joining stays visible but locked: the code can be typed, not sent.
+      await tapVisible(tester, find.text('Enter code'));
       expect(
         tester
             .widget<FilledButton>(
-              find.widgetWithText(FilledButton, 'Join queue'),
+              find.widgetWithText(FilledButton, 'Preview queue'),
             )
             .onPressed,
         isNull,
@@ -770,7 +771,7 @@ void main() {
         expect(find.text('Sign in to see your tickets.'), findsOneWidget);
         expect(find.byIcon(Icons.lock_outline), findsOneWidget);
         expect(find.text('A-001'), findsNothing);
-        expect(find.byType(TextField), findsNothing);
+        expect(find.text('Enter code'), findsNothing);
         await tester.tap(find.widgetWithText(DawrPrimaryButton, 'Sign in'));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);

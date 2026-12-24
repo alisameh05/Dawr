@@ -51,6 +51,15 @@ final class PaperPassFormat {
     return _isArabic ? '$value دقيقة' : '$value minutes';
   }
 
+  /// A timer as `MM:SS` in Latin digits. Seconds round up, so it reads 00:00
+  /// only once the time has run out.
+  String countdown(Duration remaining) {
+    final microseconds = remaining.isNegative ? 0 : remaining.inMicroseconds;
+    final seconds = (microseconds / Duration.microsecondsPerSecond).ceil();
+    final minutes = (seconds ~/ 60).toString().padLeft(2, '0');
+    return '$minutes:${(seconds % 60).toString().padLeft(2, '0')}';
+  }
+
   String starCount(int stars) => '${count(stars)}/${count(5)}';
 
   /// Formats a Cairo hour label such as `09:00` (EN) or `٠٩:٠٠` (AR).

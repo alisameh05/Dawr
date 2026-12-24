@@ -93,7 +93,13 @@ void main() {
       find.text(look.pick(en: 'No active tickets', ar: 'لا توجد تذاكر نشطة')),
       findsOneWidget,
     );
-    expect(find.byType(QueueCodeField), findsOneWidget);
+    expect(
+      find.widgetWithText(
+        DawrPrimaryButton,
+        look.pick(en: 'Enter code', ar: 'أدخل الرمز'),
+      ),
+      findsOneWidget,
+    );
   });
 
   eachVariant('The Paper Pass leads with people ahead in words', (

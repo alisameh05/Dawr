@@ -1,0 +1,495 @@
+import 'package:dawr/core/core.dart';
+import 'package:dawr/features/customer_ticket/domain/join_block.dart';
+import 'package:dawr/features/customer_ticket/presentation/rate_limit_notice.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_messages.dart';
+import 'package:dawr/l10n/generated/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+// One view for each state of the preview. Every view announces exactly one
+// thing, and nothing that ticks.
+
+/// Nothing was sent. While offline the banner speaks for the outage.
+class UncheckedView extends StatelessWidget {
+  const UncheckedView({
+    required this.offline,
+    required this.onCheckConnection,
+    required this.onCheck,
+    super.key,
+  });
+
+  final bool offline;
+  final VoidCallback onCheckConnection;
+  final VoidCallback onCheck;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    return TicketMessageState(
+      icon: offline ? Icons.cloud_off_outlined : Icons.sync,
+      title: offline ? messages.joinOfflineTitle : messages.joinUncheckedTitle,
+      body: offline ? messages.joinOfflineBody : messages.joinUncheckedBody,
+      announce: !offline,
+      actions: [
+        if (offline)
+          DawrSecondaryButton(
+            label: messages.joinCheckConnection,
+            onPressed: onCheckConnection,
+          )
+        else
+          DawrPrimaryButton(
+            label: messages.joinCheckAvailability,
+            onPressed: onCheck,
+          ),
+      ],
+    );
+  }
+}
+
+class LookupFailedView extends StatelessWidget {
+  const LookupFailedView({
+    required this.error,
+    required this.onRetry,
+    super.key,
+  });
+
+  final Object error;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    return TicketMessageState(
+      icon: Icons.error_outline,
+      title: messages.joinLoadFailedTitle,
+      body: ticketErrorMessage(context, error),
+      actions: [
+        DawrPrimaryButton(label: messages.ticketRetry, onPressed: onRetry),
+      ],
+    );
+  }
+}
+
+class LookupLimitedView extends StatelessWidget {
+  const LookupLimitedView({
+    required this.wait,
+    required this.onRetry,
+    super.key,
+  });
+
+  final Duration wait;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final format = PaperPassFormat(messages.localeName);
+    final waiting = wait > Duration.zero;
+    return TicketMessageState(
+      icon: Icons.hourglass_top_rounded,
+      title: messages.joinRateLimitTitle,
+      body: waiting
+          ? messages.joinRetryIn(format.identifier(format.countdown(wait)))
+          : messages.joinRetryNow,
+      actions: [
+        DawrPrimaryButton(
+          label: messages.ticketRetry,
+          onPressed: waiting ? null : onRetry,
+        ),
+      ],
+    );
+  }
+}
+
+class CodeNotRecognizedView extends StatelessWidget {
+  const CodeNotRecognizedView({
+    required this.noTicketIssued,
+    required this.onEditCode,
+    super.key,
+  });
+
+  /// The join was what found out.
+  final bool noTicketIssued;
+  final VoidCallback onEditCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    return TicketMessageState(
+      icon: Icons.link_off,
+      title: messages.joinCodeInvalidTitle,
+      body: messages.errorQueueCodeInvalid,
+      actions: [
+        if (noTicketIssued)
+          Text(messages.joinNoTicketIssued, textAlign: TextAlign.center),
+        DawrPrimaryButton(label: messages.joinEditCode, onPressed: onEditCode),
+      ],
+    );
+  }
+}
+
+/// The preview with its Join button.
+class ReadyView extends ConsumerWidget {
+  const ReadyView({
+    required this.preview,
+    required this.joining,
+    required this.joinWait,
+    required this.onJoin,
+    required this.onViewTickets,
+    this.failure,
+    super.key,
+  });
+
+  final QueuePreview preview;
+  final bool joining;
+  final ApiFailure? failure;
+  final Duration joinWait;
+  final VoidCallback onJoin;
+  final VoidCallback onViewTickets;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final messages = AppLocalizations.of(context)!;
+    final (:isOffline, :canMutate, lastSyncedAt: _) = ref.watch(
+      offlineGuardProvider,
+    );
+    // A Ticket read failed, which the offline banner does not speak for.
+    final locked = !canMutate && !isOffline && !joining;
+    final limited = joinWait > Duration.zero;
+    final failure = this.failure;
+    final join = joining || limited || !canMutate ? null : onJoin;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: PaperPassMetrics.md,
+      children: [
+        _QueueSummary(
+          preview,
+          status: preview.status,
+          showCounts: true,
+          showEstimate: true,
+        ),
+        // Speaks for the loaded preview, unless something newer does.
+        Semantics(
+          container: true,
+          liveRegion:
+              !joining && !isOffline && !locked && !limited && failure == null,
+          child: Text(messages.joinPreviewNote, textAlign: TextAlign.center),
+        ),
+        if (failure != null)
+          InlineStatus(
+            text: ticketErrorMessage(context, failure),
+            isAlert: true,
+            isAnnounced: !joining && !locked,
+          ),
+        if (limited) RateLimitNotice(wait: joinWait),
+        if (isOffline) Text(messages.joinOffline, textAlign: TextAlign.center),
+        if (locked) InlineStatus(text: messages.joinLocked, isAlert: false),
+        // Announces that the join is on its way, with the button's own label.
+        MergeSemantics(
+          child: Semantics(
+            liveRegion: joining,
+            // Merged nodes are read by their own flags.
+            enabled: join != null,
+            child: DawrPrimaryButton(
+              label: joining ? messages.joinInProgress : messages.ticketJoin,
+              onPressed: join,
+            ),
+          ),
+        ),
+        if (locked)
+          DawrSecondaryButton(
+            label: messages.joinViewTickets,
+            onPressed: onViewTickets,
+          ),
+      ],
+    );
+  }
+}
+
+/// A preview that cannot be joined: why, and the one useful next step.
+class BlockedView extends StatelessWidget {
+  const BlockedView({
+    required this.preview,
+    required this.block,
+    required this.atJoin,
+    required this.existingNumber,
+    required this.onRecheck,
+    required this.onOpenTicket,
+    required this.onViewTickets,
+    super.key,
+  });
+
+  final QueuePreview preview;
+  final JoinBlock block;
+  final bool atJoin;
+
+  /// The number of the Ticket already held, when it is known.
+  final String? existingNumber;
+  final VoidCallback? onRecheck;
+  final ValueChanged<String> onOpenTicket;
+  final VoidCallback onViewTickets;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final status = switch (block) {
+      QueueNotOpen(:final status) => status,
+      _ => preview.status,
+    };
+    final changed = atJoin ? messages.joinChanged : null;
+    final reason = switch (block) {
+      AlreadyInQueue() => [messages.errorAlreadyInQueue],
+      QueueNotOpen(status: QueueStatus.paused) => [
+        ?changed,
+        messages.errorQueuePaused,
+      ],
+      QueueNotOpen(status: QueueStatus.draining) => [
+        ?changed,
+        messages.errorQueueClosed,
+        messages.joinDraining,
+      ],
+      QueueNotOpen() => [?changed, messages.errorQueueClosed],
+      QueueFull() => [?changed, messages.errorQueueCapacityReached],
+      TicketLimitReached() => [messages.errorActiveTicketLimitReached],
+      RejoinCooldown() || CodeNotRecognized() => const <String>[],
+    };
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: PaperPassMetrics.md,
+      children: [
+        _QueueSummary(
+          preview,
+          status: status,
+          showCounts: !atJoin,
+          // Joining is off the table, except once a pause ends.
+          showEstimate: !atJoin && status == QueueStatus.paused,
+        ),
+        InlineStatus(text: reason.join('\n'), isAlert: true),
+        ...switch (block) {
+          AlreadyInQueue(:final ticketId) => [
+            if (existingNumber case final number?) ...[
+              Text(messages.joinExistingTicket, textAlign: TextAlign.center),
+              Center(child: TicketNumber(number, compact: true)),
+            ],
+            if (ticketId != null)
+              DawrPrimaryButton(
+                label: messages.joinOpenTicket,
+                onPressed: () => onOpenTicket(ticketId),
+              )
+            else
+              DawrPrimaryButton(
+                label: messages.joinViewTickets,
+                onPressed: onViewTickets,
+              ),
+          ],
+          TicketLimitReached() => [
+            DawrPrimaryButton(
+              label: messages.joinViewTickets,
+              onPressed: onViewTickets,
+            ),
+          ],
+          _ => [
+            DawrSecondaryButton(
+              label: messages.joinRecheck,
+              onPressed: onRecheck,
+            ),
+          ],
+        },
+      ],
+    );
+  }
+}
+
+class CooldownView extends StatelessWidget {
+  const CooldownView({
+    required this.wait,
+    required this.onBack,
+    required this.onRecheck,
+    super.key,
+  });
+
+  final Duration wait;
+  final VoidCallback onBack;
+  final VoidCallback? onRecheck;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final format = PaperPassFormat(messages.localeName);
+    final timer = format.countdown(wait);
+    final back = DawrSecondaryButton(
+      label: messages.joinBack,
+      onPressed: onBack,
+    );
+    if (wait == Duration.zero) {
+      return TicketMessageState(
+        icon: Icons.check_circle_outline,
+        title: messages.joinCooldownOverTitle,
+        body: messages.joinCooldownOverBody,
+        actions: [
+          DawrPrimaryButton(label: messages.joinRecheck, onPressed: onRecheck),
+          back,
+        ],
+      );
+    }
+    return TicketMessageState(
+      icon: Icons.hourglass_top_rounded,
+      title: messages.joinCooldownTitle,
+      body: messages.errorRejoinCooldownTime(format.identifier(timer)),
+      actions: [
+        // The sentence above already reads it out.
+        ExcludeSemantics(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(
+              timer,
+              textDirection: TextDirection.ltr,
+              style: PaperPassTypography.displayTicket.copyWith(
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+          ),
+        ),
+        Text(messages.joinCooldownNoAuto, textAlign: TextAlign.center),
+        back,
+      ],
+    );
+  }
+}
+
+class UnconfirmedView extends StatelessWidget {
+  const UnconfirmedView({
+    required this.onViewTickets,
+    required this.onRecheck,
+    super.key,
+  });
+
+  final VoidCallback onViewTickets;
+  final VoidCallback? onRecheck;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    return TicketMessageState(
+      icon: Icons.help_outline,
+      title: messages.joinUnconfirmedTitle,
+      body: messages.joinUnconfirmedBody,
+      actions: [
+        DawrPrimaryButton(
+          label: messages.joinViewTickets,
+          onPressed: onViewTickets,
+        ),
+        DawrSecondaryButton(label: messages.joinRecheck, onPressed: onRecheck),
+      ],
+    );
+  }
+}
+
+/// The Queue as the last lookup found it. Deliberately not a pass: there is no
+/// Ticket yet.
+class _QueueSummary extends StatelessWidget {
+  const _QueueSummary(
+    this.preview, {
+    required this.status,
+    required this.showCounts,
+    required this.showEstimate,
+  });
+
+  final QueuePreview preview;
+
+  /// Newer than the preview's when a join was refused.
+  final QueueStatus status;
+  final bool showCounts;
+  final bool showEstimate;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final messages = AppLocalizations.of(context)!;
+    final format = PaperPassFormat(messages.localeName);
+    final estimate = previewEstimate(preview);
+    final venue = BilingualName(
+      arabic: preview.orgNameAr,
+      english: preview.orgNameEn,
+    ).resolveLocalized(messages);
+    final queue = BilingualName(
+      arabic: preview.queueNameAr,
+      english: preview.queueNameEn,
+    ).resolveLocalized(messages);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: PaperPassMetrics.md,
+      children: [
+        // The message below is what announces a change.
+        QueueStatusRibbon(status, expand: true, announce: false),
+        Column(
+          children: [
+            Text(
+              venue,
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            Semantics(
+              header: true,
+              child: Text(
+                queue,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.headlineLarge,
+              ),
+            ),
+          ],
+        ),
+        if (showCounts) ...[
+          _Fact(
+            Icons.groups_outlined,
+            messages.joinWaiting(
+              preview.waitingCount,
+              format.count(preview.waitingCount),
+            ),
+          ),
+          _Fact(
+            Icons.person_outline,
+            preview.hasActiveTicket
+                ? messages.estimateDeskBusy
+                : messages.estimateDeskFree,
+          ),
+        ],
+        if (showEstimate) ...[
+          _Fact(
+            estimate.paused ? Icons.pause_circle_outline : Icons.schedule,
+            switch (estimate.minutes) {
+              _ when estimate.paused => messages.ticketEstimatePaused,
+              final minutes? => messages.joinEstimate(
+                format.durationMinutes(minutes),
+              ),
+              null => messages.joinNextUp,
+            },
+          ),
+          if (estimate.nextUp)
+            Text(messages.ticketWaitForCall, textAlign: TextAlign.center),
+        ],
+      ],
+    );
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(this.icon, this.text);
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(
+      spacing: PaperPassMetrics.sm,
+      children: [
+        Icon(icon, size: 20, color: theme.colorScheme.onSurfaceVariant),
+        Expanded(child: Text(text, style: theme.textTheme.labelLarge)),
+      ],
+    );
+  }
+}

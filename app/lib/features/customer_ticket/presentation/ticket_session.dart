@@ -22,6 +22,9 @@ typedef TicketSession = ({
 
   /// The departures Home still reports.
   List<Departure> departures,
+
+  /// Confirmed joins that the active list has yet to name, by Ticket ID.
+  Map<String, Ticket> joined,
 });
 
 /// The one place that follows the Customer's Tickets, so that alerts, Home and
@@ -53,6 +56,10 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   /// The completions whose check has been drawn.
   final _drawn = <String>{};
+  final _joined = <String, Ticket>{};
+
+  /// The joins whose pass has yet to lift.
+  final _reveals = <String>{};
   final _thresholdRequests = <String, ({DateTime updatedAt, Object token})>{};
   final _subscriptions =
       <
@@ -106,6 +113,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
           if (_engine.calledAgain(ticket.ticketId)) ticket.ticketId,
       },
       cards: _engine.unacknowledged,
+      joined: Map.unmodifiable(_joined),
       departures: [
         for (final ticket in _engine.unexplained)
           (
@@ -144,9 +152,26 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
   /// be gone by the time the answer arrives.
   void recordLeave(String ticketId) {
     if (!ref.mounted) return;
+    _joined.remove(ticketId);
     _engine.recordLeave(ticketId);
     _publish();
   }
+
+  /// The server confirmed a join. The active list may not name the Ticket yet,
+  /// and must not make it look gone.
+  void recordJoin(Ticket ticket) {
+    if (!ref.mounted) return;
+    if (!_engine.listed.any((listed) => listed.ticketId == ticket.ticketId)) {
+      _joined[ticket.ticketId] = ticket;
+      _publish();
+    }
+  }
+
+  /// The pass of a join just confirmed is about to show.
+  void prepareReveal(String ticketId) => _reveals.add(ticketId);
+
+  /// True once after [prepareReveal], so that the pass lifts once.
+  bool takeReveal(String ticketId) => _reveals.remove(ticketId);
 
   void markReviewed(String ticketId) {
     if (!ref.mounted) return;
@@ -179,6 +204,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     }
     _emit(_engine.observeActive(snapshot.data));
     for (final ticket in _engine.listed) {
+      _joined.remove(ticket.ticketId);
       // Whatever was being asked about it is out of date.
       _reading.remove(ticket.ticketId);
       _failures.remove(ticket.ticketId);

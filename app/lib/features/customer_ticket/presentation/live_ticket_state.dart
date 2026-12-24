@@ -123,6 +123,20 @@ final liveTicketProvider = Provider.autoDispose
       final snapshot = active.value;
       if (snapshot == null) return pending;
 
+      LiveTicketState pass(Ticket ticket) {
+        final read = projectionProvider((
+          repository: key.repository,
+          queueId: ticket.queueId,
+        ));
+        final projection = ref.watch(read);
+        if (projection.hasError) {
+          return isSessionExpired([projection])
+              ? const ExpiredSession()
+              : FailedTicketRead(projection.error!, read);
+        }
+        return LiveTicketPass(ticket, projection.value?.data);
+      }
+
       LiveTicketState ended(TicketFinalization ending) {
         final queue = ref.watch(
           projectionProvider((
@@ -146,19 +160,14 @@ final liveTicketProvider = Provider.autoDispose
       final ticket = snapshot.data
           .where((ticket) => ticket.ticketId == key.ticketId)
           .firstOrNull;
-      if (ticket != null) {
-        final read = projectionProvider((
-          repository: key.repository,
-          queueId: ticket.queueId,
-        ));
-        final projection = ref.watch(read);
-        if (projection.hasError) {
-          return isSessionExpired([projection])
-              ? const ExpiredSession()
-              : FailedTicketRead(projection.error!, read);
-        }
-        return LiveTicketPass(ticket, projection.value?.data);
-      }
+      if (ticket != null) return pass(ticket);
+
+      // Just joined: the active list is behind, not the Ticket gone.
+      final joined = ref.watch(
+        ticketSessionProvider(key.repository)
+            .select((session) => session.joined[key.ticketId]),
+      );
+      if (joined != null) return pass(joined);
 
       final read = _endedTicketProvider(key);
       final lookup = ref.watch(read);

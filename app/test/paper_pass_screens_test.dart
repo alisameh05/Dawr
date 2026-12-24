@@ -5,6 +5,7 @@ import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/data/fake_startup_config_repository.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -195,7 +196,7 @@ void main() {
             textScale: scale.toDouble(),
           );
           final backend = ProviderScope.containerOf(
-            tester.element(find.byType(TextField)),
+            tester.element(find.byType(CustomerTickets)),
           ).read(fakeBackendProvider);
           final ticket = backend.joinQueue(
             'c1',
