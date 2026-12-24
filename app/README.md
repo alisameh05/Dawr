@@ -9,13 +9,13 @@ Flutter Android baseline for **DAWR (دور)**, structured per `AD-11` in [docs/
 | Flutter SDK | `3.47.5` (`channel stable`) | Flutter 3.x required (`TR-17`) |
 | Dart SDK | `3.13.4` (`sdk: ^3.13.4`) | Bundled with Flutter `3.47.5` |
 | Java JDK | Java 21 (`Temurin 21.0.13.1+2`) | Required to run Gradle `9.3.1` / AGP `9.1.0`; `JAVA_HOME` must point to JDK 21 |
-| Android SDK | `compileSdk` 36, `targetSdk` 36, `minSdk` 26 | `minSdk 26` targets Android 8.0+ (`TR-17`); tested with `platform-tools` `37.0.3`, `platforms;android-36`, `build-tools;36.0.0`, and `ndk;28.2.13676358` (space-free SDK path recommended) |
+| Android SDK | `compileSdk` 37, `targetSdk` 36, `minSdk` 26 | `minSdk 26` targets Android 8.0+ (`TR-17`); tested with `platform-tools` `37.0.3`, `platforms;android-36`, `platforms;android-37.0`, `build-tools;36.0.0`, and `ndk;28.2.13676358` (space-free SDK path recommended) |
 
 ## Setup on a Clean Checkout
 
 1. Install **Flutter 3.47.5+** (Dart 3.13.4+) and verify `flutter --version` and `dart --version`.
 2. Install **Java 21** (e.g., Eclipse Temurin 21) and set `JAVA_HOME` and `PATH` so `java -version` reports Java 21.
-3. Install the **Android SDK** (`platform-tools`, `platforms;android-36`, `build-tools;36.0.0`, and `ndk;28.2.13676358`) via Android Studio or Android SDK Command-Line Tools (`cmdline-tools/latest`) in a space-free directory, configure `ANDROID_HOME` (or `flutter config --android-sdk <path>`), and accept licenses:
+3. Install the **Android SDK** (`platform-tools`, `platforms;android-36`, `platforms;android-37.0`, `build-tools;36.0.0`, and `ndk;28.2.13676358`) via Android Studio or Android SDK Command-Line Tools (`cmdline-tools/latest`) in a space-free directory, configure `ANDROID_HOME` (or `flutter config --android-sdk <path>`), and accept licenses:
    ```bash
    flutter doctor --android-licenses
    ```

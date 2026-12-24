@@ -405,5 +405,19 @@
   "ticketSessionExpiredBody": "سجّل الدخول لعرض تذاكرك.",
   "ticketSignIn": "تسجيل الدخول",
   "ticketUnavailableTitle": "التذكرة لم تعد متاحة",
-  "ticketUnavailableBody": "انتهت صلاحية رابط التذكرة أو تمت إزالته."
+  "ticketUnavailableBody": "انتهت صلاحية رابط التذكرة أو تمت إزالته.",
+  "alertsIntroTitle": "اعرف متى تتحرك",
+  "alertsIntroBody": "سنرسل إليك إشعارًا عندما يقترب دورك وعند النداء عليك.",
+  "alertsEnableAction": "تفعيل الإشعارات",
+  "alertsNotNowAction": "ليس الآن",
+  "alertsEnabledTitle": "تم تفعيل الإشعارات",
+  "alertsEnabledBody": "تصلك الإشعارات حتى عندما يكون التطبيق مغلقًا.",
+  "alertsDeniedTitle": "التنبيهات أثناء فتح التطبيق فقط",
+  "alertsDeniedBody": "يمكنك تفعيل الإشعارات في أي وقت من إعدادات الجهاز.",
+  "alertsUnavailableTitle": "إشعارات الخلفية غير متاحة",
+  "alertsUnavailableBody": "تستمر التنبيهات داخل التطبيق ما دام مفتوحًا.",
+  "alertsContinueAction": "المتابعة إلى الرئيسية",
+  "alertsDeviceSettingsAction": "إعدادات الجهاز",
+  "alertsOffNotice": "تعمل التنبيهات أثناء فتح التطبيق فقط.",
+  "alertsSettingsFailed": "تعذّر فتح إعدادات الجهاز. افتحها من تطبيق الإعدادات في هاتفك."
 }

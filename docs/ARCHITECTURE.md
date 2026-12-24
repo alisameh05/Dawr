@@ -1,6 +1,6 @@
 # Architecture: DAWR (دور)
 
-**Status:** Approved · **Version:** 1.1 · **Date:** 2026-12-19 · **Owner:** Engineering Lead (Ali) · **Source:** [PRD.md](PRD.md), [TRD.md](TRD.md) version 1.0
+**Status:** Approved · **Version:** 1.3 · **Date:** 2026-12-24 · **Owner:** Engineering Lead (Ali) · **Source:** [PRD.md](PRD.md), [TRD.md](TRD.md) version 1.0
 
 ## Architecture summary
 
@@ -137,6 +137,7 @@ flowchart TB
 | FlutterFire client SDKs | `firebase_core`, `firebase_auth`, `cloud_firestore`, `cloud_functions`, `firebase_messaging`, `firebase_remote_config`, `firebase_app_check`, `firebase_crashlytics` | Core 5.x, Auth/Functions/RemoteConfig 7.x, Firestore 7.x, Messaging 17.x, AppCheck 0.5.x, Crashlytics 6.x | Official Firebase integration for auth, live sync, callables, FCM, startup flags, attestation, and crash telemetry | pub.dev, 2026-12-17 |
 | Client device & UI packages | `google_sign_in`, `mobile_scanner`, `qr_flutter`, `pdf`, `printing`, `connectivity_plus`, `audioplayers`, `shared_preferences`, `flutter_lints` | `google_sign_in` 7.x, `mobile_scanner` 7.x, `qr_flutter` 4.x, `pdf` 3.x, `printing` 5.x, `connectivity_plus` 7.x, `audioplayers` 6.x, `shared_preferences` 2.x, `flutter_lints` 6.x | Covers 1-tap OAuth, QR scan/display, `RepaintBoundary`-to-PDF poster export, offline detection, in-app alert chime, locale persistence, and lint checks | pub.dev, 2026-12-17 |
 | Client startup metadata & external links | `package_info_plus` & `url_launcher` | `package_info_plus` 10.x, `url_launcher` 6.x | Reads installed Android `versionCode` for the `API-31` minimum-build gate and opens external HTTPS `update_download_url` links (`TR-22`) | pub.dev, 2026-12-20 |
+| Notification permission | `permission_handler` | 13.x | Reads and requests notification permission and opens the app’s device settings (`R-17`, `TR-09`) | pub.dev, 2026-12-24 |
 | Backend runtime & language | Node.js LTS & TypeScript | Node.js 22 LTS, TypeScript 7.x | Supported Cloud Functions 2nd Gen runtime (Node 18/20 deprecated); strong typing on atomic transitions and mature Emulator/rules test tooling | firebase.google.com & npmjs.com, 2026-12-17 |
 | Backend Firebase & mail SDKs | `firebase-functions`, `firebase-admin`, `nodemailer` | `firebase-functions` 7.x, `firebase-admin` 14.x, `nodemailer` 10.x | Native v2 Callable, `onTaskDispatched`, and `onSchedule` triggers, Firestore Admin transactions, and Gmail SMTP TLS delivery | npmjs.com, 2026-12-17 |
 | Primary database | Cloud Firestore (`europe-west3`) | Managed (Native mode) | Only Firebase database available in `europe-west3`; supports real-time listeners, ACID transactions, and composite queries within daily free quotas (`AD-01`) | firebase.google.com & cloud.google.com, 2026-12-17 |
@@ -648,3 +649,4 @@ None — initial version 1.0.
 | 1.0 | 2026-12-17 | Initial full architecture document created from PRD.md and TRD.md v1.0 following four-round architecture interview |
 | 1.1 | 2026-12-19 | Updated `AD-07`, `Command API`, and `Flow 4` for `API-07` two-phase commit + post-commit `EXT-03` delivery replay (GitHub `#36` under `SPEC-2.1`) |
 | 1.2 | 2026-12-20 | Added `package_info_plus` and `url_launcher` to the technology stack table for the `API-31` startup build gate and external HTTPS update links (GitHub `#67` under `SPEC-3.1`) |
+| 1.3 | 2026-12-24 | Added `permission_handler` to the technology stack table for the notification permission explanation and device settings link (GitHub `#96` under `SPEC-3.2`) |
