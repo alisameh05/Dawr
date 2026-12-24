@@ -44,6 +44,7 @@ final providerCallerProvider = Provider<CallerIdentity?>((ref) {
   final (user, profile) = switch (ref.watch(sessionStateProvider)) {
     SessionStaff(:final user, :final profile) ||
     SessionAdmin(:final user, :final profile) ||
+    SessionProviderUnverified(:final user, :final profile) ||
     SessionProviderNeedsOrg(:final user, :final profile) => (user, profile),
     _ => (null, null),
   };

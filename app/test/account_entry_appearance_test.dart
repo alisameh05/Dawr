@@ -9,8 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_harness.dart';
 import 'support/flaky_auth_repository.dart';
 
-/// Every state of the sign-in and registration screens, in both languages and
-/// themes and at 1× and 2× text.
+/// Every state of the sign-in, registration, password reset and email
+/// verification screens, in both languages and themes and at 1× and 2× text.
 ///
 /// The default test font is kept on purpose: its solid glyphs give the contrast
 /// check true colors, and its wide ones make the overflow check stricter.
@@ -297,6 +297,232 @@ void main() {
     );
   });
 
+  _eachVariant('Password reset', (tester, look) async {
+    final auth = look.repository()..resetGate = Completer<void>();
+    await look.pump(tester, auth);
+    await look.tap(tester, look.messages.signInAction);
+    final forgot = look.pick(en: 'Forgot password?', ar: 'نسيت كلمة المرور؟');
+    await look.expectSound(tester, shows: [forgot]);
+
+    await look.tap(tester, forgot);
+    final send = look.pick(
+      en: 'Send reset link',
+      ar: 'إرسال رابط إعادة التعيين',
+    );
+    final back = look.pick(
+      en: 'Back to sign in',
+      ar: 'العودة إلى تسجيل الدخول',
+    );
+    final form = look.pick(
+      en: [
+        'Reset your password',
+        'Enter your email to request a reset link. No sign-in is needed.',
+      ],
+      ar: [
+        'إعادة تعيين كلمة المرور',
+        'أدخل بريدك الإلكتروني لطلب رابط إعادة التعيين. '
+            'لا يلزم تسجيل الدخول.',
+      ],
+    );
+    await look.expectSound(
+      tester,
+      shows: [
+        ...form,
+        send,
+        back,
+        look.pick(
+          en: 'We’ll send instructions if an account matches this address.',
+          ar: 'سنرسل التعليمات إذا كان هناك حساب مرتبط بهذا العنوان.',
+        ),
+      ],
+    );
+
+    await look.tap(tester, send);
+    final invalid = look.pick(
+      en: 'Enter a valid email address.',
+      ar: 'أدخل بريدًا إلكترونيًا صحيحًا.',
+    );
+    await look.expectSound(tester, shows: [invalid], announces: invalid);
+
+    await look.fill(tester, name: null, password: null);
+    await look.tap(tester, send, settles: true);
+    final pending = look.pick(en: 'Sending…', ar: 'جارٍ الإرسال…');
+    await look.expectSound(tester, shows: [...form, back], announces: pending);
+
+    auth.resetErrors.add(_unavailable);
+    auth.resetGate!.complete();
+    await tester.pumpAndSettle();
+    final failed = look.pick(
+      en: 'We couldn’t send your reset request right now. Please try again.',
+      ar: 'تعذّر إرسال طلب إعادة التعيين الآن. يرجى المحاولة مرة أخرى.',
+    );
+    final retry = look.pick(en: 'Retry', ar: 'إعادة المحاولة');
+    await look.expectSound(tester, shows: [retry], announces: failed);
+
+    look.connectivity.online = false;
+    await tester.pumpAndSettle();
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: [
+          'You’re offline. Connect to the internet to request a link. '
+              'Nothing is sent automatically.',
+        ],
+        ar: [
+          'أنت غير متصل. اتصل بالإنترنت لطلب الرابط. '
+              'لن يُرسل أي شيء تلقائيًا.',
+        ],
+      ),
+      announces: null,
+    );
+    look.connectivity.online = true;
+    await tester.pumpAndSettle();
+
+    await look.tap(tester, retry, settles: true);
+    final accepted = look.pick(
+      en:
+          'If an account matches that email, you’ll receive a reset link. '
+          'Check your inbox and spam folder.',
+      ar:
+          'إذا كان هناك حساب مرتبط بهذا البريد الإلكتروني، فسيصلك رابط '
+          'إعادة التعيين. راجع صندوق الوارد والرسائل غير المرغوب فيها.',
+    );
+    await look.expectSound(
+      tester,
+      shows: [
+        look.pick(en: 'Check your email', ar: 'راجع بريدك الإلكتروني'),
+        accepted,
+        back,
+      ],
+      announces: accepted,
+    );
+  });
+
+  _eachVariant('Email verification', (tester, look) async {
+    final auth = look.repository()..verificationGate = Completer<void>();
+    await look.pump(tester, auth);
+    await look.openRegister(tester);
+    await look.fill(tester);
+    await look.tap(tester, look.messages.registerProviderAction);
+    final check = look.pick(en: 'Check again', ar: 'إعادة التحقق');
+    final resend = look.pick(
+      en: 'Resend verification link',
+      ar: 'إعادة إرسال رابط التأكيد',
+    );
+    const email = '\u2066nour@example.com\u2069';
+    final notice = [
+      ...look.pick(
+        en: [
+          'Verify your email',
+          'Check your inbox at $email and open the verification link before '
+              'creating or joining an organization.',
+          'Management tools unlock after verification.',
+          'Service Provider',
+          'Sign out',
+        ],
+        ar: [
+          'أكّد بريدك الإلكتروني',
+          'راجع صندوق الوارد على $email وافتح رابط التأكيد قبل إنشاء منشأة '
+              'أو الانضمام إليها.',
+          'تُتاح أدوات الإدارة بعد تأكيد البريد الإلكتروني.',
+          'مقدّم خدمة',
+          'تسجيل الخروج',
+        ],
+      ),
+      check,
+      resend,
+    ];
+    final sending = look.pick(
+      en: 'Sending verification link…',
+      ar: 'جارٍ إرسال رابط التأكيد…',
+    );
+    await look.expectSound(tester, shows: notice, announces: sending);
+
+    auth.verificationGate!.complete();
+    await tester.pumpAndSettle();
+    await look.expectSound(
+      tester,
+      shows: notice,
+      announces: look.pick(
+        en: 'Verification link sent. Check your inbox and spam folder.',
+        ar: 'أُرسل رابط التأكيد. راجع صندوق الوارد والرسائل غير المرغوب فيها.',
+      ),
+    );
+
+    // Acts in a window too tall to scroll: a shorter note would otherwise clamp
+    // the page and fade the app bar back, hiding what the screen itself does.
+    Future<void> act(String label) async {
+      final phone = tester.view.physicalSize;
+      tester.view.physicalSize = Size(phone.width, 4000);
+      await tester.pumpAndSettle();
+      await look.tap(tester, label, settles: true);
+      tester.view.physicalSize = phone;
+      await tester.pumpAndSettle();
+    }
+
+    auth.refreshGate = Completer<void>();
+    await act(check);
+    await look.expectSound(
+      tester,
+      shows: notice,
+      announces: look.pick(
+        en: 'Checking verification…',
+        ar: 'جارٍ التحقق من التأكيد…',
+      ),
+    );
+
+    auth.refreshGate!.complete();
+    await tester.pumpAndSettle();
+    await look.expectSound(
+      tester,
+      shows: notice,
+      announces: look.pick(
+        en:
+            'Your email isn’t verified yet. Open the link in the email, then '
+            'check again.',
+        ar:
+            'لم يُؤكَّد بريدك الإلكتروني بعد. افتح الرابط في الرسالة، ثم أعد '
+            'التحقق.',
+      ),
+    );
+
+    auth.refreshErrors.add(_unavailable);
+    await act(check);
+    await look.expectSound(
+      tester,
+      shows: notice,
+      announces: look.messages.errorServiceUnavailable,
+    );
+
+    auth.verificationErrors.add(_unavailable);
+    await act(resend);
+    await look.expectSound(
+      tester,
+      shows: notice,
+      announces: look.pick(
+        en: 'We couldn’t send the verification link. Resend it to try again.',
+        ar: 'تعذّر إرسال رابط التأكيد. أعد إرساله للمحاولة مرة أخرى.',
+      ),
+    );
+
+    look.connectivity.online = false;
+    await tester.pumpAndSettle();
+    await look.expectSound(
+      tester,
+      shows: look.pick(
+        en: [
+          'You’re offline. Connect to the internet to verify your email. '
+              'Nothing is sent automatically.',
+        ],
+        ar: [
+          'أنت غير متصل. اتصل بالإنترنت لتأكيد بريدك الإلكتروني. '
+              'لن يُرسل أي شيء تلقائيًا.',
+        ],
+      ),
+      announces: null,
+    );
+  });
+
   for (final (screen, open) in [
     ('Welcome', (_Look look, WidgetTester tester) async {}),
     (
@@ -511,11 +737,15 @@ final class _Look {
     await tap(tester, messages.continueAction);
   }
 
-  Future<void> fill(WidgetTester tester, {String? name = 'Nour'}) async {
+  Future<void> fill(
+    WidgetTester tester, {
+    String? name = 'Nour',
+    String? password = 'password123',
+  }) async {
     for (final (label, text) in [
       if (name != null) (messages.nameLabel, name),
       (messages.emailLabel, 'nour@example.com'),
-      (messages.passwordLabel, 'password123'),
+      if (password != null) (messages.passwordLabel, password),
     ]) {
       await tester.enterText(findField(label), text);
     }

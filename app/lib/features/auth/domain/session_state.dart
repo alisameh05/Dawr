@@ -47,6 +47,15 @@ final class SessionProviderNeedsOrg extends SessionState {
   final UserAccount profile;
 }
 
+/// Registered Service Provider without an Organization who must verify their
+/// email before creating or joining one (SC-01).
+final class SessionProviderUnverified extends SessionState {
+  const SessionProviderUnverified(this.user, this.profile);
+
+  final AuthUser user;
+  final UserAccount profile;
+}
+
 /// Service Provider currently assigned as Staff in an Organization.
 final class SessionStaff extends SessionState {
   const SessionStaff(this.user, this.profile);
@@ -91,6 +100,10 @@ SessionState deriveSessionState({
         SessionAdmin(user, profile),
       (final String orgId, MemberRole.staff) when orgId.isNotEmpty =>
         SessionStaff(user, profile),
+      _ when user.needsEmailVerification => SessionProviderUnverified(
+        user,
+        profile,
+      ),
       _ => SessionProviderNeedsOrg(user, profile),
     },
   };

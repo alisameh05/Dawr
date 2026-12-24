@@ -829,6 +829,12 @@ final class _DelayedProfileAuthRepository implements AuthRepository {
       throw UnimplementedError();
 
   @override
+  Future<void> sendEmailVerification() => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> refreshCurrentUser() => throw UnimplementedError();
+
+  @override
   Future<AuthUser> signInWithEmail({
     required String email,
     required String password,
@@ -891,6 +897,12 @@ final class _ErrorProfileAuthRepository implements AuthRepository {
   @override
   Future<void> sendPasswordResetEmail(String email) =>
       throw UnimplementedError();
+
+  @override
+  Future<void> sendEmailVerification() => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> refreshCurrentUser() => throw UnimplementedError();
 
   @override
   Future<AuthUser> signInWithEmail({
@@ -959,6 +971,12 @@ final class _FailingSignOutAuthRepository implements AuthRepository {
   @override
   Future<void> sendPasswordResetEmail(String email) =>
       throw UnimplementedError();
+
+  @override
+  Future<void> sendEmailVerification() => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> refreshCurrentUser() => throw UnimplementedError();
 
   @override
   Future<AuthUser> signInWithEmail({

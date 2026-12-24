@@ -12,11 +12,13 @@ class SignInScreen extends ConsumerStatefulWidget {
   const SignInScreen({
     required this.onOpenSettings,
     required this.onCreateAccount,
+    required this.onForgotPassword,
     super.key,
   });
 
   final VoidCallback onOpenSettings;
   final VoidCallback onCreateAccount;
+  final VoidCallback onForgotPassword;
 
   @override
   ConsumerState<SignInScreen> createState() => _SignInScreenState();
@@ -102,7 +104,14 @@ class _SignInScreenState extends ConsumerState<SignInScreen> {
             ],
           ),
         ),
-        const SizedBox(height: PaperPassMetrics.lg),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: AccountLink(
+            label: messages.forgotPasswordAction,
+            onPressed: isBusy ? null : widget.onForgotPassword,
+          ),
+        ),
+        const SizedBox(height: PaperPassMetrics.sm),
         AccountSubmit(
           label: messages.signInAction,
           pendingLabel: messages.signInPending,

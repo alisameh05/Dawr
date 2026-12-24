@@ -467,7 +467,7 @@ void main() {
       (
         AccountRole.serviceProvider,
         'Create Service Provider account',
-        providerHome,
+        verificationScreen,
       ),
     ]) {
       testWidgets('takes a ${role.name} home without showing the role step', (
@@ -668,7 +668,7 @@ void main() {
       expect(isButtonEnabled(tester, 'Creating account…'), isFalse);
       auth.profileGate!.complete();
       await tester.pumpAndSettle();
-      expect(providerHome, findsOneWidget);
+      expect(verificationScreen, findsOneWidget);
       expect(auth.signUpEmails, hasLength(1));
       expect(auth.registrations, hasLength(2));
       semantics.dispose();

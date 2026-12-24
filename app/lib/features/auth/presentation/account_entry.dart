@@ -5,6 +5,7 @@ import 'package:dawr/features/auth/domain/auth_models.dart';
 import 'package:dawr/features/auth/domain/auth_validation.dart';
 import 'package:dawr/features/auth/domain/session_state.dart';
 import 'package:dawr/features/auth/presentation/auth_providers.dart';
+import 'package:dawr/features/auth/presentation/email_verification.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Session state used by `go_router` guards and every signed-in feature.
@@ -94,7 +95,8 @@ enum AccountEntryStatus {
   signingIn,
   registering,
   completing,
-  connectingGoogle;
+  connectingGoogle,
+  requestingReset;
 
   /// Whether a submission is in flight, so forms lock.
   bool get isBusy => this != idle;
@@ -104,8 +106,9 @@ final accountEntryProvider = NotifierProvider<AccountEntry, AccountEntryStatus>(
   AccountEntry.new,
 );
 
-/// Runs one sign-in or registration at a time and stays busy until the session
-/// it leads to is known, so its form can't be submitted twice.
+/// Runs one sign-in, registration or password reset request at a time and
+/// stays busy until the session it leads to is known, so its form can't be
+/// submitted twice.
 ///
 /// Every method does nothing while another submission runs or the app can't
 /// mutate, and nothing is sent later on the person's behalf.
@@ -115,6 +118,7 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
     ref.listen(accountSessionProvider, (previous, next) {
       final reachedAnAccount = switch (next) {
         SessionCustomer() ||
+        SessionProviderUnverified() ||
         SessionProviderNeedsOrg() ||
         SessionStaff() ||
         SessionAdmin() => true,
@@ -142,6 +146,18 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
         await _sessionAfter((session) => session is! SessionLoading);
       });
 
+  /// Asks for a password reset link. Returns whether the request was sent,
+  /// which says nothing about whether the email has an account. Throws the
+  /// repository's failure for the form to explain.
+  Future<bool> requestPasswordReset(String email) async {
+    var sent = false;
+    await _submit(AccountEntryStatus.requestingReset, (_) async {
+      await ref.read(authRepositoryProvider).sendPasswordResetEmail(email);
+      sent = true;
+    });
+    return sent;
+  }
+
   /// Creates credentials, then registers [role] with API-01 unless the account
   /// already has a profile, which always wins.
   ///
@@ -160,9 +176,13 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
     final session = await _sessionAfter(
       (session) => session is! SessionLoading,
     );
+    // The account may be registered already, and nothing more is sent now.
+    if (connection.wasLost && _needsLink(role)) {
+      ref.read(emailVerificationProvider.notifier).reportUnsent();
+    }
     // Sending API-01 after a dropped connection would replay the submission.
     if (session is! SessionNeedsRole || connection.wasLost) return;
-    await _registerProfile(role, displayName, language);
+    await _registerProfile(role, displayName, language, connection);
   });
 
   /// Signs in with Google. A new account is registered under [role], the role
@@ -195,7 +215,7 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
       if (connection.wasLost) return;
       // The resume step offers the name API-01 was sent.
       draft.rename(name);
-      await _registerProfile(role, name.trim(), language);
+      await _registerProfile(role, name.trim(), language, connection);
     });
     return outcome;
   }
@@ -206,9 +226,9 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
     required AccountRole role,
     required String displayName,
     required String language,
-  }) => _submit(AccountEntryStatus.completing, (_) async {
+  }) => _submit(AccountEntryStatus.completing, (connection) async {
     if (ref.read(accountSessionProvider) is! SessionNeedsRole) return;
-    await _registerProfile(role, displayName, language);
+    await _registerProfile(role, displayName, language, connection);
   });
 
   Future<void> _submit(
@@ -233,7 +253,11 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
     AccountRole role,
     String displayName,
     String language,
+    _Connection connection,
   ) async {
+    final needsLink = _needsLink(role);
+    EmailVerification verification() =>
+        ref.read(emailVerificationProvider.notifier);
     try {
       await ref
           .read(authRepositoryProvider)
@@ -244,8 +268,20 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
           );
     } catch (failure) {
       if (!ref.mounted) return;
+      // Its reply may be all that was lost, leaving the account registered.
+      if (needsLink) verification().reportUnsent();
       ref.read(registrationDraftProvider.notifier).reportFailure(failure);
       return;
+    }
+    // Only now is the role saved: a failed API-01 can be resumed as a
+    // Customer. The form doesn't wait, as the notice shows the send itself.
+    if (needsLink && ref.mounted) {
+      // As with API-01, nothing more is sent after a dropped connection.
+      if (connection.wasLost) {
+        verification().reportUnsent();
+      } else {
+        unawaited(verification().sendLink());
+      }
     }
     // The profile arrives on its own stream. Going idle before it does would
     // show the role step for a moment.
@@ -253,6 +289,13 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
       (session) => session is! SessionLoading && session is! SessionNeedsRole,
     );
   }
+
+  /// Whether registering [role] owes the signed-in account a verification link:
+  /// only a Service Provider's unproven address is sent one (SC-01).
+  bool _needsLink(AccountRole role) =>
+      role == AccountRole.serviceProvider &&
+      (ref.read(authRepositoryProvider).currentUser?.needsEmailVerification ??
+          false);
 
   /// Waits until the signed-in account's session is [settled] or the person is
   /// signed out from elsewhere.

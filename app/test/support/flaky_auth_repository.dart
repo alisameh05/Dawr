@@ -22,6 +22,9 @@ final class FlakyAuthRepository implements AuthRepository {
   final registrations = <RegisterUserCall>[];
   int googleSignIns = 0;
   int signOuts = 0;
+  final resetEmails = <String>[];
+  int verificationSends = 0;
+  int refreshes = 0;
 
   /// Errors thrown, one per call, before the call is applied.
   final signUpErrors = <Object>[];
@@ -29,6 +32,9 @@ final class FlakyAuthRepository implements AuthRepository {
   final googleErrors = <Object>[];
   final registerErrors = <Object>[];
   final signOutErrors = <Object>[];
+  final resetErrors = <Object>[];
+  final verificationErrors = <Object>[];
+  final refreshErrors = <Object>[];
 
   /// Errors thrown, one per API-01 call, after it was applied, as when a reply
   /// never arrives.
@@ -45,6 +51,9 @@ final class FlakyAuthRepository implements AuthRepository {
   Completer<void>? signInGate;
   Completer<void>? googleGate;
   Completer<void>? registerGate;
+  Completer<void>? resetGate;
+  Completer<void>? verificationGate;
+  Completer<void>? refreshGate;
 
   /// Holds every profile snapshot, as on a slow network.
   Completer<void>? profileGate;
@@ -176,8 +185,28 @@ final class FlakyAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> sendPasswordResetEmail(String email) =>
-      inner.sendPasswordResetEmail(email);
+  Future<void> sendPasswordResetEmail(String email) async {
+    resetEmails.add(email);
+    await resetGate?.future;
+    if (resetErrors.isNotEmpty) throw resetErrors.removeAt(0);
+    await inner.sendPasswordResetEmail(email);
+  }
+
+  @override
+  Future<void> sendEmailVerification() async {
+    verificationSends++;
+    await verificationGate?.future;
+    if (verificationErrors.isNotEmpty) throw verificationErrors.removeAt(0);
+    await inner.sendEmailVerification();
+  }
+
+  @override
+  Future<AuthUser> refreshCurrentUser() async {
+    refreshes++;
+    await refreshGate?.future;
+    if (refreshErrors.isNotEmpty) throw refreshErrors.removeAt(0);
+    return inner.refreshCurrentUser();
+  }
 
   @override
   Future<void> reauthenticateWithPassword({required String password}) =>

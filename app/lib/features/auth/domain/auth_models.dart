@@ -65,6 +65,10 @@ final class AuthUser {
   final DateTime lastAuthAt;
   final bool hasPasswordProvider;
 
+  /// Only a password account can hold an unproven address (SC-01); Google
+  /// proves its own.
+  bool get needsEmailVerification => hasPasswordProvider && !emailVerified;
+
   AuthUser copyWith({
     String? email,
     bool? emailVerified,

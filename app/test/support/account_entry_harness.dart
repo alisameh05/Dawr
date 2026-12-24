@@ -25,6 +25,8 @@ final sessionErrorScreen = find.byKey(const Key('dawr_session_error'));
 final launchScreen = find.byKey(const Key('dawr_launch_marker'));
 final customerHome = find.byKey(const Key('dawr_customer_shell'));
 final providerHome = find.byKey(const Key('dawr_provider_onboarding'));
+final resetScreen = find.byKey(const Key('dawr_password_reset'));
+final verificationScreen = find.byKey(const Key('dawr_email_verification'));
 
 /// A fake that starts signed out, signed in without a profile ([signedIn]) or
 /// signed in to a registered account ([signedInAs]).

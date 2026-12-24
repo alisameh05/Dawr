@@ -165,6 +165,12 @@ final class PendingAuthRepository implements AuthRepository {
       throw UnimplementedError();
 
   @override
+  Future<void> sendEmailVerification() => throw UnimplementedError();
+
+  @override
+  Future<AuthUser> refreshCurrentUser() => throw UnimplementedError();
+
+  @override
   Future<AuthUser> signInWithEmail({
     required String email,
     required String password,

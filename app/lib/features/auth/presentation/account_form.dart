@@ -91,17 +91,31 @@ class AccountPrompt extends StatelessWidget {
             color: scheme.onSurfaceVariant,
           ),
         ),
-        TextButton(
-          onPressed: onPressed,
-          style: TextButton.styleFrom(
-            foregroundColor: scheme.onSurface,
-            textStyle: theme.textTheme.labelLarge?.copyWith(
-              decoration: TextDecoration.underline,
-            ),
-          ),
-          child: Text(action),
-        ),
+        AccountLink(label: action, onPressed: onPressed),
       ],
+    );
+  }
+}
+
+/// An underlined link that leads away from an account form.
+class AccountLink extends StatelessWidget {
+  const AccountLink({required this.label, required this.onPressed, super.key});
+
+  final String label;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return TextButton(
+      onPressed: onPressed,
+      style: TextButton.styleFrom(
+        foregroundColor: theme.colorScheme.onSurface,
+        textStyle: theme.textTheme.labelLarge?.copyWith(
+          decoration: TextDecoration.underline,
+        ),
+      ),
+      child: Text(label),
     );
   }
 }
@@ -113,27 +127,37 @@ class EmailField extends StatelessWidget {
     required this.error,
     required this.enabled,
     required this.onChanged,
+    this.hint,
+    this.onSubmitted,
     super.key,
   });
 
   final TextEditingController controller;
   final FocusNode focusNode;
+  final String? hint;
   final String? error;
   final bool enabled;
   final ValueChanged<String> onChanged;
+
+  /// Set where the email is the last field of its form.
+  final VoidCallback? onSubmitted;
 
   @override
   Widget build(BuildContext context) => DawrTextField(
     controller: controller,
     focusNode: focusNode,
     label: AppLocalizations.of(context)!.emailLabel,
+    hint: hint,
     error: error,
     enabled: enabled,
     keyboardType: TextInputType.emailAddress,
-    textInputAction: TextInputAction.next,
+    textInputAction: onSubmitted == null
+        ? TextInputAction.next
+        : TextInputAction.done,
     autofillHints: const [AutofillHints.email],
     textDirection: TextDirection.ltr,
     onChanged: onChanged,
+    onSubmitted: onSubmitted == null ? null : (_) => onSubmitted!(),
   );
 }
 
