@@ -10,6 +10,8 @@ typedef RegisterUserCall = ({
   String language,
 });
 
+typedef UpdateProfileCall = ({String? displayName, String? language});
+
 /// Wraps a [FakeAuthRepository], records what it was asked to do, and holds or
 /// fails chosen calls. A gate holds a call until the test completes it.
 final class FlakyAuthRepository implements AuthRepository {
@@ -21,6 +23,7 @@ final class FlakyAuthRepository implements AuthRepository {
   final signInEmails = <String>[];
   final registrations = <RegisterUserCall>[];
   int googleSignIns = 0;
+  final profileUpdates = <UpdateProfileCall>[];
   int signOuts = 0;
 
   /// Errors thrown, one per call, before the call is applied.
@@ -28,11 +31,15 @@ final class FlakyAuthRepository implements AuthRepository {
   final signInErrors = <Object>[];
   final googleErrors = <Object>[];
   final registerErrors = <Object>[];
+  final updateErrors = <Object>[];
   final signOutErrors = <Object>[];
 
   /// Errors thrown, one per API-01 call, after it was applied, as when a reply
   /// never arrives.
   final lostRegisterResponses = <Object>[];
+
+  /// The same for API-02 calls.
+  final lostUpdateResponses = <Object>[];
 
   /// Makes sign-up land on the account that already uses the email, as when
   /// another device registered it in between.
@@ -45,6 +52,11 @@ final class FlakyAuthRepository implements AuthRepository {
   Completer<void>? signInGate;
   Completer<void>? googleGate;
   Completer<void>? registerGate;
+  Completer<void>? updateGate;
+  Completer<void>? signOutGate;
+
+  /// Holds the reply of an API-02 call that was already applied.
+  Completer<void>? updateReplyGate;
 
   /// Holds every profile snapshot, as on a slow network.
   Completer<void>? profileGate;
@@ -129,6 +141,7 @@ final class FlakyAuthRepository implements AuthRepository {
   @override
   Future<void> signOut() async {
     signOuts++;
+    await signOutGate?.future;
     if (signOutErrors.isNotEmpty) throw signOutErrors.removeAt(0);
     await inner.signOut();
   }
@@ -191,11 +204,19 @@ final class FlakyAuthRepository implements AuthRepository {
     String? displayName,
     String? language,
     ProfileFieldUpdate<String?> fcmToken = const ProfileFieldUnchanged(),
-  }) => inner.updateUserProfile(
-    displayName: displayName,
-    language: language,
-    fcmToken: fcmToken,
-  );
+  }) async {
+    profileUpdates.add((displayName: displayName, language: language));
+    await updateGate?.future;
+    if (updateErrors.isNotEmpty) throw updateErrors.removeAt(0);
+    final updated = await inner.updateUserProfile(
+      displayName: displayName,
+      language: language,
+      fcmToken: fcmToken,
+    );
+    await updateReplyGate?.future;
+    if (lostUpdateResponses.isNotEmpty) throw lostUpdateResponses.removeAt(0);
+    return updated;
+  }
 
   @override
   Future<DeleteAccountResult> deleteAccount({required String confirmPhrase}) =>

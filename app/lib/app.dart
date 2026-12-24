@@ -60,7 +60,7 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
       supportedLocales: AppLocalizations.supportedLocales,
       locale: preferences?.locale,
       localeListResolutionCallback: (locales, _) =>
-          Locale(locales?.firstOrNull?.languageCode == 'ar' ? 'ar' : 'en'),
+          resolveDeviceLocale(locales),
       debugShowCheckedModeBanner: false,
       theme: PaperPassTheme.light,
       darkTheme: PaperPassTheme.dark,
@@ -78,12 +78,15 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
           children: [
             Expanded(
               child: StartupGate(
-                child: Column(
-                  verticalDirection: VerticalDirection.up,
-                  children: [
-                    Expanded(child: child!),
-                    const CustomerAlerts(),
-                  ],
+                // Inside the gate, so a blocked app sends nothing.
+                child: AccountLanguageKeeper(
+                  child: Column(
+                    verticalDirection: VerticalDirection.up,
+                    children: [
+                      Expanded(child: child!),
+                      const CustomerAlerts(),
+                    ],
+                  ),
                 ),
               ),
             ),

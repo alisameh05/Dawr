@@ -6,10 +6,18 @@ import 'package:flutter/material.dart';
 /// A status or failure shown in place, next to the action it is about, and
 /// announced once when it appears or its text changes.
 class InlineStatus extends StatelessWidget {
-  const InlineStatus({required this.text, required this.isAlert, super.key});
+  const InlineStatus({
+    required this.text,
+    required this.isAlert,
+    this.isAnnounced = true,
+    super.key,
+  });
 
   final String text;
   final bool isAlert;
+
+  /// False for one that was already read out and only stays in place.
+  final bool isAnnounced;
 
   @override
   Widget build(BuildContext context) {
@@ -44,7 +52,7 @@ class InlineStatus extends StatelessWidget {
             const SizedBox(width: PaperPassMetrics.sm),
             Expanded(
               child: Semantics(
-                liveRegion: true,
+                liveRegion: isAnnounced,
                 child: Text(
                   text,
                   style: theme.textTheme.bodySmall?.copyWith(color: color),

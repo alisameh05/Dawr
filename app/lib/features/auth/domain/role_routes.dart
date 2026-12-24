@@ -5,6 +5,7 @@ abstract final class AppRoutes {
   static const String launch = '/launch';
   static const String welcome = '/welcome';
   static const String settings = '/settings';
+  static const String privacy = '/privacy';
   static const String roleSelection = '/onboarding/role';
   static const String register = '/register';
   static const String signIn = '/sign-in';
@@ -74,8 +75,9 @@ String homeRouteForSession(SessionState session) => switch (session) {
 /// Enforces role isolation at the router redirect seam (SPEC-3.1.4).
 ///
 /// Returns `null` when [location] is permitted for [session], otherwise the
-/// caller's own home route. [AppRoutes.settings] is reachable from every
-/// settled shell while [SessionLoading] stays on [AppRoutes.launch].
+/// caller's own home route. [AppRoutes.settings] and [AppRoutes.privacy] are
+/// reachable from every settled shell while [SessionLoading] stays on
+/// [AppRoutes.launch].
 String? resolveRoleRedirect({
   required SessionState session,
   required String location,
@@ -84,7 +86,9 @@ String? resolveRoleRedirect({
     return location == AppRoutes.launch ? null : AppRoutes.launch;
   }
 
-  if (location == AppRoutes.settings) return null;
+  if (location == AppRoutes.settings || location == AppRoutes.privacy) {
+    return null;
+  }
 
   final home = homeRouteForSession(session);
   return switch (session) {
