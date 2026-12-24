@@ -30,7 +30,7 @@
   "privacyErasureTitle": "المسح خلال {hours} ساعة من الحذف",
   "privacyErasureBody": "تُمسح بياناتك الشخصية المباشرة نهائيًا خلال {hours} ساعة من حذف حسابك.",
   "privacyBackupTitle": "نسخ احتياطية مشفّرة لمدة تصل إلى {days} يومًا",
-  "privacyBackupBody": "تنتهي صلاحية النسخ الاحتياطية المشفّرة للنظام تلقائيًا بعد {days} يومًا.",
+  "privacyBackupBody": "تُحفظ النسخ الاحتياطية المشفّرة للنظام مدة لا تزيد على {days} يومًا.",
   "privacyOpenFullAction": "عرض السياسة الكاملة",
   "privacyOpenFailed": "تعذّر فتح السياسة الكاملة. حاول مرة أخرى.",
   "unnamedPlaceholder": "بلا اسم",

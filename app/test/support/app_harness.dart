@@ -126,6 +126,14 @@ Finder findField(String label) => find.descendant(
   matching: find.byType(TextField),
 );
 
+/// Taps [target], scrolling to it first.
+Future<void> tapVisible(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
 /// Opens a test screen under the real app's theme, locale and provider scope.
 Future<void> pushDawrScreen(WidgetTester tester, Widget screen) async {
   final navigator = tester.state<NavigatorState>(find.byType(Navigator));

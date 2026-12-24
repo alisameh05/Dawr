@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'support/account_entry_harness.dart' show announced;
 import 'support/app_harness.dart';
 import 'support/flaky_auth_repository.dart';
 
@@ -37,7 +38,7 @@ void main() {
         await _pump(tester, _repository());
         await tester.tap(find.byKey(Key('dawr_nav_tab_$tab')));
         await tester.pumpAndSettle();
-        await _tap(tester, find.text('Settings'));
+        await tapVisible(tester, find.text('Settings'));
 
         _expectAccountSections();
         expect(find.byKey(const Key('dawr_nav_marker_2')), findsOneWidget);
@@ -55,7 +56,7 @@ void main() {
           'content', (tester) async {
         await _pump(tester, _repository(account: account));
         expect(find.byKey(Key(home)), findsOneWidget);
-        await _tap(tester, find.text('Settings'));
+        await tapVisible(tester, find.text('Settings'));
 
         _expectAccountSections();
         expect(_navBar, findsNothing);
@@ -69,42 +70,63 @@ void main() {
           expect(find.text(customerOnly), findsNothing, reason: customerOnly);
         }
 
-        await _tap(tester, find.byType(BackButton));
+        await tapVisible(tester, find.byType(BackButton));
         expect(find.byKey(Key(home)), findsOneWidget);
         await _close(tester);
       });
     }
 
+    testWidgets('signed out it is only Language and Appearance', (
+      tester,
+    ) async {
+      await _pump(tester, _repository(account: null));
+      await tapVisible(tester, find.text('Settings'));
+      expect(find.text('Language'), findsOneWidget);
+      expect(find.text('Appearance'), findsOneWidget);
+      for (final accountOnly in [
+        'Name',
+        'Save name',
+        'Privacy policy',
+        'Sign out',
+        'Retry saving',
+      ]) {
+        expect(find.text(accountOnly), findsNothing, reason: accountOnly);
+      }
+      await _close(tester);
+    });
+
     for (final (description, repository, home) in [
-      ('signed out', () => _repository(account: null), _welcome),
       (
-        'signed in without a role',
+        'without a role',
         () => _repository(account: null, signedIn: true),
         find.byKey(const Key('dawr_role_selection')),
       ),
       (
-        'signed in with a failed account check',
+        'after a failed account check',
         () => _repository()..profileErrors.add(_refused),
         find.byKey(const Key('dawr_session_error')),
       ),
     ]) {
-      testWidgets('Settings shows only Language and Appearance while '
-          '$description', (tester) async {
-        await _pump(tester, repository());
+      testWidgets('$description it has Privacy and Sign out but no name', (
+        tester,
+      ) async {
+        final auth = repository();
+        await _pump(tester, auth);
         expect(home, findsOneWidget);
-        await _tap(tester, find.text('Settings'));
-
-        expect(find.text('Language'), findsOneWidget);
-        expect(find.text('Appearance'), findsOneWidget);
-        for (final accountOnly in [
-          'Name',
-          'Save name',
-          'Privacy policy',
-          'Sign out',
-          'Retry saving',
-        ]) {
-          expect(find.text(accountOnly), findsNothing, reason: accountOnly);
+        await tapVisible(tester, find.text('Settings'));
+        for (final profileOnly in ['Name', 'Save name', 'Retry saving']) {
+          expect(find.text(profileOnly), findsNothing, reason: profileOnly);
         }
+
+        await tapVisible(tester, find.text('Privacy policy'));
+        expect(_privacy, findsOneWidget);
+        await tapVisible(tester, find.byType(BackButton));
+        expect(find.text('Appearance'), findsOneWidget);
+
+        await tapVisible(tester, find.text('Sign out'));
+        expect(auth.currentUser, isNull);
+        expect(_welcome, findsOneWidget);
+        expect(find.byType(BackButton), findsNothing);
         await _close(tester);
       });
     }
@@ -120,7 +142,7 @@ void main() {
 
       await _enterName(tester, '  Nour Ali ');
       expect(_isEnabled(tester, 'Save name'), isTrue);
-      await _tap(tester, find.text('Save name'));
+      await tapVisible(tester, find.text('Save name'));
       expect(auth.profileUpdates, [(displayName: 'Nour Ali', language: null)]);
       expect(find.text('Saving name…'), findsWidgets);
       expect(_isEnabled(tester, 'Saving name…'), isFalse);
@@ -166,17 +188,17 @@ void main() {
         await _openAccountTab(tester);
         await _enterName(tester, name);
         expect(find.text(_nameError), findsNothing);
-        await _tap(tester, find.text('Save name'));
+        await tapVisible(tester, find.text('Save name'));
 
         expect(find.text(_nameError), findsOneWidget);
-        expect(_announced(tester), [_nameError]);
+        expect(announced(tester), [_nameError]);
         expect(_nameFocused(tester), isTrue);
         expect(_nameText(tester), name);
         expect(auth.profileUpdates, isEmpty);
 
         await _enterName(tester, 'Nour Ali');
         expect(find.text(_nameError), findsNothing);
-        await _tap(tester, find.text('Save name'));
+        await tapVisible(tester, find.text('Save name'));
         expect((await _savedProfile(tester, auth)).displayName, 'Nour Ali');
         semantics.dispose();
         await _close(tester);
@@ -189,7 +211,7 @@ void main() {
         await _pump(tester, auth);
         await _openAccountTab(tester);
         await _enterName(tester, name);
-        await _tap(tester, find.text('Save name'));
+        await tapVisible(tester, find.text('Save name'));
         expect((await _savedProfile(tester, auth)).displayName, name);
         await _close(tester);
       });
@@ -235,14 +257,14 @@ void main() {
       await _pump(tester, auth);
       await _openAccountTab(tester);
       await _enterName(tester, 'Nour Ali');
-      await _tap(tester, find.text('Save name'));
+      await tapVisible(tester, find.text('Save name'));
 
       expect(find.text(_unavailableCopy), findsOneWidget);
-      expect(_announced(tester), [_unavailableCopy]);
+      expect(announced(tester), [_unavailableCopy]);
       expect(_nameText(tester), 'Nour Ali');
       expect((await _savedProfile(tester, auth)).displayName, 'Nour Hassan');
 
-      await _tap(tester, find.text('Save name'));
+      await tapVisible(tester, find.text('Save name'));
       expect(find.text(_unavailableCopy), findsNothing);
       expect(find.text('Name saved'), findsOneWidget);
       expect((await _savedProfile(tester, auth)).displayName, 'Nour Ali');
@@ -255,7 +277,7 @@ void main() {
       await _pump(tester, auth);
       await _openAccountTab(tester);
       await _enterName(tester, 'Nour Ali');
-      await _tap(tester, find.text('Save name'));
+      await tapVisible(tester, find.text('Save name'));
 
       expect(find.text('Name saved'), findsOneWidget);
       expect(find.text(_unavailableCopy), findsNothing);
@@ -276,10 +298,10 @@ void main() {
       await _pump(tester, auth);
       await _openAccountTab(tester);
       await _enterName(tester, 'Nour Ali');
-      await _tap(tester, find.text('Save name'));
+      await tapVisible(tester, find.text('Save name'));
 
       expect(find.text(_nameError), findsOneWidget);
-      expect(_announced(tester), [_nameError]);
+      expect(announced(tester), [_nameError]);
       expect(_nameFocused(tester), isTrue);
       expect(find.textContaining('displayName'), findsNothing);
 
@@ -340,10 +362,10 @@ void main() {
       await _pump(tester, _repository());
       await _openAccountTab(tester);
       await _enterName(tester, 'Nour Ali');
-      await _tap(tester, find.byKey(const Key('dawr_nav_tab_0')));
+      await tapVisible(tester, find.byKey(const Key('dawr_nav_tab_0')));
       await _openAccountTab(tester);
-      await _tap(tester, find.text('Privacy policy'));
-      await _tap(tester, find.byType(BackButton));
+      await tapVisible(tester, find.text('Privacy policy'));
+      await tapVisible(tester, find.byType(BackButton));
       tester.view.physicalSize = const Size(390, 400);
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.text('Sign out'));
@@ -355,7 +377,7 @@ void main() {
     testWidgets('of the next account replaces the last one', (tester) async {
       final auth = _repository(account: _Account.providerWithoutOrg);
       await _pump(tester, auth);
-      await _tap(tester, find.text('Settings'));
+      await tapVisible(tester, find.text('Settings'));
       await _enterName(tester, 'Nour Ali');
       auth.inner.setActiveSession(
         user: _user('u2'),
@@ -366,20 +388,96 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await _tap(tester, find.text('Settings'));
+      await tapVisible(tester, find.text('Settings'));
       expect(_nameText(tester), 'Mona Ali');
       await _close(tester);
     });
   });
 
   group('Changing the language', () {
+    for (final fails in [true, false]) {
+      testWidgets('during a name save still shows that it '
+          '${fails ? 'failed' : 'worked'}', (tester) async {
+        final semantics = tester.ensureSemantics();
+        final auth = _repository()..updateGate = Completer<void>();
+        await _pump(tester, auth);
+        await _openAccountTab(tester);
+        await _enterName(tester, 'Nour Ali');
+        await tapVisible(tester, find.text('Save name'));
+        final gate = auth.updateGate!;
+        auth.updateGate = null;
+        await tapVisible(tester, find.text('العربية'));
+
+        if (fails) auth.updateErrors.add(_unavailable);
+        expect(await _heard(tester, () async => gate.complete()), [
+          fails ? _unavailableCopyAr : 'حُفظ الاسم',
+        ]);
+        semantics.dispose();
+        await _close(tester);
+      });
+    }
+
+    testWidgets('keeps an earlier name failure in place, unannounced', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final auth = _repository()..updateErrors.add(_unavailable);
+      await _pump(tester, auth);
+      await _openAccountTab(tester);
+      await _enterName(tester, 'Nour Ali');
+      await tapVisible(tester, find.text('Save name'));
+      await tapVisible(tester, find.text('العربية'));
+      expect(find.text(_unavailableCopyAr), findsOneWidget);
+      expect(announced(tester), ['محفوظة في حسابك']);
+
+      await tapVisible(tester, find.text('English'));
+      expect(find.text(_unavailableCopy), findsOneWidget);
+      expect(announced(tester), ['Saved to your account']);
+      semantics.dispose();
+      await _close(tester);
+    });
+
+    for (final chosenFirst in [true, false]) {
+      for (final fails in [true, false]) {
+        testWidgets(
+          '${chosenFirst ? 'before' : 'during'} an outage that a save '
+          '${fails ? 'fails' : 'survives'} after is not sent on its own',
+          (tester) async {
+            final connectivity = _connectivity();
+            final auth = _repository()..updateGate = Completer<void>();
+            await _pump(tester, auth, connectivity: connectivity);
+            await _openAccountTab(tester);
+            await tapVisible(tester, find.text('العربية'));
+            if (chosenFirst) await tapVisible(tester, find.text('English'));
+            connectivity.online = false;
+            await tester.pumpAndSettle();
+            if (!chosenFirst) await tapVisible(tester, find.text('English'));
+            connectivity.online = true;
+            await tester.pumpAndSettle();
+
+            if (fails) auth.updateErrors.add(_unavailable);
+            auth.updateGate!.complete();
+            await tester.pumpAndSettle();
+            expect(auth.languageUpdates, ['ar']);
+            expect(find.text('Saved to your account'), findsNothing);
+            expect(find.text(_languageUnsaved), findsOneWidget);
+
+            await tapVisible(tester, find.text('Retry saving'));
+            expect(auth.languageUpdates, ['ar', 'en']);
+            expect((await _savedProfile(tester, auth)).language, 'en');
+            await _close(tester);
+          },
+        );
+      }
+    }
+
     testWidgets('applies at once, then saves to the account', (tester) async {
       final auth = _repository()..updateGate = Completer<void>();
       final preferences = MemoryPreferences();
       await _pump(tester, auth, preferences: preferences);
       await _openAccountTab(tester);
       expect(find.text('Saved to your account'), findsNothing);
-      await _tap(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('العربية'));
 
       expect(find.text('الإعدادات'), findsOneWidget);
       expect(await preferences.readString('display.language'), 'ar');
@@ -403,7 +501,7 @@ void main() {
         ..updateErrors.addAll([_unavailable, _unavailable]);
       await _pump(tester, auth, language: 'ar');
       await _openAccountTab(tester);
-      await _tap(tester, find.text('English'));
+      await tapVisible(tester, find.text('English'));
 
       expect(find.text('Settings'), findsOneWidget);
       expect(_isChosen(tester, 'English'), isTrue);
@@ -420,11 +518,11 @@ void main() {
       await tester.pumpAndSettle();
       expect(auth.languageUpdates, ['en']);
 
-      await _tap(tester, find.text('Retry saving'));
+      await tapVisible(tester, find.text('Retry saving'));
       expect(auth.languageUpdates, ['en', 'en']);
       expect(find.text(_languageUnsaved), findsOneWidget);
 
-      await _tap(tester, find.text('Retry saving'));
+      await tapVisible(tester, find.text('Retry saving'));
       expect(auth.languageUpdates, ['en', 'en', 'en']);
       expect(find.text(_languageUnsaved), findsNothing);
       expect(find.text('Retry saving'), findsNothing);
@@ -441,7 +539,7 @@ void main() {
       await _openAccountTab(tester);
       connectivity.online = false;
       await tester.pumpAndSettle();
-      await _tap(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('العربية'));
 
       expect(find.text('الإعدادات'), findsOneWidget);
       expect(find.text(_languageUnsavedAr), findsOneWidget);
@@ -454,7 +552,7 @@ void main() {
       expect(find.text(_languageUnsavedAr), findsOneWidget);
       expect(_isEnabled(tester, 'إعادة الحفظ'), isTrue);
 
-      await _tap(tester, find.text('إعادة الحفظ'));
+      await tapVisible(tester, find.text('إعادة الحفظ'));
       expect(auth.languageUpdates, ['ar']);
       expect(find.text('محفوظة في حسابك'), findsOneWidget);
       expect((await _savedProfile(tester, auth)).language, 'ar');
@@ -470,8 +568,8 @@ void main() {
       await _openAccountTab(tester);
       connectivity.online = false;
       await tester.pumpAndSettle();
-      await _tap(tester, find.text('العربية'));
-      await _tap(tester, find.text('English'));
+      await tapVisible(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('English'));
 
       expect(find.text(_languageUnsaved), findsNothing);
       expect(find.text('Retry saving'), findsNothing);
@@ -487,17 +585,56 @@ void main() {
       final auth = _repository(language: 'ar')..updateGate = Completer<void>();
       await _pump(tester, auth, language: 'ar');
       await _openAccountTab(tester);
-      await _tap(tester, find.text('English'));
-      await _tap(tester, find.text('العربية'));
-      await _tap(tester, find.text('English'));
-      await _tap(tester, find.text('العربية'));
-      await _tap(tester, find.text('English'));
+      await tapVisible(tester, find.text('English'));
+      await tapVisible(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('English'));
+      await tapVisible(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('English'));
       expect(auth.languageUpdates, ['en'], reason: 'one request at a time');
       expect(find.text('Saving language…'), findsOneWidget);
 
       auth.updateGate!.complete();
       await tester.pumpAndSettle();
-      expect(auth.languageUpdates, ['en', 'en']);
+      expect(auth.languageUpdates, ['en'], reason: 'the account has it now');
+      expect(find.text('Saved to your account'), findsOneWidget);
+      expect((await _savedProfile(tester, auth)).language, 'en');
+      await _close(tester);
+    });
+
+    testWidgets(
+      'during a save is not sent after access was lost and regained',
+      (tester) async {
+        final auth = _repository()..updateGate = Completer<void>();
+        await _pump(tester, auth);
+        await _openAccountTab(tester);
+        await tapVisible(tester, find.text('العربية'));
+        await tapVisible(tester, find.text('English'));
+        auth.failOpenProfileReads(_refused);
+        await tester.pumpAndSettle();
+        await tapVisible(tester, find.text('Retry'));
+        auth.updateGate!.complete();
+        await tester.pumpAndSettle();
+
+        expect(auth.languageUpdates, ['ar']);
+        await _openAccountTab(tester);
+        expect(find.text(_languageUnsaved), findsOneWidget);
+        await _close(tester);
+      },
+    );
+
+    testWidgets('and back during a save sends the last one after it', (
+      tester,
+    ) async {
+      final auth = _repository()..updateGate = Completer<void>();
+      await _pump(tester, auth);
+      await _openAccountTab(tester);
+      await tapVisible(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('English'));
+      expect(auth.languageUpdates, ['ar'], reason: 'one request at a time');
+
+      auth.updateGate!.complete();
+      await tester.pumpAndSettle();
+      expect(auth.languageUpdates, ['ar', 'en']);
       expect(find.text('Saved to your account'), findsOneWidget);
       expect((await _savedProfile(tester, auth)).language, 'en');
       await _close(tester);
@@ -511,8 +648,8 @@ void main() {
         ..updateErrors.add(_unavailable);
       await _pump(tester, auth, language: 'ar');
       await _openAccountTab(tester);
-      await _tap(tester, find.text('English'));
-      await _tap(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('English'));
+      await tapVisible(tester, find.text('العربية'));
       auth.updateGate!.complete();
       await tester.pumpAndSettle();
 
@@ -530,8 +667,8 @@ void main() {
       final auth = _repository()..updateGate = Completer<void>();
       await _pump(tester, auth, connectivity: connectivity);
       await _openAccountTab(tester);
-      await _tap(tester, find.text('العربية'));
-      await _tap(tester, find.text('English'));
+      await tapVisible(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('English'));
       connectivity.online = false;
       await tester.pumpAndSettle();
       auth.updateGate!.complete();
@@ -543,7 +680,7 @@ void main() {
       expect(auth.languageUpdates, ['ar']);
       expect((await _savedProfile(tester, auth)).language, 'ar');
       expect(find.text(_languageUnsaved), findsOneWidget);
-      await _tap(tester, find.text('Retry saving'));
+      await tapVisible(tester, find.text('Retry saving'));
       expect((await _savedProfile(tester, auth)).language, 'en');
       await _close(tester);
     });
@@ -552,7 +689,7 @@ void main() {
       final auth = _repository()..lostUpdateResponses.add(_unavailable);
       await _pump(tester, auth);
       await _openAccountTab(tester);
-      await _tap(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('العربية'));
 
       expect((await _savedProfile(tester, auth)).language, 'ar');
       expect(find.text(_languageUnsavedAr), findsNothing);
@@ -603,7 +740,7 @@ void main() {
         preferences: _DevicePreferences(failWrites: true),
       );
       await _openAccountTab(tester);
-      await _tap(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('العربية'));
 
       expect(
         find.text('We couldn’t save this choice on this device. Try again.'),
@@ -622,14 +759,14 @@ void main() {
       final auth = _repository()..updateErrors.add(_unavailable);
       await _pump(tester, auth, preferences: preferences);
       await _openAccountTab(tester);
-      await _tap(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('العربية'));
       preferences.failWrites = true;
-      await _tap(tester, find.text('English'));
+      await tapVisible(tester, find.text('English'));
 
       expect(_isChosen(tester, 'العربية'), isTrue);
       expect(find.text(_languageUnsavedAr), findsOneWidget);
       expect(auth.languageUpdates, ['ar']);
-      await _tap(tester, find.text('إعادة الحفظ'));
+      await tapVisible(tester, find.text('إعادة الحفظ'));
       expect(auth.languageUpdates, ['ar', 'ar']);
       await _close(tester);
     });
@@ -639,8 +776,8 @@ void main() {
       await _pump(tester, auth);
       await _openAccountTab(tester);
       await _enterName(tester, 'Nour Ali');
-      await _tap(tester, find.text('Save name'));
-      await _tap(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('Save name'));
+      await tapVisible(tester, find.text('العربية'));
       expect(auth.profileUpdates, [
         (displayName: 'Nour Ali', language: null),
         (displayName: null, language: 'ar'),
@@ -706,7 +843,7 @@ void main() {
       await _pump(tester, auth);
       expect(auth.languageUpdates, ['en']);
       await _openAccountTab(tester);
-      await _tap(tester, find.text('Sign out'));
+      await tapVisible(tester, find.text('Sign out'));
 
       auth.inner.setActiveSession(
         user: _user('u1'),
@@ -737,11 +874,42 @@ void main() {
       await tester.pumpAndSettle();
       await tester.pump(const Duration(minutes: 1));
       expect(auth.profileUpdates, isEmpty);
-      await _tap(tester, find.text('Retry saving'));
+      await tapVisible(tester, find.text('Retry saving'));
       expect(auth.languageUpdates, ['en']);
       expect(find.text('Saved to your account'), findsOneWidget);
       await _close(tester);
     });
+
+    for (final chooses in [true, false]) {
+      testWidgets('only by hand when it started offline without a profile'
+          '${chooses ? ', after a choice' : ''}', (tester) async {
+        final connectivity = _connectivity(online: false);
+        final auth = _repository(language: chooses ? 'en' : 'ar')
+          ..emptyCacheFirst = true;
+        await _pump(tester, auth, connectivity: connectivity);
+        expect(find.byKey(const Key('dawr_session_error')), findsOneWidget);
+        if (chooses) {
+          await tapVisible(tester, find.text('Settings'));
+          await tapVisible(tester, find.text('العربية'));
+          await tapVisible(tester, find.byType(BackButton));
+        }
+
+        connectivity.online = true;
+        await tester.pumpAndSettle();
+        await _openAccountTab(tester);
+        expect(auth.profileUpdates, isEmpty);
+        expect(
+          find.text(chooses ? _languageUnsavedAr : _languageUnsaved),
+          findsOneWidget,
+        );
+        await tapVisible(
+          tester,
+          find.text(chooses ? 'إعادة الحفظ' : 'Retry saving'),
+        );
+        expect(auth.languageUpdates, [chooses ? 'ar' : 'en']);
+        await _close(tester);
+      });
+    }
 
     testWidgets('and offers Retry when that failed', (tester) async {
       final auth = _repository(language: 'ar')..updateErrors.add(_unavailable);
@@ -749,7 +917,7 @@ void main() {
       await _openAccountTab(tester);
       expect(auth.languageUpdates, ['en']);
       expect(find.text(_languageUnsaved), findsOneWidget);
-      await _tap(tester, find.text('Retry saving'));
+      await tapVisible(tester, find.text('Retry saving'));
       expect((await _savedProfile(tester, auth)).language, 'en');
       await _close(tester);
     });
@@ -771,11 +939,11 @@ void main() {
     testWidgets('chosen while the account could not be read', (tester) async {
       final auth = _repository()..profileErrors.add(_refused);
       await _pump(tester, auth);
-      await _tap(tester, find.text('Settings'));
-      await _tap(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('Settings'));
+      await tapVisible(tester, find.text('العربية'));
       expect(auth.profileUpdates, isEmpty);
-      await _tap(tester, find.byType(BackButton));
-      await _tap(tester, find.text('إعادة المحاولة'));
+      await tapVisible(tester, find.byType(BackButton));
+      await tapVisible(tester, find.text('إعادة المحاولة'));
 
       expect(_navBar, findsOneWidget);
       expect(auth.languageUpdates, ['ar']);
@@ -789,10 +957,10 @@ void main() {
       await _pump(tester, auth);
       auth.failOpenProfileReads(_refused);
       await tester.pumpAndSettle();
-      await _tap(tester, find.text('Settings'));
-      await _tap(tester, find.text('العربية'));
-      await _tap(tester, find.byType(BackButton));
-      await _tap(tester, find.text('إعادة المحاولة'));
+      await tapVisible(tester, find.text('Settings'));
+      await tapVisible(tester, find.text('العربية'));
+      await tapVisible(tester, find.byType(BackButton));
+      await tapVisible(tester, find.text('إعادة المحاولة'));
 
       expect(_navBar, findsOneWidget);
       expect(auth.languageUpdates, ['ar']);
@@ -809,9 +977,71 @@ void main() {
       expect(auth.profileUpdates, isEmpty);
 
       config.setActivated(_startupConfig(maintenance: false));
-      await _tap(tester, find.text('Check again'));
+      await tapVisible(tester, find.text('Check again'));
       expect(_navBar, findsOneWidget);
       expect(auth.languageUpdates, ['en']);
+      await _close(tester);
+    });
+  });
+
+  group('A phone language change', () {
+    testWidgets('is saved once, and a region change is not', (tester) async {
+      final auth = _repository();
+      await _pump(tester, auth);
+      await _openAccountTab(tester);
+      final platform = tester.binding.platformDispatcher;
+      platform.localesTestValue = const [Locale('en', 'GB')];
+      await tester.pumpAndSettle();
+      expect(auth.profileUpdates, isEmpty);
+
+      platform.localesTestValue = const [Locale('ar', 'EG')];
+      await tester.pumpAndSettle();
+      expect(find.text('محفوظة في حسابك'), findsOneWidget);
+      expect(auth.languageUpdates, ['ar']);
+
+      // Another device's later choice stays.
+      auth.inner.setUserProfile('u1', _profile());
+      await tester.pumpAndSettle();
+      platform.localesTestValue = const [Locale('ar', 'SA')];
+      await tester.pumpAndSettle();
+      expect(auth.languageUpdates, ['ar']);
+      await _close(tester);
+    });
+
+    testWidgets('waits for Retry while offline', (tester) async {
+      final connectivity = _connectivity();
+      final auth = _repository();
+      await _pump(tester, auth, connectivity: connectivity);
+      await _openAccountTab(tester);
+      connectivity.online = false;
+      await tester.pumpAndSettle();
+      tester.binding.platformDispatcher.localesTestValue = const [Locale('ar')];
+      await tester.pumpAndSettle();
+      expect(find.text(_languageUnsavedAr), findsOneWidget);
+
+      connectivity.online = true;
+      await tester.pumpAndSettle();
+      expect(auth.profileUpdates, isEmpty);
+      await tapVisible(tester, find.text('إعادة الحفظ'));
+      expect(auth.languageUpdates, ['ar']);
+      await _close(tester);
+    });
+
+    testWidgets('does nothing over a choice made in the app', (tester) async {
+      final auth = _repository();
+      await _pump(
+        tester,
+        auth,
+        preferences: MemoryPreferences({'display.language': 'en'}),
+      );
+      await _openAccountTab(tester);
+      // Differs from the app, so a needless save would show.
+      auth.inner.setUserProfile('u1', _profile(language: 'ar'));
+      await tester.pumpAndSettle();
+      tester.binding.platformDispatcher.localesTestValue = const [Locale('ar')];
+      await tester.pumpAndSettle();
+      expect(find.text('Settings'), findsOneWidget);
+      expect(auth.profileUpdates, isEmpty);
       await _close(tester);
     });
   });
@@ -826,10 +1056,10 @@ void main() {
         if (fails) auth.lostUpdateResponses.add(_unavailable);
         await _pump(tester, auth);
         await _openAccountTab(tester);
-        await _tap(tester, find.text('العربية'));
+        await tapVisible(tester, find.text('العربية'));
         // Waits for the first save, so it must be dropped with its session.
-        await _tap(tester, find.text('English'));
-        await _tap(tester, find.text('Sign out'));
+        await tapVisible(tester, find.text('English'));
+        await tapVisible(tester, find.text('Sign out'));
         expect(_welcome, findsOneWidget);
 
         auth.inner.setActiveSession(
@@ -859,8 +1089,8 @@ void main() {
       final auth = _repository()..updateReplyGate = Completer<void>();
       await _pump(tester, auth);
       await _openAccountTab(tester);
-      await _tap(tester, find.text('العربية'));
-      await _tap(tester, find.text('English'));
+      await tapVisible(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('English'));
 
       // The reply arrives before the app has noticed the other account.
       auth.inner.setActiveSession(
@@ -880,8 +1110,8 @@ void main() {
       final auth = _repository()..updateReplyGate = reply;
       await _pump(tester, auth);
       await _openAccountTab(tester);
-      await _tap(tester, find.text('العربية'));
-      await _tap(tester, find.text('تسجيل الخروج'));
+      await tapVisible(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('تسجيل الخروج'));
       auth
         ..updateReplyGate = null
         ..inner.setActiveSession(
@@ -935,7 +1165,7 @@ void main() {
         (WidgetTester tester, FlakyAuthRepository auth) async {
           auth.updateGate = Completer<void>();
           await _enterName(tester, 'Nour Ali');
-          await _tap(tester, find.text('Save name'));
+          await tapVisible(tester, find.text('Save name'));
           auth.updateGate = null;
         },
       ),
@@ -944,14 +1174,14 @@ void main() {
         (WidgetTester tester, FlakyAuthRepository auth) async {
           auth.updateErrors.add(_unavailable);
           await _enterName(tester, 'Nour Ali');
-          await _tap(tester, find.text('Save name'));
+          await tapVisible(tester, find.text('Save name'));
         },
       ),
       (
         'an invalid',
         (WidgetTester tester, FlakyAuthRepository auth) async {
           await _enterName(tester, 'N');
-          await _tap(tester, find.text('Save name'));
+          await tapVisible(tester, find.text('Save name'));
         },
       ),
     ]) {
@@ -963,7 +1193,7 @@ void main() {
         await _pump(tester, auth);
         await _openAccountTab(tester);
         await prepare(tester, auth);
-        expect(_announced(tester), hasLength(1));
+        expect(announced(tester), hasLength(1));
 
         expect(await _heard(tester, () => tester.tap(find.text('العربية'))), [
           'محفوظة في حسابك',
@@ -981,8 +1211,8 @@ void main() {
       final auth = _repository()..updateErrors.add(_unavailable);
       await _pump(tester, auth, preferences: preferences);
       await _openAccountTab(tester);
-      await _tap(tester, find.text('العربية'));
-      expect(_announced(tester), [_languageUnsavedAr]);
+      await tapVisible(tester, find.text('العربية'));
+      expect(announced(tester), [_languageUnsavedAr]);
 
       preferences.writeGate = Completer<void>();
       expect(
@@ -1004,17 +1234,17 @@ void main() {
       await _pump(tester, _repository());
       await _openAccountTab(tester);
       await _enterName(tester, 'Nour Ali');
-      await _tap(tester, find.text('Save name'));
-      expect(_announced(tester), ['Name saved']);
-      await _tap(tester, find.text('Privacy policy'));
-      await _tap(tester, find.byType(BackButton));
-      expect(_announced(tester), isEmpty);
+      await tapVisible(tester, find.text('Save name'));
+      expect(announced(tester), ['Name saved']);
+      await tapVisible(tester, find.text('Privacy policy'));
+      await tapVisible(tester, find.byType(BackButton));
+      expect(announced(tester), isEmpty);
 
-      await _tap(tester, find.text('العربية'));
-      expect(_announced(tester), ['محفوظة في حسابك']);
-      await _tap(tester, find.byKey(const Key('dawr_nav_tab_0')));
+      await tapVisible(tester, find.text('العربية'));
+      expect(announced(tester), ['محفوظة في حسابك']);
+      await tapVisible(tester, find.byKey(const Key('dawr_nav_tab_0')));
       await _openAccountTab(tester);
-      expect(_announced(tester), isEmpty);
+      expect(announced(tester), isEmpty);
       semantics.dispose();
       await _close(tester);
     });
@@ -1025,8 +1255,8 @@ void main() {
       final auth = _repository()..updateGate = Completer<void>();
       await _pump(tester, auth);
       await _openAccountTab(tester);
-      await _tap(tester, find.text('العربية'));
-      await _tap(tester, find.byKey(const Key('dawr_nav_tab_0')));
+      await tapVisible(tester, find.text('العربية'));
+      await tapVisible(tester, find.byKey(const Key('dawr_nav_tab_0')));
       auth.updateGate!.complete();
       await tester.pumpAndSettle();
       await _openAccountTab(tester);
@@ -1040,11 +1270,11 @@ void main() {
     testWidgets('opens from the Account tab and returns to it', (tester) async {
       await _pump(tester, _repository());
       await _openAccountTab(tester);
-      await _tap(tester, find.text('Privacy policy'));
+      await tapVisible(tester, find.text('Privacy policy'));
       expect(_privacy, findsOneWidget);
       expect(_navBar, findsNothing);
 
-      await _tap(tester, find.byType(BackButton));
+      await tapVisible(tester, find.byType(BackButton));
       expect(_privacy, findsNothing);
       expect(_navBar, findsOneWidget);
       _expectAccountSections();
@@ -1055,15 +1285,15 @@ void main() {
       tester,
     ) async {
       await _pump(tester, _repository(account: _Account.staff));
-      await _tap(tester, find.text('Settings'));
-      await _tap(tester, find.text('Privacy policy'));
+      await tapVisible(tester, find.text('Settings'));
+      await tapVisible(tester, find.text('Privacy policy'));
       expect(_privacy, findsOneWidget);
 
       await tester.binding.handlePopRoute();
       await tester.pumpAndSettle();
       expect(_privacy, findsNothing);
       _expectAccountSections();
-      await _tap(tester, find.byType(BackButton));
+      await tapVisible(tester, find.byType(BackButton));
       expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
       await _close(tester);
     });
@@ -1105,7 +1335,7 @@ void main() {
         final auth = _repository(account: account);
         await _pump(tester, auth);
         await _openSettings(tester, account);
-        await _tap(tester, find.text('Sign out'));
+        await tapVisible(tester, find.text('Sign out'));
 
         expect(_welcome, findsOneWidget);
         expect(find.byType(BackButton), findsNothing);
@@ -1135,7 +1365,7 @@ void main() {
           ..signOutErrors.add(_unavailable);
         await _pump(tester, auth, language: language);
         await _openAccountTab(tester);
-        await _tap(tester, find.text(label));
+        await tapVisible(tester, find.text(label));
 
         expect(find.text(copy), findsOneWidget);
         expect(_navBar, findsOneWidget);
@@ -1145,7 +1375,7 @@ void main() {
         await tester.pump(const Duration(seconds: 5));
         await tester.pumpAndSettle();
         expect(find.text(copy), findsNothing);
-        await _tap(tester, find.text(label));
+        await tapVisible(tester, find.text(label));
         expect(_welcome, findsOneWidget);
         await _close(tester);
       });
@@ -1155,8 +1385,8 @@ void main() {
       final auth = _repository()..signOutGate = Completer<void>();
       await _pump(tester, auth);
       await _openAccountTab(tester);
-      await _tap(tester, find.text('Sign out'));
-      await _tap(tester, find.text('Sign out'));
+      await tapVisible(tester, find.text('Sign out'));
+      await tapVisible(tester, find.text('Sign out'));
       expect(auth.signOuts, 1);
 
       auth.signOutGate!.complete();
@@ -1170,13 +1400,13 @@ void main() {
       final preferences = MemoryPreferences();
       await _pump(tester, _repository(), preferences: preferences);
       await _openAccountTab(tester);
-      await _tap(tester, find.text('Dark'));
-      await _tap(tester, find.text('العربية'));
-      await _tap(tester, find.text('تسجيل الخروج'));
+      await tapVisible(tester, find.text('Dark'));
+      await tapVisible(tester, find.text('العربية'));
+      await tapVisible(tester, find.text('تسجيل الخروج'));
 
       expect(find.text('انتظر دورك بلا طابور'), findsOneWidget);
       expect(Theme.brightnessOf(tester.element(_welcome)), Brightness.dark);
-      await _tap(tester, find.text('الإعدادات'));
+      await tapVisible(tester, find.text('الإعدادات'));
       expect(_isChosen(tester, 'العربية'), isTrue);
       expect(_isChosen(tester, 'داكن'), isTrue);
       expect(await preferences.readString('display.language'), 'ar');
@@ -1193,6 +1423,8 @@ const _refused = ApiFailure(errorCode: 'forbidden_role');
 const _unavailableCopy =
     'The service is temporarily unavailable. Check your connection and try '
     'again shortly.';
+const _unavailableCopyAr =
+    'الخدمة غير متاحة مؤقتًا. تحقّق من اتصالك وحاول مرة أخرى بعد قليل.';
 const _nameError = 'Enter a name of 2 to 50 characters.';
 
 const _languageUnsaved =
@@ -1290,20 +1522,13 @@ Future<UserAccount> _savedProfile(
 Future<void> _close(WidgetTester tester) =>
     tester.pumpWidget(const SizedBox.shrink());
 
-Future<void> _tap(WidgetTester tester, Finder target) async {
-  await tester.ensureVisible(target);
-  await tester.pumpAndSettle();
-  await tester.tap(target);
-  await tester.pumpAndSettle();
-}
-
 Future<void> _openAccountTab(WidgetTester tester) =>
-    _tap(tester, find.byKey(const Key('dawr_nav_tab_2')));
+    tapVisible(tester, find.byKey(const Key('dawr_nav_tab_2')));
 
 Future<void> _openSettings(WidgetTester tester, _Account account) =>
     account == _Account.customer
     ? _openAccountTab(tester)
-    : _tap(tester, find.text('Settings'));
+    : tapVisible(tester, find.text('Settings'));
 
 void _expectAccountSections() {
   for (final section in [
@@ -1374,11 +1599,11 @@ Future<List<String>> _heard(
   Future<void> Function() act,
 ) async {
   final heard = <String>[];
-  var live = _announced(tester);
+  var live = announced(tester);
   await act();
   for (var frame = 0; frame < 30; frame++) {
     await tester.pump(const Duration(milliseconds: 16));
-    final now = _announced(tester);
+    final now = announced(tester);
     heard.addAll(now.where((status) => !live.contains(status)));
     live = now;
   }
@@ -1408,15 +1633,6 @@ bool _isEnabled(WidgetTester tester, String button) =>
         )
         .onPressed !=
     null;
-
-/// What TalkBack would read out for the current screen's status.
-List<String> _announced(WidgetTester tester) => [
-  for (final node
-      in find.semantics
-          .byPredicate((node) => node.flagsCollection.isLiveRegion)
-          .evaluate())
-    node.label,
-];
 
 bool _isChosen(WidgetTester tester, String option) =>
     tester

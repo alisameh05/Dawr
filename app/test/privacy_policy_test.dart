@@ -1,4 +1,4 @@
-import 'package:dawr/features/settings/settings.dart';
+import 'package:dawr/features/settings/domain/privacy_policy.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {

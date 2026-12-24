@@ -8,8 +8,8 @@ import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The one Settings, for every role. Without a profile, as when signed out, it
-/// holds only the choices kept on the device.
+/// The one Settings, for every role. Signed out, it holds only the choices kept
+/// on the device.
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({required this.onOpenPrivacy, super.key});
 
@@ -18,7 +18,10 @@ class SettingsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final messages = AppLocalizations.of(context)!;
-    final profile = ref.watch(sessionStateProvider).profile;
+    final session = ref.watch(sessionStateProvider);
+    final profile = session.profile;
+    final isSignedIn =
+        session is! SessionSignedOut && session is! SessionLoading;
     final choices = ref.watch(displayPreferencesProvider).value;
     final preferences = ref.read(displayPreferencesProvider.notifier);
     return Scaffold(
@@ -34,7 +37,8 @@ class SettingsScreen extends ConsumerWidget {
               if (profile != null)
                 NameSection(key: ValueKey(profile.uid), profile: profile),
               LanguageSection(
-                onSaveDeviceChoice: (write) => _save(context, write),
+                reportFailedWrite: (write) =>
+                    _reportFailedWrite(context, write),
               ),
               SettingsRadioGroup(
                 label: messages.settingsAppearance,
@@ -45,10 +49,12 @@ class SettingsScreen extends ConsumerWidget {
                   ThemeMode.light: messages.appearanceLight,
                   ThemeMode.dark: messages.appearanceDark,
                 },
-                onChanged: (value) =>
-                    _save(context, preferences.setAppearance(value)),
+                onChanged: (value) => _reportFailedWrite(
+                  context,
+                  preferences.setAppearance(value),
+                ),
               ),
-              if (profile != null) ...[
+              if (isSignedIn) ...[
                 _PrivacyRow(onPressed: onOpenPrivacy),
                 const SignOutButton(),
               ],
@@ -59,7 +65,10 @@ class SettingsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _save(BuildContext context, Future<void> write) async {
+  Future<void> _reportFailedWrite(
+    BuildContext context,
+    Future<void> write,
+  ) async {
     try {
       await write;
     } catch (_) {

@@ -23,7 +23,7 @@ class _SignOutButtonState extends ConsumerState<SignOutButton> {
   bool _signingOut = false;
 
   Future<void> _signOut() async {
-    if (_signingOut || !ref.read(offlineGuardProvider).canMutate) return;
+    if (_signingOut || ref.read(offlineGuardProvider).isOffline) return;
     setState(() => _signingOut = true);
     try {
       await ref.read(authRepositoryProvider).signOut();
@@ -39,8 +39,9 @@ class _SignOutButtonState extends ConsumerState<SignOutButton> {
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    final canMutate = ref.watch(offlineGuardProvider).canMutate;
-    final onPressed = widget.enabled && !_signingOut && canMutate
+    // A refused read rules out canMutate, but must not keep anyone signed in.
+    final isOffline = ref.watch(offlineGuardProvider).isOffline;
+    final onPressed = widget.enabled && !_signingOut && !isOffline
         ? _signOut
         : null;
     return widget.isCancel

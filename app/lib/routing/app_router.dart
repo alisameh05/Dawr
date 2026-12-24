@@ -44,7 +44,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // The person asked to sign in again, perhaps to another account, so the
       // location the failed check was holding no longer applies.
       pendingLocation = null;
-      openOverWelcome(AppRoutes.signIn);
+      if (router.state.uri.path == AppRoutes.sessionError) {
+        openOverWelcome(AppRoutes.signIn);
+      } else {
+        // Signed out from Settings instead.
+        router.go(AppRoutes.welcome);
+      }
       return;
     }
     final nextHome = homeRouteForSession(next);

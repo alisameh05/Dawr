@@ -51,7 +51,7 @@
       }
     }
   },
-  "privacyBackupBody": "Encrypted system backups expire automatically after {days} days.",
+  "privacyBackupBody": "Encrypted system backups are kept for at most {days} days.",
   "@privacyBackupBody": {
     "placeholders": {
       "days": {

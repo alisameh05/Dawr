@@ -28,8 +28,10 @@ class _NameSectionState extends ConsumerState<NameSection> {
   Object? _failure;
   bool _showErrors = false;
 
-  /// Whether the last save's outcome is still news.
-  bool _showOutcome = false;
+  /// Whether the save's status is still to be announced. In another language
+  /// it would be read out again, on top of that change's own status.
+  bool _isNews = false;
+  Locale? _locale;
 
   bool get _isChanged => _name.text.trim() != _savedName;
 
@@ -45,12 +47,16 @@ class _NameSectionState extends ConsumerState<NameSection> {
     } else if (_save == _NameSave.failed && !_isChanged) {
       // Only the reply was lost.
       _save = _NameSave.saved;
+      _isNews = true;
     }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final locale = Localizations.localeOf(context);
+    if (locale != _locale) _isNews = false;
+    _locale = locale;
     // Coming back to the screen would announce it a second time.
     if (!TickerMode.valuesOf(context).enabled && _save == _NameSave.saved) {
       _save = _NameSave.idle;
@@ -80,7 +86,7 @@ class _NameSectionState extends ConsumerState<NameSection> {
     final name = _name.text.trim();
     setState(() {
       _save = _NameSave.saving;
-      _showOutcome = true;
+      _isNews = true;
       _showErrors = false;
     });
     Object? failure;
@@ -97,6 +103,7 @@ class _NameSectionState extends ConsumerState<NameSection> {
     setState(() {
       _save = saved ? _NameSave.saved : _NameSave.failed;
       _failure = failure;
+      _isNews = true;
       if (saved) _name.text = _savedName = name;
     });
     if (!saved && isRejectedField(failure, 'displayName')) {
@@ -111,15 +118,11 @@ class _NameSectionState extends ConsumerState<NameSection> {
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final connection = ref.watch(offlineGuardProvider);
-    // In a new language this section's old news would be read out again, on
-    // top of the language's own status.
-    ref.listen(displayPreferencesProvider.select((it) => it.value?.locale), (
-      _,
-      _,
-    ) {
-      _focus.unfocus();
-      setState(() => _showOutcome = false);
-    });
+    // A focused field announces its error, which a new language would repeat.
+    ref.listen(
+      displayPreferencesProvider.select((it) => it.value?.locale),
+      (_, _) => _focus.unfocus(),
+    );
     final isSaving = _save == _NameSave.saving;
     final rejected =
         _save == _NameSave.failed && isRejectedField(_failure, 'displayName');
@@ -143,8 +146,13 @@ class _NameSectionState extends ConsumerState<NameSection> {
           onChanged: (_) => setState(() => _save = _NameSave.idle),
           onSubmitted: _submit,
         ),
-        if (_showOutcome && outcome != null)
-          InlineStatus(text: outcome, isAlert: _save == _NameSave.failed),
+        // A failure stays in place until it is dealt with.
+        if (outcome != null && (_isNews || _save == _NameSave.failed))
+          InlineStatus(
+            text: outcome,
+            isAlert: _save == _NameSave.failed,
+            isAnnounced: _isNews,
+          ),
         // The app's offline banner already announces the change.
         if (connection.isOffline)
           InfoNote(

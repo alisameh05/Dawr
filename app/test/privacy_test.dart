@@ -32,14 +32,7 @@ final _openButton = find.widgetWithText(OutlinedButton, 'Open full policy');
 
 Future<void> _openFromWelcome(WidgetTester tester, _Launcher launcher) async {
   await pumpDawrApp(tester, linkLauncher: launcher);
-  await _tap(tester, find.text('Privacy policy'));
-}
-
-Future<void> _tap(WidgetTester tester, Finder target) async {
-  await tester.ensureVisible(target);
-  await tester.pumpAndSettle();
-  await tester.tap(target);
-  await tester.pumpAndSettle();
+  await tapVisible(tester, find.text('Privacy policy'));
 }
 
 void main() {
@@ -49,6 +42,7 @@ void main() {
     await look.tap(
       tester,
       look.pick(en: 'Privacy policy', ar: 'سياسة الخصوصية'),
+      settles: true,
     );
     final points = look.pick(
       en: [
@@ -68,7 +62,7 @@ void main() {
         ),
         (
           'Encrypted backups for up to 30 days',
-          'Encrypted system backups expire automatically after 30 days.',
+          'Encrypted system backups are kept for at most 30 days.',
         ),
       ],
       ar: [
@@ -86,7 +80,7 @@ void main() {
         ),
         (
           'نسخ احتياطية مشفّرة لمدة تصل إلى ٣٠ يومًا',
-          'تنتهي صلاحية النسخ الاحتياطية المشفّرة للنظام تلقائيًا بعد ٣٠ يومًا.',
+          'تُحفظ النسخ الاحتياطية المشفّرة للنظام مدة لا تزيد على ٣٠ يومًا.',
         ),
       ],
     );
@@ -127,7 +121,7 @@ void main() {
     tester,
   ) async {
     await pumpDawrApp(tester);
-    await _tap(tester, find.text('Privacy policy'));
+    await tapVisible(tester, find.text('Privacy policy'));
 
     expect(_privacy, findsOneWidget);
     for (final text in [
@@ -141,12 +135,12 @@ void main() {
       'Your live personal data is permanently removed within 24 hours of '
           'deleting your account.',
       'Encrypted backups for up to 30 days',
-      'Encrypted system backups expire automatically after 30 days.',
+      'Encrypted system backups are kept for at most 30 days.',
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
 
-    await _tap(tester, find.byType(BackButton));
+    await tapVisible(tester, find.byType(BackButton));
     expect(_welcome, findsOneWidget);
     expect(_privacy, findsNothing);
   });
@@ -155,7 +149,7 @@ void main() {
     final connectivity = SwitchableConnectivity()..online = false;
     addTearDown(connectivity.close);
     await pumpDawrApp(tester, connectivity: connectivity);
-    await _tap(tester, find.text('Privacy policy'));
+    await tapVisible(tester, find.text('Privacy policy'));
     expect(_privacy, findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -200,9 +194,9 @@ void main() {
         locales: [Locale(start)],
         linkLauncher: launcher,
       );
-      if (language != null) await _tap(tester, find.text(language));
-      await _tap(tester, find.text(link));
-      await _tap(tester, find.text(action));
+      if (language != null) await tapVisible(tester, find.text(language));
+      await tapVisible(tester, find.text(link));
+      await tapVisible(tester, find.text(action));
 
       expect(launcher.launched, [url]);
     });
@@ -216,13 +210,13 @@ void main() {
     await _openFromWelcome(tester, launcher);
     expect(find.text(_failed), findsNothing);
 
-    await _tap(tester, _openButton);
+    await tapVisible(tester, _openButton);
     final status = tester.getSemantics(find.text(_failed));
     expect(status.flagsCollection.isLiveRegion, isTrue);
     expect(status.parent!.getSemanticsData().role, SemanticsRole.alert);
 
     launcher.result = true;
-    await _tap(tester, _openButton);
+    await tapVisible(tester, _openButton);
     expect(find.text(_failed), findsNothing);
     expect(launcher.launched, hasLength(2));
     semantics.dispose();
@@ -231,11 +225,11 @@ void main() {
   testWidgets('waits for one launch before allowing another', (tester) async {
     final launcher = _Launcher()..result = false;
     await _openFromWelcome(tester, launcher);
-    await _tap(tester, _openButton);
+    await tapVisible(tester, _openButton);
     expect(find.text(_failed), findsOneWidget);
 
     launcher.gate = Completer<void>();
-    await _tap(tester, _openButton);
+    await tapVisible(tester, _openButton);
     expect(find.text(_failed), findsNothing);
     expect(tester.widget<OutlinedButton>(_openButton).onPressed, isNull);
     await tester.tap(_openButton, warnIfMissed: false);
@@ -252,8 +246,8 @@ void main() {
       ..result = false
       ..gate = Completer<void>();
     await _openFromWelcome(tester, launcher);
-    await _tap(tester, _openButton);
-    await _tap(tester, find.byType(BackButton));
+    await tapVisible(tester, _openButton);
+    await tapVisible(tester, find.byType(BackButton));
 
     launcher.gate!.complete();
     await tester.pumpAndSettle();
@@ -268,7 +262,7 @@ void main() {
     await pumpDawrApp(tester, initialLocation: AppRoutes.privacy);
     expect(_privacy, findsOneWidget);
 
-    await _tap(tester, find.byType(BackButton));
+    await tapVisible(tester, find.byType(BackButton));
     expect(_welcome, findsOneWidget);
     expect(_privacy, findsNothing);
   });
@@ -301,7 +295,7 @@ void main() {
     );
     expect(_privacy, findsOneWidget);
 
-    await _tap(tester, find.byType(BackButton));
+    await tapVisible(tester, find.byType(BackButton));
     expect(find.byKey(const Key('dawr_customer_shell')), findsOneWidget);
     expect(_privacy, findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());

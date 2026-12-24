@@ -9,10 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Chooses the app language and says whether the account has it too.
 class LanguageSection extends ConsumerStatefulWidget {
-  const LanguageSection({required this.onSaveDeviceChoice, super.key});
+  const LanguageSection({required this.reportFailedWrite, super.key});
 
   /// Explains a choice the device couldn't keep.
-  final void Function(Future<void> write) onSaveDeviceChoice;
+  final void Function(Future<void> write) reportFailedWrite;
 
   @override
   ConsumerState<LanguageSection> createState() => _LanguageSectionState();
@@ -63,7 +63,7 @@ class _LanguageSectionState extends ConsumerState<LanguageSection> {
           },
           onChanged: (value) {
             setState(() => _wasSaved = false);
-            widget.onSaveDeviceChoice(
+            widget.reportFailedWrite(
               ref.read(accountLanguageProvider.notifier).choose(value),
             );
           },
