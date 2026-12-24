@@ -7,7 +7,13 @@ sealed class JoinBlock {
   const JoinBlock();
 }
 
-final class AlreadyInQueue extends JoinBlock {
+/// A block that is told beside the Queue it is about. The others have screens
+/// of their own.
+sealed class QueueBlock extends JoinBlock {
+  const QueueBlock();
+}
+
+final class AlreadyInQueue extends QueueBlock {
   const AlreadyInQueue(this.ticketId);
 
   /// Null when the reply did not name the Ticket.
@@ -15,18 +21,18 @@ final class AlreadyInQueue extends JoinBlock {
 }
 
 /// Paused, Draining or Closed.
-final class QueueNotOpen extends JoinBlock {
+final class QueueNotOpen extends QueueBlock {
   const QueueNotOpen(this.status);
 
   final QueueStatus status;
 }
 
-final class QueueFull extends JoinBlock {
+final class QueueFull extends QueueBlock {
   const QueueFull();
 }
 
 /// The three-Ticket limit. Only the server decides it.
-final class TicketLimitReached extends JoinBlock {
+final class TicketLimitReached extends QueueBlock {
   const TicketLimitReached();
 }
 

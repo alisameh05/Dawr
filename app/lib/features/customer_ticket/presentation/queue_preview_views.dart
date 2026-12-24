@@ -87,10 +87,11 @@ class LookupLimitedView extends StatelessWidget {
     final waiting = wait > Duration.zero;
     return TicketMessageState(
       icon: Icons.hourglass_top_rounded,
-      title: messages.joinRateLimitTitle,
+      // The title is what is announced, so it is what changes at zero.
+      title: waiting ? messages.joinRateLimitTitle : messages.joinRetryNow,
       body: waiting
-          ? messages.joinRetryIn(format.identifier(format.countdown(wait)))
-          : messages.joinRetryNow,
+          ? messages.joinRetryIn(format.isolatedCountdown(wait))
+          : null,
       actions: [
         DawrPrimaryButton(
           label: messages.ticketRetry,
@@ -143,19 +144,24 @@ class ReadyView extends ConsumerWidget {
   final QueuePreview preview;
   final bool joining;
   final ApiFailure? failure;
-  final Duration joinWait;
+
+  /// What is left of a join rate limit, zero once it is over, or null without
+  /// one.
+  final Duration? joinWait;
   final VoidCallback onJoin;
   final VoidCallback onViewTickets;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final messages = AppLocalizations.of(context)!;
-    final (:isOffline, :canMutate, lastSyncedAt: _) = ref.watch(
+    final (:isOffline, :canMutate, :readFailed, lastSyncedAt: _) = ref.watch(
       offlineGuardProvider,
     );
     // A Ticket read failed, which the offline banner does not speak for.
-    final locked = !canMutate && !isOffline && !joining;
-    final limited = joinWait > Duration.zero;
+    final locked = readFailed && !isOffline && !joining;
+    final checking = !canMutate && !readFailed && !isOffline && !joining;
+    final joinWait = this.joinWait;
+    final limited = joinWait != null && joinWait > Duration.zero;
     final failure = this.failure;
     final join = joining || limited || !canMutate ? null : onJoin;
     return Column(
@@ -172,7 +178,11 @@ class ReadyView extends ConsumerWidget {
         Semantics(
           container: true,
           liveRegion:
-              !joining && !isOffline && !locked && !limited && failure == null,
+              !joining &&
+              !isOffline &&
+              !locked &&
+              joinWait == null &&
+              failure == null,
           child: Text(messages.joinPreviewNote, textAlign: TextAlign.center),
         ),
         if (failure != null)
@@ -181,8 +191,14 @@ class ReadyView extends ConsumerWidget {
             isAlert: true,
             isAnnounced: !joining && !locked,
           ),
-        if (limited) RateLimitNotice(wait: joinWait),
+        if (joinWait != null)
+          RateLimitNotice(
+            wait: joinWait,
+            announce: !joining && !isOffline && !locked,
+          ),
         if (isOffline) Text(messages.joinOffline, textAlign: TextAlign.center),
+        if (checking)
+          Text(messages.joinCheckingTickets, textAlign: TextAlign.center),
         if (locked) InlineStatus(text: messages.joinLocked, isAlert: false),
         // Announces that the join is on its way, with the button's own label.
         MergeSemantics(
@@ -220,7 +236,7 @@ class BlockedView extends StatelessWidget {
   });
 
   final QueuePreview preview;
-  final JoinBlock block;
+  final QueueBlock block;
   final bool atJoin;
 
   /// The number of the Ticket already held, when it is known.
@@ -232,26 +248,54 @@ class BlockedView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    final status = switch (block) {
-      QueueNotOpen(:final status) => status,
-      _ => preview.status,
-    };
     final changed = atJoin ? messages.joinChanged : null;
-    final reason = switch (block) {
-      AlreadyInQueue() => [messages.errorAlreadyInQueue],
-      QueueNotOpen(status: QueueStatus.paused) => [
-        ?changed,
-        messages.errorQueuePaused,
-      ],
-      QueueNotOpen(status: QueueStatus.draining) => [
-        ?changed,
-        messages.errorQueueClosed,
-        messages.joinDraining,
-      ],
-      QueueNotOpen() => [?changed, messages.errorQueueClosed],
-      QueueFull() => [?changed, messages.errorQueueCapacityReached],
-      TicketLimitReached() => [messages.errorActiveTicketLimitReached],
-      RejoinCooldown() || CodeNotRecognized() => const <String>[],
+    final recheck = DawrSecondaryButton(
+      label: messages.joinRecheck,
+      onPressed: onRecheck,
+    );
+    final viewTickets = DawrPrimaryButton(
+      label: messages.joinViewTickets,
+      onPressed: onViewTickets,
+    );
+    final (status, reason, actions) = switch (block) {
+      AlreadyInQueue(:final ticketId) => (
+        preview.status,
+        [messages.errorAlreadyInQueue],
+        [
+          if (existingNumber case final number?) ...[
+            Text(messages.joinExistingTicket, textAlign: TextAlign.center),
+            Center(child: TicketNumber(number, compact: true)),
+          ],
+          if (ticketId != null)
+            DawrPrimaryButton(
+              label: messages.joinOpenTicket,
+              onPressed: () => onOpenTicket(ticketId),
+            )
+          else
+            viewTickets,
+        ],
+      ),
+      QueueNotOpen(:final status) => (
+        status,
+        [
+          ?changed,
+          status == QueueStatus.paused
+              ? messages.errorQueuePaused
+              : messages.errorQueueClosed,
+          if (status == QueueStatus.draining) messages.joinDraining,
+        ],
+        [recheck],
+      ),
+      QueueFull() => (
+        preview.status,
+        [?changed, messages.errorQueueCapacityReached],
+        [recheck],
+      ),
+      TicketLimitReached() => (
+        preview.status,
+        [messages.errorActiveTicketLimitReached],
+        [viewTickets],
+      ),
     };
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -265,36 +309,7 @@ class BlockedView extends StatelessWidget {
           showEstimate: !atJoin && status == QueueStatus.paused,
         ),
         InlineStatus(text: reason.join('\n'), isAlert: true),
-        ...switch (block) {
-          AlreadyInQueue(:final ticketId) => [
-            if (existingNumber case final number?) ...[
-              Text(messages.joinExistingTicket, textAlign: TextAlign.center),
-              Center(child: TicketNumber(number, compact: true)),
-            ],
-            if (ticketId != null)
-              DawrPrimaryButton(
-                label: messages.joinOpenTicket,
-                onPressed: () => onOpenTicket(ticketId),
-              )
-            else
-              DawrPrimaryButton(
-                label: messages.joinViewTickets,
-                onPressed: onViewTickets,
-              ),
-          ],
-          TicketLimitReached() => [
-            DawrPrimaryButton(
-              label: messages.joinViewTickets,
-              onPressed: onViewTickets,
-            ),
-          ],
-          _ => [
-            DawrSecondaryButton(
-              label: messages.joinRecheck,
-              onPressed: onRecheck,
-            ),
-          ],
-        },
+        ...actions,
       ],
     );
   }
@@ -335,18 +350,18 @@ class CooldownView extends StatelessWidget {
     return TicketMessageState(
       icon: Icons.hourglass_top_rounded,
       title: messages.joinCooldownTitle,
-      body: messages.errorRejoinCooldownTime(format.identifier(timer)),
+      body: messages.errorRejoinCooldownTime(format.isolatedCountdown(wait)),
       actions: [
-        // The sentence above already reads it out.
+        // The sentence above already reads it out. Not the display style, which
+        // is the Ticket number's alone.
         ExcludeSemantics(
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              timer,
-              textDirection: TextDirection.ltr,
-              style: PaperPassTypography.displayTicket.copyWith(
-                color: Theme.of(context).colorScheme.onSurface,
-              ),
+          child: Text(
+            timer,
+            textAlign: TextAlign.center,
+            textDirection: TextDirection.ltr,
+            style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+              fontFamily: PaperPassTypography.identifier.fontFamily,
+              fontFeatures: PaperPassTypography.identifier.fontFeatures,
             ),
           ),
         ),
@@ -359,27 +374,49 @@ class CooldownView extends StatelessWidget {
 
 class UnconfirmedView extends StatelessWidget {
   const UnconfirmedView({
+    required this.checking,
+    required this.failed,
+    required this.limitWait,
     required this.onViewTickets,
     required this.onRecheck,
     super.key,
   });
 
+  /// A recheck is on its way.
+  final bool checking;
+
+  /// The last recheck failed.
+  final bool failed;
+
+  /// What is left of the rate limit that stopped it, or null without one.
+  final Duration? limitWait;
   final VoidCallback onViewTickets;
   final VoidCallback? onRecheck;
 
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
+    final limitWait = this.limitWait;
+    final limited = limitWait != null && limitWait > Duration.zero;
     return TicketMessageState(
       icon: Icons.help_outline,
       title: messages.joinUnconfirmedTitle,
       body: messages.joinUnconfirmedBody,
+      // Once said, news of a recheck is what speaks.
+      announce: !checking && !failed && limitWait == null,
       actions: [
         DawrPrimaryButton(
           label: messages.joinViewTickets,
           onPressed: onViewTickets,
         ),
-        DawrSecondaryButton(label: messages.joinRecheck, onPressed: onRecheck),
+        if (checking) InlineStatus(text: messages.joinLoading, isAlert: false),
+        if (failed)
+          InlineStatus(text: messages.joinLoadFailedTitle, isAlert: true),
+        if (limitWait != null) RateLimitNotice(wait: limitWait),
+        DawrSecondaryButton(
+          label: messages.joinRecheck,
+          onPressed: checking || limited ? null : onRecheck,
+        ),
       ],
     );
   }

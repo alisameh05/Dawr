@@ -28,6 +28,9 @@ final class FlakyCustomerTicketRepository implements CustomerTicketRepository {
   Future<void>? lookupGate;
   Future<void>? commandGate;
 
+  /// A command that was applied waits for this before it answers.
+  Future<void>? replyGate;
+
   /// What was sent, in order: codes, codes and Ticket IDs.
   final lookups = <String>[];
   final joins = <String>[];
@@ -37,6 +40,7 @@ final class FlakyCustomerTicketRepository implements CustomerTicketRepository {
     await commandGate;
     if (rejections.isNotEmpty) throw rejections.removeAt(0);
     final result = await send();
+    await replyGate;
     if (lostResponses.isNotEmpty) throw lostResponses.removeAt(0);
     return result;
   }

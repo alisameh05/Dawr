@@ -24,9 +24,8 @@ abstract final class AppRoutes {
       '$_customerTicketPrefix${Uri.encodeComponent(ticketId)}';
 
   /// Code entry, with the preview of one code beneath it.
-  static const String customerJoin = '$customerHome/$_joinSegment';
-  static const String _joinSegment = 'join';
-  static const String customerJoinPattern = _joinSegment;
+  static const String customerJoin = '$customerHome/$customerJoinPattern';
+  static const String customerJoinPattern = 'join';
   static const String customerJoinPreviewPattern = ':codeOrUrl';
 
   /// The preview for a Fallback Queue Code or a desk QR URL.

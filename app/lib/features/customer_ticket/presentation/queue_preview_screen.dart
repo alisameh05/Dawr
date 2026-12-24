@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/domain/join_block.dart';
@@ -77,20 +79,33 @@ class _PreviewBody extends ConsumerWidget {
       screen.onOpenTicket(next.ticketId);
     });
     final state = ref.watch(provider);
-    final notifier = ref.read(provider.notifier);
+    final notifier = ref.read(provider.notifier)
+      ..isShowing = () =>
+          context.mounted && (ModalRoute.of(context)?.isCurrent ?? true);
+    final messages = AppLocalizations.of(context)!;
+    // Kept from the tap: the answer may come once this screen is gone.
+    final messenger = ScaffoldMessenger.of(context);
+    void join() => unawaited(
+      notifier.join(
+        onUnseen: (ticket, failure) => messenger.showSnackBar(
+          SnackBar(content: Text(_unseenJoin(messages, ticket, failure))),
+        ),
+      ),
+    );
     final offline = ref.watch(
       offlineGuardProvider.select((status) => status.isOffline),
     );
     final limits = ref.watch(joinRateLimitsProvider(repo));
     final clock = ref.read(clockProvider);
     final lookupWait = timeLeft(limits.lookup, clock);
-    final joinWait = timeLeft(limits.join, clock);
+    // Null when no join has been limited since the last one sent.
+    final joinWait = limits.join == null ? null : timeLeft(limits.join, clock);
     final rejoinWait = state is PreviewBlocked
         ? timeLeft(state.rejoinAt, clock)
         : Duration.zero;
     final counting = switch (state) {
-      PreviewReady() => joinWait,
-      LookupFailed() => lookupWait,
+      PreviewReady() => joinWait ?? Duration.zero,
+      LookupLimited() || JoinUnconfirmed() => lookupWait,
       _ => rejoinWait,
     };
     if (counting > Duration.zero) ref.watch(ticketClockProvider);
@@ -108,15 +123,12 @@ class _PreviewBody extends ConsumerWidget {
         onCheckConnection: ref.read(offlineGuardProvider.notifier).refresh,
         onCheck: notifier.check,
       ),
-      CheckingQueue() => TicketSkeleton(
-        label: AppLocalizations.of(context)!.joinLoading,
-      ),
+      CheckingQueue() => TicketSkeleton(label: messages.joinLoading),
       LookupFailed(:final error) when isSignedOut(error) =>
         const SessionExpiredState(),
       LookupFailed(error: ApiFailure(errorCode: 'queue_code_invalid')) =>
         codeNotRecognized(atJoin: false),
-      LookupFailed(error: ApiFailure(errorCode: 'rate_limited')) =>
-        LookupLimitedView(wait: lookupWait, onRetry: recheck),
+      LookupLimited() => LookupLimitedView(wait: lookupWait, onRetry: recheck),
       LookupFailed(:final error) => LookupFailedView(
         error: error,
         onRetry: recheck,
@@ -126,14 +138,14 @@ class _PreviewBody extends ConsumerWidget {
         joining: state.joining,
         failure: state.failure,
         joinWait: joinWait,
-        onJoin: notifier.join,
+        onJoin: join,
         onViewTickets: screen.onViewTickets,
       ),
       JoinConfirmed(:final preview) => ReadyView(
         preview: preview,
         joining: true,
-        joinWait: Duration.zero,
-        onJoin: notifier.join,
+        joinWait: null,
+        onJoin: join,
         onViewTickets: screen.onViewTickets,
       ),
       PreviewBlocked(block: CodeNotRecognized(), :final atJoin) =>
@@ -143,7 +155,11 @@ class _PreviewBody extends ConsumerWidget {
         onBack: screen.onBack,
         onRecheck: recheck,
       ),
-      PreviewBlocked(:final preview, :final block, :final atJoin) =>
+      PreviewBlocked(
+        :final preview,
+        block: final QueueBlock block,
+        :final atJoin,
+      ) =>
         BlockedView(
           preview: preview,
           block: block,
@@ -163,11 +179,30 @@ class _PreviewBody extends ConsumerWidget {
           onOpenTicket: screen.onOpenTicket,
           onViewTickets: screen.onViewTickets,
         ),
-      JoinUnconfirmed() => UnconfirmedView(
+      JoinUnconfirmed(:final checking, :final problem) => UnconfirmedView(
+        checking: checking,
+        failed: problem == RecheckProblem.failed,
+        limitWait: problem == RecheckProblem.limited ? lookupWait : null,
         onViewTickets: screen.onViewTickets,
         onRecheck: recheck,
       ),
       JoinSignedOut() => const SessionExpiredState(),
     };
   }
+}
+
+/// What to say of a join answered after its preview was left.
+String _unseenJoin(AppLocalizations messages, Ticket? ticket, Object? failure) {
+  if (ticket != null) {
+    return messages.joinLeftConfirmed(
+      PaperPassFormat(messages.localeName).identifier(ticket.ticketNumber),
+    );
+  }
+  return switch (failure) {
+    // Not the presenter's copy, which names the Ticket by its opaque ID.
+    ApiFailure(errorCode: 'already_in_queue') => messages.errorAlreadyInQueue,
+    final failure? when !isUnconfirmed(failure) =>
+      '${failureCopy(messages, failure)} ${messages.joinNoTicketIssued}',
+    _ => messages.joinLeftUnconfirmed,
+  };
 }

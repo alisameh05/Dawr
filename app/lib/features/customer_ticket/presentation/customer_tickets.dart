@@ -102,7 +102,7 @@ class _TicketListState extends ConsumerState<_TicketList> {
     final messages = AppLocalizations.of(context)!;
     // Only navigates, so it stays usable offline. The server still decides the
     // limit, so a join can be refused for it too.
-    final join = loaded && listed.length >= 3
+    final join = loaded && listed.length >= activeTicketLimit
         ? InfoNote(icon: Icons.info_outline, text: messages.homeTicketLimit)
         : empty
         ? DawrPrimaryButton(

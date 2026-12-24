@@ -717,6 +717,24 @@ void main() {
     });
   });
 
+  testWidgets('the lookup is shown and announced while it runs', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final app = await pumpJoin(tester);
+    final reply = Completer<void>();
+    app.repository.lookupGate = reply.future;
+    await previewCode(tester);
+    expect(find.text('Checking queue and estimate…'), findsOneWidget);
+    expect(liveLabels(), ['Checking queue and estimate…']);
+    expect(find.text('Join queue'), findsNothing);
+    reply.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('Checking queue and estimate…'), findsNothing);
+    expect(find.text('Join queue'), findsOneWidget);
+    semantics.dispose();
+  });
+
   testWidgets('a failed lookup can be retried', (tester) async {
     final app = await pumpJoin(tester);
     app.repository.lookupFailures.add(

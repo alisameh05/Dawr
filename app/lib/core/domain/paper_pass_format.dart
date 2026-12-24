@@ -60,6 +60,10 @@ final class PaperPassFormat {
     return '$minutes:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
+  /// [countdown] set into a sentence, keeping its own direction.
+  String isolatedCountdown(Duration remaining) =>
+      identifier(countdown(remaining));
+
   String starCount(int stars) => '${count(stars)}/${count(5)}';
 
   /// Formats a Cairo hour label such as `09:00` (EN) or `٠٩:٠٠` (AR).

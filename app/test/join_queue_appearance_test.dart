@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -11,8 +13,7 @@ import 'support/join_harness.dart';
 import 'support/screen_checks.dart';
 import 'support/variants.dart';
 
-/// NFR-07 for the screens of a join: both languages and themes, 1× and 2× text,
-/// labeled 48 dp targets, readable colors, one announcement and no motion.
+/// The app's fake and the repository over it that can hold and fail calls.
 typedef Screens = ({FakeBackend backend, FlakyCustomerTicketRepository repo});
 
 Future<Screens> pumpScreens(WidgetTester tester, ScreenLook look) async {
@@ -56,6 +57,8 @@ Future<void> expectState(
   await look.expectSound(tester, shows: shows, announces: announces);
 }
 
+/// NFR-07 for the screens of a join: both languages and themes, 1× and 2× text,
+/// labeled 48 dp targets, readable colors, one announcement and no motion.
 void main() {
   eachScreenVariant('code entry and an open preview', (tester, look) async {
     final m = look.messages;
@@ -289,6 +292,138 @@ void main() {
       look,
       shows: [m.joinCodeOffline],
       announces: null,
+    );
+  });
+
+  eachScreenVariant('pending, late and ended states of a preview', (
+    tester,
+    look,
+  ) async {
+    final m = look.messages;
+    final (:backend, :repo) = await pumpScreens(tester, look);
+    final clock = appContainer(tester).read(clockProvider) as FixedClock;
+
+    final lookup = Completer<void>();
+    repo.lookupGate = lookup.future;
+    await preview(tester, FakeBackend.longNameCode);
+    await expectState(
+      tester,
+      look,
+      shows: [m.joinLoading],
+      announces: m.joinLoading,
+    );
+    repo.lookupGate = null;
+    lookup.complete();
+    await tester.pumpAndSettle();
+
+    final reply = Completer<void>();
+    repo.commandGate = reply.future;
+    repo.rejections.add(const ApiFailure(errorCode: 'conflict_retry'));
+    await look.tap(tester, m.ticketJoin, settles: true);
+    await expectState(tester, look, shows: [m.joinInProgress], announces: null);
+    // The button announces itself through the node it is merged into.
+    expect(liveLabels(), [m.joinInProgress]);
+    repo.commandGate = null;
+    reply.complete();
+    await tester.pumpAndSettle();
+
+    Future<void> join([ApiFailure? failure]) async {
+      await go(tester, AppRoutes.customerHome);
+      await preview(tester, FakeBackend.primaryCode);
+      if (failure != null) repo.rejections.add(failure);
+      await look.tap(tester, m.ticketJoin, settles: true);
+    }
+
+    /// Lets a countdown of a second run out.
+    Future<void> runOut() async {
+      clock.time = clock.time.add(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+    }
+
+    await join(
+      const ApiFailure(
+        errorCode: 'rejoin_cooldown_active',
+        params: {'retryAfterSeconds': 1},
+      ),
+    );
+    await runOut();
+    await expectState(
+      tester,
+      look,
+      shows: [m.joinCooldownOverTitle, m.joinRecheck, m.joinBack],
+      announces: m.joinCooldownOverTitle,
+    );
+
+    await join(
+      const ApiFailure(
+        errorCode: 'rate_limited',
+        params: {'retryAfterSeconds': 1},
+      ),
+    );
+    await runOut();
+    await expectState(
+      tester,
+      look,
+      shows: [m.joinRetryNow, m.ticketJoin],
+      announces: m.joinRetryNow,
+    );
+
+    await join(const ApiFailure(errorCode: 'queue_code_invalid'));
+    await expectState(
+      tester,
+      look,
+      shows: [m.errorQueueCodeInvalid, m.joinNoTicketIssued, m.joinEditCode],
+      announces: m.joinCodeInvalidTitle,
+    );
+
+    await join(const ApiFailure(errorCode: 'internal_error'));
+    repo.lookupFailures.add(const ApiFailure(errorCode: 'service_unavailable'));
+    await look.tap(tester, m.joinRecheck);
+    await expectState(
+      tester,
+      look,
+      shows: [m.joinUnconfirmedTitle, m.joinViewTickets, m.joinLoadFailedTitle],
+      announces: m.joinLoadFailedTitle,
+    );
+
+    await go(tester, AppRoutes.customerHome);
+    await preview(tester, FakeBackend.primaryCode);
+    backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.paused);
+    await look.tap(tester, m.ticketJoin, settles: true);
+    final changed = '${m.joinChanged}\n${m.errorQueuePaused}';
+    await expectState(tester, look, shows: [changed], announces: changed);
+
+    backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.closed);
+    await go(tester, AppRoutes.customerHome);
+    await preview(tester, FakeBackend.primaryCode);
+    await expectState(
+      tester,
+      look,
+      shows: [m.errorQueueClosed, m.queueStatusClosed, m.joinRecheck],
+      announces: m.errorQueueClosed,
+    );
+
+    for (var guest = 0; guest < 10; guest++) {
+      backend.joinQueue('g$guest', 'Guest', FakeBackend.arabicOnlyCode);
+    }
+    await preview(tester, FakeBackend.arabicOnlyCode);
+    await expectState(
+      tester,
+      look,
+      shows: [m.errorQueueCapacityReached, m.joinRecheck],
+      announces: m.errorQueueCapacityReached,
+    );
+
+    look.connectivity.online = false;
+    await tester.pumpAndSettle();
+    await preview(tester, FakeBackend.longNameCode);
+    look.connectivity.online = true;
+    await expectState(
+      tester,
+      look,
+      shows: [m.joinUncheckedTitle, m.joinCheckAvailability],
+      announces: m.joinUncheckedTitle,
     );
   });
 }

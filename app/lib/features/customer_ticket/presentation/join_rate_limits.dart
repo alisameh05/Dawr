@@ -26,14 +26,19 @@ final class JoinRateLimits extends Notifier<RateLimitDeadlines> {
   Duration get lookupWait => timeLeft(state.lookup, ref.read(clockProvider));
   Duration get joinWait => timeLeft(state.join, ref.read(clockProvider));
 
-  /// Holds lookup back if [failure] is its rate limit.
-  void recordLookup(Object failure) {
-    if (_deadline(failure) case final until?) {
-      state = (lookup: until, join: state.join);
-    }
+  /// A deadline stays after it has passed, so that its end can be told, until
+  /// the next command of its kind is sent.
+  void sendingLookup() => state = (lookup: null, join: state.join);
+  void sendingJoin() => state = (lookup: state.lookup, join: null);
+
+  /// Holds lookup back if [failure] is its rate limit, and says whether it is.
+  bool recordLookup(Object failure) {
+    final until = _deadline(failure);
+    if (until != null) state = (lookup: until, join: state.join);
+    return until != null;
   }
 
-  /// The same for join.
+  /// Holds join back the same way.
   void recordJoin(Object failure) {
     if (_deadline(failure) case final until?) {
       state = (lookup: state.lookup, join: until);

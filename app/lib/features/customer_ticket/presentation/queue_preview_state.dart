@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/domain/join_block.dart';
 import 'package:dawr/features/customer_ticket/presentation/join_rate_limits.dart';
@@ -20,6 +21,11 @@ final class PreviewUnchecked extends QueuePreviewState {
 
 final class CheckingQueue extends QueuePreviewState {
   const CheckingQueue();
+}
+
+/// Lookup is held back until its rate limit ends.
+final class LookupLimited extends QueuePreviewState {
+  const LookupLimited();
 }
 
 final class LookupFailed extends QueuePreviewState {
@@ -56,9 +62,17 @@ final class PreviewBlocked extends QueuePreviewState {
   final DateTime? rejoinAt;
 }
 
-/// The join was sent and the reply says nothing about what happened.
+/// Why checking again after an unconfirmed join said nothing.
+enum RecheckProblem { failed, limited }
+
+/// The join was sent and the reply says nothing about what happened. Only a
+/// lookup that answers leaves this state: until then the Customer may hold a
+/// Ticket, and has to go on being told so.
 final class JoinUnconfirmed extends QueuePreviewState {
-  const JoinUnconfirmed();
+  const JoinUnconfirmed({this.checking = false, this.problem});
+
+  final bool checking;
+  final RecheckProblem? problem;
 }
 
 final class JoinSignedOut extends QueuePreviewState {
@@ -71,6 +85,10 @@ final class JoinConfirmed extends QueuePreviewState {
   final QueuePreview preview;
   final String ticketId;
 }
+
+/// The answer to a join, for a Customer who is no longer looking at its
+/// preview: the [ticket] that was issued, or the [failure].
+typedef UnseenJoin = void Function(Ticket? ticket, Object? failure);
 
 typedef QueuePreviewKey = ({
   CustomerTicketRepository repository,
@@ -91,6 +109,10 @@ final class QueuePreviewNotifier extends Notifier<QueuePreviewState> {
 
   bool _checking = false;
 
+  /// Set by the screen showing this preview: whether the Customer is still on
+  /// it.
+  bool Function()? isShowing;
+
   JoinRateLimits get _limits =>
       ref.read(joinRateLimitsProvider(key.repository).notifier);
 
@@ -105,6 +127,7 @@ final class QueuePreviewNotifier extends Notifier<QueuePreviewState> {
   /// Looks the Queue up (API-15), which changes nothing.
   Future<void> check() async {
     if (_checking) return;
+    final unconfirmed = state is JoinUnconfirmed;
     if (ref.read(offlineGuardProvider).isOffline) {
       if (state is CheckingQueue) state = const PreviewUnchecked();
       return;
@@ -112,11 +135,16 @@ final class QueuePreviewNotifier extends Notifier<QueuePreviewState> {
     // Read first: the limit outlives this screen.
     final limits = _limits;
     if (limits.lookupWait > Duration.zero) {
-      state = const LookupFailed(ApiFailure(errorCode: 'rate_limited'));
+      state = unconfirmed
+          ? const JoinUnconfirmed(problem: RecheckProblem.limited)
+          : const LookupLimited();
       return;
     }
     _checking = true;
-    state = const CheckingQueue();
+    state = unconfirmed
+        ? const JoinUnconfirmed(checking: true)
+        : const CheckingQueue();
+    limits.sendingLookup();
     QueuePreviewState next;
     try {
       final preview = await key.repository.lookupQueue(key.codeOrUrl);
@@ -125,15 +153,28 @@ final class QueuePreviewNotifier extends Notifier<QueuePreviewState> {
           ? PreviewReady(preview)
           : PreviewBlocked(preview, block);
     } catch (error) {
-      limits.recordLookup(error);
-      next = LookupFailed(error);
+      final limited = limits.recordLookup(error);
+      next = switch (error) {
+        ApiFailure(errorCode: 'unauthenticated') when unconfirmed =>
+          const JoinSignedOut(),
+        _ when unconfirmed => JoinUnconfirmed(
+          problem: limited ? RecheckProblem.limited : RecheckProblem.failed,
+        ),
+        _ => limited ? const LookupLimited() : LookupFailed(error),
+      };
     }
     _checking = false;
     if (ref.mounted) state = next;
   }
 
-  /// Sends the join (API-16) once, now or not at all.
-  Future<void> join() async {
+  String? get _customer => switch (ref.read(sessionStateProvider)) {
+    SessionCustomer(:final user) => user.uid,
+    _ => null,
+  };
+
+  /// Sends the join (API-16) once, now or not at all. [onUnseen] is told the
+  /// answer if no screen is showing it by then.
+  Future<void> join({required UnseenJoin onUnseen}) async {
     final ready = state;
     if (ready is! PreviewReady || ready.joining) return;
     final limits = _limits;
@@ -147,18 +188,29 @@ final class QueuePreviewNotifier extends Notifier<QueuePreviewState> {
     // Back and forward again must find this join, not a fresh Join button.
     final pending = ref.keepAlive();
     // Read first: signing out can end this before the answer arrives.
+    final customer = _customer;
     final session = ref.read(ticketSessionProvider(key.repository).notifier);
     final clock = ref.read(clockProvider);
+    limits.sendingJoin();
     QueuePreviewState next;
+    Ticket? ticket;
+    Object? failure;
     try {
-      final ticket = await key.repository.joinQueue(key.codeOrUrl);
+      ticket = await key.repository.joinQueue(key.codeOrUrl);
       session.recordJoin(ticket);
       next = JoinConfirmed(preview, ticket.ticketId);
     } catch (error) {
+      failure = error;
       limits.recordJoin(error);
       next = await _refused(preview, error, clock);
     }
-    if (ref.mounted) state = next;
+    if (ref.mounted) {
+      // Asked before the state changes, as a confirmed join then navigates.
+      final seen = isShowing?.call() ?? false;
+      final signedOut = next is JoinSignedOut || _customer != customer;
+      state = next;
+      if (!seen && !signedOut) onUnseen(ticket, failure);
+    }
     pending.close();
   }
 

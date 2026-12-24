@@ -162,7 +162,7 @@ class _ControlsState extends ConsumerState<_Controls> {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final persona = _Persona.of(ref.watch(sessionStateProvider));
-    final (:isOffline, :canMutate, lastSyncedAt: _) = ref.watch(
+    final (:isOffline, :canMutate, readFailed: _, lastSyncedAt: _) = ref.watch(
       offlineGuardProvider,
     );
     final queue = ref.watch(_currentQueueProvider).value;

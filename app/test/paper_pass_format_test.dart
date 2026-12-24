@@ -103,4 +103,14 @@ void main() {
       expect(format.countdown(const Duration(seconds: -3)), '00:00');
     }
   });
+
+  test('a countdown set into a sentence is isolated from its direction', () {
+    for (final language in ['en', 'ar']) {
+      expect(
+        PaperPassFormat(language)
+            .isolatedCountdown(const Duration(seconds: 90)),
+        '\u206601:30\u2069',
+      );
+    }
+  });
 }

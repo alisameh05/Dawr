@@ -115,7 +115,7 @@ class TicketMessageState extends StatelessWidget {
   const TicketMessageState({
     required this.icon,
     required this.title,
-    required this.body,
+    this.body,
     this.actions = const [],
     this.announce = true,
     super.key,
@@ -123,7 +123,7 @@ class TicketMessageState extends StatelessWidget {
 
   final IconData icon;
   final String title;
-  final String body;
+  final String? body;
   final List<Widget> actions;
 
   /// False when something else already speaks this state.
@@ -147,14 +147,16 @@ class TicketMessageState extends StatelessWidget {
             style: theme.textTheme.headlineLarge,
           ),
         ),
-        const SizedBox(height: PaperPassMetrics.xs),
-        Text(
-          body,
-          textAlign: TextAlign.center,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: theme.colorScheme.onSurfaceVariant,
+        if (body case final body?) ...[
+          const SizedBox(height: PaperPassMetrics.xs),
+          Text(
+            body,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
           ),
-        ),
+        ],
         for (final action in actions) ...[
           const SizedBox(height: PaperPassMetrics.md),
           action,

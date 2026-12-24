@@ -56,6 +56,9 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   /// The completions whose check has been drawn.
   final _drawn = <String>{};
+
+  /// Confirmed joins that no list has named and History has not ended. They are
+  /// waiting for all this session knows, and History is asked until it knows.
   final _joined = <String, Ticket>{};
 
   /// The joins whose pass has yet to lift.
@@ -158,13 +161,18 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
   }
 
   /// The server confirmed a join. The active list may not name the Ticket yet,
-  /// and must not make it look gone.
+  /// and must not make it look gone. The reply can also be older than the last
+  /// list, so History is asked whether it has ended already.
   void recordJoin(Ticket ticket) {
     if (!ref.mounted) return;
-    if (!_engine.listed.any((listed) => listed.ticketId == ticket.ticketId)) {
-      _joined[ticket.ticketId] = ticket;
-      _publish();
+    final ticketId = ticket.ticketId;
+    if (_engine.ending(ticketId) != null ||
+        _engine.listed.any((listed) => listed.ticketId == ticketId)) {
+      return;
     }
+    _joined[ticketId] = ticket;
+    _publish();
+    retry(ticketId);
   }
 
   /// The pass of a join just confirmed is about to show.
@@ -191,12 +199,15 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     }
   }
 
-  void _observe(TicketFinalization ending) => _emit(
-    _engine.observeTicket(
-      ending.ticket,
-      canceledByClosure: ending.canceledByClosure,
-    ),
-  );
+  void _observe(TicketFinalization ending) {
+    _joined.remove(ending.ticket.ticketId);
+    _emit(
+      _engine.observeTicket(
+        ending.ticket,
+        canceledByClosure: ending.canceledByClosure,
+      ),
+    );
+  }
 
   void _update(LiveSnapshot<List<Ticket>> snapshot) {
     if (snapshot case CustomerTicketSnapshot(:final finalized)) {
@@ -213,13 +224,19 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     }
     _syncSubscriptions();
     _publish();
+    // A read begun before this list may answer with old news.
+    _joined.keys.forEach(_reading.remove);
     _readUnsettled();
   }
 
   /// Asks History about everything it has yet to settle. A failure is asked
   /// again by the next fresh snapshot or reconnection.
   void _readUnsettled() {
-    for (final ticketId in {..._engine.departed, ..._recheck}) {
+    for (final ticketId in {
+      ..._engine.departed,
+      ..._recheck,
+      ..._joined.keys,
+    }) {
       retry(ticketId);
     }
   }

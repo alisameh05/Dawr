@@ -56,12 +56,10 @@ class _JoinCodeScreenState extends ConsumerState<JoinCodeScreen> {
       offlineGuardProvider.select((status) => status.isOffline),
     );
     final repo = ref.watch(customerTicketRepositoryProvider);
-    final wait = repo == null
-        ? Duration.zero
-        : timeLeft(
-            ref.watch(joinRateLimitsProvider(repo)).lookup,
-            ref.read(clockProvider),
-          );
+    final deadline = repo == null
+        ? null
+        : ref.watch(joinRateLimitsProvider(repo)).lookup;
+    final wait = timeLeft(deadline, ref.read(clockProvider));
     if (wait > Duration.zero) ref.watch(ticketClockProvider);
     return Scaffold(
       key: const Key('join_code_screen'),
@@ -85,7 +83,8 @@ class _JoinCodeScreenState extends ConsumerState<JoinCodeScreen> {
               ),
               // The offline banner announces the outage itself.
               if (offline) Text(messages.joinCodeOffline),
-              if (wait > Duration.zero) RateLimitNotice(wait: wait),
+              if (deadline != null)
+                RateLimitNotice(wait: wait, announce: !offline),
               DawrPrimaryButton(
                 label: messages.joinPreviewAction,
                 onPressed: offline || wait > Duration.zero ? null : _submit,

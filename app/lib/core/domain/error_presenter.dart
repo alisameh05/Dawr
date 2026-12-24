@@ -48,7 +48,7 @@ final class ErrorPresenter {
       case ('rejoin_cooldown_active', {'retryAfterSeconds': final int seconds})
           when seconds > 0:
         return catalog.rejoinCooldownTime(
-          format.identifier(format.countdown(Duration(seconds: seconds))),
+          format.isolatedCountdown(Duration(seconds: seconds)),
         );
       default:
         return catalog.messageFor(failure.errorCode) ?? catalog.generic;

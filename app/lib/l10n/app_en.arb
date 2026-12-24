@@ -690,5 +690,9 @@
   "@joinRetryIn": {"placeholders": {"time": {"type": "String"}}},
   "joinRetryNow": "You can try again now.",
   "joinUnconfirmedTitle": "We couldn’t confirm your ticket",
-  "joinUnconfirmedBody": "Check your active tickets before trying again so you don’t join twice."
+  "joinUnconfirmedBody": "Check your active tickets before trying again so you don’t join twice.",
+  "joinCheckingTickets": "Checking your tickets…",
+  "joinLeftConfirmed": "You joined the queue. Your ticket number is {number}.",
+  "@joinLeftConfirmed": {"placeholders": {"number": {"type": "String"}}},
+  "joinLeftUnconfirmed": "We couldn’t confirm your ticket. Check your active tickets before trying again so you don’t join twice."
 }
