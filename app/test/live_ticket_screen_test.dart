@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
-import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/customer_ticket/data/fake_customer_ticket_repository.dart';
@@ -14,14 +13,15 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
 import 'support/snapshot_repository.dart';
+import 'support/ticket_harness.dart';
 import 'support/variants.dart';
 
 void main() {
   testWidgets('A Home card opens the Live Ticket and Back returns', (
     tester,
   ) async {
-    final backend = await _pumpCustomer(tester);
-    _joinBehind(backend, 3);
+    final backend = await pumpCustomer(tester);
+    joinBehind(backend, 3);
     await tester.pumpAndSettle();
 
     for (final text in [
@@ -65,11 +65,11 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final (:backend, :repository) = _fakes();
+    final (:backend, :repository) = customerFakes();
     backend
-      ..joinQueue(_customer, 'Nour', FakeBackend.primaryCode)
-      ..joinQueue(_customer, 'Nour', FakeBackend.englishOnlyCode);
-    await _pumpRepository(tester, RenumberedRepository(repository, 'A-001'));
+      ..joinQueue(demoCustomer, 'Nour', FakeBackend.primaryCode)
+      ..joinQueue(demoCustomer, 'Nour', FakeBackend.englishOnlyCode);
+    await pumpRepository(tester, RenumberedRepository(repository, 'A-001'));
 
     expect(find.text('A-001'), findsNWidgets(2));
     final first = tester.getSemantics(find.text('Certificates Window'));
@@ -107,8 +107,8 @@ void main() {
 
   testWidgets('A Called card turns coral and names the desk', (tester) async {
     final semantics = tester.ensureSemantics();
-    final backend = await _pumpCustomer(tester);
-    _joinBehind(backend, 0);
+    final backend = await pumpCustomer(tester);
+    joinBehind(backend, 0);
     await tester.pumpAndSettle();
     backend.callNext(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
@@ -149,8 +149,8 @@ void main() {
   testWidgets('A missed, recalled and missed again Ticket stays on screen', (
     tester,
   ) async {
-    final backend = await _pumpCustomer(tester);
-    final ticket = _joinBehind(backend, 0);
+    final backend = await pumpCustomer(tester);
+    final ticket = joinBehind(backend, 0);
     await tester.pumpAndSettle();
     await tester.tap(find.text('A-001'));
     await tester.pumpAndSettle();
@@ -174,7 +174,7 @@ void main() {
           reason: '$text, miss $miss',
         );
       }
-      expect(find.byType(PaperPass), findsNothing);
+      expect(find.text('Time to reach the desk'), findsNothing);
       expect(find.text('Leave queue'), findsNothing);
 
       backend.recall(ticket.ticketId);
@@ -196,10 +196,10 @@ void main() {
   testWidgets('Home still reports a Ticket missed while it was covered', (
     tester,
   ) async {
-    final backend = await _pumpCustomer(tester);
-    _joinBehind(backend, 0);
+    final backend = await pumpCustomer(tester);
+    final ticket = joinBehind(backend, 0);
     final other = backend.joinQueue(
-      _customer,
+      demoCustomer,
       'Nour',
       FakeBackend.englishOnlyCode,
     );
@@ -216,7 +216,10 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
 
-    expect(find.byKey(const Key('missed_ticket')), findsOneWidget);
+    expect(
+      find.descendant(of: outcomeCard(ticket), matching: find.text('Missed')),
+      findsOneWidget,
+    );
     expect(find.text('D-001'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -224,8 +227,8 @@ void main() {
   testWidgets('A review sent from the Live Ticket is not asked for again', (
     tester,
   ) async {
-    final backend = await _pumpCustomer(tester);
-    final ticket = _joinBehind(backend, 0);
+    final backend = await pumpCustomer(tester);
+    final ticket = joinBehind(backend, 0);
     await tester.pumpAndSettle();
     backend.callNext(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
@@ -233,9 +236,10 @@ void main() {
     await tester.pumpAndSettle();
     backend.complete(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('review_submission_card')), findsOneWidget);
+    expect(outcomeCard(ticket), findsOneWidget);
+    expect(find.byKey(const Key('review_submission_card')), findsNothing);
 
-    // As a link to the finished Ticket would, over Home's own review card.
+    // As a link to the finished Ticket would, leaving Home's card alone.
     ProviderScope.containerOf(tester.element(find.byType(Navigator).first))
         .read(appRouterProvider)
         .go(AppRoutes.customerTicket(ticket.ticketId));
@@ -263,17 +267,21 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('dawr_customer_shell')), findsOneWidget);
     expect(find.byKey(const Key('review_submission_card')), findsNothing);
+
+    await scrollAndTap(tester, outcomeCard(ticket));
+    expect(find.byKey(const Key('ended_ticket')), findsOneWidget);
+    expect(find.byKey(const Key('review_submission_card')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
   testWidgets('Unknown and foreign Ticket links read the same', (tester) async {
     final semantics = tester.ensureSemantics();
-    final (:backend, :repository) = _fakes();
+    final (:backend, :repository) = customerFakes();
     final theirs = backend.joinQueue('other', 'Mona', FakeBackend.primaryCode);
     backend
       ..callNext(FakeBackend.primaryQueueId)
       ..skip(FakeBackend.primaryQueueId);
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       repository,
       initialLocation: AppRoutes.customerTicket('no such/ticket'),
@@ -319,7 +327,7 @@ void main() {
     Ticket serveOne() {
       clock.time = clock.time.add(const Duration(minutes: 1));
       final ticket = backend.joinQueue(
-        _customer,
+        demoCustomer,
         'Nour',
         FakeBackend.primaryCode,
       );
@@ -338,14 +346,14 @@ void main() {
     final repository = SnapshotRepository(
       FakeCustomerTicketRepository(
         backend: backend,
-        customerUid: _customer,
+        customerUid: demoCustomer,
         displayLabel: () => 'Nour',
       ),
       tickets: const LiveSnapshot.server([]),
       projection: LiveSnapshot.server(projectionFor(oldest)),
     );
     addTearDown(repository.close);
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       repository,
       initialLocation: AppRoutes.customerTicket(oldest.ticketId),
@@ -360,13 +368,13 @@ void main() {
   ) async {
     final connectivity = TestConnectivity();
     addTearDown(connectivity.close);
-    final backend = await _pumpCustomer(
+    final backend = await pumpCustomer(
       tester,
       connectivity: connectivity,
       // Local, so that the banner's wall time does not depend on the host zone.
       now: DateTime(2026, 12, 20, 12),
     );
-    _joinBehind(backend, 3);
+    joinBehind(backend, 3);
     await tester.pumpAndSettle();
 
     connectivity.online = false;
@@ -438,8 +446,8 @@ void main() {
     ) async {
       final connectivity = TestConnectivity();
       addTearDown(connectivity.close);
-      final (:backend, :repository) = _fakes();
-      final ticket = _joinBehind(backend, 0);
+      final (:backend, :repository) = customerFakes();
+      final ticket = joinBehind(backend, 0);
       final projection = projectionFor(ticket);
       final snapshots = SnapshotRepository(
         repository,
@@ -447,7 +455,7 @@ void main() {
         projection: LiveSnapshot.server(projection),
       );
       addTearDown(snapshots.close);
-      await _pumpRepository(
+      await pumpRepository(
         tester,
         snapshots,
         connectivity: connectivity,
@@ -525,7 +533,7 @@ void main() {
       final semantics = tester.ensureSemantics();
       final connectivity = TestConnectivity()..online = false;
       addTearDown(connectivity.close);
-      final (:backend, :repository) = _fakes();
+      final (:backend, :repository) = customerFakes();
       final snapshots = SnapshotRepository(
         repository,
         tickets: const LiveSnapshot(
@@ -533,11 +541,11 @@ void main() {
           isFromCache: true,
           serverAttempted: false,
         ),
-        projection: LiveSnapshot.server(projectionFor(_joinBehind(backend, 0))),
+        projection: LiveSnapshot.server(projectionFor(joinBehind(backend, 0))),
         silentTickets: silent,
       );
       addTearDown(snapshots.close);
-      await _pumpRepository(tester, snapshots, connectivity: connectivity);
+      await pumpRepository(tester, snapshots, connectivity: connectivity);
       void expectNothingSaved() {
         expect(find.text('No saved tickets'), findsOneWidget);
         expect(find.text('Connect to check your turn.'), findsOneWidget);
@@ -577,14 +585,14 @@ void main() {
   ) async {
     final connectivity = TestConnectivity();
     addTearDown(connectivity.close);
-    final (:backend, :repository) = _fakes();
+    final (:backend, :repository) = customerFakes();
     final snapshots = SnapshotRepository(
       repository,
       tickets: const LiveSnapshot.server([]),
-      projection: LiveSnapshot.server(projectionFor(_joinBehind(backend, 0))),
+      projection: LiveSnapshot.server(projectionFor(joinBehind(backend, 0))),
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(tester, snapshots, connectivity: connectivity);
+    await pumpRepository(tester, snapshots, connectivity: connectivity);
     // The server stops answering and the read falls back to its cache.
     snapshots.tickets.set(
       const LiveSnapshot([], isFromCache: true, serverAttempted: true),
@@ -603,14 +611,14 @@ void main() {
   ) async {
     final connectivity = TestConnectivity()..online = false;
     addTearDown(connectivity.close);
-    final (:backend, :repository) = _fakes();
+    final (:backend, :repository) = customerFakes();
     final snapshots = SnapshotRepository(
       repository,
       tickets: const LiveSnapshot.server([]),
-      projection: LiveSnapshot.server(projectionFor(_joinBehind(backend, 0))),
+      projection: LiveSnapshot.server(projectionFor(joinBehind(backend, 0))),
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       snapshots,
       connectivity: connectivity,
@@ -638,15 +646,15 @@ void main() {
   testWidgets('Failed reads stay on the Live Ticket until retried', (
     tester,
   ) async {
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final snapshots = SnapshotRepository(
       repository,
       tickets: LiveSnapshot.server([ticket]),
       projection: LiveSnapshot.server(projectionFor(ticket)),
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       snapshots,
       initialLocation: AppRoutes.customerTicket(ticket.ticketId),
@@ -686,14 +694,14 @@ void main() {
   ) async {
     final connectivity = TestConnectivity()..online = false;
     addTearDown(connectivity.close);
-    final (:backend, :repository) = _fakes();
+    final (:backend, :repository) = customerFakes();
     final snapshots = SnapshotRepository(
       repository,
       tickets: const LiveSnapshot.server([]),
-      projection: LiveSnapshot.server(projectionFor(_joinBehind(backend, 0))),
+      projection: LiveSnapshot.server(projectionFor(joinBehind(backend, 0))),
     )..historyFailure = const ApiFailure(errorCode: 'service_unavailable');
     addTearDown(snapshots.close);
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       snapshots,
       connectivity: connectivity,
@@ -721,15 +729,15 @@ void main() {
       'An expired session on the $read read shows Sign in ($screen)',
       (tester) async {
         final semantics = tester.ensureSemantics();
-        final (:backend, :repository) = _fakes();
-        final ticket = _joinBehind(backend, 0);
+        final (:backend, :repository) = customerFakes();
+        final ticket = joinBehind(backend, 0);
         final snapshots = SnapshotRepository(
           repository,
           tickets: LiveSnapshot.server([ticket]),
           projection: LiveSnapshot.server(projectionFor(ticket)),
         );
         addTearDown(snapshots.close);
-        await _pumpRepository(
+        await pumpRepository(
           tester,
           snapshots,
           initialLocation: location
@@ -775,8 +783,8 @@ void main() {
   testWidgets('Sign in stays locked while pending and reports a failure', (
     tester,
   ) async {
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final snapshots = SnapshotRepository(
       repository,
       tickets: LiveSnapshot.server([ticket]),
@@ -816,8 +824,8 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final backend = await _pumpCustomer(tester);
-    _joinBehind(backend, 3);
+    final backend = await pumpCustomer(tester);
+    joinBehind(backend, 3);
     await tester.pumpAndSettle();
     await tester.tap(find.text('A-004'));
     await tester.pumpAndSettle();
@@ -863,8 +871,8 @@ void main() {
   testWidgets('Next up, paused and draining each say what to do', (
     tester,
   ) async {
-    final backend = await _pumpCustomer(tester);
-    _joinBehind(backend, 0);
+    final backend = await pumpCustomer(tester);
+    joinBehind(backend, 0);
     await tester.pumpAndSettle();
     await tester.tap(find.text('A-001'));
     await tester.pumpAndSettle();
@@ -903,8 +911,8 @@ void main() {
       tester,
     ) async {
       final semantics = tester.ensureSemantics();
-      final backend = await _pumpCustomer(tester);
-      final ticket = _joinBehind(backend, 0);
+      final backend = await pumpCustomer(tester);
+      final ticket = joinBehind(backend, 0);
       await tester.pumpAndSettle();
       if (opens) {
         await tester.tap(find.text('A-001'));
@@ -931,8 +939,8 @@ void main() {
         ('miss', () => backend.skip(queue), 'missed', 1),
         ('recall', () => backend.recall(ticket.ticketId), 'turn|called', 1),
         ('start serving', () => backend.startServing(queue), 'serving', 1),
-        // A covered or departed card has nothing to say about a completion.
-        ('complete', () => backend.complete(queue), 'completed', opens ? 1 : 0),
+        // Home's outcome card speaks for the Ticket that left.
+        ('complete', () => backend.complete(queue), 'completed', 1),
       ]) {
         apply();
         await tester.pumpAndSettle();
@@ -955,8 +963,8 @@ void main() {
     tester,
   ) async {
     final semantics = tester.ensureSemantics();
-    final backend = await _pumpCustomer(tester);
-    _joinBehind(backend, 0);
+    final backend = await pumpCustomer(tester);
+    joinBehind(backend, 0);
     await tester.pumpAndSettle();
     await tester.tap(find.text('A-001'));
     await tester.pumpAndSettle();
@@ -977,7 +985,7 @@ void main() {
 
     // The closure has its own alert, so the badge stays quiet.
     final other = backend.joinQueue(
-      _customer,
+      demoCustomer,
       'Nour',
       FakeBackend.englishOnlyCode,
     );
@@ -1049,12 +1057,12 @@ void main() {
     ]) {
       expect(find.text(text), findsWidgets, reason: text);
     }
-    await _expectAccessible(tester, look, find.text('B-004'));
+    await expectAccessible(tester, look, find.text('B-004'));
   });
 
   eachVariant('The Live Ticket explains a waiting place', (tester, look) async {
     final backend = await look.pump(tester, user: 'customer');
-    _joinBehind(backend, 3, uid: variantCustomer);
+    joinBehind(backend, 3, uid: variantCustomer);
     await tester.pumpAndSettle();
     await scrollAndTap(tester, find.text('A-004'));
     await scrollAndTap(
@@ -1090,7 +1098,7 @@ void main() {
     ]) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    await _expectAccessible(tester, look, find.text('A-004'));
+    await expectAccessible(tester, look, find.text('A-004'));
   });
 
   eachVariant('The Live Ticket words next up, paused and draining', (
@@ -1098,7 +1106,7 @@ void main() {
     look,
   ) async {
     final backend = await look.pump(tester, user: 'customer');
-    _joinBehind(backend, 0, uid: variantCustomer);
+    joinBehind(backend, 0, uid: variantCustomer);
     await tester.pumpAndSettle();
     await scrollAndTap(tester, find.text('A-001'));
     for (final (status, texts) in [
@@ -1130,7 +1138,7 @@ void main() {
       for (final text in texts) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      await _expectAccessible(tester, look, find.text('A-001'));
+      await expectAccessible(tester, look, find.text('A-001'));
     }
   });
 
@@ -1142,7 +1150,7 @@ void main() {
       user: 'customer',
       connectivity: connectivity,
     );
-    _joinBehind(backend, 3, uid: variantCustomer);
+    joinBehind(backend, 3, uid: variantCustomer);
     await tester.pumpAndSettle();
     await scrollAndTap(tester, find.text('A-004'));
     connectivity.online = false;
@@ -1165,7 +1173,7 @@ void main() {
     )) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    await _expectAccessible(tester, look, find.text('A-004'));
+    await expectAccessible(tester, look, find.text('A-004'));
   });
 
   eachVariant('An unavailable link offers the ways out', (tester, look) async {
@@ -1190,17 +1198,17 @@ void main() {
     )) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    await _expectAccessible(tester, look, find.byType(BackButton));
+    await expectAccessible(tester, look, find.byType(BackButton));
   });
 
   eachVariant('Nothing saved asks to connect', (tester, look) async {
     final connectivity = TestConnectivity()..online = false;
     addTearDown(connectivity.close);
-    final (:backend, :repository) = _fakes();
+    final (:backend, :repository) = customerFakes();
     final snapshots = SnapshotRepository(
       repository,
       tickets: const LiveSnapshot.server([]),
-      projection: LiveSnapshot.server(projectionFor(_joinBehind(backend, 0))),
+      projection: LiveSnapshot.server(projectionFor(joinBehind(backend, 0))),
       silentTickets: true,
     );
     addTearDown(snapshots.close);
@@ -1217,12 +1225,12 @@ void main() {
     )) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    await _expectAccessible(tester, look, find.byType(BackButton));
+    await expectAccessible(tester, look, find.byType(BackButton));
   });
 
   eachVariant('An expired session asks to sign in', (tester, look) async {
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final snapshots = SnapshotRepository(
       repository,
       tickets: LiveSnapshot.server([ticket]),
@@ -1238,7 +1246,7 @@ void main() {
     )) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    await _expectAccessible(
+    await expectAccessible(
       tester,
       look,
       find.text(look.pick(en: 'Session expired', ar: 'انتهت الجلسة')),
@@ -1248,8 +1256,8 @@ void main() {
   testWidgets('A card shows no numbers while the reads disagree', (
     tester,
   ) async {
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     // The projection has not caught up with the join yet.
     final behind = projectionFor(ticket.copyWith(status: TicketStatus.called));
     final snapshots = SnapshotRepository(
@@ -1258,7 +1266,7 @@ void main() {
       projection: LiveSnapshot.server(behind),
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(tester, snapshots);
+    await pumpRepository(tester, snapshots);
     for (final text in ['Certificates Window', 'A-001', 'Waiting']) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
@@ -1274,8 +1282,8 @@ void main() {
   testWidgets('The Live Ticket says it is checking until both reads answer', (
     tester,
   ) async {
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final history = Completer<void>();
     final snapshots = SnapshotRepository(
       repository,
@@ -1287,7 +1295,7 @@ void main() {
       historyGate: history.future,
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       snapshots,
       initialLocation: AppRoutes.customerTicket(ticket.ticketId),
@@ -1311,10 +1319,10 @@ void main() {
   testWidgets('A call for another Ticket is heard on the open one', (
     tester,
   ) async {
-    final backend = await _pumpCustomer(tester);
-    _joinBehind(backend, 3);
+    final backend = await pumpCustomer(tester);
+    joinBehind(backend, 3);
     final other = backend.joinQueue(
-      _customer,
+      demoCustomer,
       'Nour',
       FakeBackend.englishOnlyCode,
     );
@@ -1332,8 +1340,8 @@ void main() {
   testWidgets('An auto-closed visit reads as Completed, with no review', (
     tester,
   ) async {
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final closed = ticket.copyWith(
       status: TicketStatus.completedAutoClosed,
       completedAt: DateTime.utc(2026),
@@ -1351,7 +1359,7 @@ void main() {
             nextCursor: null,
           );
     addTearDown(snapshots.close);
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       snapshots,
       initialLocation: AppRoutes.customerTicket(ticket.ticketId),
@@ -1364,15 +1372,15 @@ void main() {
   testWidgets('A denied Queue read offers a retry in place of its card', (
     tester,
   ) async {
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final snapshots = SnapshotRepository(
       repository,
       tickets: LiveSnapshot.server([ticket]),
       projection: LiveSnapshot.server(projectionFor(ticket)),
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(tester, snapshots);
+    await pumpRepository(tester, snapshots);
     const denied = 'This action is unavailable for your account type.';
     snapshots.projection.fail(const ApiFailure(errorCode: 'forbidden_role'));
     await tester.pumpAndSettle();
@@ -1392,8 +1400,8 @@ void main() {
     ) async {
       final connectivity = TestConnectivity();
       addTearDown(connectivity.close);
-      final (:backend, :repository) = _fakes();
-      final ticket = _joinBehind(backend, 0);
+      final (:backend, :repository) = customerFakes();
+      final ticket = joinBehind(backend, 0);
       final snapshots = SnapshotRepository(
         repository,
         tickets: const LiveSnapshot.server([]),
@@ -1401,7 +1409,7 @@ void main() {
         delegateTickets: true,
       );
       addTearDown(snapshots.close);
-      await _pumpRepository(
+      await pumpRepository(
         tester,
         snapshots,
         connectivity: connectivity,
@@ -1414,7 +1422,12 @@ void main() {
       await tester.pumpAndSettle();
       backend.skip(queue);
       await tester.pumpAndSettle();
-      final missed = find.byKey(const Key('missed_ticket'));
+      final missed = opens
+          ? find.byKey(const Key('missed_ticket'))
+          : find.descendant(
+              of: outcomeCard(ticket),
+              matching: find.text('Missed'),
+            );
       final review = find.byKey(const Key('review_submission_card'));
       expect(missed, findsOneWidget);
 
@@ -1436,8 +1449,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(missed, findsNothing);
       expect(find.text('Missed'), findsNothing);
+      expect(find.text('Completed'), findsOneWidget);
+      // Home only reports the ending; the review waits behind its card.
+      if (!opens) {
+        expect(review, findsNothing);
+        await scrollAndTap(tester, outcomeCard(ticket));
+      }
       expect(review, findsOneWidget);
-      if (opens) expect(find.text('Completed'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
@@ -1447,10 +1465,10 @@ void main() {
   ) async {
     final connectivity = TestConnectivity();
     addTearDown(connectivity.close);
-    final backend = await _pumpCustomer(tester, connectivity: connectivity);
-    final ticket = _joinBehind(backend, 0);
+    final backend = await pumpCustomer(tester, connectivity: connectivity);
+    final ticket = joinBehind(backend, 0);
     final other = backend.joinQueue(
-      _customer,
+      demoCustomer,
       'Nour',
       FakeBackend.englishOnlyCode,
     );
@@ -1460,7 +1478,11 @@ void main() {
     await tester.pumpAndSettle();
     backend.skip(queue);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('missed_ticket')), findsOneWidget);
+    final missed = find.descendant(
+      of: outcomeCard(ticket),
+      matching: find.text('Missed'),
+    );
+    expect(missed, findsOneWidget);
     await scrollAndTap(tester, find.text(other.ticketNumber));
 
     connectivity.online = false;
@@ -1473,7 +1495,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('missed_ticket')), findsNothing);
+    expect(missed, findsNothing);
+    await scrollAndTap(tester, outcomeCard(ticket));
     expect(find.byKey(const Key('review_submission_card')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1483,8 +1506,8 @@ void main() {
   ) async {
     final connectivity = TestConnectivity();
     addTearDown(connectivity.close);
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final snapshots = SnapshotRepository(
       repository,
       tickets: LiveSnapshot.server([ticket]),
@@ -1492,7 +1515,7 @@ void main() {
       silentProjection: true,
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       snapshots,
       connectivity: connectivity,
@@ -1519,10 +1542,10 @@ void main() {
   ) async {
     final connectivity = TestConnectivity();
     addTearDown(connectivity.close);
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final other = backend.joinQueue(
-      _customer,
+      demoCustomer,
       'Nour',
       FakeBackend.englishOnlyCode,
     );
@@ -1532,7 +1555,7 @@ void main() {
       projection: LiveSnapshot.server(projectionFor(ticket)),
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       snapshots,
       connectivity: connectivity,
@@ -1568,15 +1591,15 @@ void main() {
   ) async {
     final connectivity = TestConnectivity();
     addTearDown(connectivity.close);
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final snapshots = SnapshotRepository(
       repository,
       tickets: LiveSnapshot.server([ticket]),
       projection: LiveSnapshot.server(projectionFor(ticket)),
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       snapshots,
       connectivity: connectivity,
@@ -1611,10 +1634,10 @@ void main() {
   testWidgets('A recall that Home did not see replaces its Missed notice', (
     tester,
   ) async {
-    final backend = await _pumpCustomer(tester);
-    final ticket = _joinBehind(backend, 0);
+    final backend = await pumpCustomer(tester);
+    final ticket = joinBehind(backend, 0);
     final other = backend.joinQueue(
-      _customer,
+      demoCustomer,
       'Nour',
       FakeBackend.englishOnlyCode,
     );
@@ -1624,7 +1647,11 @@ void main() {
     await tester.pumpAndSettle();
     backend.skip(queue);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('missed_ticket')), findsOneWidget);
+    final missed = find.descendant(
+      of: outcomeCard(ticket),
+      matching: find.text('Missed'),
+    );
+    expect(missed, findsOneWidget);
     await scrollAndTap(tester, find.text(other.ticketNumber));
 
     for (final apply in [
@@ -1637,7 +1664,8 @@ void main() {
     }
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('missed_ticket')), findsNothing);
+    expect(missed, findsNothing);
+    await scrollAndTap(tester, outcomeCard(ticket));
     expect(find.byKey(const Key('review_submission_card')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
@@ -1668,7 +1696,7 @@ void main() {
           Brightness.light,
           1,
         ).pump(tester, user: 'customer', connectivity: connectivity);
-        _joinBehind(backend, 3, uid: variantCustomer);
+        joinBehind(backend, 3, uid: variantCustomer);
         await tester.pumpAndSettle();
         await scrollAndTap(tester, find.text('A-004'));
         await scrollAndTap(tester, find.text(how));
@@ -1690,15 +1718,15 @@ void main() {
   ) async {
     final connectivity = TestConnectivity();
     addTearDown(connectivity.close);
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final snapshots = SnapshotRepository(
       repository,
       tickets: LiveSnapshot.server([ticket]),
       projection: LiveSnapshot.server(projectionFor(ticket)),
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(tester, snapshots, connectivity: connectivity);
+    await pumpRepository(tester, snapshots, connectivity: connectivity);
     connectivity.online = false;
     await tester.pumpAndSettle();
     snapshots.projection.set(
@@ -1725,15 +1753,15 @@ void main() {
   testWidgets('Sign in waits for a connection', (tester) async {
     final connectivity = TestConnectivity();
     addTearDown(connectivity.close);
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final snapshots = SnapshotRepository(
       repository,
       tickets: LiveSnapshot.server([ticket]),
       projection: LiveSnapshot.server(projectionFor(ticket)),
     );
     addTearDown(snapshots.close);
-    await _pumpRepository(tester, snapshots, connectivity: connectivity);
+    await pumpRepository(tester, snapshots, connectivity: connectivity);
     const expired = ApiFailure(errorCode: 'unauthenticated');
     snapshots.tickets
       ..subscriptionFailure = expired
@@ -1767,7 +1795,7 @@ void main() {
       user: 'customer',
       connectivity: connectivity,
     );
-    _joinBehind(backend, 3, uid: variantCustomer);
+    joinBehind(backend, 3, uid: variantCustomer);
     final called = backend.joinQueue(
       variantCustomer,
       'Nour',
@@ -1796,7 +1824,7 @@ void main() {
     )) {
       expect(find.text(text), findsOneWidget, reason: text);
     }
-    await _expectAccessible(tester, look, find.text('A-004'));
+    await expectAccessible(tester, look, find.text('A-004'));
   });
 
   eachVariant('The Live Ticket shows how a Ticket ended', (tester, look) async {
@@ -1848,7 +1876,7 @@ void main() {
       for (final text in [ticket.ticketNumber, ...texts]) {
         expect(find.text(text), findsOneWidget, reason: text);
       }
-      await _expectAccessible(tester, look, find.text(ticket.ticketNumber));
+      await expectAccessible(tester, look, find.text(ticket.ticketNumber));
     }
   });
 
@@ -1856,8 +1884,8 @@ void main() {
     tester,
     look,
   ) async {
-    final (:backend, :repository) = _fakes();
-    final ticket = _joinBehind(backend, 0);
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
     final history = Completer<void>();
     final snapshots = SnapshotRepository(
       repository,
@@ -1879,14 +1907,14 @@ void main() {
     );
     // In the pass while its Queue is unread.
     expect(find.text(checking), findsOneWidget);
-    await _expectAccessible(tester, look, find.text('A-001'));
+    await expectAccessible(tester, look, find.text('A-001'));
 
     // On its own while History says how the Ticket ended.
     snapshots.tickets.set(const LiveSnapshot.server([]));
     await tester.pumpAndSettle();
     expect(find.byType(TicketSkeleton), findsOneWidget);
     expect(find.text(checking), findsOneWidget);
-    await _expectAccessible(tester, look, find.text(checking));
+    await expectAccessible(tester, look, find.text(checking));
 
     snapshots.tickets.fail(const ApiFailure(errorCode: 'forbidden_role'));
     await tester.pumpAndSettle();
@@ -1901,20 +1929,20 @@ void main() {
       ),
       findsOneWidget,
     );
-    await _expectAccessible(tester, look, retry);
+    await expectAccessible(tester, look, retry);
     history.complete();
   });
 
   testWidgets('A Ticket link opens once the session has loaded', (
     tester,
   ) async {
-    final (:backend, :repository) = _fakes();
+    final (:backend, :repository) = customerFakes();
     final ticket = backend.joinQueue(
-      _customer,
+      demoCustomer,
       'Nour',
       FakeBackend.primaryCode,
     );
-    await _pumpRepository(
+    await pumpRepository(
       tester,
       repository,
       initialLocation: AppRoutes.customerTicket(ticket.ticketId),
@@ -1961,8 +1989,6 @@ void main() {
   });
 }
 
-const _customer = 'c1';
-
 /// Every text on the Live Ticket, top to bottom.
 List<String> _screenTexts(WidgetTester tester) => [
   for (final text in tester.widgetList<Text>(
@@ -1974,40 +2000,6 @@ List<String> _screenTexts(WidgetTester tester) => [
     text.data!,
 ];
 
-({FakeBackend backend, FakeCustomerTicketRepository repository}) _fakes() {
-  final backend = FakeBackend(clock: FixedClock(DateTime.utc(2026)));
-  addTearDown(backend.close);
-  return (
-    backend: backend,
-    repository: FakeCustomerTicketRepository(
-      backend: backend,
-      customerUid: _customer,
-      displayLabel: () => 'Nour',
-    ),
-  );
-}
-
-/// Pumps the app signed in as the demo Customer over [repository].
-Future<void> _pumpRepository(
-  WidgetTester tester,
-  CustomerTicketRepository repository, {
-  String? initialLocation,
-  ConnectivitySource? connectivity,
-  DateTime? now,
-}) async {
-  final clock = FixedClock(now ?? DateTime.utc(2026));
-  final auth = customerAuth(clock);
-  addTearDown(auth.dispose);
-  await pumpDawrApp(
-    tester,
-    clock: clock,
-    authRepository: auth,
-    customerRepository: repository,
-    initialLocation: initialLocation,
-    connectivity: connectivity,
-  );
-}
-
 String _bannerText(WidgetTester tester) => tester
     .widget<StatusBanner>(
       find.descendant(
@@ -2017,51 +2009,6 @@ String _bannerText(WidgetTester tester) => tester
       ),
     )
     .message;
-
-/// Signs in the demo Customer and returns the app's own fake.
-Future<FakeBackend> _pumpCustomer(
-  WidgetTester tester, {
-  ConnectivitySource? connectivity,
-  DateTime? now,
-}) async {
-  final clock = FixedClock(now ?? DateTime.utc(2026));
-  final auth = customerAuth(clock);
-  addTearDown(auth.dispose);
-  await pumpDawrApp(
-    tester,
-    clock: clock,
-    authRepository: auth,
-    connectivity: connectivity,
-  );
-  return ProviderScope.containerOf(tester.element(find.byType(Navigator).first))
-      .read(fakeBackendProvider);
-}
-
-/// What every new screen owes: the locale's direction, labeled 48 dp targets,
-/// no overflow and a settled frame under reduced motion.
-Future<void> _expectAccessible(
-  WidgetTester tester,
-  Look look,
-  Finder anchor,
-) async {
-  await tester.pumpAndSettle();
-  expect(tester.binding.transientCallbackCount, 0);
-  expect(
-    Directionality.of(tester.element(anchor)),
-    look.pick(en: TextDirection.ltr, ar: TextDirection.rtl),
-  );
-  await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-  await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-  expect(tester.takeException(), isNull);
-}
-
-/// Joins [uid] behind [guests] other visitors.
-Ticket _joinBehind(FakeBackend backend, int guests, {String uid = _customer}) {
-  for (var guest = 0; guest < guests; guest++) {
-    backend.joinQueue('guest_$guest', 'Guest', FakeBackend.primaryCode);
-  }
-  return backend.joinQueue(uid, 'Nour', FakeBackend.primaryCode);
-}
 
 /// A signed-in Customer whose sign-out waits for [outcome].
 final class _SlowSignOut implements AuthRepository {

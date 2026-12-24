@@ -1,11 +1,14 @@
 import 'package:dawr/core/domain/adaptive_eta.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
+import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 
 enum TurnAlertKind { approaching, called, missed, paused, closed }
 
 typedef TurnAlert = ({String id, TurnAlertKind kind, Ticket ticket});
 
-/// Tracks the latest server snapshots within the signed-in Customer's session.
+/// Tracks the latest server snapshots within the signed-in Customer's session:
+/// which alerts they raise, how Tickets ended and which endings the Customer has
+/// yet to acknowledge.
 /// Ticket and projection reads can arrive in either order.
 final class TurnAlertEngine {
   final _events = <String>{};
@@ -13,32 +16,129 @@ final class TurnAlertEngine {
   final _queues = <String, PublicQueueProjection>{};
   final _thresholds = <String, int>{};
   final _pausedAt = <String, DateTime>{};
+  final _listed = <String>{};
+  final _departed = <String>{};
+  final _missed = <String>{};
+  final _closed = <String>{};
+  final _unacknowledged = <String>[];
+  final _left = <String>{};
+
+  /// The Tickets of the latest active list.
+  Iterable<Ticket> get listed => [for (final id in _listed) _tickets[id]!];
+
+  /// Tickets that left the active list without saying how they ended.
+  Iterable<String> get departed => List.unmodifiable(_departed);
+
+  /// The departures still worth reporting, as each Ticket was last seen: all but
+  /// the Customer's own leaving.
+  Iterable<Ticket> get unexplained => [
+    for (final ticketId in _departed)
+      if (!_left.contains(ticketId)) _tickets[ticketId]!,
+  ];
+
+  /// The endings the Customer has yet to acknowledge, newest first.
+  List<TicketFinalization> get unacknowledged => [
+    for (final ticketId in _unacknowledged) ending(ticketId)!,
+  ];
+
+  void acknowledge(String ticketId) => _unacknowledged.remove(ticketId);
+
+  void markReviewed(String ticketId) {
+    final ticket = _tickets[ticketId];
+    if (ticket?.status == TicketStatus.completed) {
+      _tickets[ticketId] = ticket!.copyWith(
+        status: ticket.status,
+        reviewed: true,
+      );
+    }
+  }
+
+  /// The Customer canceled [ticketId] here, so its ending is no news to them.
+  void recordLeave(String ticketId) {
+    _left.add(ticketId);
+    _unacknowledged.remove(ticketId);
+  }
+
+  /// Every ending this session saw, by Ticket ID.
+  Map<String, TicketFinalization> get endings => {
+    for (final ticketId in _tickets.keys) ticketId: ?ending(ticketId),
+  };
+
+  /// Whether this session saw [ticketId] become Missed and it is now Called.
+  bool calledAgain(String ticketId) =>
+      _missed.contains(ticketId) &&
+      _tickets[ticketId]?.status == TicketStatus.called;
+
+  /// How [ticketId] ended, if that is the last this session heard of it.
+  TicketFinalization? ending(String ticketId) {
+    final ticket = _tickets[ticketId];
+    if (ticket == null || ticket.status.isActive) return null;
+    return (ticket: ticket, canceledByClosure: _closed.contains(ticketId));
+  }
 
   Ticket? activeTicket(String ticketId) {
     final ticket = _tickets[ticketId];
     return ticket?.status.isActive == true ? ticket : null;
   }
 
+  /// A fresh server list of the active Tickets.
+  Iterable<TurnAlert> observeActive(List<Ticket> tickets) {
+    final alerts = <TurnAlert>[];
+    final before = _listed.toList();
+    _listed.clear();
+    for (final ticket in tickets) {
+      alerts.addAll(observeTicket(ticket));
+      // A reordered list may still name a Ticket that has ended since.
+      if (activeTicket(ticket.ticketId) != null) _listed.add(ticket.ticketId);
+      _departed.remove(ticket.ticketId);
+    }
+    _departed.addAll([
+      for (final ticketId in before)
+        if (!_listed.contains(ticketId) && activeTicket(ticketId) != null)
+          ticketId,
+    ]);
+    return alerts;
+  }
+
+  /// One state of one Ticket. States older than the latest are ignored.
   Iterable<TurnAlert> observeTicket(
     Ticket ticket, {
     bool canceledByClosure = false,
-  }) sync* {
+  }) {
     final previous = _tickets[ticket.ticketId];
-    if (previous != null && !_isNewer(ticket, previous)) return;
+    if (previous != null && !_isNewer(ticket, previous)) return const [];
     _tickets[ticket.ticketId] = ticket;
-    if (ticket.status == TicketStatus.called) {
-      final alert = _event(TurnAlertKind.called, ticket, ticket.calledAt);
-      if (alert != null) yield alert;
+    _unacknowledged.remove(ticket.ticketId);
+    if (!ticket.status.isActive) {
+      _listed.remove(ticket.ticketId);
+      _departed.remove(ticket.ticketId);
+      _owe(ticket);
     }
-    if (ticket.status == TicketStatus.missed) {
-      final alert = _event(TurnAlertKind.missed, ticket, ticket.finalizedAt);
-      if (alert != null) yield alert;
+    if (canceledByClosure) _closed.add(ticket.ticketId);
+    if (ticket.status == TicketStatus.missed &&
+        previous?.status.isActive == true) {
+      _missed.add(ticket.ticketId);
     }
-    if (ticket.status == TicketStatus.canceled && canceledByClosure) {
-      final alert = _event(TurnAlertKind.closed, ticket, ticket.finalizedAt);
-      if (alert != null) yield alert;
-    }
-    yield* _queueAlerts(ticket);
+    return [
+      if (ticket.status == TicketStatus.called)
+        ?_event(TurnAlertKind.called, ticket, ticket.calledAt),
+      if (ticket.status == TicketStatus.missed)
+        ?_event(TurnAlertKind.missed, ticket, ticket.finalizedAt),
+      if (ticket.status == TicketStatus.canceled && canceledByClosure)
+        ?_event(TurnAlertKind.closed, ticket, ticket.finalizedAt),
+      ..._queueAlerts(ticket),
+    ];
+  }
+
+  void _owe(Ticket ended) {
+    if (_left.contains(ended.ticketId)) return;
+    final older = _unacknowledged.indexWhere(
+      (ticketId) => !_version(_tickets[ticketId]!).isAfter(_version(ended)),
+    );
+    _unacknowledged.insert(
+      older < 0 ? _unacknowledged.length : older,
+      ended.ticketId,
+    );
   }
 
   Iterable<TurnAlert> observeProjection(PublicQueueProjection queue) sync* {

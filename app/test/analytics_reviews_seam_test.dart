@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
+import 'support/ticket_harness.dart';
 
 void main() {
   final baseNow = DateTime.utc(2026, 12, 20, 10, 0);
@@ -116,6 +117,7 @@ void main() {
         clock.time = clock.time.add(const Duration(minutes: 3));
         backend.complete(FakeBackend.primaryQueueId);
         await tester.pumpAndSettle();
+        await scrollAndTap(tester, outcomeCard(ticket));
 
         // Go offline: review submission card locks through offlineGuardProvider.
         connectivity.online = false;
@@ -128,6 +130,8 @@ void main() {
         );
         expect(star1Size.width, greaterThanOrEqualTo(48));
         expect(star1Size.height, greaterThanOrEqualTo(48));
+        await tester.ensureVisible(find.byKey(const Key('star_rating_3')));
+        await tester.pumpAndSettle();
         await tester.tap(find.byKey(const Key('star_rating_3')));
         await tester.pumpAndSettle();
         expect(find.text(language == 'ar' ? '٠/٥' : '0/5'), findsOneWidget);

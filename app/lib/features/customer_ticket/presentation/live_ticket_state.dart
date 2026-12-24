@@ -1,16 +1,18 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart';
 
 /// Whether any of [reads] was refused because the Customer is signed out.
-bool isSessionExpired(Iterable<AsyncValue<Object?>> reads) => reads.any(
-  (read) => switch (read.error) {
-    ApiFailure(errorCode: 'unauthenticated') => true,
-    _ => false,
-  },
-);
+bool isSessionExpired(Iterable<AsyncValue<Object?>> reads) =>
+    reads.any((read) => isSignedOut(read.error));
+
+bool isSignedOut(Object? error) => switch (error) {
+  ApiFailure(errorCode: 'unauthenticated') => true,
+  _ => false,
+};
 
 /// What the Live Ticket of one Ticket ID shows. Sealed, so a new state cannot
 /// be left out of the screen.
@@ -31,12 +33,14 @@ final class LiveTicketPass extends LiveTicketState {
   final PublicQueueProjection? projection;
 }
 
-/// The Ticket has left the active list and History says how it ended.
+/// The Ticket is over, as the session saw or History says.
 final class EndedTicket extends LiveTicketState {
-  const EndedTicket(this.ticket, {required this.canceledByClosure});
+  const EndedTicket(this.ending, {required this.projection});
 
-  final Ticket ticket;
-  final bool canceledByClosure;
+  final TicketFinalization ending;
+
+  /// For the ribbon only; null when the Queue is unread.
+  final PublicQueueProjection? projection;
 }
 
 /// Neither active nor on the first History page: unknown, another Customer's or
@@ -89,7 +93,7 @@ final _endedTicketProvider = FutureProvider.autoDispose
           .where((ticket) => ticket.ticketId == key.ticketId)
           .firstOrNull;
       final online = ref.mounted && !ref.read(offlineGuardProvider).isOffline;
-      settled = ticket == null ? online : ticket.status != TicketStatus.missed;
+      settled = ticket == null ? online : !ticket.status.canBeRecalled;
       return (
         ticket: ticket,
         canceledByClosure: page.closedTicketIds.contains(key.ticketId),
@@ -118,6 +122,27 @@ final liveTicketProvider = Provider.autoDispose
       }
       final snapshot = active.value;
       if (snapshot == null) return pending;
+
+      LiveTicketState ended(TicketFinalization ending) {
+        final queue = ref.watch(
+          projectionProvider((
+            repository: key.repository,
+            queueId: ending.ticket.queueId,
+          )),
+        );
+        return EndedTicket(
+          ending,
+          projection: queue.hasError ? null : queue.value?.data,
+        );
+      }
+
+      // Ahead of the active list, which may be from before the ending.
+      final seen = ref.watch(
+        ticketSessionProvider(key.repository)
+            .select((session) => session.endings[key.ticketId]),
+      );
+      if (seen != null) return ended(seen);
+
       final ticket = snapshot.data
           .where((ticket) => ticket.ticketId == key.ticketId)
           .firstOrNull;
@@ -146,8 +171,11 @@ final liveTicketProvider = Provider.autoDispose
       final answer = lookup.value;
       // A read in flight is not "nothing saved", even while counted offline.
       if (answer == null) return const CheckingTicket();
-      if (answer.ticket case final ended?) {
-        return EndedTicket(ended, canceledByClosure: answer.canceledByClosure);
+      if (answer.ticket case final found?) {
+        return ended((
+          ticket: found,
+          canceledByClosure: answer.canceledByClosure,
+        ));
       }
       if (lookup.isLoading) return const CheckingTicket();
       // Gone only once the server said so: a cached active list may be behind.

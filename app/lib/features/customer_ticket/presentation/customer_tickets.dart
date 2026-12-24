@@ -3,9 +3,8 @@ import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.
 import 'package:dawr/features/customer_ticket/presentation/live_ticket_state.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_card.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_messages.dart';
-import 'package:dawr/features/customer_ticket/presentation/ticket_outcome.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
-import 'package:dawr/features/reviews/reviews.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,56 +40,38 @@ class _TicketList extends ConsumerStatefulWidget {
 }
 
 class _TicketListState extends ConsumerState<_TicketList> {
-  final _departed = <String, Ticket>{};
   final _joinKey = GlobalKey();
 
   /// Set once the server has answered, so its empty list stays believable.
   bool _confirmed = false;
 
-  FutureProvider<Ticket?> _ending(Ticket old) =>
-      finalTicketProvider((repository: widget.repo, ticketId: old.ticketId));
+  TicketSessionNotifier get _session =>
+      ref.read(ticketSessionProvider(widget.repo).notifier);
+
+  String _unconfirmed(BuildContext context, Ticket ticket) {
+    final messages = AppLocalizations.of(context)!;
+    return messages.ticketOutcomeUnconfirmed(
+      PaperPassFormat(messages.localeName).identifier(ticket.ticketNumber),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final active = activeTicketsProvider(widget.repo);
-    ref.listen(active, (before, after) {
-      if (after is! AsyncData<LiveSnapshot<List<Ticket>>>) return;
-      for (final current in after.value.data) {
-        _departed.remove(current.queueId);
-      }
-      for (final old in before?.value?.data ?? const <Ticket>[]) {
-        if ((old.status == TicketStatus.called ||
-                old.status == TicketStatus.serving) &&
-            !after.value.data.any((t) => t.queueId == old.queueId)) {
-          _departed[old.queueId] = old;
-          // A covered Home may still hold this Ticket's previous ending.
-          ref.invalidate(_ending(old));
-        }
-      }
-    });
-    // Listened to here because a covered Home's watches are paused.
-    ref.listen(offlineGuardProvider.select((status) => status.isOffline), (
-      before,
-      offline,
-    ) {
-      if (before != true || offline) return;
-      for (final old in _departed.values) {
-        final provider = _ending(old);
-        // Only a recall reverses an ending, and only a Missed one.
-        final status = ref.read(provider).value?.status;
-        if (status == null || status == TicketStatus.missed) {
-          ref.invalidate(provider);
-        }
-      }
-    });
     final tickets = ref.watch(active);
+    final session = ref.watch(ticketSessionProvider(widget.repo));
     final offline = ref.watch(
       offlineGuardProvider.select((status) => status.isOffline),
     );
     final snapshot = tickets.value;
+    // A list from before a Ticket ended may still name it.
+    final listed = [
+      for (final ticket in snapshot?.data ?? const <Ticket>[])
+        if (!session.endings.containsKey(ticket.ticketId)) ticket,
+    ];
     final projections = [
       if (!tickets.hasError)
-        for (final ticket in snapshot?.data ?? const <Ticket>[])
+        for (final ticket in listed)
           ref.watch(
             projectionProvider((
               repository: widget.repo,
@@ -98,10 +79,8 @@ class _TicketListState extends ConsumerState<_TicketList> {
             )),
           ),
     ];
-    final endings = [
-      for (final old in _departed.values) ref.watch(_ending(old)),
-    ];
-    if (isSessionExpired([tickets, ...projections, ...endings])) {
+    if (isSessionExpired([tickets, ...projections]) ||
+        session.departures.any((left) => isSignedOut(left.error))) {
       return const SessionExpiredState();
     }
     if (snapshot != null && !snapshot.isFromCache) _confirmed = true;
@@ -111,9 +90,9 @@ class _TicketListState extends ConsumerState<_TicketList> {
             (!tickets.hasError &&
                 !_confirmed &&
                 snapshot.isFromCache &&
-                snapshot.data.isEmpty));
+                listed.isEmpty));
     final loaded = !nothingSaved && !tickets.hasError && snapshot != null;
-    final empty = loaded && snapshot.data.isEmpty;
+    final empty = loaded && listed.isEmpty;
     final join = _JoinForm(key: _joinKey, repo: widget.repo);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -129,27 +108,44 @@ class _TicketListState extends ConsumerState<_TicketList> {
         else if (snapshot == null)
           const TicketSkeleton()
         else ...[
-          for (final old in _departed.values)
-            _FinalStatus(
-              key: ValueKey(old.ticketId),
-              ticket: old,
-              repo: widget.repo,
+          for (final (:ticket, :error, :notFound) in session.departures)
+            if (error != null || notFound)
+              TicketRetry(
+                key: ValueKey(ticket.ticketId),
+                message: error != null
+                    ? ticketErrorMessage(context, error)
+                    : _unconfirmed(context, ticket),
+                retry: () => _session.retry(ticket.ticketId),
+              )
+            else
+              TicketSkeleton(key: ValueKey(ticket.ticketId)),
+          for (final ending in session.cards)
+            OutcomeCard(
+              key: ValueKey('outcome_${ending.ticket.ticketId}'),
+              ending: ending,
+              heard: _session.wasHeard(ending.ticket),
+              onTap: () {
+                _session
+                  ..hear(ending.ticket)
+                  ..dismissCard(ending.ticket.ticketId);
+                widget.onOpenTicket(ending.ticket.ticketId);
+              },
+              onDismiss: () => _session.dismissCard(ending.ticket.ticketId),
             ),
           if (empty)
             EmptyTickets(action: join)
           else
-            for (final ticket in snapshot.data)
+            for (final ticket in listed)
               _HomeCard(
                 key: ValueKey(ticket.ticketId),
                 repo: widget.repo,
                 ticket: ticket,
                 lastKnown: offline,
+                calledAgain: session.calledAgain.contains(ticket.ticketId),
                 onTap: () => widget.onOpenTicket(ticket.ticketId),
               ),
           if (offline &&
-              snapshot.data.any(
-                (ticket) => ticket.status == TicketStatus.waiting,
-              ))
+              listed.any((ticket) => ticket.status == TicketStatus.waiting))
             const MayHaveBeenCalledNote(),
         ],
         if (!empty) join,
@@ -158,55 +154,19 @@ class _TicketListState extends ConsumerState<_TicketList> {
   }
 }
 
-// API-23 removes terminal Tickets. Only API-28 can confirm why they left.
-class _FinalStatus extends ConsumerWidget {
-  const _FinalStatus({required this.ticket, required this.repo, super.key});
-  final CustomerTicketRepository repo;
-  final Ticket ticket;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final provider = finalTicketProvider((
-      repository: repo,
-      ticketId: ticket.ticketId,
-    ));
-    final result = ref.watch(provider);
-    if (result.hasError) {
-      return TicketRetry(
-        message: ticketErrorMessage(context, result.error!),
-        retry: () => ref.invalidate(provider),
-      );
-    }
-    // A re-read keeps the previous answer on screen until the new one is in.
-    if (result.isLoading && !result.hasValue) return const TicketSkeleton();
-    final finalTicket = result.value;
-    if (finalTicket == null) {
-      return const SizedBox.shrink();
-    }
-    if (isAwaitingReview(finalTicket, ref.read(clockProvider).now())) {
-      return ReviewSubmissionCard(
-        key: ValueKey('review_${finalTicket.ticketId}'),
-        ticket: finalTicket,
-      );
-    }
-    if (finalTicket.status != TicketStatus.missed) {
-      return const SizedBox.shrink();
-    }
-    return TicketOutcomePass(finalTicket);
-  }
-}
-
 class _HomeCard extends ConsumerWidget {
   const _HomeCard({
     required this.repo,
     required this.ticket,
     required this.lastKnown,
+    required this.calledAgain,
     required this.onTap,
     super.key,
   });
   final CustomerTicketRepository repo;
   final Ticket ticket;
   final bool lastKnown;
+  final bool calledAgain;
   final VoidCallback onTap;
 
   @override
@@ -226,6 +186,7 @@ class _HomeCard extends ConsumerWidget {
       ticket: ticket,
       projection: projection.value?.data,
       lastKnown: lastKnown,
+      calledAgain: calledAgain,
       onTap: onTap,
     );
   }

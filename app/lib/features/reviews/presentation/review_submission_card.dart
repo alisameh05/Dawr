@@ -66,15 +66,16 @@ class _ReviewSubmissionCardState extends ConsumerState<ReviewSubmissionCard> {
       _ratingMissing = false;
       _error = null;
     });
+    final onSubmitted = widget.onSubmitted;
     try {
       final result = await repo.submitReview(
         ticketId: widget.ticket.ticketId,
         rating: rating,
         comment: comment,
       );
+      onSubmitted?.call(result);
       if (!mounted) return;
       setState(() => _submitted = true);
-      widget.onSubmitted?.call(result);
     } catch (error) {
       if (!mounted) return;
       setState(() => _error = error);

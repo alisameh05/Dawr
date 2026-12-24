@@ -23,6 +23,14 @@ enum TicketStatus {
     waiting || called || serving => true,
     _ => false,
   };
+
+  bool get isCompleted => switch (this) {
+    completed || completedAutoClosed => true,
+    _ => false,
+  };
+
+  /// Only Staff can act on it, and only on a Missed Ticket.
+  bool get canBeRecalled => this == missed;
 }
 
 /// The status of the single active service slot in a Public Queue Projection.
