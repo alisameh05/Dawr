@@ -33,16 +33,11 @@ final class LiveTicketPass extends LiveTicketState {
   final PublicQueueProjection? projection;
 }
 
-/// The Ticket has left the active list and History says how it ended.
+/// The Ticket is over, as the session saw or History says.
 final class EndedTicket extends LiveTicketState {
-  const EndedTicket(
-    this.ticket, {
-    required this.canceledByClosure,
-    required this.projection,
-  });
+  const EndedTicket(this.ending, {required this.projection});
 
-  final Ticket ticket;
-  final bool canceledByClosure;
+  final TicketFinalization ending;
 
   /// For the ribbon only; null when the Queue is unread.
   final PublicQueueProjection? projection;
@@ -98,7 +93,7 @@ final _endedTicketProvider = FutureProvider.autoDispose
           .where((ticket) => ticket.ticketId == key.ticketId)
           .firstOrNull;
       final online = ref.mounted && !ref.read(offlineGuardProvider).isOffline;
-      settled = ticket == null ? online : ticket.status != TicketStatus.missed;
+      settled = ticket == null ? online : !ticket.status.canBeRecalled;
       return (
         ticket: ticket,
         canceledByClosure: page.closedTicketIds.contains(key.ticketId),
@@ -127,6 +122,27 @@ final liveTicketProvider = Provider.autoDispose
       }
       final snapshot = active.value;
       if (snapshot == null) return pending;
+
+      LiveTicketState ended(TicketFinalization ending) {
+        final queue = ref.watch(
+          projectionProvider((
+            repository: key.repository,
+            queueId: ending.ticket.queueId,
+          )),
+        );
+        return EndedTicket(
+          ending,
+          projection: queue.hasError ? null : queue.value?.data,
+        );
+      }
+
+      // Ahead of the active list, which may be from before the ending.
+      final seen = ref.watch(
+        ticketSessionProvider(key.repository)
+            .select((session) => session.endings[key.ticketId]),
+      );
+      if (seen != null) return ended(seen);
+
       final ticket = snapshot.data
           .where((ticket) => ticket.ticketId == key.ticketId)
           .firstOrNull;
@@ -144,26 +160,6 @@ final liveTicketProvider = Provider.autoDispose
         return LiveTicketPass(ticket, projection.value?.data);
       }
 
-      LiveTicketState ended(Ticket ticket, bool canceledByClosure) {
-        final queue = ref.watch(
-          projectionProvider((
-            repository: key.repository,
-            queueId: ticket.queueId,
-          )),
-        );
-        return EndedTicket(
-          ticket,
-          canceledByClosure: canceledByClosure,
-          projection: queue.hasError ? null : queue.value?.data,
-        );
-      }
-
-      final seen = ref.watch(
-        ticketSessionProvider(key.repository)
-            .select((session) => session.endings[key.ticketId]),
-      );
-      if (seen != null) return ended(seen.ticket, seen.canceledByClosure);
-
       final read = _endedTicketProvider(key);
       final lookup = ref.watch(read);
       if (isSessionExpired([lookup])) return const ExpiredSession();
@@ -176,7 +172,10 @@ final liveTicketProvider = Provider.autoDispose
       // A read in flight is not "nothing saved", even while counted offline.
       if (answer == null) return const CheckingTicket();
       if (answer.ticket case final found?) {
-        return ended(found, answer.canceledByClosure);
+        return ended((
+          ticket: found,
+          canceledByClosure: answer.canceledByClosure,
+        ));
       }
       if (lookup.isLoading) return const CheckingTicket();
       // Gone only once the server said so: a cached active list may be behind.

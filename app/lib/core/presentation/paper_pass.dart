@@ -66,6 +66,7 @@ class PaperPass extends StatelessWidget {
     this.lastKnown = false,
     this.calledAgain = false,
     this.canceledByClosure = false,
+    this.announceOutcome = true,
     this.onRefresh,
     this.takeCompletion,
     super.key,
@@ -87,6 +88,9 @@ class PaperPass extends StatelessWidget {
   /// The venue canceled it by closing the Queue, which the closure alert has
   /// already said.
   final bool canceledByClosure;
+
+  /// False when another screen has already announced how the Ticket ended.
+  final bool announceOutcome;
 
   /// Offered when the grace period runs out while the app is offline.
   final VoidCallback? onRefresh;
@@ -161,9 +165,7 @@ class PaperPass extends StatelessWidget {
                     ],
                     if (checking) _PassNote(messages.ticketChecking),
                     if (outcome != null) ...[
-                      if (ticket.status == TicketStatus.completed ||
-                          ticket.status ==
-                              TicketStatus.completedAutoClosed) ...[
+                      if (ticket.status.isCompleted) ...[
                         CompletionCheck(
                           shouldDraw: takeCompletion ?? () => false,
                         ),
@@ -231,7 +233,7 @@ class PaperPass extends StatelessWidget {
                 ticket.status,
                 lastKnown: lastKnown,
                 calledAgain: calledAgain,
-                announce: !canceledByClosure,
+                announce: announceOutcome && !canceledByClosure,
               ),
               const SizedBox(height: PaperPassMetrics.sm),
               TicketNumber(ticket.ticketNumber),

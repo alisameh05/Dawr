@@ -48,6 +48,13 @@ class _TicketListState extends ConsumerState<_TicketList> {
   TicketSessionNotifier get _session =>
       ref.read(ticketSessionProvider(widget.repo).notifier);
 
+  String _unconfirmed(BuildContext context, Ticket ticket) {
+    final messages = AppLocalizations.of(context)!;
+    return messages.ticketOutcomeUnconfirmed(
+      PaperPassFormat(messages.localeName).identifier(ticket.ticketNumber),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final active = activeTicketsProvider(widget.repo);
@@ -57,9 +64,14 @@ class _TicketListState extends ConsumerState<_TicketList> {
       offlineGuardProvider.select((status) => status.isOffline),
     );
     final snapshot = tickets.value;
+    // A list from before a Ticket ended may still name it.
+    final listed = [
+      for (final ticket in snapshot?.data ?? const <Ticket>[])
+        if (!session.endings.containsKey(ticket.ticketId)) ticket,
+    ];
     final projections = [
       if (!tickets.hasError)
-        for (final ticket in snapshot?.data ?? const <Ticket>[])
+        for (final ticket in listed)
           ref.watch(
             projectionProvider((
               repository: widget.repo,
@@ -78,9 +90,9 @@ class _TicketListState extends ConsumerState<_TicketList> {
             (!tickets.hasError &&
                 !_confirmed &&
                 snapshot.isFromCache &&
-                snapshot.data.isEmpty));
+                listed.isEmpty));
     final loaded = !nothingSaved && !tickets.hasError && snapshot != null;
-    final empty = loaded && snapshot.data.isEmpty;
+    final empty = loaded && listed.isEmpty;
     final join = _JoinForm(key: _joinKey, repo: widget.repo);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -96,21 +108,26 @@ class _TicketListState extends ConsumerState<_TicketList> {
         else if (snapshot == null)
           const TicketSkeleton()
         else ...[
-          for (final departure in session.departures)
-            if (departure.error case final error?)
+          for (final (:ticket, :error, :notFound) in session.departures)
+            if (error != null || notFound)
               TicketRetry(
-                key: ValueKey(departure.ticketId),
-                message: ticketErrorMessage(context, error),
-                retry: () => _session.retry(departure.ticketId),
+                key: ValueKey(ticket.ticketId),
+                message: error != null
+                    ? ticketErrorMessage(context, error)
+                    : _unconfirmed(context, ticket),
+                retry: () => _session.retry(ticket.ticketId),
               )
-            else if (!departure.notFound)
-              TicketSkeleton(key: ValueKey(departure.ticketId)),
+            else
+              TicketSkeleton(key: ValueKey(ticket.ticketId)),
           for (final ending in session.cards)
             OutcomeCard(
               key: ValueKey('outcome_${ending.ticket.ticketId}'),
               ending: ending,
+              heard: _session.wasHeard(ending.ticket),
               onTap: () {
-                _session.dismissCard(ending.ticket.ticketId);
+                _session
+                  ..hear(ending.ticket)
+                  ..dismissCard(ending.ticket.ticketId);
                 widget.onOpenTicket(ending.ticket.ticketId);
               },
               onDismiss: () => _session.dismissCard(ending.ticket.ticketId),
@@ -118,7 +135,7 @@ class _TicketListState extends ConsumerState<_TicketList> {
           if (empty)
             EmptyTickets(action: join)
           else
-            for (final ticket in snapshot.data)
+            for (final ticket in listed)
               _HomeCard(
                 key: ValueKey(ticket.ticketId),
                 repo: widget.repo,
@@ -128,9 +145,7 @@ class _TicketListState extends ConsumerState<_TicketList> {
                 onTap: () => widget.onOpenTicket(ticket.ticketId),
               ),
           if (offline &&
-              snapshot.data.any(
-                (ticket) => ticket.status == TicketStatus.waiting,
-              ))
+              listed.any((ticket) => ticket.status == TicketStatus.waiting))
             const MayHaveBeenCalledNote(),
         ],
         if (!empty) join,

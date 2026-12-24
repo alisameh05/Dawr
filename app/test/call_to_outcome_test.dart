@@ -580,6 +580,188 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('A recalled visit ends beside a newer one in the same Queue', (
+    tester,
+  ) async {
+    final backend = await pumpCustomer(tester);
+    final first = joinBehind(backend, 0);
+    await tester.pumpAndSettle();
+    backend
+      ..callNext(_queue)
+      ..skip(_queue);
+    final second = backend.joinQueue(demoCustomer, 'Nour', _queueCode);
+    await tester.pumpAndSettle();
+    expect(outcomeCard(first), findsOneWidget);
+
+    backend
+      ..recall(first.ticketId)
+      ..startServing(_queue)
+      ..complete(_queue);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.descendant(of: outcomeCard(first), matching: find.text('Completed')),
+      findsOneWidget,
+    );
+    expect(find.text(second.ticketNumber), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('A completion stays reported after rejoining the same Queue', (
+    tester,
+  ) async {
+    final backend = await pumpCustomer(tester);
+    final first = joinBehind(backend, 0);
+    await tester.pumpAndSettle();
+    backend
+      ..callNext(_queue)
+      ..startServing(_queue)
+      ..complete(_queue);
+    await tester.pumpAndSettle();
+
+    final second = backend.joinQueue(demoCustomer, 'Nour', _queueCode);
+    await tester.pumpAndSettle();
+
+    expect(outcomeCard(first), findsOneWidget);
+    expect(find.text(second.ticketNumber), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('An ending heard on the Live Ticket is not announced again', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final backend = await pumpCustomer(tester);
+    final ticket = joinBehind(backend, 0);
+    await tester.pumpAndSettle();
+    await scrollAndTap(tester, find.text(ticket.ticketNumber));
+    backend
+      ..callNext(_queue)
+      ..startServing(_queue)
+      ..complete(_queue);
+    await tester.pumpAndSettle();
+    expect(_isLive(tester, 'ended_ticket', 'Completed'), isTrue);
+    // A rebuild does not take the announcement back.
+    backend.setQueueStatus(_queue, QueueStatus.paused);
+    await tester.pumpAndSettle();
+    expect(_isLive(tester, 'ended_ticket', 'Completed'), isTrue);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(_isLive(tester, 'outcome_${ticket.ticketId}', 'Completed'), isFalse);
+
+    await scrollAndTap(tester, outcomeCard(ticket));
+    expect(_isLive(tester, 'ended_ticket', 'Completed'), isFalse);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('An ending heard on Home is not announced again', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final backend = await pumpCustomer(tester);
+    final ticket = joinBehind(backend, 0);
+    await tester.pumpAndSettle();
+    backend.cancelTicket(demoCustomer, ticket.ticketId);
+    await tester.pumpAndSettle();
+    final card = 'outcome_${ticket.ticketId}';
+    expect(_isLive(tester, card, 'Canceled'), isTrue);
+    // Home does not use the announcement up by rebuilding.
+    backend.setQueueStatus(_queue, QueueStatus.paused);
+    await tester.pumpAndSettle();
+    expect(_isLive(tester, card, 'Canceled'), isTrue);
+
+    await scrollAndTap(tester, outcomeCard(ticket));
+    expect(_isLive(tester, 'ended_ticket', 'Canceled'), isFalse);
+    semantics.dispose();
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('An ending wins over an active list that still names it', (
+    tester,
+  ) async {
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
+    final snapshots = SnapshotRepository(
+      repository,
+      tickets: LiveSnapshot.server([ticket]),
+      projection: LiveSnapshot.server(projectionFor(ticket)),
+    );
+    addTearDown(snapshots.close);
+    await pumpRepository(tester, snapshots);
+    await scrollAndTap(tester, find.text(ticket.ticketNumber));
+    final missed = ticket.copyWith(
+      status: TicketStatus.missed,
+      finalizedAt: DateTime.utc(2026, 1, 1, 1),
+    );
+    snapshots.tickets.set(
+      CustomerTicketSnapshot.server(
+        [ticket],
+        [(ticket: missed, canceledByClosure: false)],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('missed_ticket')), findsOneWidget);
+    expect(find.text('Leave queue'), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    expect(outcomeCard(ticket), findsOneWidget);
+    expect(find.text(ticket.ticketNumber), findsOneWidget);
+    expect(find.text('No active tickets'), findsOneWidget);
+
+    // A recall still brings it back.
+    snapshots.tickets.set(
+      LiveSnapshot.server([
+        missed.copyWith(
+          status: TicketStatus.called,
+          calledAt: DateTime.utc(2026, 1, 1, 2),
+          graceExpiresAt: DateTime.utc(2026, 1, 1, 2, 3),
+        ),
+      ]),
+    );
+    await tester.pumpAndSettle();
+    expect(outcomeCard(ticket), findsNothing);
+    expect(find.text('Called again'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('A departure History cannot find is named, never guessed', (
+    tester,
+  ) async {
+    final (:backend, :repository) = customerFakes();
+    final ticket = joinBehind(backend, 0);
+    final snapshots = SnapshotRepository(
+      repository,
+      tickets: LiveSnapshot.server([ticket]),
+      projection: LiveSnapshot.server(projectionFor(ticket)),
+    );
+    addTearDown(snapshots.close);
+    await pumpRepository(tester, snapshots);
+    snapshots.history = TicketHistoryPage(
+      items: const [],
+      hasMore: false,
+      nextCursor: null,
+    );
+    snapshots.tickets.set(const LiveSnapshot.server([]));
+    await tester.pumpAndSettle();
+    final unconfirmed = find.text(
+      'We couldn’t confirm how ticket '
+      '${const PaperPassFormat('en').identifier(ticket.ticketNumber)} ended.',
+    );
+    expect(unconfirmed, findsOneWidget);
+    expect(outcomeCard(ticket), findsNothing);
+    for (final status in ['Missed', 'Completed', 'Canceled']) {
+      expect(find.text(status), findsNothing, reason: status);
+    }
+
+    backend.cancelTicket(demoCustomer, ticket.ticketId);
+    snapshots.history = null;
+    await scrollAndTap(tester, find.text('Try again'));
+    expect(unconfirmed, findsNothing);
+    expect(outcomeCard(ticket), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('Leaving from the app leaves no card', (tester) async {
     final backend = await pumpCustomer(tester);
     final ticket = joinBehind(backend, 0);
@@ -1032,11 +1214,20 @@ void main() {
 }
 
 const _queue = FakeBackend.primaryQueueId;
+const _queueCode = FakeBackend.primaryCode;
 
 /// The settled check: both of its strokes, to their ends.
 final _drawnCheck = paints
   ..line(p2: const Offset(21, 32))
   ..line(p2: const Offset(35, 17));
+
+/// Whether the [status] badge under [key] is a live region.
+bool _isLive(WidgetTester tester, String key, String status) => tester
+    .getSemantics(
+      find.descendant(of: find.byKey(Key(key)), matching: find.text(status)),
+    )
+    .flagsCollection
+    .isLiveRegion;
 
 /// Watches the bell on [ticket]'s alert for the length of a ring. Its resting
 /// place is upright, a fixed spot within its banner.

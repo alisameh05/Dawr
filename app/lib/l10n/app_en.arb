@@ -544,6 +544,8 @@
   "ticketCanceledBody": "This ticket was canceled and no longer holds a place in the queue.",
   "ticketDismiss": "Dismiss ticket {number}",
   "@ticketDismiss": {"placeholders": {"number": {"type": "String"}}},
+  "ticketOutcomeUnconfirmed": "We couldn’t confirm how ticket {number} ended.",
+  "@ticketOutcomeUnconfirmed": {"placeholders": {"number": {"type": "String"}}},
   "reviewPrivacyNotice": "Only venue admins can read this review. It is final once sent.",
   "staffDeskFreeBody": "Ready when the next visitor arrives",
   "staffNextInLine": "Next in line: {ticket}",

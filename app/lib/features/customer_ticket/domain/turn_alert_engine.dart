@@ -7,7 +7,8 @@ enum TurnAlertKind { approaching, called, missed, paused, closed }
 typedef TurnAlert = ({String id, TurnAlertKind kind, Ticket ticket});
 
 /// Tracks the latest server snapshots within the signed-in Customer's session:
-/// which alerts they raise, how Tickets ended and what Home has yet to report.
+/// which alerts they raise, how Tickets ended and which endings the Customer has
+/// yet to acknowledge.
 /// Ticket and projection reads can arrive in either order.
 final class TurnAlertEngine {
   final _events = <String>{};
@@ -19,10 +20,8 @@ final class TurnAlertEngine {
   final _departed = <String>{};
   final _missed = <String>{};
   final _closed = <String>{};
-  final _cards = <String>[];
+  final _unacknowledged = <String>[];
   final _left = <String>{};
-  final _superseded = <String>{};
-  final _drawn = <String>{};
 
   /// The Tickets of the latest active list.
   Iterable<Ticket> get listed => [for (final id in _listed) _tickets[id]!];
@@ -30,20 +29,19 @@ final class TurnAlertEngine {
   /// Tickets that left the active list without saying how they ended.
   Iterable<String> get departed => List.unmodifiable(_departed);
 
-  /// The departures still worth reporting: not the Customer's own leaving, and
-  /// not followed by a newer visit to the same Queue.
-  Iterable<String> get unexplained => [
+  /// The departures still worth reporting, as each Ticket was last seen: all but
+  /// the Customer's own leaving.
+  Iterable<Ticket> get unexplained => [
     for (final ticketId in _departed)
-      if (!_left.contains(ticketId) && !_superseded.contains(ticketId))
-        ticketId,
+      if (!_left.contains(ticketId)) _tickets[ticketId]!,
   ];
 
-  /// The endings Home has yet to report, newest first.
-  List<TicketFinalization> get cards => [
-    for (final ticketId in _cards) ending(ticketId)!,
+  /// The endings the Customer has yet to acknowledge, newest first.
+  List<TicketFinalization> get unacknowledged => [
+    for (final ticketId in _unacknowledged) ending(ticketId)!,
   ];
 
-  void dismissCard(String ticketId) => _cards.remove(ticketId);
+  void acknowledge(String ticketId) => _unacknowledged.remove(ticketId);
 
   void markReviewed(String ticketId) {
     final ticket = _tickets[ticketId];
@@ -58,16 +56,8 @@ final class TurnAlertEngine {
   /// The Customer canceled [ticketId] here, so its ending is no news to them.
   void recordLeave(String ticketId) {
     _left.add(ticketId);
-    _cards.remove(ticketId);
+    _unacknowledged.remove(ticketId);
   }
-
-  /// True once for each completion this session saw, so that it is drawn once.
-  bool takeCompletion(String ticketId) =>
-      switch (ending(ticketId)?.ticket.status) {
-        TicketStatus.completed ||
-        TicketStatus.completedAutoClosed => _drawn.add(ticketId),
-        _ => false,
-      };
 
   /// Every ending this session saw, by Ticket ID.
   Map<String, TicketFinalization> get endings => {
@@ -107,7 +97,6 @@ final class TurnAlertEngine {
         if (!_listed.contains(ticketId) && activeTicket(ticketId) != null)
           ticketId,
     ]);
-    listed.forEach(_supersede);
     return alerts;
   }
 
@@ -119,7 +108,7 @@ final class TurnAlertEngine {
     final previous = _tickets[ticket.ticketId];
     if (previous != null && !_isNewer(ticket, previous)) return const [];
     _tickets[ticket.ticketId] = ticket;
-    _cards.remove(ticket.ticketId);
+    _unacknowledged.remove(ticket.ticketId);
     if (!ticket.status.isActive) {
       _listed.remove(ticket.ticketId);
       _departed.remove(ticket.ticketId);
@@ -141,27 +130,15 @@ final class TurnAlertEngine {
     ];
   }
 
-  /// An active visit to a Queue makes the earlier ones there old news.
-  void _supersede(Ticket current) {
-    _superseded.remove(current.ticketId);
-    _cards.remove(current.ticketId);
-    for (final ticketId in [..._departed, ..._cards]) {
-      if (_tickets[ticketId]!.queueId != current.queueId) continue;
-      _superseded.add(ticketId);
-      _cards.remove(ticketId);
-    }
-  }
-
   void _owe(Ticket ended) {
-    if (_left.contains(ended.ticketId) ||
-        _superseded.contains(ended.ticketId) ||
-        listed.any((ticket) => ticket.queueId == ended.queueId)) {
-      return;
-    }
-    final older = _cards.indexWhere(
+    if (_left.contains(ended.ticketId)) return;
+    final older = _unacknowledged.indexWhere(
       (ticketId) => !_version(_tickets[ticketId]!).isAfter(_version(ended)),
     );
-    _cards.insert(older < 0 ? _cards.length : older, ended.ticketId);
+    _unacknowledged.insert(
+      older < 0 ? _unacknowledged.length : older,
+      ended.ticketId,
+    );
   }
 
   Iterable<TurnAlert> observeProjection(PublicQueueProjection queue) sync* {

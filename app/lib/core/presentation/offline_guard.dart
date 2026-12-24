@@ -42,11 +42,7 @@ final class OfflineGuard extends Notifier<OfflineState> {
       if (online == null || online == _online) return;
       final reconnecting = _online == false && online;
       _online = online;
-      if (reconnecting) {
-        for (final read in _reads) {
-          read.reconnect();
-        }
-      }
+      if (reconnecting) _reconnectReads();
       _publish();
     });
     return (isOffline: false, canMutate: false, lastSyncedAt: null);
@@ -56,10 +52,14 @@ final class OfflineGuard extends Notifier<OfflineState> {
   /// values on screen. It only reads: no command is replayed.
   void refresh() {
     ref.invalidate(_connectivityProvider);
+    _reconnectReads();
+    _publish();
+  }
+
+  void _reconnectReads() {
     for (final read in _reads) {
       read.reconnect();
     }
-    _publish();
   }
 
   /// Registers a live read for the lifetime of its subscription. Reconnect

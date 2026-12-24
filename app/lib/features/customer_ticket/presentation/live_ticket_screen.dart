@@ -82,6 +82,8 @@ class _LiveTicketBody extends ConsumerWidget {
         projection,
       ),
       final EndedTicket ended => _Ended(
+        // A new ending of the same Ticket is announced afresh.
+        key: ValueKey(ended.ending.ticket.finalizedAt),
         repo: repo,
         ended: ended,
         onHistory: onHistory,
@@ -149,6 +151,7 @@ class _Ended extends ConsumerStatefulWidget {
     required this.repo,
     required this.ended,
     required this.onHistory,
+    super.key,
   });
 
   final CustomerTicketRepository repo;
@@ -163,9 +166,22 @@ class _EndedState extends ConsumerState<_Ended> {
   /// Keeps the confirmation on screen once the review is no longer awaited.
   bool _reviewedHere = false;
 
+  /// Decided once, so that a rebuild does not take the announcement back.
+  late final bool _announce;
+
+  @override
+  void initState() {
+    super.initState();
+    final session = ref.read(ticketSessionProvider(widget.repo).notifier);
+    final ticket = widget.ended.ending.ticket;
+    _announce = !session.wasHeard(ticket);
+    session.hear(ticket);
+  }
+
   @override
   Widget build(BuildContext context) {
-    final EndedTicket(:ticket, :canceledByClosure, :projection) = widget.ended;
+    final EndedTicket(:ending, :projection) = widget.ended;
+    final (:ticket, :canceledByClosure) = ending;
     final session = ref.read(ticketSessionProvider(widget.repo).notifier);
     final now = ref.read(clockProvider).now();
     return Column(
@@ -182,6 +198,7 @@ class _EndedState extends ConsumerState<_Ended> {
           projection: projection,
           now: now,
           canceledByClosure: canceledByClosure,
+          announceOutcome: _announce,
           takeCompletion: () => session.takeCompletion(ticket.ticketId),
         ),
         if (_reviewedHere || isAwaitingReview(ticket, now))

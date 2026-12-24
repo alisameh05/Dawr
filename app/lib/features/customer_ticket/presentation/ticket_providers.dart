@@ -52,7 +52,7 @@ final ticketClockProvider = StreamProvider.autoDispose<DateTime>((ref) {
   return Stream.periodic(const Duration(seconds: 1), (_) => clock.now());
 });
 
-Future<({Ticket ticket, bool canceledByClosure})?> findFinalizedTicket(
+Future<TicketFinalization?> findFinalizedTicket(
   CustomerTicketRepository repository,
   String ticketId,
 ) async {

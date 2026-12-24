@@ -31,9 +31,9 @@ void main() {
     });
   });
 
-  group('An ending owes Home a card', () {
-    List<String> cards(TurnAlertEngine engine) => [
-      for (final card in engine.cards) card.ticket.ticketId,
+  group('An ending waits to be acknowledged', () {
+    List<String> unacknowledged(TurnAlertEngine engine) => [
+      for (final ending in engine.unacknowledged) ending.ticket.ticketId,
     ];
 
     test('once per ending, newest first', () {
@@ -42,16 +42,16 @@ void main() {
         _called(minute: 1),
         _called(minute: 1, id: 't2', queueId: 'q2'),
       ]);
-      expect(cards(engine), isEmpty);
+      expect(unacknowledged(engine), isEmpty);
 
       engine.observeTicket(_missed(minute: 5, id: 't2', queueId: 'q2'));
       engine.observeTicket(_missed(minute: 4));
-      expect(cards(engine), ['t2', 't1']);
+      expect(unacknowledged(engine), ['t2', 't1']);
 
-      engine.dismissCard('t1');
+      engine.acknowledge('t1');
       // The same answer, as History gives it again after an outage.
       engine.observeTicket(_missed(minute: 4));
-      expect(cards(engine), ['t2']);
+      expect(unacknowledged(engine), ['t2']);
       expect(engine.ending('t1')?.ticket.status, TicketStatus.missed);
     });
 
@@ -59,39 +59,36 @@ void main() {
       final engine = TurnAlertEngine();
       engine.observeActive([_called(minute: 1)]);
       engine.observeTicket(_missed(minute: 4));
-      engine.dismissCard('t1');
+      engine.acknowledge('t1');
       engine.observeActive([_called(minute: 5)]);
-      expect(cards(engine), isEmpty);
+      expect(unacknowledged(engine), isEmpty);
       expect(engine.ending('t1'), isNull);
 
       engine.observeTicket(_missed(minute: 8));
-      expect(cards(engine), ['t1']);
+      expect(unacknowledged(engine), ['t1']);
       engine.observeActive([_called(minute: 9)]);
-      expect(cards(engine), isEmpty);
+      expect(unacknowledged(engine), isEmpty);
     });
 
-    test('until a newer visit to the same Queue is active', () {
+    test('whatever newer visit to the same Queue is active', () {
       final engine = TurnAlertEngine();
       engine.observeActive([_called(minute: 1)]);
       engine.observeTicket(_missed(minute: 4));
       engine.observeActive([_called(minute: 5, id: 't2')]);
-      expect(cards(engine), isEmpty);
+      expect(unacknowledged(engine), ['t1']);
 
-      // Still not once that newer visit has ended.
       engine.observeTicket(_missed(minute: 8, id: 't2'));
-      expect(cards(engine), ['t2']);
+      expect(unacknowledged(engine), ['t2', 't1']);
     });
 
-    test('not for an outcome that arrives after a newer visit', () {
+    test('even when its outcome arrives after a newer visit', () {
       final engine = TurnAlertEngine();
       engine.observeActive([_called(minute: 1)]);
       engine.observeActive([_called(minute: 5, id: 't2')]);
-      expect(engine.departed, ['t1']);
-      expect(engine.unexplained, isEmpty);
+      expect(_ids(engine.unexplained), ['t1']);
 
-      engine.observeActive([]);
       engine.observeTicket(_missed(minute: 4));
-      expect(cards(engine), isEmpty);
+      expect(unacknowledged(engine), ['t1']);
     });
 
     test(
@@ -107,7 +104,11 @@ void main() {
             expect(engine.unexplained, isEmpty);
             engine.observeTicket(_canceled(minute: 2));
           }
-          expect(cards(engine), isEmpty, reason: 'heard first: $heardFirst');
+          expect(
+            unacknowledged(engine),
+            isEmpty,
+            reason: 'heard first: $heardFirst',
+          );
           expect(engine.ending('t1')?.ticket.status, TicketStatus.canceled);
         }
       },
@@ -118,30 +119,24 @@ void main() {
       engine.observeActive([_called(minute: 1)]);
       engine.observeActive([]);
       expect(engine.departed, ['t1']);
-      expect(engine.unexplained, ['t1']);
+      expect(_ids(engine.unexplained), ['t1']);
       expect(engine.ending('t1'), isNull);
-      expect(cards(engine), isEmpty);
+      expect(unacknowledged(engine), isEmpty);
 
       // A History page read before the call cannot explain it.
       engine.observeTicket(_ticket(TicketStatus.waiting));
-      expect(engine.unexplained, ['t1']);
+      expect(_ids(engine.unexplained), ['t1']);
 
       engine.observeTicket(_missed(minute: 4));
       expect(engine.departed, isEmpty);
-      expect(cards(engine), ['t1']);
+      expect(unacknowledged(engine), ['t1']);
     });
   });
-
-  test('A completion is drawn once, and only if this session saw it', () {
-    final engine = TurnAlertEngine();
-    engine.observeActive([_called(minute: 1)]);
-    expect(engine.takeCompletion('t1'), isFalse);
-    engine.observeTicket(_ticket(TicketStatus.completed, finalizedAt: _at(6)));
-    expect(engine.takeCompletion('t1'), isTrue);
-    expect(engine.takeCompletion('t1'), isFalse);
-    expect(engine.takeCompletion('unseen'), isFalse);
-  });
 }
+
+List<String> _ids(Iterable<Ticket> tickets) => [
+  for (final ticket in tickets) ticket.ticketId,
+];
 
 DateTime _at(int minute) => DateTime.utc(2026, 1, 1, 12, minute);
 

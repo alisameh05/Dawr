@@ -90,12 +90,16 @@ class TicketCard extends StatelessWidget {
 class OutcomeCard extends StatelessWidget {
   const OutcomeCard({
     required this.ending,
+    required this.heard,
     required this.onTap,
     required this.onDismiss,
     super.key,
   });
 
   final TicketFinalization ending;
+
+  /// This ending has already been announced elsewhere.
+  final bool heard;
   final VoidCallback onTap;
   final VoidCallback onDismiss;
 
@@ -119,7 +123,10 @@ class OutcomeCard extends StatelessWidget {
         spacing: PaperPassMetrics.sm,
         children: [
           // The closure has its own alert.
-          TicketStatusBadge(ticket.status, announce: !canceledByClosure),
+          TicketStatusBadge(
+            ticket.status,
+            announce: !heard && !canceledByClosure,
+          ),
           Text(
             copy.body,
             style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),

@@ -326,6 +326,7 @@
   "ticketCanceledByVenueBody": "ألغى المكان الأدوار المتبقية في هذا الطابور.",
   "ticketCanceledBody": "أُلغيت هذه التذكرة ولم تعد تحجز مكانًا في الطابور.",
   "ticketDismiss": "إخفاء التذكرة {number}",
+  "ticketOutcomeUnconfirmed": "تعذّر التأكد من كيفية انتهاء التذكرة {number}.",
   "reviewPrivacyNotice": "لا يطّلع على هذا التقييم سوى مسؤولي المكان، ويصبح نهائيًا بمجرد إرساله.",
   "staffDeskFreeBody": "جاهز عند وصول الزائر التالي",
   "staffNextInLine": "التالي في الدور: {ticket}",

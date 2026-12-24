@@ -7,8 +7,9 @@ import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// A Ticket that left the active list and whose outcome History has not said
-/// yet: still being read, [error] if that failed, or [notFound].
-typedef Departure = ({String ticketId, Object? error, bool notFound});
+/// yet: still being read, [error] if that failed, or [notFound]. The [ticket] is
+/// as it was last seen.
+typedef Departure = ({Ticket ticket, Object? error, bool notFound});
 
 /// What this session knows of the Customer's Tickets.
 typedef TicketSession = ({
@@ -25,7 +26,8 @@ typedef TicketSession = ({
 
 /// The one place that follows the Customer's Tickets, so that alerts, Home and
 /// the Live Ticket agree on what happened. The alert display keeps it listened
-/// to for the whole Customer session, whichever screen is on top.
+/// to for the whole Customer session, whichever screen is on top. A link to a
+/// Ticket this session never saw is still looked up by the Live Ticket.
 final ticketSessionProvider = NotifierProvider.autoDispose
     .family<TicketSessionNotifier, TicketSession, CustomerTicketRepository>(
       TicketSessionNotifier.new,
@@ -44,6 +46,13 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
   /// Missed endings to ask History about again: only a recall reverses an
   /// ending, only a Missed one, and an outage can hide it.
   final _recheck = <String>{};
+
+  /// The endings already announced, by Ticket ID and when it ended, so that an
+  /// ending after a recall speaks again.
+  final _heard = <(String, DateTime?)>{};
+
+  /// The completions whose check has been drawn.
+  final _drawn = <String>{};
   final _thresholdRequests = <String, ({DateTime updatedAt, Object token})>{};
   final _subscriptions =
       <
@@ -81,7 +90,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
       _reading.clear();
       _recheck.addAll([
         for (final (:ticket, canceledByClosure: _) in _engine.endings.values)
-          if (ticket.status == TicketStatus.missed) ticket.ticketId,
+          if (ticket.status.canBeRecalled) ticket.ticketId,
       ]);
       _readUnsettled();
     });
@@ -96,13 +105,13 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
         for (final ticket in _engine.listed)
           if (_engine.calledAgain(ticket.ticketId)) ticket.ticketId,
       },
-      cards: _engine.cards,
+      cards: _engine.unacknowledged,
       departures: [
-        for (final ticketId in _engine.unexplained)
+        for (final ticket in _engine.unexplained)
           (
-            ticketId: ticketId,
-            error: _failures[ticketId],
-            notFound: _notFound.contains(ticketId),
+            ticket: ticket,
+            error: _failures[ticket.ticketId],
+            notFound: _notFound.contains(ticket.ticketId),
           ),
       ],
     );
@@ -114,8 +123,21 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   /// The Customer has seen or waved away the Home card.
   void dismissCard(String ticketId) {
-    _engine.dismissCard(ticketId);
+    _engine.acknowledge(ticketId);
     _publish();
+  }
+
+  /// Whether a screen has already announced how [ticket] ended.
+  bool wasHeard(Ticket ticket) =>
+      _heard.contains((ticket.ticketId, ticket.finalizedAt));
+
+  /// Records that [ticket]'s ending has been announced. The caller may be
+  /// building, so the screens learn of it afterwards.
+  void hear(Ticket ticket) {
+    if (!_heard.add((ticket.ticketId, ticket.finalizedAt))) return;
+    scheduleMicrotask(() {
+      if (ref.mounted) _publish();
+    });
   }
 
   /// The Customer canceled the Ticket from this app. The screen that asked may
@@ -133,7 +155,9 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
   }
 
   /// True once for each completion this session saw, so that it is drawn once.
-  bool takeCompletion(String ticketId) => _engine.takeCompletion(ticketId);
+  bool takeCompletion(String ticketId) =>
+      (_engine.ending(ticketId)?.ticket.status.isCompleted ?? false) &&
+      _drawn.add(ticketId);
 
   void _emit(Iterable<TurnAlert> alerts) {
     for (final alert in alerts) {
@@ -142,16 +166,16 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     }
   }
 
+  void _observe(TicketFinalization ending) => _emit(
+    _engine.observeTicket(
+      ending.ticket,
+      canceledByClosure: ending.canceledByClosure,
+    ),
+  );
+
   void _update(LiveSnapshot<List<Ticket>> snapshot) {
     if (snapshot case CustomerTicketSnapshot(:final finalized)) {
-      for (final event in finalized) {
-        _emit(
-          _engine.observeTicket(
-            event.ticket,
-            canceledByClosure: event.canceledByClosure,
-          ),
-        );
-      }
+      finalized.forEach(_observe);
     }
     _emit(_engine.observeActive(snapshot.data));
     for (final ticket in _engine.listed) {
@@ -188,14 +212,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
       if (superseded()) return;
       _failures.remove(ticketId);
       _recheck.remove(ticketId);
-      if (result != null) {
-        _emit(
-          _engine.observeTicket(
-            result.ticket,
-            canceledByClosure: result.canceledByClosure,
-          ),
-        );
-      }
+      if (result != null) _observe(result);
       // A missing Ticket says nothing about which terminal status it reached.
       _engine.ending(ticketId) == null
           ? _notFound.add(ticketId)
