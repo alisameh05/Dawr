@@ -1,5 +1,6 @@
 import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/presentation/offline_guard.dart';
+import 'package:dawr/core/presentation/outcome_motion.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -49,12 +50,16 @@ class StatusBanner extends StatelessWidget {
     required this.message,
     required this.icon,
     this.warning = false,
+    this.ringing = false,
     super.key,
   });
 
   final String message;
   final IconData icon;
   final bool warning;
+
+  /// Rings the icon once as the banner appears.
+  final bool ringing;
 
   @override
   Widget build(BuildContext context) {
@@ -77,7 +82,10 @@ class StatusBanner extends StatelessWidget {
           ),
           child: Row(
             children: [
-              Icon(icon, color: foreground),
+              if (ringing)
+                BellRing(child: Icon(icon, color: foreground))
+              else
+                Icon(icon, color: foreground),
               const SizedBox(width: PaperPassMetrics.sm),
               Expanded(
                 child: Text(

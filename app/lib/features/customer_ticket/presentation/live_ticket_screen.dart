@@ -3,8 +3,8 @@ import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.
 import 'package:dawr/features/customer_ticket/presentation/leave_queue_button.dart';
 import 'package:dawr/features/customer_ticket/presentation/live_ticket_state.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_messages.dart';
-import 'package:dawr/features/customer_ticket/presentation/ticket_outcome.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
 import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -81,10 +81,10 @@ class _LiveTicketBody extends ConsumerWidget {
         ticket,
         projection,
       ),
-      EndedTicket(:final ticket, :final canceledByClosure) => _ended(
-        ref,
-        ticket,
-        canceledByClosure,
+      final EndedTicket ended => _Ended(
+        repo: repo,
+        ended: ended,
+        onHistory: onHistory,
       ),
       NoSavedTicket() => const NoSavedTicketsState(),
       ExpiredSession() => const SessionExpiredState(),
@@ -107,23 +107,6 @@ class _LiveTicketBody extends ConsumerWidget {
     };
   }
 
-  Widget _ended(WidgetRef ref, Ticket ticket, bool canceledByClosure) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    spacing: PaperPassMetrics.md,
-    children: [
-      TicketOutcomePass(ticket, canceledByClosure: canceledByClosure),
-      if (isAwaitingReview(ticket, ref.read(clockProvider).now()))
-        ReviewSubmissionCard(
-          key: ValueKey('review_${ticket.ticketId}'),
-          ticket: ticket,
-          // Home may hold this outcome from before the review was sent.
-          onSubmitted: (_) => ref.invalidate(
-            finalTicketProvider((repository: repo, ticketId: ticket.ticketId)),
-          ),
-        ),
-    ],
-  );
-
   Widget _pass(
     WidgetRef ref,
     Ticket ticket,
@@ -143,10 +126,78 @@ class _LiveTicketBody extends ConsumerWidget {
           now: ref.read(clockProvider).now(),
           announceCall: false,
           lastKnown: offline,
+          onRefresh: offline
+              ? ref.read(offlineGuardProvider.notifier).refresh
+              : null,
+          calledAgain: ref.watch(
+            ticketSessionProvider(repo).select(
+              (session) => session.calledAgain.contains(ticket.ticketId),
+            ),
+          ),
         ),
         if (offline && ticket.status == TicketStatus.waiting)
           const MayHaveBeenCalledNote(),
         LeaveQueueButton(repo: repo, ticket: ticket),
+      ],
+    );
+  }
+}
+
+/// The same pass once the Ticket is over, with what is left to do.
+class _Ended extends ConsumerStatefulWidget {
+  const _Ended({
+    required this.repo,
+    required this.ended,
+    required this.onHistory,
+  });
+
+  final CustomerTicketRepository repo;
+  final EndedTicket ended;
+  final VoidCallback onHistory;
+
+  @override
+  ConsumerState<_Ended> createState() => _EndedState();
+}
+
+class _EndedState extends ConsumerState<_Ended> {
+  /// Keeps the confirmation on screen once the review is no longer awaited.
+  bool _reviewedHere = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final EndedTicket(:ticket, :canceledByClosure, :projection) = widget.ended;
+    final session = ref.read(ticketSessionProvider(widget.repo).notifier);
+    final now = ref.read(clockProvider).now();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: PaperPassMetrics.md,
+      children: [
+        PaperPass(
+          key: Key(
+            ticket.status == TicketStatus.missed
+                ? 'missed_ticket'
+                : 'ended_ticket',
+          ),
+          ticket: ticket,
+          projection: projection,
+          now: now,
+          canceledByClosure: canceledByClosure,
+          takeCompletion: () => session.takeCompletion(ticket.ticketId),
+        ),
+        if (_reviewedHere || isAwaitingReview(ticket, now))
+          ReviewSubmissionCard(
+            key: ValueKey('review_${ticket.ticketId}'),
+            ticket: ticket,
+            onSubmitted: (_) {
+              // The notifier outlives this screen, which may be gone by now.
+              session.markReviewed(ticket.ticketId);
+              if (mounted) setState(() => _reviewedHere = true);
+            },
+          ),
+        DawrSecondaryButton(
+          label: AppLocalizations.of(context)!.navCustomerHistory,
+          onPressed: widget.onHistory,
+        ),
       ],
     );
   }

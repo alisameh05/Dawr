@@ -1,0 +1,258 @@
+import 'dart:async';
+
+import 'package:dawr/core/core.dart';
+import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
+import 'package:dawr/features/customer_ticket/domain/turn_alert_engine.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// A Ticket that left the active list and whose outcome History has not said
+/// yet: still being read, [error] if that failed, or [notFound].
+typedef Departure = ({String ticketId, Object? error, bool notFound});
+
+/// What this session knows of the Customer's Tickets.
+typedef TicketSession = ({
+  /// By Ticket ID, only from finalized data or a History answer.
+  Map<String, TicketFinalization> endings,
+  Set<String> calledAgain,
+
+  /// The endings Home has yet to report, newest first.
+  List<TicketFinalization> cards,
+
+  /// The departures Home still reports.
+  List<Departure> departures,
+});
+
+/// The one place that follows the Customer's Tickets, so that alerts, Home and
+/// the Live Ticket agree on what happened. The alert display keeps it listened
+/// to for the whole Customer session, whichever screen is on top.
+final ticketSessionProvider = NotifierProvider.autoDispose
+    .family<TicketSessionNotifier, TicketSession, CustomerTicketRepository>(
+      TicketSessionNotifier.new,
+    );
+
+final class TicketSessionNotifier extends Notifier<TicketSession> {
+  TicketSessionNotifier(this.repository);
+
+  final CustomerTicketRepository repository;
+
+  final _engine = TurnAlertEngine();
+  final _reading = <String, Object>{};
+  final _failures = <String, Object>{};
+  final _notFound = <String>{};
+
+  /// Missed endings to ask History about again: only a recall reverses an
+  /// ending, only a Missed one, and an outage can hide it.
+  final _recheck = <String>{};
+  final _thresholdRequests = <String, ({DateTime updatedAt, Object token})>{};
+  final _subscriptions =
+      <
+        String,
+        ProviderSubscription<AsyncValue<LiveSnapshot<PublicQueueProjection>>>
+      >{};
+  final _undelivered = <TurnAlert>[];
+  MultiStreamController<TurnAlert>? _listener;
+  bool _built = false;
+
+  /// Each alert once. Those raised before anyone listens are kept until then.
+  late final Stream<TurnAlert> alerts = Stream.multi((listener) {
+    _listener = listener;
+    _undelivered.forEach(listener.add);
+    _undelivered.clear();
+    listener.onCancel = () {
+      if (_listener == listener) _listener = null;
+    };
+  });
+
+  @override
+  TicketSession build() {
+    ref.listen(activeTicketsProvider(repository), (_, next) {
+      if (next case AsyncData(:final value) when !value.isFromCache) {
+        _update(value);
+      }
+    }, fireImmediately: true);
+    ref.listen(offlineGuardProvider.select((status) => status.isOffline), (
+      before,
+      offline,
+    ) {
+      if (before != true || offline) return;
+      _refreshThresholds();
+      // Reads from before the outage may never answer, or answer from then.
+      _reading.clear();
+      _recheck.addAll([
+        for (final (:ticket, canceledByClosure: _) in _engine.endings.values)
+          if (ticket.status == TicketStatus.missed) ticket.ticketId,
+      ]);
+      _readUnsettled();
+    });
+    _built = true;
+    return _view();
+  }
+
+  TicketSession _view() {
+    return (
+      endings: _engine.endings,
+      calledAgain: {
+        for (final ticket in _engine.listed)
+          if (_engine.calledAgain(ticket.ticketId)) ticket.ticketId,
+      },
+      cards: _engine.cards,
+      departures: [
+        for (final ticketId in _engine.unexplained)
+          (
+            ticketId: ticketId,
+            error: _failures[ticketId],
+            notFound: _notFound.contains(ticketId),
+          ),
+      ],
+    );
+  }
+
+  void _publish() {
+    if (_built) state = _view();
+  }
+
+  /// The Customer has seen or waved away the Home card.
+  void dismissCard(String ticketId) {
+    _engine.dismissCard(ticketId);
+    _publish();
+  }
+
+  /// The Customer canceled the Ticket from this app. The screen that asked may
+  /// be gone by the time the answer arrives.
+  void recordLeave(String ticketId) {
+    if (!ref.mounted) return;
+    _engine.recordLeave(ticketId);
+    _publish();
+  }
+
+  void markReviewed(String ticketId) {
+    if (!ref.mounted) return;
+    _engine.markReviewed(ticketId);
+    _publish();
+  }
+
+  /// True once for each completion this session saw, so that it is drawn once.
+  bool takeCompletion(String ticketId) => _engine.takeCompletion(ticketId);
+
+  void _emit(Iterable<TurnAlert> alerts) {
+    for (final alert in alerts) {
+      final listener = _listener;
+      listener == null ? _undelivered.add(alert) : listener.add(alert);
+    }
+  }
+
+  void _update(LiveSnapshot<List<Ticket>> snapshot) {
+    if (snapshot case CustomerTicketSnapshot(:final finalized)) {
+      for (final event in finalized) {
+        _emit(
+          _engine.observeTicket(
+            event.ticket,
+            canceledByClosure: event.canceledByClosure,
+          ),
+        );
+      }
+    }
+    _emit(_engine.observeActive(snapshot.data));
+    for (final ticket in _engine.listed) {
+      // Whatever was being asked about it is out of date.
+      _reading.remove(ticket.ticketId);
+      _failures.remove(ticket.ticketId);
+      _notFound.remove(ticket.ticketId);
+      _recheck.remove(ticket.ticketId);
+    }
+    _syncSubscriptions();
+    _publish();
+    _readUnsettled();
+  }
+
+  /// Asks History about everything it has yet to settle. A failure is asked
+  /// again by the next fresh snapshot or reconnection.
+  void _readUnsettled() {
+    for (final ticketId in {..._engine.departed, ..._recheck}) {
+      retry(ticketId);
+    }
+  }
+
+  void retry(String ticketId) {
+    if (_reading.containsKey(ticketId)) return;
+    final token = Object();
+    _reading[ticketId] = token;
+    unawaited(_read(ticketId, token));
+  }
+
+  Future<void> _read(String ticketId, Object token) async {
+    bool superseded() => !ref.mounted || _reading[ticketId] != token;
+    try {
+      final result = await findFinalizedTicket(repository, ticketId);
+      if (superseded()) return;
+      _failures.remove(ticketId);
+      _recheck.remove(ticketId);
+      if (result != null) {
+        _emit(
+          _engine.observeTicket(
+            result.ticket,
+            canceledByClosure: result.canceledByClosure,
+          ),
+        );
+      }
+      // A missing Ticket says nothing about which terminal status it reached.
+      _engine.ending(ticketId) == null
+          ? _notFound.add(ticketId)
+          : _notFound.remove(ticketId);
+    } on Exception catch (error) {
+      if (superseded()) return;
+      _failures[ticketId] = error;
+    }
+    _reading.remove(ticketId);
+    _publish();
+  }
+
+  void _refreshThresholds() {
+    for (final subscription in _subscriptions.values) {
+      final snapshot = subscription.read().value;
+      if (snapshot != null && !snapshot.isFromCache) {
+        unawaited(_readThreshold(snapshot.data));
+      }
+    }
+  }
+
+  void _syncSubscriptions() {
+    final queueIds = _engine.listed.map((ticket) => ticket.queueId).toSet();
+    for (final queueId in queueIds) {
+      if (_subscriptions.containsKey(queueId)) continue;
+      final key = (repository: repository, queueId: queueId);
+      _subscriptions[queueId] = ref.listen(projectionProvider(key), (_, next) {
+        if (next case AsyncData(:final value) when !value.isFromCache) {
+          final queue = value.data;
+          _emit(_engine.observeProjection(queue));
+          unawaited(_readThreshold(queue));
+        }
+      }, fireImmediately: true);
+    }
+    for (final queueId in _subscriptions.keys.toList()) {
+      if (!queueIds.contains(queueId)) {
+        _subscriptions.remove(queueId)!.close();
+        _thresholdRequests.remove(queueId);
+      }
+    }
+  }
+
+  Future<void> _readThreshold(PublicQueueProjection queue) async {
+    final queueId = queue.queueId;
+    final existing = _thresholdRequests[queueId];
+    if (existing != null && queue.updatedAt.isBefore(existing.updatedAt)) {
+      return;
+    }
+    final token = Object();
+    _thresholdRequests[queueId] = (updatedAt: queue.updatedAt, token: token);
+    try {
+      final threshold = await repository.readAlertThreshold(queueId);
+      if (ref.mounted && _thresholdRequests[queueId]?.token == token) {
+        _emit(_engine.observeThreshold(queue, threshold));
+      }
+    } on Exception {
+      // Other alert types remain available if the threshold is unavailable.
+    }
+  }
+}

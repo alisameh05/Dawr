@@ -52,6 +52,16 @@ final class OfflineGuard extends Notifier<OfflineState> {
     return (isOffline: false, canMutate: false, lastSyncedAt: null);
   }
 
+  /// Checks connectivity again and re-attaches every live read, keeping the
+  /// values on screen. It only reads: no command is replayed.
+  void refresh() {
+    ref.invalidate(_connectivityProvider);
+    for (final read in _reads) {
+      read.reconnect();
+    }
+    _publish();
+  }
+
   /// Registers a live read for the lifetime of its subscription. Reconnect
   /// replaces the upstream subscription, retaining the value already on screen.
   Stream<LiveSnapshot<T>> watch<T>(
