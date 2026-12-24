@@ -12,6 +12,7 @@ class WelcomeScreen extends ConsumerWidget {
     required this.onOpenSettings,
     required this.onGetStarted,
     required this.onSignIn,
+    required this.onOpenPrivacy,
     required this.languageSwitch,
     super.key,
   });
@@ -19,6 +20,7 @@ class WelcomeScreen extends ConsumerWidget {
   final VoidCallback onOpenSettings;
   final VoidCallback onGetStarted;
   final VoidCallback onSignIn;
+  final VoidCallback onOpenPrivacy;
 
   /// Passed in because Settings owns the language choice.
   final Widget languageSwitch;
@@ -95,6 +97,19 @@ class WelcomeScreen extends ConsumerWidget {
                         const SizedBox(height: PaperPassMetrics.sm),
                         GoogleSignInSection(onSignInWithEmail: onSignIn),
                         const SizedBox(height: PaperPassMetrics.sm),
+                        TextButton(
+                          onPressed: onOpenPrivacy,
+                          style: TextButton.styleFrom(
+                            foregroundColor: scheme.onSurfaceVariant,
+                            textStyle: theme.textTheme.labelMedium?.copyWith(
+                              decoration: TextDecoration.underline,
+                            ),
+                          ),
+                          child: Text(
+                            messages.privacyTitle,
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
                       ],
                     ),
                   ),

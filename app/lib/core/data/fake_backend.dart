@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:dawr/core/domain/analytics_review_models.dart';
+import 'package:dawr/core/domain/app_identity.dart';
 import 'package:dawr/core/domain/cairo_time.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/device_services.dart';
@@ -102,7 +103,7 @@ final class FakeBackend {
   static const longNameCode = 'N8R5T2';
   static const arabicOnlyCode = 'C4H7W2';
   static const englishOnlyCode = 'B8S5Y3';
-  static const _hostingOrigin = 'https://dawr-prod.web.app';
+  static const _hostingOrigin = AppIdentity.hostingOrigin;
 
   final Clock _clock;
   final _organizations = <String, Organization>{};

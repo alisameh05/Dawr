@@ -7,6 +7,10 @@ final displayPreferencesProvider =
       DisplayPreferences.new,
     );
 
+/// The language used until one is chosen: the phone's first, if it is Arabic.
+Locale resolveDeviceLocale(List<Locale>? locales) =>
+    Locale(locales?.firstOrNull?.languageCode == 'ar' ? 'ar' : 'en');
+
 typedef DisplayChoices = ({Locale? locale, ThemeMode appearance});
 
 /// Device display choices have the lifetime of the root app scope.

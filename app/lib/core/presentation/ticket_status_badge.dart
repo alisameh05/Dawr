@@ -11,11 +11,15 @@ class TicketStatusBadge extends StatelessWidget {
     this.status, {
     this.lastKnown = false,
     this.announce = true,
+    this.calledAgain = false,
     super.key,
   });
 
   final TicketStatus status;
   final bool lastKnown;
+
+  /// This session saw the Ticket missed before this call.
+  final bool calledAgain;
 
   /// False when an alert already speaks this change.
   final bool announce;
@@ -34,7 +38,9 @@ class TicketStatusBadge extends StatelessWidget {
         colors.passMuted,
       ),
       TicketStatus.called => (
-        messages.ticketStatusCalled,
+        calledAgain
+            ? messages.ticketStatusCalledAgain
+            : messages.ticketStatusCalled,
         Icons.notifications_active_outlined,
         scheme.primary,
         scheme.onPrimary,

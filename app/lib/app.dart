@@ -60,7 +60,7 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
       supportedLocales: AppLocalizations.supportedLocales,
       locale: preferences?.locale,
       localeListResolutionCallback: (locales, _) =>
-          Locale(locales?.firstOrNull?.languageCode == 'ar' ? 'ar' : 'en'),
+          resolveDeviceLocale(locales),
       debugShowCheckedModeBanner: false,
       theme: PaperPassTheme.light,
       darkTheme: PaperPassTheme.dark,
@@ -72,7 +72,10 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
       builder: (context, child) {
         final theme = Theme.of(context);
         final shell = OfflineBanner(
-          child: StartupGate(child: CustomerAlerts(child: child!)),
+          child: StartupGate(
+            // Inside the gate, so a blocked app sends nothing.
+            child: AccountLanguageKeeper(child: CustomerAlerts(child: child!)),
+          ),
         );
         final iconBrightness = theme.brightness == Brightness.dark
             ? Brightness.light

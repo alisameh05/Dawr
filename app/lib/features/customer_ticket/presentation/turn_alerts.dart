@@ -4,6 +4,7 @@ import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/domain/turn_alert_engine.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,143 +23,9 @@ class CustomerAlerts extends ConsumerWidget {
 }
 
 final _turnAlertsProvider = StreamProvider.autoDispose
-    .family<TurnAlert, CustomerTicketRepository>((ref, repo) {
-      final events = StreamController<TurnAlert>();
-      final feed = _AlertFeed(ref, repo, events.add);
-      ref.listen(activeTicketsProvider(repo), (_, next) {
-        if (next case AsyncData(:final value) when !value.isFromCache) {
-          feed.update(value);
-        }
-      }, fireImmediately: true);
-      ref.listen(offlineGuardProvider.select((status) => status.isOffline), (
-        before,
-        offline,
-      ) {
-        if (before == true && !offline) feed.refreshThresholds();
-      });
-      ref.onDispose(() => unawaited(events.close()));
-      return events.stream;
-    });
-
-class _AlertFeed {
-  _AlertFeed(this.ref, this.repository, this.emit);
-
-  final Ref ref;
-  final CustomerTicketRepository repository;
-  final void Function(TurnAlert) emit;
-  final _engine = TurnAlertEngine();
-  final _active = <String, Ticket>{};
-  final _departed = <String, Ticket>{};
-  final _reading = <String>{};
-  final _thresholdRequests = <String, ({DateTime updatedAt, Object token})>{};
-  final _subscriptions =
-      <
-        String,
-        ProviderSubscription<AsyncValue<LiveSnapshot<PublicQueueProjection>>>
-      >{};
-
-  void update(LiveSnapshot<List<Ticket>> snapshot) {
-    final tickets = snapshot.data;
-    final ids = tickets.map((ticket) => ticket.ticketId).toSet();
-    for (final ticket in _active.values) {
-      if (!ids.contains(ticket.ticketId)) _departed[ticket.ticketId] = ticket;
-    }
-    if (snapshot case CustomerTicketSnapshot(:final finalized)) {
-      for (final event in finalized) {
-        _departed.remove(event.ticket.ticketId);
-        _engine
-            .observeTicket(
-              event.ticket,
-              canceledByClosure: event.canceledByClosure,
-            )
-            .forEach(emit);
-      }
-    }
-    _active.clear();
-    for (final ticket in tickets) {
-      _engine.observeTicket(ticket).forEach(emit);
-      final current = _engine.activeTicket(ticket.ticketId);
-      if (current == null) continue;
-      _active[ticket.ticketId] = current;
-      _departed.remove(ticket.ticketId);
-    }
-    _syncSubscriptions();
-    for (final ticket in _departed.values) {
-      if (_reading.add(ticket.ticketId)) {
-        unawaited(_readTerminal(ticket.ticketId));
-      }
-    }
-  }
-
-  Future<void> _readTerminal(String ticketId) async {
-    try {
-      final result = await findFinalizedTicket(repository, ticketId);
-      if (!ref.mounted || !_departed.containsKey(ticketId) || result == null) {
-        return;
-      }
-      _departed.remove(ticketId);
-      _engine
-          .observeTicket(
-            result.ticket,
-            canceledByClosure: result.canceledByClosure,
-          )
-          .forEach(emit);
-    } on Exception {
-      // A later fresh active snapshot retries the read. Do not infer which
-      // terminal status was reached from a missing Ticket.
-    } finally {
-      _reading.remove(ticketId);
-    }
-  }
-
-  void refreshThresholds() {
-    for (final subscription in _subscriptions.values) {
-      final snapshot = subscription.read().value;
-      if (snapshot != null && !snapshot.isFromCache) {
-        unawaited(_readThreshold(snapshot.data));
-      }
-    }
-  }
-
-  void _syncSubscriptions() {
-    final queueIds = _active.values.map((ticket) => ticket.queueId).toSet();
-    for (final queueId in queueIds) {
-      if (_subscriptions.containsKey(queueId)) continue;
-      final key = (repository: repository, queueId: queueId);
-      _subscriptions[queueId] = ref.listen(projectionProvider(key), (_, next) {
-        if (next case AsyncData(:final value) when !value.isFromCache) {
-          final queue = value.data;
-          _engine.observeProjection(queue).forEach(emit);
-          unawaited(_readThreshold(queue));
-        }
-      }, fireImmediately: true);
-    }
-    for (final queueId in _subscriptions.keys.toList()) {
-      if (!queueIds.contains(queueId)) {
-        _subscriptions.remove(queueId)!.close();
-        _thresholdRequests.remove(queueId);
-      }
-    }
-  }
-
-  Future<void> _readThreshold(PublicQueueProjection queue) async {
-    final queueId = queue.queueId;
-    final existing = _thresholdRequests[queueId];
-    if (existing != null && queue.updatedAt.isBefore(existing.updatedAt)) {
-      return;
-    }
-    final token = Object();
-    _thresholdRequests[queueId] = (updatedAt: queue.updatedAt, token: token);
-    try {
-      final threshold = await repository.readAlertThreshold(queueId);
-      if (ref.mounted && _thresholdRequests[queueId]?.token == token) {
-        _engine.observeThreshold(queue, threshold).forEach(emit);
-      }
-    } on Exception {
-      // Other alert types remain available if the threshold is unavailable.
-    }
-  }
-}
+    .family<TurnAlert, CustomerTicketRepository>(
+      (ref, repo) => ref.watch(ticketSessionProvider(repo).notifier).alerts,
+    );
 
 class _AlertDisplay extends ConsumerStatefulWidget {
   const _AlertDisplay({required this.repo, required this.child});
@@ -293,6 +160,7 @@ class _AlertDisplayState extends ConsumerState<_AlertDisplay> {
       message: message,
       icon: icon,
       warning: warning,
+      ringing: alert.kind == TurnAlertKind.called,
     );
   }
 }

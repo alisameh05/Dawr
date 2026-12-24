@@ -679,7 +679,7 @@ void main() {
       final confirm = leave.last;
       await tester.tap(confirm);
       await tester.pumpAndSettle();
-      expect(find.byType(PaperPass), findsNothing);
+      expect(find.text('Leave queue'), findsNothing);
       expect(find.text('Canceled'), findsOneWidget);
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();

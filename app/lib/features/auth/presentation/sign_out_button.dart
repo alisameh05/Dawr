@@ -4,8 +4,8 @@ import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Leaves an account that has no shell of its own yet.
-class SignOutButton extends ConsumerWidget {
+/// Signs out and says so if that fails. The router leaves the screen.
+class SignOutButton extends ConsumerStatefulWidget {
   const SignOutButton({this.enabled = true, super.key}) : isCancel = false;
 
   /// Signing out as a way to back out of a step that was just started.
@@ -15,24 +15,36 @@ class SignOutButton extends ConsumerWidget {
   final bool enabled;
   final bool isCancel;
 
-  Future<void> _signOut(BuildContext context, WidgetRef ref) async {
-    if (!ref.read(offlineGuardProvider).canMutate) return;
+  @override
+  ConsumerState<SignOutButton> createState() => _SignOutButtonState();
+}
+
+class _SignOutButtonState extends ConsumerState<SignOutButton> {
+  bool _signingOut = false;
+
+  Future<void> _signOut() async {
+    if (_signingOut || ref.read(offlineGuardProvider).isOffline) return;
+    setState(() => _signingOut = true);
     try {
       await ref.read(authRepositoryProvider).signOut();
     } catch (failure) {
-      if (!context.mounted) return;
+      if (!mounted) return;
       final copy = failureCopy(AppLocalizations.of(context)!, failure);
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(copy)));
+    } finally {
+      if (mounted) setState(() => _signingOut = false);
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    final onPressed = enabled && ref.watch(offlineGuardProvider).canMutate
-        ? () => _signOut(context, ref)
+    // A refused read rules out canMutate, but must not keep anyone signed in.
+    final isOffline = ref.watch(offlineGuardProvider).isOffline;
+    final onPressed = widget.enabled && !_signingOut && !isOffline
+        ? _signOut
         : null;
-    return isCancel
+    return widget.isCancel
         ? DawrSecondaryButton(
             label: messages.cancelAction,
             onPressed: onPressed,

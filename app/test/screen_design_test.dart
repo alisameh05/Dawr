@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
+import 'support/ticket_harness.dart';
 import 'support/variants.dart';
 
 /// What the approved Stitch screens show, asserted on the running app.
@@ -159,14 +160,18 @@ void main() {
     look,
   ) async {
     final backend = await look.pump(tester, user: 'customer');
-    backend.joinQueue(variantCustomer, 'Nour', FakeBackend.primaryCode);
+    final ticket = backend.joinQueue(
+      variantCustomer,
+      'Nour',
+      FakeBackend.primaryCode,
+    );
     await tester.pumpAndSettle();
     backend.callNext(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
     backend.skip(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
-    final missed = find.byKey(const Key('missed_ticket'));
-    for (final text in look.pick(
+    final card = outcomeCard(ticket);
+    final texts = look.pick(
       en: [
         'Engineering Student Affairs Office',
         'Certificates Window',
@@ -181,7 +186,18 @@ void main() {
         'فاتك الدور',
         'فاتك دورك. يمكن للموظف فقط إعادة النداء على التذكرة.',
       ],
-    )) {
+    );
+    for (final text in texts) {
+      expect(
+        find.descendant(of: card, matching: find.text(text)),
+        findsOneWidget,
+        reason: 'card: $text',
+      );
+    }
+
+    await scrollAndTap(tester, card);
+    final missed = find.byKey(const Key('missed_ticket'));
+    for (final text in texts) {
       expect(
         find.descendant(of: missed, matching: find.text(text)),
         findsOneWidget,
@@ -314,7 +330,11 @@ void main() {
 
   eachVariant('The review form says who can read it', (tester, look) async {
     final backend = await look.pump(tester, user: 'customer');
-    backend.joinQueue(variantCustomer, 'Nour', FakeBackend.primaryCode);
+    final ticket = backend.joinQueue(
+      variantCustomer,
+      'Nour',
+      FakeBackend.primaryCode,
+    );
     await tester.pumpAndSettle();
     backend.callNext(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
@@ -322,6 +342,7 @@ void main() {
       ..startServing(FakeBackend.primaryQueueId)
       ..complete(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
+    await scrollAndTap(tester, outcomeCard(ticket));
     expect(
       find.text(
         look.pick(
