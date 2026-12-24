@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show CheckedState;
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -103,6 +104,42 @@ void main() {
       expect(auth.inner.verificationRecipients, [testEmail]);
       semantics.dispose();
     });
+
+    for (final (step, isResumed, isLost) in [
+      ('registering', false, false),
+      ('registering, when it is lost', false, true),
+      ('finishing registration', true, false),
+      ('finishing registration, when it is lost', true, true),
+    ]) {
+      testWidgets('the notice waits for the API-01 answer while $step', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        final auth = fakeAuth();
+        if (isResumed) auth.registerErrors.add(unavailable);
+        await pumpDawrApp(tester, authRepository: auth);
+        auth.registerReplyGate = Completer<void>();
+        if (isLost) auth.lostRegisterResponses.add(unavailable);
+        await _register(tester, AccountRole.serviceProvider);
+        if (isResumed) await tapButton(tester, en.resumeAction);
+
+        // The profile is there already, and acting on the notice now would
+        // cross the link that registration still has to send.
+        await expectStays(tester, isResumed ? roleStep : registerScreen);
+        expect(isButtonEnabled(tester, en.registerPending), isFalse);
+        if (isResumed) {
+          expect(checkedState(tester, providerCard), CheckedState.isTrue);
+        }
+        expect(auth.verificationSends, 0);
+
+        auth.registerReplyGate!.complete();
+        await tester.pumpAndSettle();
+        expect(verificationScreen, findsOneWidget);
+        expect(announced(tester), [isLost ? unsent : sent]);
+        expect(auth.verificationSends, isLost ? 0 : 1);
+        semantics.dispose();
+      });
+    }
 
     testWidgets('a connection lost on the way sends nothing on reconnect', (
       tester,

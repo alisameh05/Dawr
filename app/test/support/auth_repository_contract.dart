@@ -279,6 +279,20 @@ void defineAuthRepositoryContract({
       });
     }
 
+    test('signing in with Google proves an email first registered with a '
+        'password', () async {
+      await repo.signInWithGoogle();
+      final email = repo.currentUser!.email!;
+      await repo.deleteAccount(confirmPhrase: 'DELETE');
+      await repo.signUpWithEmail(email: email, password: 'password123');
+      expect(repo.currentUser!.emailVerified, isFalse);
+      await repo.signOut();
+
+      await repo.signInWithGoogle();
+      expect(repo.currentUser!.email, email);
+      expect(repo.currentUser!.emailVerified, isTrue);
+    });
+
     test('a Google account without a name signs in and registers under the '
         'name it is given', () async {
       target.arrangeGoogle(GoogleSignInOutcome.signedIn, sharesName: false);

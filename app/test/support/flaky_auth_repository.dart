@@ -51,6 +51,9 @@ final class FlakyAuthRepository implements AuthRepository {
   Completer<void>? signInGate;
   Completer<void>? googleGate;
   Completer<void>? registerGate;
+
+  /// Holds the reply of an API-01 call that was already applied.
+  Completer<void>? registerReplyGate;
   Completer<void>? resetGate;
   Completer<void>? verificationGate;
   Completer<void>? refreshGate;
@@ -129,6 +132,7 @@ final class FlakyAuthRepository implements AuthRepository {
       language: language,
       fcmToken: fcmToken,
     );
+    await registerReplyGate?.future;
     if (lostRegisterResponses.isNotEmpty) {
       throw lostRegisterResponses.removeAt(0);
     }

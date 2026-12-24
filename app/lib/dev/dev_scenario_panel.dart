@@ -414,7 +414,8 @@ class _GoogleSignInControlsState extends ConsumerState<_GoogleSignInControls> {
   }
 }
 
-/// One synthetic account per session state the router separates.
+/// One synthetic account per session state the router separates, except for an
+/// unverified provider, whom registering with email creates.
 enum _Persona {
   signedOut,
   newAccount,

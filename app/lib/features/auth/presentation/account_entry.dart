@@ -13,17 +13,25 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Creating credentials signs the person in before their profile exists, and a
 /// profile read can fail while API-01 is still on its way. While a form's own
 /// submission is in flight, the session it started from is held so the form
-/// stays up and pending. Whatever the account's session is by then shows once
-/// the submission ends.
+/// stays up and pending. The profile can also arrive before API-01 answers, and
+/// a provider's verification notice must not open before their link is dealt
+/// with. Whatever the account's session is by then shows once the submission
+/// ends.
 final sessionStateProvider = Provider<SessionState>((ref) {
   final session = ref.watch(accountSessionProvider);
   return switch ((ref.watch(accountEntryProvider), session)) {
     (AccountEntryStatus.signingIn, SessionLoading()) ||
     (
       AccountEntryStatus.registering || AccountEntryStatus.connectingGoogle,
-      SessionLoading() || SessionNeedsRole() || SessionCheckFailed(),
+      SessionLoading() ||
+          SessionNeedsRole() ||
+          SessionCheckFailed() ||
+          SessionProviderUnverified(),
     ) => const SessionSignedOut(),
-    (AccountEntryStatus.completing, SessionCheckFailed(:final user)) =>
+    (
+      AccountEntryStatus.completing,
+      SessionCheckFailed(:final user) || SessionProviderUnverified(:final user),
+    ) =>
       SessionNeedsRole(user),
     _ => session,
   };
@@ -116,17 +124,11 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
   @override
   AccountEntryStatus build() {
     ref.listen(accountSessionProvider, (previous, next) {
-      final reachedAnAccount = switch (next) {
-        SessionCustomer() ||
-        SessionProviderUnverified() ||
-        SessionProviderNeedsOrg() ||
-        SessionStaff() ||
-        SessionAdmin() => true,
-        _ => false,
-      };
       final signedOut =
           next is SessionSignedOut && previous is! SessionSignedOut;
-      if (!reachedAnAccount && !signedOut) return;
+      // A submission in flight still shows its draft, and clears it at its end.
+      final arrived = _isRegistered(next) && !state.isBusy;
+      if (!arrived && !signedOut) return;
       // This can run while another provider builds, when Riverpod forbids
       // changing a third one.
       scheduleMicrotask(() {
@@ -245,9 +247,26 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
       await send(connection);
     } finally {
       connection.close();
-      if (ref.mounted) state = AccountEntryStatus.idle;
+      if (ref.mounted) {
+        state = AccountEntryStatus.idle;
+        if (_isRegistered(ref.read(accountSessionProvider))) {
+          ref.read(registrationDraftProvider.notifier).clear();
+        }
+      }
     }
   }
+
+  static bool _isRegistered(SessionState session) => switch (session) {
+    SessionCustomer() ||
+    SessionProviderUnverified() ||
+    SessionProviderNeedsOrg() ||
+    SessionStaff() ||
+    SessionAdmin() => true,
+    SessionLoading() ||
+    SessionSignedOut() ||
+    SessionCheckFailed() ||
+    SessionNeedsRole() => false,
+  };
 
   Future<void> _registerProfile(
     AccountRole role,

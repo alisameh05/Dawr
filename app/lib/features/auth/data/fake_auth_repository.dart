@@ -133,6 +133,7 @@ final class FakeAuthRepository implements AuthRepository {
     final existingUid = _uidByEmail[email];
     if (existingUid != null && _usersByUid.containsKey(existingUid)) {
       final refreshed = _usersByUid[existingUid]!.copyWith(
+        emailVerified: true,
         lastAuthAt: _clock.now(),
       );
       _usersByUid[existingUid] = refreshed;

@@ -33,7 +33,8 @@ abstract interface class AuthRepository {
   Future<void> sendPasswordResetEmail(String email);
 
   /// Sends the signed-in account a verification link (SC-01). Throws
-  /// `unauthenticated` when signed out.
+  /// `unauthenticated` when signed out and `invalid_input` when the account has
+  /// no email.
   Future<void> sendEmailVerification();
 
   /// Reads the signed-in user again, so a verification finished elsewhere is
