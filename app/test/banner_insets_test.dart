@@ -4,7 +4,6 @@ import 'package:dawr/core/data/fake_startup_config_repository.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,6 +13,10 @@ import 'support/variants.dart';
 
 const _statusBar = 24.0;
 const _phone = Size(360, 640);
+const _smallPhone = Size(320, 568);
+
+/// Noon local time in any time zone. "12:00 PM" wraps to the most lines.
+final _longestTime = DateTime(2026, 12, 20, 12).toUtc();
 const _offlineKey = Key('offline_banner');
 
 final _offline = find.byKey(_offlineKey);
@@ -22,17 +25,7 @@ final _alert = find.byWidgetPredicate(
 );
 
 void main() {
-  // The test font has different metrics, so wrapping needs the real ones.
-  setUpAll(() async {
-    for (final (family, file) in [
-      (PaperPassTypography.latinFont, 'assets/fonts/PlusJakartaSans.ttf'),
-      (PaperPassTypography.arabicFont, 'assets/fonts/Alexandria.ttf'),
-      ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
-    ]) {
-      final loader = FontLoader(family)..addFont(rootBundle.load(file));
-      await loader.load();
-    }
-  });
+  setUpAll(loadDawrFonts);
 
   eachVariant('The offline message is readable below the status bar', (
     tester,
@@ -47,6 +40,7 @@ void main() {
       connectivity: connectivity,
       initialLocation: AppRoutes.settings,
       viewport: _phone,
+      time: _longestTime,
     );
     await _setOnline(tester, connectivity, false);
     final text = find.descendant(of: _offline, matching: find.byType(Text));
@@ -55,7 +49,7 @@ void main() {
       contains(look.pick(en: 'Last synced at', ar: 'آخر مزامنة')),
     );
 
-    for (final size in [_phone, const Size(320, 568)]) {
+    for (final size in [_phone, _smallPhone]) {
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
       final visible = _viewport(tester, _offline);
@@ -71,6 +65,30 @@ void main() {
       expect(paragraph.didExceedMaxLines, isFalse);
       expect(tester.getRect(_offline).top, _statusBar);
     }
+  });
+
+  eachVariant('Both banners leave room for the navigation bar', (
+    tester,
+    look,
+  ) async {
+    _showStatusBar(tester);
+    final connectivity = _connectivity();
+    final backend = await look.pump(
+      tester,
+      user: 'customer',
+      connectivity: connectivity,
+      viewport: _smallPhone,
+      time: _longestTime,
+    );
+    await _call(tester, backend, variantCustomer);
+    await _setOnline(tester, connectivity, false);
+    expect(_offline, findsOneWidget);
+    expect(_alert, findsOneWidget);
+    // An overflow would fail the variant.
+    expect(
+      tester.getRect(find.byType(DawrNavigationBar)).top,
+      greaterThanOrEqualTo(_viewport(tester, _alert).bottom),
+    );
   });
 
   eachVariant('The offline banner takes the status bar inset once', (

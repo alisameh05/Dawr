@@ -65,9 +65,9 @@ class OfflineBanner extends ConsumerWidget {
     final status = ref.watch(offlineGuardProvider);
     return BannerStack(
       banner: status.isOffline ? _banner(context, status.lastSyncedAt) : null,
-      // Half the screen fits the whole message at 2x text and still leaves the
-      // page about as much.
-      maxHeightFactor: .5,
+      // Fits the whole message at 2x text on a 320 x 568 dp phone, whatever the
+      // time. On wider phones it takes less than half the screen.
+      maxHeightFactor: .6,
       child: child,
     );
   }

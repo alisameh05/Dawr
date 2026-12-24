@@ -6,6 +6,7 @@ import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/routing/app_router.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -34,6 +35,18 @@ final class MemoryPreferences implements PreferencesStore {
     } else {
       _values[key] = value;
     }
+  }
+}
+
+/// Loads the fonts the app ships. The default test font is much wider, so text
+/// wraps to more lines than on a phone.
+Future<void> loadDawrFonts() async {
+  for (final (family, file) in [
+    (PaperPassTypography.latinFont, 'assets/fonts/PlusJakartaSans.ttf'),
+    (PaperPassTypography.arabicFont, 'assets/fonts/Alexandria.ttf'),
+    ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
+  ]) {
+    await (FontLoader(family)..addFont(rootBundle.load(file))).load();
   }
 }
 
