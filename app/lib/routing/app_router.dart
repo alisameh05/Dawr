@@ -125,6 +125,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, _) => RegisterScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
           onSignIn: () => context.pushReplacement(AppRoutes.signIn),
+          // Sign in goes beneath, where a reset leads back to.
+          onForgotPassword: () {
+            context.pushReplacement(AppRoutes.signIn);
+            unawaited(router.push(AppRoutes.passwordReset));
+          },
         ),
       ),
       GoRoute(

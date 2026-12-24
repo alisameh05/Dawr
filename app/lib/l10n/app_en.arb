@@ -149,7 +149,7 @@
   "registerProviderAction": "Create Service Provider account",
   "registerPending": "Creating account…",
   "registerOffline": "You’re offline. Connect to the internet to create your account.",
-  "registerEmailRejected": "We couldn’t create an account with this email. Try signing in instead.",
+  "registerEmailRejected": "We couldn’t create an account with this email. Try signing in or resetting your password.",
   "signInInsteadAction": "Sign in instead",
   "resumeTitle": "Finish setting up your account",
   "resumeBody": "You’re signed in. We only need your account type and name. Your account type can’t change after registration.",

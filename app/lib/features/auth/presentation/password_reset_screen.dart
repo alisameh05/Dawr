@@ -62,9 +62,16 @@ class _PasswordResetScreenState extends ConsumerState<PasswordResetScreen> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => KeyedSubtree(
+    key: const Key('dawr_password_reset'),
+    child: _buildStep(context),
+  );
+
+  Widget _buildStep(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    const key = Key('dawr_password_reset');
+    // A page of its own, so the confirmation starts at its title instead of
+    // where the form was scrolled to.
+    final key = ValueKey(_sent);
     if (_sent) {
       final scheme = Theme.of(context).colorScheme;
       return AuthScaffold(

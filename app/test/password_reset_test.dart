@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/account_entry_harness.dart';
@@ -179,6 +180,20 @@ void main() {
     expect(textIn(tester, en.emailLabel), testEmail);
     expect(isButtonEnabled(tester, 'Send reset link'), isTrue);
     expect(auth.resetEmails, isEmpty);
+  });
+
+  testWidgets('the confirmation starts at its title, however far the form was '
+      'scrolled', (tester) async {
+    await pumpDawrApp(
+      tester,
+      authRepository: fakeAuth(),
+      textScale: 2,
+      viewport: const Size(360, 640),
+    );
+    await _openReset(tester);
+    await enterInField(tester, en.emailLabel, testEmail);
+    await tapButton(tester, 'Send reset link');
+    expect(find.text('Check your email').hitTestable(), findsOneWidget);
   });
 
   testWidgets('the keyboard action sends the request', (tester) async {

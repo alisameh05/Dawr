@@ -187,16 +187,16 @@ void main() {
     await look.expectSound(
       tester,
       shows: look.pick(
-        en: ['Sign in instead'],
-        ar: ['تسجيل الدخول بدلًا من ذلك'],
+        en: ['Sign in instead', 'Forgot password?'],
+        ar: ['تسجيل الدخول بدلًا من ذلك', 'نسيت كلمة المرور؟'],
       ),
       announces: look.pick(
         en:
             'We couldn’t create an account with this email. '
-            'Try signing in instead.',
+            'Try signing in or resetting your password.',
         ar:
             'تعذّر إنشاء حساب بهذا البريد الإلكتروني. '
-            'جرّب تسجيل الدخول بدلًا من ذلك.',
+            'جرّب تسجيل الدخول أو إعادة تعيين كلمة المرور.',
       ),
     );
   });
