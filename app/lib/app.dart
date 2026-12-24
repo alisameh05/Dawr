@@ -71,24 +71,8 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
       themeAnimationCurve: PaperPassMetrics.stateChangeCurve,
       builder: (context, child) {
         final theme = Theme.of(context);
-        final shell = Column(
-          // Paint banners after the Navigator so a route's modal
-          // semantics cannot hide their live regions from TalkBack.
-          verticalDirection: VerticalDirection.up,
-          children: [
-            Expanded(
-              child: StartupGate(
-                child: Column(
-                  verticalDirection: VerticalDirection.up,
-                  children: [
-                    Expanded(child: child!),
-                    const CustomerAlerts(),
-                  ],
-                ),
-              ),
-            ),
-            const OfflineBanner(),
-          ],
+        final shell = OfflineBanner(
+          child: StartupGate(child: CustomerAlerts(child: child!)),
         );
         final iconBrightness = theme.brightness == Brightness.dark
             ? Brightness.light

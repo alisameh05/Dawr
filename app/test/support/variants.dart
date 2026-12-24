@@ -49,6 +49,7 @@ final class Look {
     ConnectivitySource? connectivity,
     CustomerTicketRepository? customerRepository,
     String? initialLocation,
+    Size viewport = const Size(390, 884),
   }) async {
     final now = DateTime.utc(2026, 12, 20, 12);
     final clock = FixedClock(now);
@@ -91,6 +92,7 @@ final class Look {
       connectivity: connectivity,
       customerRepository: customerRepository,
       initialLocation: initialLocation,
+      viewport: viewport,
     );
     return ProviderScope.containerOf(
       tester.element(find.byType(Navigator).first),

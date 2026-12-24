@@ -10,13 +10,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Keeps the Customer's alert feed active across tabs and detail routes.
 class CustomerAlerts extends ConsumerWidget {
-  const CustomerAlerts({super.key});
+  const CustomerAlerts({required this.child, super.key});
+
+  final Widget child;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final repo = ref.watch(customerTicketRepositoryProvider);
-    if (repo == null) return const SizedBox.shrink();
-    return _AlertDisplay(key: ObjectKey(repo), repo: repo);
+    return _AlertDisplay(repo: repo, child: child);
   }
 }
 
@@ -160,9 +161,10 @@ class _AlertFeed {
 }
 
 class _AlertDisplay extends ConsumerStatefulWidget {
-  const _AlertDisplay({required this.repo, super.key});
+  const _AlertDisplay({required this.repo, required this.child});
 
-  final CustomerTicketRepository repo;
+  final CustomerTicketRepository? repo;
+  final Widget child;
 
   @override
   ConsumerState<_AlertDisplay> createState() => _AlertDisplayState();
@@ -195,38 +197,45 @@ class _AlertDisplayState extends ConsumerState<_AlertDisplay> {
   }
 
   @override
+  void didUpdateWidget(_AlertDisplay oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // One Customer's alerts must never show to the next.
+    if (!identical(oldWidget.repo, widget.repo)) _clear();
+  }
+
+  @override
   void dispose() {
+    _clear();
+    super.dispose();
+  }
+
+  void _clear() {
     for (final timer in _visible.values) {
       timer.cancel();
     }
-    super.dispose();
+    _visible.clear();
   }
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(_turnAlertsProvider(widget.repo), (_, next) {
-      final alert = next.value;
-      if (next is! AsyncData<TurnAlert> || alert == null) return;
-      _show(alert);
-    });
-    if (_visible.isEmpty) return const SizedBox.shrink();
-    return SafeArea(
-      bottom: false,
-      top: !ref.watch(offlineGuardProvider).isOffline,
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxHeight: MediaQuery.sizeOf(context).height * .32,
-        ),
-        child: SingleChildScrollView(
-          primary: false,
-          child: Column(
-            children: [
-              for (final alert in _visible.keys.toList().reversed)
-                _banner(alert),
-            ],
-          ),
-        ),
-      ),
+    if (widget.repo case final repo?) {
+      ref.listen(_turnAlertsProvider(repo), (_, next) {
+        final alert = next.value;
+        if (next is! AsyncData<TurnAlert> || alert == null) return;
+        _show(alert);
+      });
+    }
+    return BannerStack(
+      banner: _visible.isEmpty
+          ? null
+          : Column(
+              children: [
+                for (final alert in _visible.keys.toList().reversed)
+                  _banner(alert),
+              ],
+            ),
+      maxHeightFactor: .32,
+      child: widget.child,
     );
   }
 
