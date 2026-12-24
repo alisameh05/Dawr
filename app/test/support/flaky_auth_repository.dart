@@ -25,6 +25,9 @@ final class FlakyAuthRepository implements AuthRepository {
   int googleSignIns = 0;
   final profileUpdates = <UpdateProfileCall>[];
   int signOuts = 0;
+  final resetEmails = <String>[];
+  int verificationSends = 0;
+  int refreshes = 0;
 
   /// Errors thrown, one per call, before the call is applied.
   final signUpErrors = <Object>[];
@@ -33,6 +36,9 @@ final class FlakyAuthRepository implements AuthRepository {
   final registerErrors = <Object>[];
   final updateErrors = <Object>[];
   final signOutErrors = <Object>[];
+  final resetErrors = <Object>[];
+  final verificationErrors = <Object>[];
+  final refreshErrors = <Object>[];
 
   /// Errors thrown, one per API-01 call, after it was applied, as when a reply
   /// never arrives.
@@ -57,6 +63,12 @@ final class FlakyAuthRepository implements AuthRepository {
 
   /// Holds the reply of an API-02 call that was already applied.
   Completer<void>? updateReplyGate;
+
+  /// Holds the reply of an API-01 call that was already applied.
+  Completer<void>? registerReplyGate;
+  Completer<void>? resetGate;
+  Completer<void>? verificationGate;
+  Completer<void>? refreshGate;
 
   /// Holds every profile snapshot, as on a slow network.
   Completer<void>? profileGate;
@@ -132,6 +144,7 @@ final class FlakyAuthRepository implements AuthRepository {
       language: language,
       fcmToken: fcmToken,
     );
+    await registerReplyGate?.future;
     if (lostRegisterResponses.isNotEmpty) {
       throw lostRegisterResponses.removeAt(0);
     }
@@ -189,8 +202,28 @@ final class FlakyAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> sendPasswordResetEmail(String email) =>
-      inner.sendPasswordResetEmail(email);
+  Future<void> sendPasswordResetEmail(String email) async {
+    resetEmails.add(email);
+    await resetGate?.future;
+    if (resetErrors.isNotEmpty) throw resetErrors.removeAt(0);
+    await inner.sendPasswordResetEmail(email);
+  }
+
+  @override
+  Future<void> sendEmailVerification() async {
+    verificationSends++;
+    await verificationGate?.future;
+    if (verificationErrors.isNotEmpty) throw verificationErrors.removeAt(0);
+    await inner.sendEmailVerification();
+  }
+
+  @override
+  Future<AuthUser> refreshCurrentUser() async {
+    refreshes++;
+    await refreshGate?.future;
+    if (refreshErrors.isNotEmpty) throw refreshErrors.removeAt(0);
+    return inner.refreshCurrentUser();
+  }
 
   @override
   Future<void> reauthenticateWithPassword({required String password}) =>

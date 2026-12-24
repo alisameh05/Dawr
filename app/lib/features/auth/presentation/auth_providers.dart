@@ -28,8 +28,10 @@ final authStateProvider = StreamProvider<AuthUser?>((ref) {
 /// Failed reads stay visible until the person retries or the connection
 /// returns, when [OfflineGuard] attaches the same stream again.
 final userProfileProvider = StreamProvider<UserAccount?>((ref) {
-  final user = ref.watch(authStateProvider).value;
-  if (user == null) return Stream.value(null);
+  // Only another account needs another read. Reading the same one again, as
+  // "Check again" does, must not send the session back to loading.
+  final uid = ref.watch(authStateProvider.select((auth) => auth.value?.uid));
+  if (uid == null) return Stream.value(null);
   final repository = ref.watch(authRepositoryProvider);
   final profiles = StreamController<UserAccount?>();
 
@@ -49,7 +51,7 @@ final userProfileProvider = StreamProvider<UserAccount?>((ref) {
   ref.listen(offlineGuardProvider, (_, _) => failIfOffline());
   final subscription = ref
       .read(offlineGuardProvider.notifier)
-      .watch(() => repository.watchUserProfile(user.uid))
+      .watch(() => repository.watchUserProfile(uid))
       .listen((snapshot) {
         final isEmptyCache = snapshot.data == null && snapshot.isFromCache;
         if (isEmptyCache && serverAnswered) return;

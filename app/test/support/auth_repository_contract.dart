@@ -16,6 +16,11 @@ typedef AuthRepositoryContractTarget = ({
   })
   updateMembership,
   List<String> Function() passwordResetRecipients,
+  List<String> Function() verificationRecipients,
+
+  /// The person opens the verification link sent to this email, somewhere the
+  /// app can't see.
+  Future<void> Function(String email) verifyEmail,
 
   /// Arranges what the person does at the next Google sign-in, and whether the
   /// account they pick then shares a name.
@@ -26,7 +31,8 @@ typedef AuthRepositoryContractTarget = ({
 typedef AuthRepositoryFactory = AuthRepositoryContractTarget Function();
 
 /// Runs the shared auth lifecycle contract (auth state, email/Google sign-in,
-/// password reset, re-auth, API-01, API-02, API-03, API-22).
+/// password reset, email verification, re-auth, API-01, API-02, API-03,
+/// API-22).
 void defineAuthRepositoryContract({
   required String name,
   required AuthRepositoryFactory createRepository,
@@ -136,6 +142,121 @@ void defineAuthRepositoryContract({
       },
     );
 
+    test('a password reset completes the same way whether or not the email '
+        'has an account, without touching the session', () async {
+      await repo.signUpWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
+      await repo.signOut();
+      final states = <AuthUser?>[];
+      final sub = repo.watchAuthState().listen(states.add);
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+
+      await repo.sendPasswordResetEmail('nour@example.com');
+      await repo.sendPasswordResetEmail('nobody@example.com');
+      await pumpEventQueue();
+
+      expect(target.passwordResetRecipients(), [
+        'nour@example.com',
+        'nobody@example.com',
+      ]);
+      expect(states, [null]);
+      expect(repo.currentUser, isNull);
+    });
+
+    test(
+      'a password reset refuses an email that can\'t be delivered to',
+      () async {
+        for (final email in ['', 'nour', 'nour@', 'nour@example']) {
+          await expectLater(
+            () => repo.sendPasswordResetEmail(email),
+            throwsA(
+              isA<ApiFailure>()
+                  .having((e) => e.errorCode, 'code', 'invalid_input')
+                  .having((e) => e.params['field'], 'field', 'email'),
+            ),
+          );
+        }
+        expect(target.passwordResetRecipients(), isEmpty);
+      },
+    );
+
+    test('sends the signed-in email a verification link', () async {
+      await repo.signUpWithEmail(
+        email: ' Nour@Example.com ',
+        password: 'password123',
+      );
+      await repo.sendEmailVerification();
+      expect(target.verificationRecipients(), ['nour@example.com']);
+      expect(repo.currentUser!.emailVerified, isFalse);
+    });
+
+    test('verification needs a signed-in account', () async {
+      final unauthenticated = throwsA(
+        isA<ApiFailure>().having((e) => e.errorCode, 'code', 'unauthenticated'),
+      );
+      await expectLater(() => repo.sendEmailVerification(), unauthenticated);
+      await expectLater(() => repo.refreshCurrentUser(), unauthenticated);
+      expect(target.verificationRecipients(), isEmpty);
+    });
+
+    test('a verification finished elsewhere is noticed once the user is read '
+        'again', () async {
+      await repo.signUpWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
+      final states = <AuthUser?>[];
+      final sub = repo.watchAuthState().listen(states.add);
+      addTearDown(sub.cancel);
+
+      expect((await repo.refreshCurrentUser()).emailVerified, isFalse);
+      expect(repo.currentUser!.emailVerified, isFalse);
+
+      await target.verifyEmail('nour@example.com');
+      await pumpEventQueue();
+      expect(repo.currentUser!.emailVerified, isFalse);
+      expect(states.last!.emailVerified, isFalse);
+
+      expect((await repo.refreshCurrentUser()).emailVerified, isTrue);
+      expect(repo.currentUser!.emailVerified, isTrue);
+      await pumpEventQueue();
+      expect(states.last!.emailVerified, isTrue);
+    });
+
+    test('reading the user again is not a re-authentication', () async {
+      final user = await repo.signUpWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
+      await target.verifyEmail('nour@example.com');
+      await target.advanceClock(const Duration(seconds: 301));
+
+      expect((await repo.refreshCurrentUser()).lastAuthAt, user.lastAuthAt);
+      await expectLater(
+        () => repo.deleteAccount(confirmPhrase: 'DELETE'),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'reauth_required',
+          ),
+        ),
+      );
+    });
+
+    test('a verification survives re-authentication', () async {
+      await repo.signUpWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
+      await target.verifyEmail('nour@example.com');
+      await repo.reauthenticateWithPassword(password: 'password123');
+      expect((await repo.refreshCurrentUser()).emailVerified, isTrue);
+    });
+
     for (final outcome in [
       GoogleSignInOutcome.canceled,
       GoogleSignInOutcome.declined,
@@ -157,6 +278,20 @@ void defineAuthRepositoryContract({
         expect(repo.currentUser, isNotNull);
       });
     }
+
+    test('signing in with Google proves an email first registered with a '
+        'password', () async {
+      await repo.signInWithGoogle();
+      final email = repo.currentUser!.email!;
+      await repo.deleteAccount(confirmPhrase: 'DELETE');
+      await repo.signUpWithEmail(email: email, password: 'password123');
+      expect(repo.currentUser!.emailVerified, isFalse);
+      await repo.signOut();
+
+      await repo.signInWithGoogle();
+      expect(repo.currentUser!.email, email);
+      expect(repo.currentUser!.emailVerified, isTrue);
+    });
 
     test('a Google account without a name signs in and registers under the '
         'name it is given', () async {

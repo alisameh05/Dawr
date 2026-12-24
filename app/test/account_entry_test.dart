@@ -467,7 +467,7 @@ void main() {
       (
         AccountRole.serviceProvider,
         'Create Service Provider account',
-        providerHome,
+        verificationScreen,
       ),
     ]) {
       testWidgets('takes a ${role.name} home without showing the role step', (
@@ -565,7 +565,7 @@ void main() {
 
         const neutral =
             'We couldn’t create an account with this email. '
-            'Try signing in instead.';
+            'Try signing in or resetting your password.';
         expect(find.text(neutral), findsOneWidget);
         expect(announced(tester), [neutral]);
         expect(textIn(tester, en.nameLabel), 'Nour Hassan');
@@ -581,6 +581,25 @@ void main() {
         semantics.dispose();
       },
     );
+
+    testWidgets('an email that is taken can lead to a password reset, then '
+        'Sign in', (tester) async {
+      final auth = fakeAuth();
+      await createAccount(auth, AccountRole.customer);
+      await pumpDawrApp(tester, authRepository: auth);
+      await openRegister(tester, AccountRole.serviceProvider);
+      expect(find.text('Forgot password?'), findsNothing);
+      await fillRegister(tester);
+      await tapButton(tester, en.registerProviderAction);
+
+      await tapButton(tester, 'Forgot password?');
+      expect(resetScreen, findsOneWidget);
+      await tapButton(tester, en.backToSignInAction);
+      expect(signInScreen, findsOneWidget);
+      await goBack(tester);
+      expect(roleStep, findsOneWidget);
+      expect(checkedState(tester, providerCard), CheckedState.isTrue);
+    });
 
     testWidgets('a refused password is explained at its field', (tester) async {
       final auth = fakeAuth()
@@ -668,7 +687,7 @@ void main() {
       expect(isButtonEnabled(tester, 'Creating account…'), isFalse);
       auth.profileGate!.complete();
       await tester.pumpAndSettle();
-      expect(providerHome, findsOneWidget);
+      expect(verificationScreen, findsOneWidget);
       expect(auth.signUpEmails, hasLength(1));
       expect(auth.registrations, hasLength(2));
       semantics.dispose();

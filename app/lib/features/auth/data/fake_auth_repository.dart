@@ -33,6 +33,7 @@ final class FakeAuthRepository implements AuthRepository {
   final Map<String, String> _passwordsByUid = {};
   final Map<String, UserAccount> _profiles = {};
   final List<String> _passwordResetRecipients = [];
+  final List<String> _verificationRecipients = [];
 
   final _authController = StreamController<AuthUser?>.broadcast();
   final _profileController =
@@ -52,6 +53,9 @@ final class FakeAuthRepository implements AuthRepository {
 
   List<String> get passwordResetRecipients =>
       List.unmodifiable(_passwordResetRecipients);
+
+  List<String> get verificationRecipients =>
+      List.unmodifiable(_verificationRecipients);
 
   @override
   AuthUser? get currentUser => _currentUser;
@@ -129,6 +133,7 @@ final class FakeAuthRepository implements AuthRepository {
     final existingUid = _uidByEmail[email];
     if (existingUid != null && _usersByUid.containsKey(existingUid)) {
       final refreshed = _usersByUid[existingUid]!.copyWith(
+        emailVerified: true,
         lastAuthAt: _clock.now(),
       );
       _usersByUid[existingUid] = refreshed;
@@ -158,8 +163,28 @@ final class FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<void> sendEmailVerification() async {
+    final email = _requireSignedIn().email;
+    if (email == null) {
+      throw const ApiFailure(
+        errorCode: 'invalid_input',
+        params: {'field': 'email'},
+      );
+    }
+    _verificationRecipients.add(email);
+  }
+
+  @override
+  Future<AuthUser> refreshCurrentUser() async {
+    // A new snapshot each time, as a read from the server gives.
+    final user = _storedUser().copyWith();
+    _setCurrentUser(user);
+    return user;
+  }
+
+  @override
   Future<void> reauthenticateWithPassword({required String password}) async {
-    final user = _requireSignedIn();
+    final user = _storedUser();
     if (_passwordsByUid[user.uid] != password) {
       throw const ApiFailure(errorCode: 'unauthenticated');
     }
@@ -170,7 +195,7 @@ final class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<void> reauthenticateWithGoogle() async {
-    final user = _requireSignedIn();
+    final user = _storedUser();
     if (user.hasPasswordProvider) {
       throw const ApiFailure(errorCode: 'unauthenticated');
     }
@@ -351,6 +376,21 @@ final class FakeAuthRepository implements AuthRepository {
     );
   }
 
+  /// Simulates the verification link being opened elsewhere: only the stored
+  /// account changes, so the app notices once it reads the user again.
+  void markEmailVerified(String email) {
+    final uid = _uidByEmail[email.trim().toLowerCase()];
+    final user = _usersByUid[uid];
+    if (user != null) {
+      _usersByUid[user.uid] = user.copyWith(emailVerified: true);
+    }
+  }
+
+  /// Whether the stored account behind [email] is verified.
+  bool isEmailVerified(String email) =>
+      _usersByUid[_uidByEmail[email.trim().toLowerCase()]]?.emailVerified ??
+      false;
+
   /// Signs in an existing or synthetic user immediately for tests / demos.
   void setActiveSession({AuthUser? user, UserAccount? profile}) {
     if (user != null) {
@@ -370,6 +410,12 @@ final class FakeAuthRepository implements AuthRepository {
     _disposed = true;
     await _authController.close();
     await _profileController.close();
+  }
+
+  /// The signed-in account as stored, which can be ahead of [currentUser].
+  AuthUser _storedUser() {
+    final user = _requireSignedIn();
+    return _usersByUid[user.uid] ?? user;
   }
 
   AuthUser _requireSignedIn() {

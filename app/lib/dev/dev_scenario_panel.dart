@@ -250,6 +250,8 @@ class _ControlsState extends ConsumerState<_Controls> {
                             ),
                         ],
                       ),
+                      const _VerifyEmailControl(),
+                      const SizedBox(height: PaperPassMetrics.sm),
                       const _GoogleSignInControls(),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
@@ -334,6 +336,31 @@ class _ControlsState extends ConsumerState<_Controls> {
   }
 }
 
+/// Opens the signed-in account's verification link, as the person would in
+/// their inbox. It only configures the fake, so it works offline too, and the
+/// app moves on only after "Check again".
+class _VerifyEmailControl extends ConsumerStatefulWidget {
+  const _VerifyEmailControl();
+
+  @override
+  ConsumerState<_VerifyEmailControl> createState() =>
+      _VerifyEmailControlState();
+}
+
+class _VerifyEmailControlState extends ConsumerState<_VerifyEmailControl> {
+  @override
+  Widget build(BuildContext context) {
+    final email = ref.watch(authStateProvider).value?.email;
+    final auth = ref.watch(authRepositoryProvider) as FakeAuthRepository;
+    return DawrSecondaryButton(
+      label: AppLocalizations.of(context)!.devVerifyEmail,
+      onPressed: email == null || auth.isEmailVerified(email)
+          ? null
+          : () => setState(() => auth.markEmailVerified(email)),
+    );
+  }
+}
+
 /// What the next Google sign-in on the fake does. It only configures the fake,
 /// so it works offline too.
 class _GoogleSignInControls extends ConsumerStatefulWidget {
@@ -387,7 +414,8 @@ class _GoogleSignInControlsState extends ConsumerState<_GoogleSignInControls> {
   }
 }
 
-/// One synthetic account per session state the router separates.
+/// One synthetic account per session state the router separates, except for an
+/// unverified provider, whom registering with email creates.
 enum _Persona {
   signedOut,
   newAccount,
@@ -401,7 +429,7 @@ enum _Persona {
     SessionSignedOut() => signedOut,
     SessionNeedsRole() => newAccount,
     SessionCustomer() => customer,
-    SessionProviderNeedsOrg() => newProvider,
+    SessionProviderUnverified() || SessionProviderNeedsOrg() => newProvider,
     SessionStaff() => staff,
     SessionAdmin() => admin,
   };

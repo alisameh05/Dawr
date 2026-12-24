@@ -21,7 +21,8 @@ extension AccountRolePresentation on AccountRole {
   };
 }
 
-/// The role an account is about to be registered under, which can't change.
+/// The role an account has or is about to be registered under, which can't
+/// change.
 class ChosenRoleCard extends StatelessWidget {
   const ChosenRoleCard({required this.role, super.key});
 

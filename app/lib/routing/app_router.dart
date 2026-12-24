@@ -111,6 +111,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           onCreateAccount: () => hasChosenRole()
               ? context.pushReplacement(AppRoutes.register)
               : openOverWelcome(AppRoutes.roleSelection),
+          onForgotPassword: () => context.push(AppRoutes.passwordReset),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.passwordReset,
+        builder: (context, _) => PasswordResetScreen(
+          onOpenSettings: () => context.push(AppRoutes.settings),
+          // A link straight here has no sign-in beneath it to return to.
+          onBackToSignIn: () => context.canPop()
+              ? context.pop()
+              : openOverWelcome(AppRoutes.signIn),
         ),
       ),
       GoRoute(
@@ -119,6 +130,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, _) => RegisterScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
           onSignIn: () => context.pushReplacement(AppRoutes.signIn),
+          // Sign in goes beneath, where a reset leads back to.
+          onForgotPassword: () {
+            context.pushReplacement(AppRoutes.signIn);
+            unawaited(router.push(AppRoutes.passwordReset));
+          },
         ),
       ),
       GoRoute(
@@ -142,6 +158,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.providerOnboarding,
         builder: (context, _) => ProviderOnboardingScreen(
+          onOpenSettings: () => context.push(AppRoutes.settings),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.emailVerification,
+        builder: (context, _) => EmailVerificationScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
         ),
       ),

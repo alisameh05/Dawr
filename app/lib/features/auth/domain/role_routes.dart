@@ -9,8 +9,10 @@ abstract final class AppRoutes {
   static const String roleSelection = '/onboarding/role';
   static const String register = '/register';
   static const String signIn = '/sign-in';
+  static const String passwordReset = '/reset-password';
   static const String sessionError = '/session-error';
   static const String providerOnboarding = '/provider/onboarding';
+  static const String emailVerification = '/provider/verify-email';
 
   static const String customerHome = '/customer/home';
   static const String _ticketSegment = 'ticket';
@@ -44,6 +46,7 @@ abstract final class AppRoutes {
     roleSelection,
     register,
     signIn,
+    passwordReset,
   };
   static const Set<String> _customerRoutes = {
     customerHome,
@@ -68,6 +71,7 @@ String homeRouteForSession(SessionState session) => switch (session) {
   SessionNeedsRole() => AppRoutes.roleSelection,
   SessionCustomer() => AppRoutes.customerHome,
   SessionProviderNeedsOrg() => AppRoutes.providerOnboarding,
+  SessionProviderUnverified() => AppRoutes.emailVerification,
   SessionStaff() => AppRoutes.staffDesk,
   SessionAdmin() => AppRoutes.adminOverview,
 };
@@ -101,6 +105,8 @@ String? resolveRoleRedirect({
             AppRoutes._isCustomerTicket(location) =>
       null,
     SessionProviderNeedsOrg() when location == AppRoutes.providerOnboarding =>
+      null,
+    SessionProviderUnverified() when location == AppRoutes.emailVerification =>
       null,
     SessionStaff() when AppRoutes._staffRoutes.contains(location) => null,
     SessionAdmin() when AppRoutes._adminRoutes.contains(location) => null,

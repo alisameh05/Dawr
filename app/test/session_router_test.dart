@@ -191,6 +191,61 @@ void main() {
     });
   });
 
+  group('email verification gate', () {
+    AuthUser account({bool password = true, bool verified = false}) => AuthUser(
+      uid: 'u1',
+      email: 'u1@example.com',
+      emailVerified: verified,
+      hasPasswordProvider: password,
+      lastAuthAt: now,
+    );
+    SessionState derive(AuthUser user, UserAccount profile) =>
+        deriveSessionState(
+          authLoading: false,
+          user: user,
+          profileLoading: false,
+          profile: profile,
+        );
+    final provider = makeProfile(uid: 'u1', role: AccountRole.serviceProvider);
+
+    test('holds a provider without an Organization until their password '
+        'account is verified', () {
+      expect(derive(account(), provider), isA<SessionProviderUnverified>());
+      expect(
+        derive(account(verified: true), provider),
+        isA<SessionProviderNeedsOrg>(),
+      );
+    });
+
+    test('never holds Customers, Google accounts, Staff or Admins', () {
+      expect(
+        derive(account(), makeProfile(uid: 'u1', role: AccountRole.customer)),
+        isA<SessionCustomer>(),
+      );
+      expect(
+        derive(account(password: false), provider),
+        isA<SessionProviderNeedsOrg>(),
+      );
+      for (final (memberRole, matches) in [
+        (MemberRole.staff, isA<SessionStaff>()),
+        (MemberRole.admin, isA<SessionAdmin>()),
+      ]) {
+        expect(
+          derive(
+            account(),
+            makeProfile(
+              uid: 'u1',
+              role: AccountRole.serviceProvider,
+              orgId: 'org_1',
+              memberRole: memberRole,
+            ),
+          ),
+          matches,
+        );
+      }
+    });
+  });
+
   group('resolveRoleRedirect', () {
     final user = makeUser('u1');
     final cases = <(String, SessionState, String, List<String>)>[
@@ -203,6 +258,7 @@ void main() {
           AppRoutes.roleSelection,
           AppRoutes.register,
           AppRoutes.signIn,
+          AppRoutes.passwordReset,
           AppRoutes.settings,
           AppRoutes.privacy,
         ],
@@ -243,6 +299,15 @@ void main() {
         ),
         AppRoutes.providerOnboarding,
         [AppRoutes.providerOnboarding, AppRoutes.settings, AppRoutes.privacy],
+      ),
+      (
+        'provider with an unverified email',
+        SessionProviderUnverified(
+          user,
+          makeProfile(uid: 'u1', role: AccountRole.serviceProvider),
+        ),
+        AppRoutes.emailVerification,
+        [AppRoutes.emailVerification, AppRoutes.settings, AppRoutes.privacy],
       ),
       (
         'staff',
@@ -293,8 +358,10 @@ void main() {
       AppRoutes.roleSelection,
       AppRoutes.register,
       AppRoutes.signIn,
+      AppRoutes.passwordReset,
       AppRoutes.sessionError,
       AppRoutes.providerOnboarding,
+      AppRoutes.emailVerification,
       AppRoutes.customerHome,
       AppRoutes.customerTicket('ticket 1/2'),
       '/customer/home/ticket',

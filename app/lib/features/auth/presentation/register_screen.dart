@@ -15,11 +15,13 @@ class RegisterScreen extends ConsumerStatefulWidget {
   const RegisterScreen({
     required this.onOpenSettings,
     required this.onSignIn,
+    required this.onForgotPassword,
     super.key,
   });
 
   final VoidCallback onOpenSettings;
   final VoidCallback onSignIn;
+  final VoidCallback onForgotPassword;
 
   @override
   ConsumerState<RegisterScreen> createState() => _RegisterScreenState();
@@ -162,9 +164,21 @@ class _RegisterScreenState extends ConsumerState<RegisterScreen> {
             final failure => failureCopy(messages, failure),
           },
           failureAction: emailRejected
-              ? DawrSecondaryButton(
-                  label: messages.signInInsteadAction,
-                  onPressed: widget.onSignIn,
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: PaperPassMetrics.sm,
+                  children: [
+                    DawrSecondaryButton(
+                      label: messages.signInInsteadAction,
+                      onPressed: widget.onSignIn,
+                    ),
+                    Center(
+                      child: AccountLink(
+                        label: messages.forgotPasswordAction,
+                        onPressed: widget.onForgotPassword,
+                      ),
+                    ),
+                  ],
                 )
               : null,
           onSubmit: _submit,

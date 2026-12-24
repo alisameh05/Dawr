@@ -63,6 +63,7 @@ void main() {
               messages.devRoleNewProvider,
               messages.devRoleStaff,
               messages.devRoleAdmin,
+              messages.devVerifyEmail,
               messages.devGoogleSignsIn,
               messages.devGoogleCanceled,
               messages.devGoogleDeclined,
@@ -177,6 +178,49 @@ void main() {
     await _tapInPanel(tester, messages.devOffline);
     await scrollAndTap(tester, find.byType(GoogleSignInButton));
     expect(find.text(messages.googleCanceled(_isolatedGoogle)), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Marking the email verified lets Check again move on, even '
+      'when done offline', (tester) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages, viewport: const Size(390, 1800));
+    bool canMark() => tester
+        .widget<ButtonStyleButton>(
+          find.ancestor(
+            of: _inPanel(messages.devVerifyEmail),
+            matching: find.bySubtype<ButtonStyleButton>(),
+          ),
+        )
+        .enabled;
+    expect(canMark(), isFalse);
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+    await tester.pumpAndSettle();
+
+    await scrollAndTap(tester, find.text(messages.getStartedAction));
+    await scrollAndTap(tester, find.text(messages.roleProviderLabel));
+    await scrollAndTap(tester, find.text(messages.continueAction));
+    await tester.enterText(findField(messages.nameLabel), 'Nour Hassan');
+    await tester.enterText(findField(messages.emailLabel), 'nour@example.com');
+    await tester.enterText(findField(messages.passwordLabel), 'password123');
+    await scrollAndTap(tester, find.text(messages.registerProviderAction));
+    await scrollAndTap(tester, find.text(messages.verifyCheckAction));
+    expect(find.text(messages.verifyNotYet), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+    await tester.pumpAndSettle();
+    expect(canMark(), isTrue);
+    await _tapInPanel(tester, messages.devOffline);
+    await _tapInPanel(tester, messages.devVerifyEmail);
+    expect(canMark(), isFalse);
+    await _tapInPanel(tester, messages.devOffline);
+    // Only the fake changed: the app hasn't asked yet.
+    expect(find.byKey(const Key('dawr_email_verification')), findsOneWidget);
+
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+    await tester.pumpAndSettle();
+    await scrollAndTap(tester, find.text(messages.verifyCheckAction));
+    expect(find.byKey(const Key('dawr_provider_onboarding')), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

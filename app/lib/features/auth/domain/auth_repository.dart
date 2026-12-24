@@ -28,7 +28,22 @@ abstract interface class AuthRepository {
   /// session.
   Future<GoogleSignInOutcome> signInWithGoogle();
 
+  /// Completes the same way whether or not [email] has an account, and an
+  /// implementation must not surface the difference.
   Future<void> sendPasswordResetEmail(String email);
+
+  /// Sends the signed-in account a verification link (SC-01). Throws
+  /// `unauthenticated` when signed out and `invalid_input` when the account has
+  /// no email.
+  Future<void> sendEmailVerification();
+
+  /// Reads the signed-in user again, so a verification finished elsewhere is
+  /// noticed, and reports it through [currentUser] and [watchAuthState].
+  ///
+  /// The implementation also refreshes the ID token, so later API-04 and
+  /// API-09 calls carry the verified claim. This is not a re-authentication:
+  /// [AuthUser.lastAuthAt] stays. Throws `unauthenticated` when signed out.
+  Future<AuthUser> refreshCurrentUser();
 
   Future<void> reauthenticateWithPassword({required String password});
 
