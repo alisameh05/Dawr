@@ -1,6 +1,7 @@
 import 'package:dawr/core/domain/adaptive_eta.dart';
 import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
+import 'package:dawr/core/presentation/outcome_motion.dart';
 import 'package:dawr/core/presentation/pass_surface.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
@@ -26,6 +27,35 @@ String ticketWaitText(
       : messages.ticketAboutMinutes(duration);
 }
 
+/// What the pass and the Home card say once a Ticket is past its call, or null
+/// before that.
+({String title, String body})? ticketOutcomeCopy(
+  AppLocalizations messages,
+  TicketStatus status, {
+  required bool canceledByClosure,
+}) => switch (status) {
+  TicketStatus.waiting || TicketStatus.called => null,
+  TicketStatus.serving => (
+    title: messages.ticketServingTitle,
+    body: messages.ticketServingBody,
+  ),
+  TicketStatus.completed || TicketStatus.completedAutoClosed => (
+    title: messages.ticketCompletedTitle,
+    body: messages.ticketCompletedBody,
+  ),
+  TicketStatus.missed => (
+    title: messages.ticketMissedTitle,
+    body: messages.ticketMissedBody,
+  ),
+  TicketStatus.canceled => (
+    title: messages.ticketCanceledTitle,
+    // Only a known closure is the venue's doing.
+    body: canceledByClosure
+        ? messages.ticketCanceledByVenueBody
+        : messages.ticketCanceledBody,
+  ),
+};
+
 /// The Customer's Live Ticket and its separate Queue status ribbon.
 class PaperPass extends StatelessWidget {
   const PaperPass({
@@ -34,6 +64,11 @@ class PaperPass extends StatelessWidget {
     required this.now,
     this.announceCall = true,
     this.lastKnown = false,
+    this.calledAgain = false,
+    this.canceledByClosure = false,
+    this.announceOutcome = true,
+    this.onRefresh,
+    this.takeCompletion,
     super.key,
   });
 
@@ -46,6 +81,22 @@ class PaperPass extends StatelessWidget {
 
   /// The app is offline, so this is the last state it heard of.
   final bool lastKnown;
+
+  /// This session saw the Ticket missed before this call.
+  final bool calledAgain;
+
+  /// The venue canceled it by closing the Queue, which the closure alert has
+  /// already said.
+  final bool canceledByClosure;
+
+  /// False when another screen has already announced how the Ticket ended.
+  final bool announceOutcome;
+
+  /// Offered when the grace period runs out while the app is offline.
+  final VoidCallback? onRefresh;
+
+  /// Says whether the completion is still to be drawn; asked once.
+  final bool Function()? takeCompletion;
 
   @override
   Widget build(BuildContext context) {
@@ -69,6 +120,11 @@ class PaperPass extends StatelessWidget {
       locale,
       unnamed: messages.unnamedPlaceholder,
     );
+    final outcome = ticketOutcomeCopy(
+      messages,
+      ticket.status,
+      canceledByClosure: canceledByClosure,
+    );
     // Waiting with no estimate means the two reads have not met yet.
     final checking =
         ticket.status == TicketStatus.waiting && estimate == null && !lastKnown;
@@ -80,15 +136,17 @@ class PaperPass extends StatelessWidget {
           QueueStatusRibbon(
             projection.status,
             expand: true,
-            // The paused alert speaks to a Waiting Customer.
+            // An ended Ticket has nothing to hear about its Queue, and the
+            // paused alert speaks to a Waiting Customer.
             announce:
-                projection.status != QueueStatus.paused ||
-                ticket.status != TicketStatus.waiting,
+                ticket.status.isActive &&
+                (projection.status != QueueStatus.paused ||
+                    ticket.status != TicketStatus.waiting),
           ),
           const SizedBox(height: PaperPassMetrics.md),
         ],
         PassSurface(
-          stub: !called && !checking && estimate == null
+          stub: !called && !checking && estimate == null && outcome == null
               ? null
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -100,11 +158,29 @@ class PaperPass extends StatelessWidget {
                           remaining: expiresAt.difference(now),
                           window: expiresAt.difference(calledAt),
                           announceCall: announceCall,
+                          onRefresh: onRefresh,
                         )
                       else
                         TicketCallInstruction(announce: announceCall),
                     ],
                     if (checking) _PassNote(messages.ticketChecking),
+                    if (outcome != null) ...[
+                      if (ticket.status.isCompleted) ...[
+                        CompletionCheck(
+                          shouldDraw: takeCompletion ?? () => false,
+                        ),
+                        const SizedBox(height: PaperPassMetrics.md),
+                      ],
+                      Text(
+                        outcome.title,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          color: colors.onPass,
+                        ),
+                      ),
+                      const SizedBox(height: PaperPassMetrics.xs),
+                      _PassNote(outcome.body),
+                    ],
                     if (estimate != null && projection != null) ...[
                       if (called) const SizedBox(height: PaperPassMetrics.lg),
                       _WaitMetrics(
@@ -153,7 +229,12 @@ class PaperPass extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: PaperPassMetrics.md),
-              TicketStatusBadge(ticket.status, lastKnown: lastKnown),
+              TicketStatusBadge(
+                ticket.status,
+                lastKnown: lastKnown,
+                calledAgain: calledAgain,
+                announce: announceOutcome && !canceledByClosure,
+              ),
               const SizedBox(height: PaperPassMetrics.sm),
               TicketNumber(ticket.ticketNumber),
               if (estimate != null) ...[

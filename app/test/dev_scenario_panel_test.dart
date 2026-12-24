@@ -290,8 +290,9 @@ void main() {
     expect(onPass(messages.ticketCallInstruction), findsOneWidget);
 
     await _tapInPanel(tester, messages.devSkip);
-    expect(pass, findsNothing);
-    expect(find.text(messages.ticketStatusMissed), findsOneWidget);
+    expect(find.byKey(const Key('missed_ticket')), findsOneWidget);
+    expect(onPass(messages.ticketStatusMissed), findsOneWidget);
+    expect(onPass(messages.ticketCallInstruction), findsNothing);
 
     await _tapInPanel(tester, messages.staffActionCallNext);
     expect(_inPanel(messages.errorQueueEmpty), findsOneWidget);
@@ -361,7 +362,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(leave.last);
     await tester.pumpAndSettle();
-    expect(find.byType(PaperPass), findsNothing);
+    expect(find.byKey(const Key('ended_ticket')), findsOneWidget);
+    expect(leave, findsNothing);
 
     await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
     await tester.pumpAndSettle();

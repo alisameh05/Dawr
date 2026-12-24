@@ -260,19 +260,20 @@ void main() {
           AppRoutes.signIn,
           AppRoutes.passwordReset,
           AppRoutes.settings,
+          AppRoutes.privacy,
         ],
       ),
       (
         'account check failed',
         SessionCheckFailed(user),
         AppRoutes.sessionError,
-        [AppRoutes.sessionError, AppRoutes.settings],
+        [AppRoutes.sessionError, AppRoutes.settings, AppRoutes.privacy],
       ),
       (
         'needs role',
         SessionNeedsRole(user),
         AppRoutes.roleSelection,
-        [AppRoutes.roleSelection, AppRoutes.settings],
+        [AppRoutes.roleSelection, AppRoutes.settings, AppRoutes.privacy],
       ),
       (
         'customer',
@@ -287,6 +288,7 @@ void main() {
           AppRoutes.customerHistory,
           AppRoutes.customerAccount,
           AppRoutes.settings,
+          AppRoutes.privacy,
         ],
       ),
       (
@@ -296,7 +298,7 @@ void main() {
           makeProfile(uid: 'u1', role: AccountRole.serviceProvider),
         ),
         AppRoutes.providerOnboarding,
-        [AppRoutes.providerOnboarding, AppRoutes.settings],
+        [AppRoutes.providerOnboarding, AppRoutes.settings, AppRoutes.privacy],
       ),
       (
         'provider with an unverified email',
@@ -305,7 +307,7 @@ void main() {
           makeProfile(uid: 'u1', role: AccountRole.serviceProvider),
         ),
         AppRoutes.emailVerification,
-        [AppRoutes.emailVerification, AppRoutes.settings],
+        [AppRoutes.emailVerification, AppRoutes.settings, AppRoutes.privacy],
       ),
       (
         'staff',
@@ -319,7 +321,12 @@ void main() {
           ),
         ),
         AppRoutes.staffDesk,
-        [AppRoutes.staffDesk, AppRoutes.staffDetail, AppRoutes.settings],
+        [
+          AppRoutes.staffDesk,
+          AppRoutes.staffDetail,
+          AppRoutes.settings,
+          AppRoutes.privacy,
+        ],
       ),
       (
         'admin',
@@ -340,6 +347,7 @@ void main() {
           AppRoutes.adminAnalytics,
           AppRoutes.adminReviews,
           AppRoutes.settings,
+          AppRoutes.privacy,
         ],
       ),
     ];
@@ -370,6 +378,7 @@ void main() {
       AppRoutes.adminAnalytics,
       AppRoutes.adminReviews,
       AppRoutes.settings,
+      AppRoutes.privacy,
       '/unknown',
       '/customer-bypass',
       '/administer',
@@ -382,6 +391,13 @@ void main() {
           location: AppRoutes.launch,
         ),
         isNull,
+      );
+      expect(
+        resolveRoleRedirect(
+          session: const SessionLoading(),
+          location: AppRoutes.privacy,
+        ),
+        AppRoutes.launch,
       );
       expect(
         resolveRoleRedirect(

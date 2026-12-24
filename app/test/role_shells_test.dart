@@ -190,18 +190,18 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.byKey(const Key('dawr_bottom_nav')), findsOneWidget);
 
-          // Switch to Account tab and open Settings.
+          // The Account tab is Settings, with the tab bar.
           await tester.tap(find.byKey(const Key('dawr_nav_tab_2')));
           await tester.pumpAndSettle();
-          await tester.tap(
+          expect(
             find.text(language == 'ar' ? 'الإعدادات' : 'Settings'),
+            findsOneWidget,
           );
-          await tester.pumpAndSettle();
           expect(
             find.text(language == 'ar' ? 'اللغة' : 'Language'),
             findsOneWidget,
           );
-          expect(find.byKey(const Key('dawr_bottom_nav')), findsNothing);
+          expect(find.byKey(const Key('dawr_bottom_nav')), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );

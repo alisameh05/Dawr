@@ -389,6 +389,63 @@ void defineAuthRepositoryContract({
       expect(cleared.hasFcmToken, isFalse);
     });
 
+    test('API-02 name and language changes reach the API-22 stream, each '
+        'leaving the other fields alone', () async {
+      await repo.signInWithGoogle();
+      final user = repo.currentUser!;
+      await repo.registerUser(
+        role: AccountRole.customer,
+        displayName: 'Nour Hassan',
+        language: 'ar',
+        fcmToken: 'tok_abc',
+      );
+      final events = <UserAccount?>[];
+      final sub = repo
+          .watchUserProfile(user.uid)
+          .listen((snapshot) => events.add(snapshot.data));
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+
+      await repo.updateUserProfile(displayName: '  Nour Ali ');
+      await pumpEventQueue();
+      expect(events.last!.displayName, 'Nour Ali');
+      expect(events.last!.language, 'ar');
+      expect(events.last!.role, AccountRole.customer);
+      expect(events.last!.hasFcmToken, isTrue);
+
+      await repo.updateUserProfile(language: 'en');
+      await pumpEventQueue();
+      expect(events.last!.displayName, 'Nour Ali');
+      expect(events.last!.language, 'en');
+      expect(events.last!.role, AccountRole.customer);
+      expect(events.last!.hasFcmToken, isTrue);
+    });
+
+    test(
+      'API-02 refuses an unsupported language and changes nothing',
+      () async {
+        await repo.signInWithGoogle();
+        final user = repo.currentUser!;
+        await repo.registerUser(
+          role: AccountRole.customer,
+          displayName: 'Nour Hassan',
+          language: 'ar',
+        );
+
+        await expectLater(
+          () => repo.updateUserProfile(displayName: 'Nour Ali', language: 'fr'),
+          throwsA(
+            isA<ApiFailure>()
+                .having((e) => e.errorCode, 'code', 'invalid_input')
+                .having((e) => e.params['field'], 'field', 'language'),
+          ),
+        );
+        final kept = await repo.watchUserProfile(user.uid).first;
+        expect(kept.data!.language, 'ar');
+        expect(kept.data!.displayName, 'Nour Hassan');
+      },
+    );
+
     for (final (description, name, saved) in [
       ('1 character', 'N', null),
       ('1 character padded to 3', ' N ', null),

@@ -265,6 +265,37 @@ void main() {
     }
   });
 
+  group('Settings', () {
+    testWidgets('an unverified provider has their account there and comes back '
+        'to the notice', (tester) async {
+      final auth = fakeAuth();
+      await pumpDawrApp(tester, authRepository: auth);
+      await _register(tester, AccountRole.serviceProvider);
+      await tapVisible(tester, find.text('Settings'));
+      expect(textIn(tester, en.nameLabel), 'Nour Hassan');
+
+      await tapVisible(tester, find.text('Privacy policy'));
+      await tapVisible(tester, find.byType(BackButton));
+      await tapVisible(tester, find.text('العربية'));
+      expect(auth.profileUpdates, [(displayName: null, language: 'ar')]);
+
+      await tapVisible(tester, find.byType(BackButton));
+      expect(verificationScreen, findsOneWidget);
+      expect(find.text('أكّد بريدك الإلكتروني'), findsOneWidget);
+      expect(auth.verificationSends, 1);
+    });
+
+    testWidgets('signing out there leaves for Welcome', (tester) async {
+      final auth = fakeAuth();
+      await pumpDawrApp(tester, authRepository: auth);
+      await _register(tester, AccountRole.serviceProvider);
+      await tapVisible(tester, find.text('Settings'));
+      await tapButton(tester, 'Sign out');
+      expect(welcomeScreen, findsOneWidget);
+      expect(auth.currentUser, isNull);
+    });
+  });
+
   group('Resend', () {
     testWidgets('sends one link at a time and keeps Sign out available', (
       tester,

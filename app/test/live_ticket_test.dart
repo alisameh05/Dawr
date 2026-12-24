@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/live_snapshot.dart';
+import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -161,10 +162,11 @@ void main() {
       expect(find.text(m.ticketStatusMissed), findsOneWidget);
       expect(find.text(m.ticketCallInstruction), findsNothing);
 
-      // A later visit must retire the missed notice for this Queue.
+      // A later visit leaves the missed notice until the Customer dismisses it.
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.text(m.ticketStatusMissed), findsOneWidget);
+      await tester.ensureVisible(field);
       await tester.enterText(field, FakeBackend.primaryCode);
       await tester.ensureVisible(join);
       await tester.tap(join);
@@ -174,6 +176,13 @@ void main() {
       backend.startServing(queue);
       backend.complete(queue);
       await tester.pumpAndSettle();
+      expect(find.text(m.ticketStatusMissed), findsOneWidget);
+      await scrollAndTap(
+        tester,
+        find.byTooltip(
+          m.ticketDismiss(PaperPassFormat(language).identifier('A-002')),
+        ),
+      );
       expect(find.text(m.ticketStatusMissed), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });

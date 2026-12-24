@@ -4,6 +4,9 @@ import 'package:dawr/features/auth/domain/auth_models.dart';
 /// streams (API-22, AD-05, SPEC-3.1.4).
 sealed class SessionState {
   const SessionState();
+
+  /// The registered account's own profile, once there is one to read.
+  UserAccount? get profile => null;
 }
 
 /// Auth state or own profile stream has not emitted yet.
@@ -36,6 +39,7 @@ final class SessionCustomer extends SessionState {
   const SessionCustomer(this.user, this.profile);
 
   final AuthUser user;
+  @override
   final UserAccount profile;
 }
 
@@ -44,6 +48,7 @@ final class SessionProviderNeedsOrg extends SessionState {
   const SessionProviderNeedsOrg(this.user, this.profile);
 
   final AuthUser user;
+  @override
   final UserAccount profile;
 }
 
@@ -53,6 +58,7 @@ final class SessionProviderUnverified extends SessionState {
   const SessionProviderUnverified(this.user, this.profile);
 
   final AuthUser user;
+  @override
   final UserAccount profile;
 }
 
@@ -61,6 +67,7 @@ final class SessionStaff extends SessionState {
   const SessionStaff(this.user, this.profile);
 
   final AuthUser user;
+  @override
   final UserAccount profile;
 }
 
@@ -69,6 +76,7 @@ final class SessionAdmin extends SessionState {
   const SessionAdmin(this.user, this.profile);
 
   final AuthUser user;
+  @override
   final UserAccount profile;
 }
 

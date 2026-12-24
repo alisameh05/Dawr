@@ -7,4 +7,7 @@ abstract final class AppIdentity {
 
   /// Arabic brand name shown on the launch surface.
   static const String arabicName = 'دور';
+
+  /// Origin of the public static pages: QR fallback and privacy policy.
+  static const String hostingOrigin = 'https://dawr-prod.web.app';
 }

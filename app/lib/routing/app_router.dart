@@ -44,7 +44,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       // The person asked to sign in again, perhaps to another account, so the
       // location the failed check was holding no longer applies.
       pendingLocation = null;
-      openOverWelcome(AppRoutes.signIn);
+      if (router.state.uri.path == AppRoutes.sessionError) {
+        openOverWelcome(AppRoutes.signIn);
+      } else {
+        // Signed out from Settings instead.
+        router.go(AppRoutes.welcome);
+      }
       return;
     }
     final nextHome = homeRouteForSession(next);
@@ -138,6 +143,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           onOpenSettings: () => context.push(AppRoutes.settings),
           onGetStarted: () => context.push(AppRoutes.roleSelection),
           onSignIn: () => context.push(AppRoutes.signIn),
+          onOpenPrivacy: () => context.push(AppRoutes.privacy),
           languageSwitch: const LanguageSwitch(),
         ),
       ),
@@ -164,7 +170,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: AppRoutes.settings,
         parentNavigatorKey: rootNavigatorKey,
-        builder: (_, _) => const SettingsScreen(),
+        builder: (context, _) => SettingsScreen(
+          onOpenPrivacy: () => context.push(AppRoutes.privacy),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.privacy,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, _) => PrivacyScreen(
+          // A deep link has nothing beneath it to return to.
+          onBack: () => context.canPop()
+              ? context.pop()
+              : context.go(homeRouteForSession(ref.read(sessionStateProvider))),
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, navigationShell) =>
@@ -184,7 +202,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       onOpenTicket: (ticketId) =>
                           context.go(AppRoutes.customerTicket(ticketId)),
                     ),
-                    onOpenSettings: () => context.push(AppRoutes.settings),
+                    onOpenSettings: () => context.go(AppRoutes.customerAccount),
                   );
                 },
                 routes: [
@@ -213,7 +231,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   return RoleTabPlaceholderScreen(
                     title: messages.navCustomerHistory,
                     body: messages.customerHistoryPlaceholder,
-                    onOpenSettings: () => context.push(AppRoutes.settings),
+                    onOpenSettings: () => context.go(AppRoutes.customerAccount),
                   );
                 },
               ),
@@ -223,15 +241,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.customerAccount,
-                builder: (context, _) {
-                  final messages = AppLocalizations.of(context)!;
-                  return RoleTabPlaceholderScreen(
-                    title: messages.navCustomerAccount,
-                    body: messages.customerAccountPlaceholder,
-                    onOpenSettings: () => context.push(AppRoutes.settings),
-                    showSignOut: true,
-                  );
-                },
+                builder: (context, _) => SettingsScreen(
+                  onOpenPrivacy: () => context.push(AppRoutes.privacy),
+                ),
               ),
             ],
           ),

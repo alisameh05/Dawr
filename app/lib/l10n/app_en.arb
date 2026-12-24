@@ -13,6 +13,54 @@
   "appearanceLight": "Light",
   "appearanceDark": "Dark",
   "settingsSaveFailed": "We couldn’t save this choice on this device. Try again.",
+  "settingsNameSave": "Save name",
+  "settingsNameSaving": "Saving name…",
+  "settingsNameSaved": "Name saved",
+  "settingsNameOffline": "You’re offline. Connect to the internet to save your name.",
+  "settingsLanguageSaving": "Saving language…",
+  "settingsLanguageSaved": "Saved to your account",
+  "settingsLanguageUnsaved": "Couldn’t save language to your account. Active here for now.",
+  "settingsLanguageRetry": "Retry saving",
+  "privacyTitle": "Privacy policy",
+  "privacyIntro": "A quick summary of how Dawr protects your account and queue data.",
+  "privacyEmailTitle": "Account email hidden from the desk",
+  "privacyEmailBody": "Your sign-in email is never shown to service desk staff.",
+  "privacyTicketTitle": "Ticket and display name only",
+  "privacyTicketBody": "Staff only see your ticket number and display name to call your turn.",
+  "privacyErasureTitle": "Erased within {hours} hours of deletion",
+  "@privacyErasureTitle": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyErasureBody": "Your live personal data is permanently removed within {hours} hours of deleting your account.",
+  "@privacyErasureBody": {
+    "placeholders": {
+      "hours": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyBackupTitle": "Encrypted backups for up to {days} days",
+  "@privacyBackupTitle": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyBackupBody": "Encrypted system backups are kept for at most {days} days.",
+  "@privacyBackupBody": {
+    "placeholders": {
+      "days": {
+        "type": "String"
+      }
+    }
+  },
+  "privacyOpenFullAction": "Open full policy",
+  "privacyOpenFailed": "We couldn’t open the full policy. Try again.",
   "unnamedPlaceholder": "Unnamed",
   "errorGeneric": "Something went wrong. Please try again.",
   "errorUnauthenticated": "Sign in to continue.",
@@ -251,7 +299,6 @@
   "navAdminReviews": "Reviews",
   "customerHomePlaceholder": "Your active tickets will appear here.",
   "customerHistoryPlaceholder": "Your past visits will appear here.",
-  "customerAccountPlaceholder": "Manage your language, appearance, and account preferences.",
   "adminOverviewPlaceholder": "Live queue summaries will appear here.",
   "adminTeamPlaceholder": "Manage staff members and invitations here.",
   "adminAnalyticsPlaceholder": "Daily and multi-day queue reports will appear here.",
@@ -553,6 +600,23 @@
   "ticketPlaceSaved": "Your place is saved",
   "ticketLeaveTitle": "Leave this queue?",
   "ticketMissedBody": "Your turn was missed. Only staff can recall this ticket.",
+  "ticketStatusCalledAgain": "Called again",
+  "ticketGraceChecking": "Time is up. Checking your ticket’s status…",
+  "ticketGraceRefresh": "Refresh to check your ticket’s status.",
+  "ticketRefresh": "Refresh",
+  "ticketServingTitle": "Now at the desk",
+  "ticketServingBody": "Your visit is underway.",
+  "ticketLeaveLocked": "Locked while service is in progress.",
+  "ticketCompletedTitle": "Service complete",
+  "ticketCompletedBody": "Your visit is complete.",
+  "ticketMissedTitle": "Turn missed",
+  "ticketCanceledTitle": "Ticket canceled",
+  "ticketCanceledByVenueBody": "The venue canceled the remaining turns in this queue.",
+  "ticketCanceledBody": "This ticket was canceled and no longer holds a place in the queue.",
+  "ticketDismiss": "Dismiss ticket {number}",
+  "@ticketDismiss": {"placeholders": {"number": {"type": "String"}}},
+  "ticketOutcomeUnconfirmed": "We couldn’t confirm how ticket {number} ended.",
+  "@ticketOutcomeUnconfirmed": {"placeholders": {"number": {"type": "String"}}},
   "reviewPrivacyNotice": "Only venue admins can read this review. It is final once sent.",
   "staffDeskFreeBody": "Ready when the next visitor arrives",
   "staffNextInLine": "Next in line: {ticket}",

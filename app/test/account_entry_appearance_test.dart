@@ -2,24 +2,21 @@ import 'dart:async';
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
-import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
 import 'support/flaky_auth_repository.dart';
+import 'support/screen_checks.dart';
 
 /// Every state of the sign-in, registration, password reset and email
 /// verification screens, in both languages and themes and at 1× and 2× text.
-///
-/// The default test font is kept on purpose: its solid glyphs give the contrast
-/// check true colors, and its wide ones make the overflow check stricter.
 void main() {
-  _eachVariant('Session restore', (tester, look) async {
+  eachScreenVariant('Session restore', (tester, look) async {
     final auth = look.repository(signedIn: true)
       ..profileGate = Completer<void>()
       ..profileErrors.add(_unavailable);
-    await look.pump(tester, auth);
+    await look.pump(tester, authRepository: auth);
     await look.expectSound(
       tester,
       shows: look.pick(
@@ -48,11 +45,12 @@ void main() {
     );
   });
 
-  _eachVariant('Session error offline', (tester, look) async {
+  eachScreenVariant('Session error offline', (tester, look) async {
     look.connectivity.online = false;
     await look.pump(
       tester,
-      look.repository(signedIn: true)..profileErrors.add(_unavailable),
+      authRepository: look.repository(signedIn: true)
+        ..profileErrors.add(_unavailable),
     );
     await look.expectSound(
       tester,
@@ -65,8 +63,8 @@ void main() {
     );
   });
 
-  _eachVariant('Welcome and role choice', (tester, look) async {
-    await look.pump(tester, look.repository());
+  eachScreenVariant('Welcome and role choice', (tester, look) async {
+    await look.pump(tester, authRepository: look.repository());
     await look.expectSound(
       tester,
       shows: look.pick(
@@ -96,9 +94,9 @@ void main() {
     await look.expectSound(tester, shows: [permanent]);
   });
 
-  _eachVariant('Registration', (tester, look) async {
+  eachScreenVariant('Registration', (tester, look) async {
     final auth = look.repository()..signUpGate = Completer<void>();
-    await look.pump(tester, auth);
+    await look.pump(tester, authRepository: auth);
     await look.openRegister(tester);
     final submit = look.pick(
       en: 'Create Service Provider account',
@@ -201,9 +199,9 @@ void main() {
     );
   });
 
-  _eachVariant('Sign-in', (tester, look) async {
+  eachScreenVariant('Sign-in', (tester, look) async {
     final auth = look.repository()..signInGate = Completer<void>();
-    await look.pump(tester, auth);
+    await look.pump(tester, authRepository: auth);
     await look.tap(tester, look.messages.signInAction);
     await look.expectSound(
       tester,
@@ -250,11 +248,11 @@ void main() {
     );
   });
 
-  _eachVariant('Finishing registration', (tester, look) async {
+  eachScreenVariant('Finishing registration', (tester, look) async {
     final auth = look.repository(signedIn: true)
       ..registerGate = Completer<void>()
       ..registerErrors.add(_unavailable);
-    await look.pump(tester, auth);
+    await look.pump(tester, authRepository: auth);
     await look.expectSound(
       tester,
       shows: look.pick(
@@ -297,9 +295,9 @@ void main() {
     );
   });
 
-  _eachVariant('Password reset', (tester, look) async {
+  eachScreenVariant('Password reset', (tester, look) async {
     final auth = look.repository()..resetGate = Completer<void>();
-    await look.pump(tester, auth);
+    await look.pump(tester, authRepository: auth);
     await look.tap(tester, look.messages.signInAction);
     final forgot = look.pick(en: 'Forgot password?', ar: 'نسيت كلمة المرور؟');
     await look.expectSound(tester, shows: [forgot]);
@@ -398,9 +396,9 @@ void main() {
     );
   });
 
-  _eachVariant('Email verification', (tester, look) async {
+  eachScreenVariant('Email verification', (tester, look) async {
     final auth = look.repository()..verificationGate = Completer<void>();
-    await look.pump(tester, auth);
+    await look.pump(tester, authRepository: auth);
     await look.openRegister(tester);
     await look.fill(tester);
     await look.tap(tester, look.messages.registerProviderAction);
@@ -524,20 +522,20 @@ void main() {
   });
 
   for (final (screen, open) in [
-    ('Welcome', (_Look look, WidgetTester tester) async {}),
+    ('Welcome', (ScreenLook look, WidgetTester tester) async {}),
     (
       'Register',
-      (_Look look, WidgetTester tester) => look.openRegister(tester),
+      (ScreenLook look, WidgetTester tester) => look.openRegister(tester),
     ),
     (
       'Sign-in',
-      (_Look look, WidgetTester tester) =>
+      (ScreenLook look, WidgetTester tester) =>
           look.tap(tester, look.messages.signInAction),
     ),
   ]) {
-    _eachVariant('Google on $screen', (tester, look) async {
+    eachScreenVariant('Google on $screen', (tester, look) async {
       final auth = look.repository();
-      await look.pump(tester, auth);
+      await look.pump(tester, authRepository: auth);
       await open(look, tester);
       final google = look.pick(
         en: 'Continue with $_provider',
@@ -617,11 +615,11 @@ void main() {
     });
   }
 
-  _eachVariant('Google name step', (tester, look) async {
+  eachScreenVariant('Google name step', (tester, look) async {
     final auth = look.repository()
       ..inner.googleSharesName = false
       ..registerGate = Completer<void>();
-    await look.pump(tester, auth);
+    await look.pump(tester, authRepository: auth);
     await look.openRegister(tester);
     await look.tap(
       tester,
@@ -673,44 +671,11 @@ void main() {
 const _provider = '\u2066Google\u2069';
 const _unavailable = ApiFailure(errorCode: 'service_unavailable');
 
-void _eachVariant(
-  String description,
-  Future<void> Function(WidgetTester tester, _Look look) body,
-) {
-  for (final brightness in Brightness.values) {
-    for (final language in ['en', 'ar']) {
-      for (final scale in [1.0, 2.0]) {
-        testWidgets('$description (${brightness.name} $language ${scale}x)', (
-          tester,
-        ) async {
-          final semantics = tester.ensureSemantics();
-          final look = _Look(language, brightness, scale);
-          addTearDown(look.connectivity.close);
-          await body(tester, look);
-          semantics.dispose();
-          await tester.pumpWidget(const SizedBox.shrink());
-        });
-      }
-    }
-  }
-}
-
-final class _Look {
-  _Look(this.language, this.brightness, this.textScale);
-
-  final String language;
-  final Brightness brightness;
-  final double textScale;
-  final connectivity = SwitchableConnectivity();
-
-  late final messages = lookupAppLocalizations(Locale(language));
-
+extension on ScreenLook {
   String get nameError => pick(
     en: 'Enter a name of 2 to 50 characters.',
     ar: 'أدخل اسمًا من ٢ إلى ٥٠ حرفًا.',
   );
-
-  T pick<T>({required T en, required T ar}) => language == 'ar' ? ar : en;
 
   FlakyAuthRepository repository({bool signedIn = false}) {
     final now = DateTime.utc(2026, 12, 20, 12);
@@ -721,15 +686,6 @@ final class _Look {
     addTearDown(inner.dispose);
     return FlakyAuthRepository(inner);
   }
-
-  Future<void> pump(WidgetTester tester, AuthRepository auth) => pumpDawrApp(
-    tester,
-    authRepository: auth,
-    connectivity: connectivity,
-    locales: [Locale(language)],
-    brightness: brightness,
-    textScale: textScale,
-  );
 
   Future<void> openRegister(WidgetTester tester) async {
     await tap(tester, messages.getStartedAction);
@@ -750,70 +706,5 @@ final class _Look {
       await tester.enterText(findField(label), text);
     }
     await tester.pumpAndSettle();
-  }
-
-  /// Taps [label]. With [settles], the result must be still within a few
-  /// frames, as reduced motion asks.
-  Future<void> tap(
-    WidgetTester tester,
-    String label, {
-    bool settles = false,
-  }) async {
-    final target = find.text(label).last;
-    await tester.ensureVisible(target);
-    await tester.pumpAndSettle();
-    await tester.tap(target);
-    if (settles) {
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 40));
-      expect(tester.hasRunningAnimations, isFalse);
-    }
-    await tester.pumpAndSettle();
-  }
-
-  /// Checks everything on the current page, visible or not.
-  ///
-  /// [announces] is the only live text allowed; an empty string means none and
-  /// null skips the check where two changes were announced in turn.
-  Future<void> expectSound(
-    WidgetTester tester, {
-    required List<String> shows,
-    String? announces = '',
-  }) async {
-    expect(tester.takeException(), isNull);
-    for (final text in shows) {
-      expect(find.text(text), findsWidgets, reason: text);
-      expect(
-        Directionality.of(tester.element(find.text(text).first)),
-        pick(en: TextDirection.ltr, ar: TextDirection.rtl),
-      );
-      expect(
-        Theme.of(tester.element(find.text(text).first)).brightness,
-        brightness,
-      );
-    }
-    if (announces != null) {
-      expect(
-        [
-          for (final node
-              in find.semantics
-                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
-                  .evaluate())
-            node.label,
-        ],
-        [if (announces.isNotEmpty) announces],
-      );
-    }
-    // A tall window shows the whole page at once. Scrolled to an edge instead,
-    // a control cut in half would count as a small target.
-    final phone = tester.view.physicalSize;
-    tester.view.physicalSize = Size(phone.width, 4000);
-    await tester.pumpAndSettle();
-    await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
-    await expectLater(tester, meetsGuideline(textContrastGuideline));
-    tester.view.physicalSize = phone;
-    await tester.pumpAndSettle();
-    expect(tester.takeException(), isNull);
   }
 }
