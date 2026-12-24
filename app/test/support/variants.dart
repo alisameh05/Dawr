@@ -49,8 +49,10 @@ final class Look {
     ConnectivitySource? connectivity,
     CustomerTicketRepository? customerRepository,
     String? initialLocation,
+    Size viewport = const Size(390, 884),
+    DateTime? time,
   }) async {
-    final now = DateTime.utc(2026, 12, 20, 12);
+    final now = time ?? DateTime.utc(2026, 12, 20, 12);
     final clock = FixedClock(now);
     final isMember = user == 'staff' || user == 'admin';
     final uid = user == 'admin' ? FakeBackend.primaryAdminUid : 'design_$user';
@@ -91,6 +93,7 @@ final class Look {
       connectivity: connectivity,
       customerRepository: customerRepository,
       initialLocation: initialLocation,
+      viewport: viewport,
     );
     return ProviderScope.containerOf(
       tester.element(find.byType(Navigator).first),

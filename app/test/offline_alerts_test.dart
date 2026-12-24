@@ -18,6 +18,8 @@ import 'support/app_harness.dart';
 import 'support/snapshot_repository.dart';
 
 void main() {
+  setUpAll(loadDawrFonts);
+
   testWidgets('Offline account and role actions do not run on reconnect', (
     tester,
   ) async {
