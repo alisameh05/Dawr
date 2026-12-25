@@ -1,6 +1,10 @@
 import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+import 'account_deletion_contract.dart';
+import 'provider_fixture.dart';
 
 /// Controllable [AuthRepository] fixture so SPEC-3.1 in-memory fakes and
 /// SPEC-4.1 Firebase Auth / Cloud Functions adapters share one contract suite.
@@ -25,10 +29,18 @@ typedef AuthRepositoryContractTarget = ({
   /// Arranges what the person does at the next Google sign-in, and whether the
   /// account they pick then shares a name.
   void Function(GoogleSignInOutcome outcome, {bool sharesName}) arrangeGoogle,
+
+  /// Venues and other people, sharing the account's clock and data.
+  ProviderFixture venues,
+
+  /// What the signed-in account can do as a Customer or Service Provider. They
+  /// stay bound to it once it is gone.
+  CustomerTicketRepository Function() asCustomer,
+  ProviderSession Function() asProvider,
   Future<void> Function() dispose,
 });
 
-typedef AuthRepositoryFactory = AuthRepositoryContractTarget Function();
+typedef AuthRepositoryFactory = Future<AuthRepositoryContractTarget> Function();
 
 /// Runs the shared auth lifecycle contract (auth state, email/Google sign-in,
 /// password reset, email verification, re-auth, API-01, API-02, API-03,
@@ -41,14 +53,16 @@ void defineAuthRepositoryContract({
     late AuthRepositoryContractTarget target;
     late AuthRepository repo;
 
-    setUp(() {
-      target = createRepository();
+    setUp(() async {
+      target = await createRepository();
       repo = target.repository;
     });
 
     tearDown(() async {
       await target.dispose();
     });
+
+    defineAccountDeletionContract(() => target);
 
     test('emits null when signed out and updates auth state on sign-up, sign-out, and sign-in', () async {
       final states = <AuthUser?>[];

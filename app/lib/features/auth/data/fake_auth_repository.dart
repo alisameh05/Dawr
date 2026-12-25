@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/device_services.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/live_snapshot.dart';
 import 'package:dawr/features/auth/domain/auth_models.dart';
 import 'package:dawr/features/auth/domain/auth_repository.dart';
 import 'package:dawr/features/auth/domain/auth_validation.dart';
+import 'package:dawr/features/auth/domain/recent_sign_in.dart';
 
 /// Stateful in-memory [AuthRepository] for isolated frontend development,
 /// contract tests, and app-seam widget tests (AD-11, SPEC-3.1.4).
@@ -14,6 +16,7 @@ final class FakeAuthRepository implements AuthRepository {
     Clock? clock,
     AuthUser? initialUser,
     UserAccount? initialProfile,
+    this._backend,
   }) : _clock = clock ?? const _UtcClock() {
     if (initialUser != null) {
       _currentUser = initialUser;
@@ -28,6 +31,10 @@ final class FakeAuthRepository implements AuthRepository {
   }
 
   final Clock _clock;
+
+  /// The Queues and Organizations that API-03 also changes. Only asked for by a
+  /// deletion, because the app's backend starts a timer once it is read.
+  final FakeBackend Function()? _backend;
   final Map<String, AuthUser> _usersByUid = {};
   final Map<String, String> _uidByEmail = {};
   final Map<String, String> _passwordsByUid = {};
@@ -301,10 +308,12 @@ final class FakeAuthRepository implements AuthRepository {
       throw const ApiFailure(errorCode: 'org_must_be_deleted');
     }
 
-    final age = _clock.now().difference(user.lastAuthAt);
-    if (age > const Duration(seconds: AuthContractLimits.maxReauthAgeSeconds)) {
+    if (!isRecentSignIn(user.lastAuthAt, _clock.now())) {
       throw const ApiFailure(errorCode: 'reauth_required');
     }
+
+    // The last check, which changes nothing if it fails.
+    final canceledTicketIds = _backend?.call().eraseAccount(user.uid);
 
     _profiles.remove(user.uid);
     _emitProfile(user.uid, null);
@@ -315,7 +324,10 @@ final class FakeAuthRepository implements AuthRepository {
     }
     _setCurrentUser(null);
 
-    return DeleteAccountResult(deleted: true, canceledTicketIds: const []);
+    return DeleteAccountResult(
+      deleted: true,
+      canceledTicketIds: canceledTicketIds ?? const [],
+    );
   }
 
   @override

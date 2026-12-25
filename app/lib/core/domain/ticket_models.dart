@@ -1,4 +1,5 @@
 import 'package:dawr/core/domain/bilingual_name.dart';
+import 'package:dawr/core/domain/field_patch.dart';
 
 const queueRejoinCooldown = Duration(minutes: 5);
 
@@ -29,6 +30,12 @@ enum TicketStatus {
 
   bool get isCompleted => switch (this) {
     completed || completedAutoClosed => true,
+    _ => false,
+  };
+
+  /// The Customer can cancel it, and deleting their account does (API-03).
+  bool get canBeCanceled => switch (this) {
+    waiting || called => true,
     _ => false,
   };
 
@@ -254,6 +261,8 @@ final class Ticket {
 
   Ticket copyWith({
     required TicketStatus status,
+    FieldPatch<String?> customerUid = const FieldPatch.keep(),
+    FieldPatch<String?> displayLabel = const FieldPatch.keep(),
     DateTime? calledAt,
     DateTime? graceExpiresAt,
     DateTime? servingStartedAt,
@@ -274,8 +283,8 @@ final class Ticket {
     ticketNumber: ticketNumber,
     sequenceNumber: sequenceNumber,
     isWalkIn: isWalkIn,
-    customerUid: customerUid,
-    displayLabel: displayLabel,
+    customerUid: customerUid.or(this.customerUid),
+    displayLabel: displayLabel.or(this.displayLabel),
     status: status,
     joinedAt: joinedAt,
     calledAt: calledAt ?? this.calledAt,

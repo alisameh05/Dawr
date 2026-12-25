@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:dawr/core/core.dart';
+import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/data/fake_auth_repository.dart';
 import 'package:dawr/features/auth/domain/auth_models.dart';
 import 'package:dawr/features/auth/domain/auth_repository.dart';
@@ -12,7 +13,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Defaults to an in-memory [FakeAuthRepository] in SPEC-3.1; SPEC-4.1
 /// overrides this with the Firebase Auth + Cloud Functions implementation.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  final repo = FakeAuthRepository(clock: ref.watch(clockProvider));
+  final repo = FakeAuthRepository(
+    clock: ref.watch(clockProvider),
+    backend: () => ref.read(fakeBackendProvider),
+  );
   ref.onDispose(repo.dispose);
   return repo;
 });
@@ -94,3 +98,36 @@ final accountSessionProvider = Provider<SessionState>((ref) {
     profile: profileAsync.value,
   );
 });
+
+/// Waits until the signed-in account's session is [settled], or until nobody is
+/// signed in any more.
+Future<SessionState> accountSessionAfter(
+  Ref ref,
+  bool Function(SessionState session) settled,
+) async {
+  final result = Completer<SessionState>();
+  void check() {
+    final session = ref.read(accountSessionProvider);
+    // Reading it can recompute it and run this check again first.
+    if (result.isCompleted) return;
+    // The Auth stream reports new credentials just after the call returns, so
+    // a signed-out session only counts when nobody is signed in.
+    final done = session is SessionSignedOut
+        ? ref.read(authRepositoryProvider).currentUser == null
+        : settled(session);
+    if (done) result.complete(session);
+  }
+
+  final subscriptions = [
+    ref.listen(accountSessionProvider, (_, _) => check()),
+    ref.listen(authStateProvider, (_, _) => check()),
+  ];
+  check();
+  try {
+    return await result.future;
+  } finally {
+    for (final subscription in subscriptions) {
+      subscription.close();
+    }
+  }
+}

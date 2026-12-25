@@ -259,6 +259,7 @@ void main() {
           AppRoutes.register,
           AppRoutes.signIn,
           AppRoutes.passwordReset,
+          AppRoutes.accountDeleted,
           AppRoutes.settings,
           AppRoutes.privacy,
         ],
@@ -291,6 +292,7 @@ void main() {
           AppRoutes.customerAlerts,
           AppRoutes.settings,
           AppRoutes.privacy,
+          AppRoutes.deleteAccount,
         ],
       ),
       (
@@ -300,7 +302,12 @@ void main() {
           makeProfile(uid: 'u1', role: AccountRole.serviceProvider),
         ),
         AppRoutes.providerOnboarding,
-        [AppRoutes.providerOnboarding, AppRoutes.settings, AppRoutes.privacy],
+        [
+          AppRoutes.providerOnboarding,
+          AppRoutes.settings,
+          AppRoutes.privacy,
+          AppRoutes.deleteAccount,
+        ],
       ),
       (
         'provider with an unverified email',
@@ -309,7 +316,12 @@ void main() {
           makeProfile(uid: 'u1', role: AccountRole.serviceProvider),
         ),
         AppRoutes.emailVerification,
-        [AppRoutes.emailVerification, AppRoutes.settings, AppRoutes.privacy],
+        [
+          AppRoutes.emailVerification,
+          AppRoutes.settings,
+          AppRoutes.privacy,
+          AppRoutes.deleteAccount,
+        ],
       ),
       (
         'staff',
@@ -328,6 +340,7 @@ void main() {
           AppRoutes.staffDetail,
           AppRoutes.settings,
           AppRoutes.privacy,
+          AppRoutes.deleteAccount,
         ],
       ),
       (
@@ -350,6 +363,7 @@ void main() {
           AppRoutes.adminReviews,
           AppRoutes.settings,
           AppRoutes.privacy,
+          AppRoutes.deleteAccount,
         ],
       ),
     ];
@@ -383,6 +397,8 @@ void main() {
       AppRoutes.adminReviews,
       AppRoutes.settings,
       AppRoutes.privacy,
+      AppRoutes.deleteAccount,
+      AppRoutes.accountDeleted,
       '/unknown',
       '/customer-bypass',
       '/administer',

@@ -19,9 +19,7 @@ class LeaveQueueButton extends ConsumerStatefulWidget {
 class _LeaveQueueButtonState extends ConsumerState<LeaveQueueButton> {
   bool _leaving = false;
 
-  bool get _canLeave =>
-      widget.ticket.status == TicketStatus.waiting ||
-      widget.ticket.status == TicketStatus.called;
+  bool get _canLeave => widget.ticket.status.canBeCanceled;
 
   Future<void> _leave() async {
     if (_leaving || !_canLeave || !ref.read(offlineGuardProvider).canMutate) {

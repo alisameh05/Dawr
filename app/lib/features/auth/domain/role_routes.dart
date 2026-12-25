@@ -6,6 +6,10 @@ abstract final class AppRoutes {
   static const String welcome = '/welcome';
   static const String settings = '/settings';
   static const String privacy = '/privacy';
+  static const String deleteAccount = '/delete-account';
+
+  /// The receipt of a deletion. The router shows it only while there is one.
+  static const String accountDeleted = '/account-deleted';
   static const String roleSelection = '/onboarding/role';
   static const String register = '/register';
   static const String signIn = '/sign-in';
@@ -81,6 +85,7 @@ abstract final class AppRoutes {
     register,
     signIn,
     passwordReset,
+    accountDeleted,
   };
   static const Set<String> _customerRoutes = {
     customerHome,
@@ -117,7 +122,7 @@ String homeRouteForSession(SessionState session) => switch (session) {
 /// Returns `null` when [location] is permitted for [session], otherwise the
 /// caller's own home route. [AppRoutes.settings] and [AppRoutes.privacy] are
 /// reachable from every settled shell while [SessionLoading] stays on
-/// [AppRoutes.launch].
+/// [AppRoutes.launch]. [AppRoutes.deleteAccount] needs a registered account.
 String? resolveRoleRedirect({
   required SessionState session,
   required String location,
@@ -127,6 +132,10 @@ String? resolveRoleRedirect({
   }
 
   if (location == AppRoutes.settings || location == AppRoutes.privacy) {
+    return null;
+  }
+
+  if (location == AppRoutes.deleteAccount && session.profile != null) {
     return null;
   }
 

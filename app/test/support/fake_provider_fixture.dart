@@ -7,6 +7,15 @@ import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
 import 'app_harness.dart';
 import 'provider_fixture.dart';
 
+ProviderSession fakeProviderSession(
+  FakeBackend backend,
+  CallerIdentity caller,
+) => (
+  uid: caller.uid,
+  organization: FakeOrganizationRepository(backend: backend, caller: caller),
+  queueOps: FakeQueueOpsRepository(backend: backend, caller: caller),
+);
+
 /// A fixture over [FakeBackend] for the Organization and Queue Ops contracts.
 Future<ProviderFixture> createFakeProviderFixture({
   FakeBackend Function(FixedClock clock)? createBackend,
@@ -15,11 +24,8 @@ Future<ProviderFixture> createFakeProviderFixture({
   final backend = createBackend?.call(clock) ?? FakeBackend(clock: clock);
   var accounts = 0;
 
-  ProviderSession session(CallerIdentity caller) => (
-    uid: caller.uid,
-    organization: FakeOrganizationRepository(backend: backend, caller: caller),
-    queueOps: FakeQueueOpsRepository(backend: backend, caller: caller),
-  );
+  ProviderSession session(CallerIdentity caller) =>
+      fakeProviderSession(backend, caller);
 
   return (
     createProvider:

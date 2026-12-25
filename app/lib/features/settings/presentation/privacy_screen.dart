@@ -1,4 +1,5 @@
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/settings/domain/privacy_policy.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -42,7 +43,7 @@ class _PrivacyScreenState extends ConsumerState<PrivacyScreen> {
     final format = PaperPassFormat(
       Localizations.localeOf(context).toLanguageTag(),
     );
-    final erasureHours = format.count(24);
+    final erasureHours = format.count(accountErasureWindow.inHours);
     final backupDays = format.count(30);
 
     return Scaffold(

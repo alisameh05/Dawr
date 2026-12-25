@@ -4,6 +4,7 @@ import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/domain/auth_models.dart';
 import 'package:dawr/features/auth/domain/auth_validation.dart';
 import 'package:dawr/features/auth/domain/session_state.dart';
+import 'package:dawr/features/auth/presentation/account_deletion.dart';
 import 'package:dawr/features/auth/presentation/auth_providers.dart';
 import 'package:dawr/features/auth/presentation/email_verification.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -17,8 +18,16 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// a provider's verification notice must not open before their link is dealt
 /// with. Whatever the account's session is by then shows once the submission
 /// ends.
+///
+/// A deletion holds the very same session object until its outcome is known.
+/// It empties the profile before it signs out, and nothing that depends on the
+/// session may start over for an account that is on its way out.
 final sessionStateProvider = Provider<SessionState>((ref) {
   final session = ref.watch(accountSessionProvider);
+  final held = ref.watch(
+    accountDeletionProvider.select((deletion) => deletion.heldSession),
+  );
+  if (held != null) return held;
   return switch ((ref.watch(accountEntryProvider), session)) {
     (AccountEntryStatus.signingIn, SessionLoading()) ||
     (
@@ -145,7 +154,7 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
         await ref
             .read(authRepositoryProvider)
             .signInWithEmail(email: email, password: password);
-        await _sessionAfter((session) => session is! SessionLoading);
+        await accountSessionAfter(ref, (session) => session is! SessionLoading);
       });
 
   /// Asks for a password reset link. Returns whether the request was sent,
@@ -175,7 +184,8 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
     await ref
         .read(authRepositoryProvider)
         .signUpWithEmail(email: email, password: password);
-    final session = await _sessionAfter(
+    final session = await accountSessionAfter(
+      ref,
       (session) => session is! SessionLoading,
     );
     // The account may be registered already, and nothing more is sent now.
@@ -204,7 +214,8 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
         outcome = GoogleSignInOutcome.failed;
       }
       if (outcome != GoogleSignInOutcome.signedIn) return;
-      final session = await _sessionAfter(
+      final session = await accountSessionAfter(
+        ref,
         (session) => session is! SessionLoading,
       );
       if (session is! SessionNeedsRole || role == null) return;
@@ -304,7 +315,8 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
     }
     // The profile arrives on its own stream. Going idle before it does would
     // show the role step for a moment.
-    await _sessionAfter(
+    await accountSessionAfter(
+      ref,
       (session) => session is! SessionLoading && session is! SessionNeedsRole,
     );
   }
@@ -315,38 +327,6 @@ final class AccountEntry extends Notifier<AccountEntryStatus> {
       role == AccountRole.serviceProvider &&
       (ref.read(authRepositoryProvider).currentUser?.needsEmailVerification ??
           false);
-
-  /// Waits until the signed-in account's session is [settled] or the person is
-  /// signed out from elsewhere.
-  Future<SessionState> _sessionAfter(
-    bool Function(SessionState session) settled,
-  ) async {
-    final result = Completer<SessionState>();
-    void check() {
-      final session = ref.read(accountSessionProvider);
-      // Reading it can recompute it and run this check again first.
-      if (result.isCompleted) return;
-      // The Auth stream reports new credentials just after the call returns, so
-      // a signed-out session only counts when nobody is signed in.
-      final done = session is SessionSignedOut
-          ? ref.read(authRepositoryProvider).currentUser == null
-          : settled(session);
-      if (done) result.complete(session);
-    }
-
-    final subscriptions = [
-      ref.listen(accountSessionProvider, (_, _) => check()),
-      ref.listen(authStateProvider, (_, _) => check()),
-    ];
-    check();
-    try {
-      return await result.future;
-    } finally {
-      for (final subscription in subscriptions) {
-        subscription.close();
-      }
-    }
-  }
 }
 
 /// Remembers whether the connection dropped at any point of one submission.

@@ -6,14 +6,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Signs out and says so if that fails. The router leaves the screen.
 class SignOutButton extends ConsumerStatefulWidget {
-  const SignOutButton({this.enabled = true, super.key}) : isCancel = false;
+  const SignOutButton({this.enabled = true, this.signOut, super.key})
+    : isCancel = false;
 
   /// Signing out as a way to back out of a step that was just started.
   const SignOutButton.cancel({this.enabled = true, super.key})
-    : isCancel = true;
+    : isCancel = true,
+      signOut = null;
 
   final bool enabled;
   final bool isCancel;
+
+  /// Replaces the plain sign-out where the app has more to let go of.
+  final Future<void> Function()? signOut;
 
   @override
   ConsumerState<SignOutButton> createState() => _SignOutButtonState();
@@ -26,7 +31,7 @@ class _SignOutButtonState extends ConsumerState<SignOutButton> {
     if (_signingOut || ref.read(offlineGuardProvider).isOffline) return;
     setState(() => _signingOut = true);
     try {
-      await ref.read(authRepositoryProvider).signOut();
+      await (widget.signOut ?? ref.read(authRepositoryProvider).signOut)();
     } catch (failure) {
       if (!mounted) return;
       final copy = failureCopy(AppLocalizations.of(context)!, failure);
