@@ -430,7 +430,7 @@ One document per Queue at `queues/{queueId}`. Holds `API.md` `QueueConfig` field
 | `nameAr` | string | yes | `null` | `nameAr == null || char_length(trim(nameAr)) between 2 and 60`; at least one of `nameAr` or `nameEn` non-null (`R-05`, `DR-03`) |
 | `nameEn` | string | yes | `null` | `nameEn == null || char_length(trim(nameEn)) between 2 and 60`; at least one of `nameAr` or `nameEn` non-null (`R-05`, `DR-03`) |
 | `prefix` | string | no | `"A"` | `prefix matches '^[A-Z]{1,3}$'`; editable only when `status == 'closed'`; unique per active Org Queue (`R-05`, `DR-06`) |
-| `fallbackCode` | string | no | | Active 6-char code `^[A-HJ-NP-Z2-9]{6}$` (`R-06`, `DR-08`); last code retained when `archived == true` after `DB-08` deletion |
+| `fallbackCode` | string | no | | Active 6-char code `^[A-HJKMNP-Z2-9]{6}$` (`R-06`, `DR-08`); last code retained when `archived == true` after `DB-08` deletion |
 | `qrUrl` | string | no | | Hosting URL `https://<host>/q/<fallbackCode>` (`API.md` Conventions) |
 | `status` | string | no | `"closed"` | `status in ('open', 'paused', 'draining', 'closed')` (`R-14`, `DR-13`) |
 | `archived` | boolean | no | `false` | `true` only from `status == 'closed'` with zero active Tickets (`R-05`, `DR-13`) |
@@ -498,7 +498,7 @@ One lookup and global uniqueness-reservation document per active Queue code at `
 
 | Field | Type | Null | Default | Limits and meaning |
 |---|---|---|---|---|
-| `fallbackCode` | string | no | | Document ID (`^[A-HJ-NP-Z2-9]{6}$`, `R-06`) |
+| `fallbackCode` | string | no | | Document ID (`^[A-HJKMNP-Z2-9]{6}$`, `R-06`) |
 | `queueId` | string | no | | Active `DB-07` `queues.queueId` |
 | `orgId` | string | no | | Owning Organization ID |
 | `createdAt` | timestamp | no | | Server UTC time when code was generated/rotated |
