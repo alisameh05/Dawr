@@ -28,6 +28,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   late final GoRouter router;
 
   bool hasChosenRole() => ref.read(registrationDraftProvider).role != null;
+  bool hasReceipt() => ref.read(accountDeletionProvider) is DeletionReceipt;
 
   /// Rebuilds the stack as [location] with Welcome beneath it.
   void openOverWelcome(String location) {
@@ -38,6 +39,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.listen<SessionState>(sessionStateProvider, (previous, next) {
     if (next is SessionLoading) {
       refreshNotifier.refresh();
+      return;
+    }
+    if (next is SessionSignedOut && hasReceipt()) {
+      router.go(AppRoutes.accountDeleted);
       return;
     }
     if (previous is SessionCheckFailed && next is SessionSignedOut) {
@@ -80,6 +85,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (_, state) {
       final session = ref.read(sessionStateProvider);
       final location = state.uri.path;
+      // Until its outcome is known, a deletion can't be left.
+      if (ref.read(accountDeletionProvider).heldSession != null) {
+        return location == AppRoutes.deleteAccount
+            ? null
+            : AppRoutes.deleteAccount;
+      }
       if (session is SessionLoading &&
           location != AppRoutes.launch &&
           location != AppRoutes.sessionError) {
@@ -172,6 +183,31 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, _) => SettingsScreen(
           onOpenPrivacy: () => context.push(AppRoutes.privacy),
+          onDeleteAccount: () => context.push(AppRoutes.deleteAccount),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.deleteAccount,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, _) => DeleteAccountScreen(
+          // A deep link has nothing beneath it to return to.
+          onClose: () => context.canPop()
+              ? context.pop()
+              : context.go(homeRouteForSession(ref.read(sessionStateProvider))),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.accountDeleted,
+        redirect: (_, _) => hasReceipt() ? null : AppRoutes.welcome,
+        // Leaving it in any way is the end of it. Privacy opens on top.
+        onExit: (_, _) {
+          ref.read(accountDeletionProvider.notifier).dismissReceipt();
+          return true;
+        },
+        builder: (context, _) => AccountDeletedScreen(
+          onSignIn: () => openOverWelcome(AppRoutes.signIn),
+          onOpenPrivacy: () => context.push(AppRoutes.privacy),
+          onClose: () => context.go(AppRoutes.welcome),
         ),
       ),
       GoRoute(
@@ -243,6 +279,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: AppRoutes.customerAccount,
                 builder: (context, _) => SettingsScreen(
                   onOpenPrivacy: () => context.push(AppRoutes.privacy),
+                  onDeleteAccount: () => context.push(AppRoutes.deleteAccount),
                 ),
               ),
             ],

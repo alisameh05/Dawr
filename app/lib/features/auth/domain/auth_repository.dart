@@ -72,6 +72,7 @@ abstract interface class AuthRepository {
   });
 
   /// API-03 `deleteAccount`: requires recent re-authentication and `"DELETE"`.
+  /// The session has ended once this completes.
   Future<DeleteAccountResult> deleteAccount({required String confirmPhrase});
 
   /// API-22 `watchUserProfile`: streams the signed-in caller's own profile.

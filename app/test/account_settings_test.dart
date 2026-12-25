@@ -8,7 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'support/account_entry_harness.dart' show announced;
+import 'support/account_entry_harness.dart' show announced, heard;
 import 'support/app_harness.dart';
 import 'support/flaky_auth_repository.dart';
 
@@ -409,7 +409,7 @@ void main() {
         await tapVisible(tester, find.text('العربية'));
 
         if (fails) auth.updateErrors.add(_unavailable);
-        expect(await _heard(tester, () async => gate.complete()), [
+        expect(await heard(tester, () async => gate.complete()), [
           fails ? _unavailableCopyAr : 'حُفظ الاسم',
         ]);
         semantics.dispose();
@@ -1138,21 +1138,21 @@ void main() {
       await _openAccountTab(tester);
 
       await _enterName(tester, 'Nour Ali');
-      expect(await _heard(tester, () => tester.tap(find.text('Save name'))), [
+      expect(await heard(tester, () => tester.tap(find.text('Save name'))), [
         'Name saved',
       ]);
-      expect(await _heard(tester, () => tester.tap(find.text('العربية'))), [
+      expect(await heard(tester, () => tester.tap(find.text('العربية'))), [
         'محفوظة في حسابك',
       ]);
       auth.updateErrors.add(_unavailable);
-      expect(await _heard(tester, () => tester.tap(find.text('English'))), [
+      expect(await heard(tester, () => tester.tap(find.text('English'))), [
         _languageUnsaved,
       ]);
       auth.updateGate = Completer<void>();
-      expect(await _heard(tester, () => tester.tap(find.text('العربية'))), [
+      expect(await heard(tester, () => tester.tap(find.text('العربية'))), [
         'جارٍ حفظ اللغة…',
       ]);
-      expect(await _heard(tester, () async => auth.updateGate!.complete()), [
+      expect(await heard(tester, () async => auth.updateGate!.complete()), [
         'محفوظة في حسابك',
       ]);
       semantics.dispose();
@@ -1195,7 +1195,7 @@ void main() {
         await prepare(tester, auth);
         expect(announced(tester), hasLength(1));
 
-        expect(await _heard(tester, () => tester.tap(find.text('العربية'))), [
+        expect(await heard(tester, () => tester.tap(find.text('العربية'))), [
           'محفوظة في حسابك',
         ]);
         semantics.dispose();
@@ -1216,11 +1216,11 @@ void main() {
 
       preferences.writeGate = Completer<void>();
       expect(
-        await _heard(tester, () => tester.tap(find.text('English'))),
+        await heard(tester, () => tester.tap(find.text('English'))),
         isEmpty,
       );
       expect(
-        await _heard(tester, () async => preferences.writeGate!.complete()),
+        await heard(tester, () async => preferences.writeGate!.complete()),
         ['Saved to your account'],
       );
       semantics.dispose();
@@ -1591,23 +1591,6 @@ void _sendToBackgroundAndBack(WidgetTester tester) {
   ]) {
     tester.binding.handleAppLifecycleStateChanged(state);
   }
-}
-
-/// Every status read out from [act] on, frame by frame.
-Future<List<String>> _heard(
-  WidgetTester tester,
-  Future<void> Function() act,
-) async {
-  final heard = <String>[];
-  var live = announced(tester);
-  await act();
-  for (var frame = 0; frame < 30; frame++) {
-    await tester.pump(const Duration(milliseconds: 16));
-    final now = announced(tester);
-    heard.addAll(now.where((status) => !live.contains(status)));
-    live = now;
-  }
-  return heard;
 }
 
 /// Presses Done while the name has focus.

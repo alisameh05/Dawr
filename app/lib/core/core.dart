@@ -6,6 +6,7 @@ export 'package:dawr/core/domain/analytics_review_models.dart';
 export 'package:dawr/core/domain/app_identity.dart';
 export 'package:dawr/core/domain/bilingual_name.dart';
 export 'package:dawr/core/domain/cairo_time.dart';
+export 'package:dawr/core/domain/command_outcome.dart';
 export 'package:dawr/core/domain/device_services.dart';
 export 'package:dawr/core/domain/error_presenter.dart';
 export 'package:dawr/core/domain/live_snapshot.dart';

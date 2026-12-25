@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
+import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/routing/app_router.dart';
@@ -50,6 +52,8 @@ Future<void> loadDawrFonts() async {
   }
 }
 
+/// Pass [backend] when a fake built outside the app, such as an
+/// [authRepository] that deletes accounts, has to share the app's Queues.
 Future<void> pumpDawrApp(
   WidgetTester tester, {
   Clock? clock,
@@ -60,6 +64,7 @@ Future<void> pumpDawrApp(
   StartupConfigRepository? startupConfig,
   ExternalLinkLauncher? linkLauncher,
   AuthRepository? authRepository,
+  FakeBackend? backend,
   CustomerTicketRepository? customerRepository,
   String? initialLocation,
   List<Locale> locales = const [Locale('en')],
@@ -106,6 +111,7 @@ Future<void> pumpDawrApp(
           externalLinkLauncherProvider.overrideWithValue(linkLauncher),
         if (authRepository != null)
           authRepositoryProvider.overrideWithValue(authRepository),
+        if (backend != null) fakeBackendProvider.overrideWithValue(backend),
         if (customerRepository != null)
           customerTicketRepositoryProvider.overrideWithValue(
             customerRepository,

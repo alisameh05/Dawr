@@ -1,8 +1,12 @@
-import 'package:dawr/features/auth/data/fake_auth_repository.dart';
+import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/customer_ticket/data/fake_customer_ticket_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
 import 'support/auth_repository_contract.dart';
+import 'support/fake_provider_fixture.dart';
 
 void main() {
   // A network promises no order, so this holds the fake alone to it.
@@ -35,22 +39,46 @@ void main() {
 
   defineAuthRepositoryContract(
     name: 'Fake',
-    createRepository: () {
-      final clock = FixedClock(DateTime.utc(2026, 12, 20, 12));
-      final repo = FakeAuthRepository(clock: clock);
+    createRepository: () async {
+      late final FixedClock clock;
+      late final FakeBackend backend;
+      final venues = await createFakeProviderFixture(
+        createBackend: (shared) {
+          clock = shared;
+          return backend = FakeBackend(clock: shared);
+        },
+      );
+      final repo = FakeAuthRepository(clock: clock, backend: () => backend);
       return (
         repository: repo,
-        advanceClock: (duration) async {
-          clock.time = clock.time.add(duration);
+        venues: venues,
+        asCustomer: () => FakeCustomerTicketRepository(
+          backend: backend,
+          customerUid: repo.currentUser!.uid,
+          displayLabel: () => 'Nour Hassan',
+        ),
+        asProvider: () {
+          final user = repo.currentUser!;
+          return fakeProviderSession(
+            backend,
+            CallerIdentity(
+              uid: user.uid,
+              role: CallerRole.serviceProvider,
+              displayName: 'Nour Hassan',
+              emailVerified: user.emailVerified,
+              lastAuthAt: user.lastAuthAt,
+            ),
+          );
         },
-        seedProfile: (uid, profile) async {
+        advanceClock: venues.advanceClock,
+        seedProfile: (String uid, UserAccount profile) async {
           repo.setUserProfile(uid, profile);
         },
         updateMembership:
             (
-              uid, {
+              String uid, {
               String? orgId,
-              memberRole,
+              MemberRole? memberRole,
               List<String> assignedQueueIds = const [],
             }) async {
               repo.updateMembership(
@@ -60,16 +88,18 @@ void main() {
                 assignedQueueIds: assignedQueueIds,
               );
             },
-        passwordResetRecipients: () =>
-            List.unmodifiable(repo.passwordResetRecipients),
+        passwordResetRecipients: () => repo.passwordResetRecipients,
         verificationRecipients: () => repo.verificationRecipients,
-        verifyEmail: (email) async => repo.markEmailVerified(email),
-        arrangeGoogle: (outcome, {bool sharesName = true}) {
+        verifyEmail: (String email) async => repo.markEmailVerified(email),
+        arrangeGoogle: (GoogleSignInOutcome outcome, {bool sharesName = true}) {
           repo
             ..nextGoogleOutcome = outcome
             ..googleSharesName = sharesName;
         },
-        dispose: repo.dispose,
+        dispose: () async {
+          await repo.dispose();
+          await venues.dispose();
+        },
       );
     },
   );

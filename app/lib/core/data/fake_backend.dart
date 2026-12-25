@@ -13,11 +13,13 @@ import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/domain/request_id.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 
+part 'fake_backend_accounts.dart';
 part 'fake_backend_analytics_reviews.dart';
 part 'fake_backend_organization.dart';
 part 'fake_backend_queue_ops.dart';
 
-/// In-memory state shared by the fake Customer, Queue, Analytics and Review repositories.
+/// In-memory state shared by the fake Customer, Queue, Analytics and Review
+/// repositories, and changed by a fake account deletion.
 final class FakeBackend {
   FakeBackend({required this._clock, bool seedHistory = true}) {
     final now = _now;
