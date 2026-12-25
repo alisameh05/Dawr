@@ -52,10 +52,13 @@ final ticketClockProvider = StreamProvider.autoDispose<DateTime>((ref) {
   return Stream.periodic(const Duration(seconds: 1), (_) => clock.now());
 });
 
+/// Looks for a finalized Ticket, newest page first. [readOn] is asked before
+/// each older page.
 Future<TicketFinalization?> findFinalizedTicket(
   CustomerTicketRepository repository,
-  String ticketId,
-) async {
+  String ticketId, {
+  required bool Function() readOn,
+}) async {
   TicketHistoryCursor? cursor;
   do {
     final history = await repository.listCustomerTicketHistory(
@@ -70,6 +73,6 @@ Future<TicketFinalization?> findFinalizedTicket(
       }
     }
     cursor = history.hasMore ? history.nextCursor : null;
-  } while (cursor != null);
+  } while (cursor != null && readOn());
   return null;
 }

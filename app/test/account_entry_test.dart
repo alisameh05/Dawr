@@ -79,7 +79,7 @@ void main() {
       expect(sessionErrorScreen, findsOneWidget);
 
       await tapButton(tester, en.retryAction);
-      expect(find.text(en.customerHistoryPlaceholder), findsOneWidget);
+      expect(find.byKey(const Key('history_screen')), findsOneWidget);
       await closeApp(tester);
     });
 

@@ -73,6 +73,7 @@ Future<void> pumpDawrApp(
   AuthRepository? authRepository,
   FakeBackend? backend,
   CustomerTicketRepository? customerRepository,
+  CustomerTicketRepository? Function(Ref ref)? customerRepositoryFor,
   String? initialLocation,
   List<Locale> locales = const [Locale('en')],
   Brightness brightness = Brightness.light,
@@ -130,6 +131,8 @@ Future<void> pumpDawrApp(
           customerTicketRepositoryProvider.overrideWithValue(
             customerRepository,
           ),
+        if (customerRepositoryFor != null)
+          customerTicketRepositoryProvider.overrideWith(customerRepositoryFor),
         if (initialLocation != null)
           initialRouteProvider.overrideWithValue(initialLocation),
       ],

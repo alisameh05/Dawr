@@ -19,7 +19,9 @@ abstract interface class ErrorMessageCatalog {
   String invalidInputField(String field);
   String alreadyInQueueTicket(String ticket);
   String rateLimitedSeconds(int seconds, String formattedCount);
-  String rejoinCooldownSeconds(int seconds, String formattedCount);
+
+  /// [time] is the isolated `MM:SS` left before the Customer may rejoin.
+  String rejoinCooldownTime(String time);
 }
 
 /// Selects localized copy using ErrorDetails alone.
@@ -45,7 +47,9 @@ final class ErrorPresenter {
         return catalog.rateLimitedSeconds(seconds, format.count(seconds));
       case ('rejoin_cooldown_active', {'retryAfterSeconds': final int seconds})
           when seconds > 0:
-        return catalog.rejoinCooldownSeconds(seconds, format.count(seconds));
+        return catalog.rejoinCooldownTime(
+          format.isolatedCountdown(Duration(seconds: seconds)),
+        );
       default:
         return catalog.messageFor(failure.errorCode) ?? catalog.generic;
     }

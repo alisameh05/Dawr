@@ -14,6 +14,10 @@ final offlineGuardProvider = NotifierProvider<OfflineGuard, OfflineState>(
 typedef OfflineState = ({
   bool isOffline,
   bool canMutate,
+
+  /// A live read failed. Without it, [canMutate] false and online means the
+  /// reads have yet to answer.
+  bool readFailed,
   DateTime? lastSyncedAt,
 });
 
@@ -45,7 +49,12 @@ final class OfflineGuard extends Notifier<OfflineState> {
       if (reconnecting) _reconnectReads();
       _publish();
     });
-    return (isOffline: false, canMutate: false, lastSyncedAt: null);
+    return (
+      isOffline: false,
+      canMutate: false,
+      readFailed: false,
+      lastSyncedAt: null,
+    );
   }
 
   /// Checks connectivity again and re-attaches every live read, keeping the
@@ -217,6 +226,7 @@ final class OfflineGuard extends Notifier<OfflineState> {
     state = (
       isOffline: offline,
       canMutate: canMutate,
+      readFailed: _reads.any((read) => read.failed),
       lastSyncedAt: _lastSyncedAt,
     );
   }

@@ -1,4 +1,5 @@
 import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
+import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:flutter/material.dart';
 
 const _duration = Duration(milliseconds: 600);
@@ -58,6 +59,61 @@ class _BellRingState extends State<BellRing>
   Widget build(BuildContext context) => RotationTransition(
     turns: _turns,
     alignment: Alignment.topCenter,
+    child: widget.child,
+  );
+}
+
+/// Lifts the pass into place once, as a confirmed join issues it (DESIGN.md §8,
+/// M3). The number on it never animates on its own.
+class PassReveal extends StatefulWidget {
+  const PassReveal({required this.shouldLift, required this.child, super.key});
+
+  /// Asked once, when the pass appears. False shows it already in place.
+  final bool Function() shouldLift;
+  final Widget child;
+
+  @override
+  State<PassReveal> createState() => _PassRevealState();
+}
+
+class _PassRevealState extends State<PassReveal>
+    with SingleTickerProviderStateMixin {
+  static const _height = 22.0;
+
+  late final _lift = AnimationController(
+    vsync: this,
+    duration: PaperPassMetrics.surfaceEnter,
+  );
+  late final _rise = _lift.drive(
+    Tween<double>(
+      begin: _height,
+      end: 0,
+    ).chain(CurveTween(curve: PaperPassMetrics.enterCurve)),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.shouldLift()) _lift.value = 1;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _playOnce(context, _lift);
+  }
+
+  @override
+  void dispose() {
+    _lift.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _rise,
+    builder: (context, child) =>
+        Transform.translate(offset: Offset(0, _rise.value), child: child),
     child: widget.child,
   );
 }

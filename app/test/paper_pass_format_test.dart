@@ -9,12 +9,14 @@ void main() {
     const format = PaperPassFormat('ar');
     expect(format.count(4019), '٤٬٠١٩');
     expect(format.monthDay(DateTime(2026, 12, 18)), '١٨ ديسمبر');
+    expect(format.monthDayYear(DateTime(2026, 12, 18)), '١٨ ديسمبر ٢٠٢٦');
   });
 
   test('English keeps Latin counts and its month-day order', () {
     const format = PaperPassFormat('en');
     expect(format.count(4019), '4,019');
     expect(format.monthDay(DateTime(2026, 12, 18)), 'December 18');
+    expect(format.monthDayYear(DateTime(2026, 12, 18)), 'December 18, 2026');
   });
 
   test(
@@ -90,5 +92,27 @@ void main() {
     expect(arabic.averageMinutes(2), 'دقيقتان');
     expect(arabic.averageMinutes(5), '٥ دقائق');
     expect(arabic.averageMinutes(12), '١٢ دقيقة');
+  });
+
+  test('countdowns read MM:SS in Latin digits and never show 00:00 early', () {
+    for (final language in ['en', 'ar']) {
+      final format = PaperPassFormat(language);
+      expect(format.countdown(const Duration(seconds: 240)), '04:00');
+      expect(format.countdown(const Duration(seconds: 90)), '01:30');
+      expect(format.countdown(const Duration(milliseconds: 59001)), '01:00');
+      expect(format.countdown(const Duration(milliseconds: 1)), '00:01');
+      expect(format.countdown(Duration.zero), '00:00');
+      expect(format.countdown(const Duration(seconds: -3)), '00:00');
+    }
+  });
+
+  test('a countdown set into a sentence is isolated from its direction', () {
+    for (final language in ['en', 'ar']) {
+      expect(
+        PaperPassFormat(language)
+            .isolatedCountdown(const Duration(seconds: 90)),
+        '\u206601:30\u2069',
+      );
+    }
   });
 }

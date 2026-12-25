@@ -27,13 +27,38 @@ abstract final class AppRoutes {
   static String customerTicket(String ticketId) =>
       '$_customerTicketPrefix${Uri.encodeComponent(ticketId)}';
 
-  static bool _isCustomerTicket(String location) {
-    if (!location.startsWith(_customerTicketPrefix)) return false;
-    final id = location.substring(_customerTicketPrefix.length);
-    return id.isNotEmpty && !id.contains('/');
+  /// Code entry, with the preview of one code beneath it.
+  static const String customerJoin = '$customerHome/$customerJoinPattern';
+  static const String customerJoinPattern = 'join';
+  static const String customerJoinPreviewPattern = ':codeOrUrl';
+
+  /// The preview for a Fallback Queue Code or a desk QR URL.
+  static String customerJoinPreview(String codeOrUrl) =>
+      '$customerJoin/${Uri.encodeComponent(codeOrUrl)}';
+
+  static bool _isCustomerTicket(String location) =>
+      _isOneSegmentBelow(location, _customerTicketPrefix);
+
+  static bool _isCustomerJoin(String location) =>
+      location == customerJoin ||
+      _isOneSegmentBelow(location, '$customerJoin/');
+
+  static bool _isOneSegmentBelow(String location, String prefix) {
+    if (!location.startsWith(prefix)) return false;
+    final segment = location.substring(prefix.length);
+    return segment.isNotEmpty && !segment.contains('/');
   }
 
   static const String customerHistory = '/customer/history';
+  static const String customerHistoryVisitPattern = ':ticketId';
+
+  /// Visit details for one finalized Ticket in History.
+  static String customerHistoryVisit(String ticketId) =>
+      '$customerHistory/${Uri.encodeComponent(ticketId)}';
+
+  static bool _isCustomerHistoryVisit(String location) =>
+      _isOneSegmentBelow(location, '$customerHistory/');
+
   static const String customerAccount = '/customer/account';
 
   /// Why alerts help, before Android asks.
@@ -115,7 +140,9 @@ String? resolveRoleRedirect({
     SessionNeedsRole() when location == AppRoutes.roleSelection => null,
     SessionCustomer()
         when AppRoutes._customerRoutes.contains(location) ||
-            AppRoutes._isCustomerTicket(location) =>
+            AppRoutes._isCustomerTicket(location) ||
+            AppRoutes._isCustomerJoin(location) ||
+            AppRoutes._isCustomerHistoryVisit(location) =>
       null,
     SessionProviderNeedsOrg() when location == AppRoutes.providerOnboarding =>
       null,

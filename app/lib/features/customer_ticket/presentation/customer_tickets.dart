@@ -11,11 +11,16 @@ import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Home's cards for the active Tickets and the code entry to take another.
+/// Home's cards for the active Tickets and the way to take another.
 class CustomerTickets extends ConsumerWidget {
-  const CustomerTickets({required this.onOpenTicket, super.key});
+  const CustomerTickets({
+    required this.onOpenTicket,
+    required this.onEnterCode,
+    super.key,
+  });
 
   final ValueChanged<String> onOpenTicket;
+  final VoidCallback onEnterCode;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,25 +30,32 @@ class CustomerTickets extends ConsumerWidget {
       key: ObjectKey(repo),
       repo: repo,
       onOpenTicket: onOpenTicket,
+      onEnterCode: onEnterCode,
     );
   }
+}
+
+/// The order the repository lists active Tickets in.
+int _byJoining(Ticket a, Ticket b) {
+  final byDate = a.joinedAt.compareTo(b.joinedAt);
+  return byDate != 0 ? byDate : a.ticketId.compareTo(b.ticketId);
 }
 
 class _TicketList extends ConsumerStatefulWidget {
   const _TicketList({
     required this.repo,
     required this.onOpenTicket,
+    required this.onEnterCode,
     super.key,
   });
   final CustomerTicketRepository repo;
   final ValueChanged<String> onOpenTicket;
+  final VoidCallback onEnterCode;
   @override
   ConsumerState<_TicketList> createState() => _TicketListState();
 }
 
 class _TicketListState extends ConsumerState<_TicketList> {
-  final _joinKey = GlobalKey();
-
   /// Set once the server has answered, so its empty list stays believable.
   bool _confirmed = false;
 
@@ -66,11 +78,16 @@ class _TicketListState extends ConsumerState<_TicketList> {
       offlineGuardProvider.select((status) => status.isOffline),
     );
     final snapshot = tickets.value;
-    // A list from before a Ticket ended may still name it.
+    // A list from before a Ticket ended may still name it, and one from before
+    // a join does not name it yet.
     final listed = [
-      for (final ticket in snapshot?.data ?? const <Ticket>[])
-        if (!session.endings.containsKey(ticket.ticketId)) ticket,
-    ];
+      if (snapshot != null)
+        for (final ticket in {
+          ...session.joined,
+          for (final ticket in snapshot.data) ticket.ticketId: ticket,
+        }.values)
+          if (!session.endings.containsKey(ticket.ticketId)) ticket,
+    ]..sort(_byJoining);
     final projections = [
       if (!tickets.hasError)
         for (final ticket in listed)
@@ -95,7 +112,20 @@ class _TicketListState extends ConsumerState<_TicketList> {
                 listed.isEmpty));
     final loaded = !nothingSaved && !tickets.hasError && snapshot != null;
     final empty = loaded && listed.isEmpty;
-    final join = _JoinForm(key: _joinKey, repo: widget.repo);
+    final messages = AppLocalizations.of(context)!;
+    // Only navigates, so it stays usable offline. The server still decides the
+    // limit, so a join can be refused for it too.
+    final join = loaded && listed.length >= activeTicketLimit
+        ? InfoNote(icon: Icons.info_outline, text: messages.homeTicketLimit)
+        : empty
+        ? DawrPrimaryButton(
+            label: messages.enterCodeAction,
+            onPressed: widget.onEnterCode,
+          )
+        : DawrSecondaryButton(
+            label: messages.enterCodeAction,
+            onPressed: widget.onEnterCode,
+          );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 16,
@@ -192,103 +222,6 @@ class _HomeCard extends ConsumerWidget {
       lastKnown: lastKnown,
       calledAgain: calledAgain,
       onTap: onTap,
-    );
-  }
-}
-
-class _JoinForm extends ConsumerStatefulWidget {
-  const _JoinForm({required this.repo, super.key});
-  final CustomerTicketRepository repo;
-  @override
-  ConsumerState<_JoinForm> createState() => _JoinFormState();
-}
-
-class _JoinFormState extends ConsumerState<_JoinForm> {
-  final _code = TextEditingController();
-  final _form = GlobalKey<FormState>();
-  bool _busy = false;
-  Object? _error;
-  DateTime? _retryAt;
-
-  @override
-  void dispose() {
-    _code.dispose();
-    super.dispose();
-  }
-
-  Future<void> _join() async {
-    if (_busy ||
-        !ref.read(offlineGuardProvider).canMutate ||
-        !_form.currentState!.validate()) {
-      return;
-    }
-    FocusScope.of(context).unfocus();
-    setState(() {
-      _busy = true;
-      _retryAt = null;
-      _error = null;
-    });
-    try {
-      await widget.repo.joinQueue(_code.text.trim().toUpperCase());
-      if (mounted) _form.currentState?.reset();
-    } catch (error) {
-      if (!mounted) return;
-      _error = error;
-      if (error case ApiFailure(
-        errorCode: 'rate_limited',
-        params: {'retryAfterSeconds': final int seconds},
-      )) {
-        _retryAt = ref
-            .read(clockProvider)
-            .now()
-            .add(Duration(seconds: seconds));
-      }
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final m = AppLocalizations.of(context)!;
-    if (_retryAt != null) ref.watch(ticketClockProvider);
-    final remaining =
-        _retryAt?.difference(ref.read(clockProvider).now()).inMilliseconds ?? 0;
-    final locked = remaining > 0;
-    final error = locked
-        ? ApiFailure(
-            errorCode: 'rate_limited',
-            params: {'retryAfterSeconds': (remaining / 1000).ceil()},
-          )
-        : _error;
-    return Form(
-      key: _form,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 16,
-        children: [
-          QueueCodeField(
-            controller: _code,
-            enabled: !_busy,
-            onChanged: () => setState(() => _error = null),
-          ),
-          if (error != null && (locked || _retryAt == null))
-            Semantics(
-              liveRegion: true,
-              child: Text(
-                ticketErrorMessage(context, error),
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          DawrPrimaryButton(
-            label: m.ticketJoin,
-            onPressed:
-                _busy || locked || !ref.watch(offlineGuardProvider).canMutate
-                ? null
-                : _join,
-          ),
-        ],
-      ),
     );
   }
 }
