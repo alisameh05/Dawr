@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.dawr.dawr"
-    compileSdk = flutter.compileSdkVersion
+    // permission_handler_android needs 37. This does not change targetSdk.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {

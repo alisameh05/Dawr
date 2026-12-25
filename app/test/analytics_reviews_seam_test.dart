@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
+import 'support/fake_device_permissions.dart';
 import 'support/ticket_harness.dart';
 
 void main() {
@@ -85,6 +86,9 @@ void main() {
             overrides: [
               clockProvider.overrideWithValue(clock),
               preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+              notificationPermissionProvider.overrideWithValue(
+                FakeNotificationPermission(),
+              ),
               buildInformationProvider.overrideWithValue(
                 const BuildInformation(number: 1),
               ),
@@ -216,6 +220,9 @@ void main() {
             overrides: [
               clockProvider.overrideWithValue(clock),
               preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+              notificationPermissionProvider.overrideWithValue(
+                FakeNotificationPermission(),
+              ),
               buildInformationProvider.overrideWithValue(
                 const BuildInformation(number: 1),
               ),
@@ -311,6 +318,9 @@ void main() {
           overrides: [
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
             buildInformationProvider.overrideWithValue(
               const BuildInformation(number: 1),
             ),

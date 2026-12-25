@@ -47,6 +47,8 @@ final class ScreenLook {
     FakeBackend? backend,
     CustomerTicketRepository? customerRepository,
     ExternalLinkLauncher? linkLauncher,
+    NotificationPermission? notificationPermission,
+    DeviceSettingsOpener? deviceSettings,
   }) => pumpDawrApp(
     tester,
     clock: clock,
@@ -54,6 +56,8 @@ final class ScreenLook {
     backend: backend,
     customerRepository: customerRepository,
     linkLauncher: linkLauncher,
+    notificationPermission: notificationPermission,
+    deviceSettings: deviceSettings,
     connectivity: connectivity,
     locales: [Locale(language)],
     brightness: brightness,

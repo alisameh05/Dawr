@@ -1,5 +1,6 @@
 import 'package:dawr/core/domain/device_services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:permission_handler/permission_handler.dart' as handler;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -69,4 +70,70 @@ final class UrlLauncherLinkLauncher implements ExternalLinkLauncher {
 
   static Future<bool> _launchInBrowser(Uri uri) =>
       launchUrl(uri, mode: LaunchMode.externalApplication);
+}
+
+/// Notification permission through `permission_handler`.
+final class PermissionHandlerNotificationPermission
+    implements NotificationPermission {
+  const PermissionHandlerNotificationPermission({
+    this.readPlatformStatus,
+    this.requestPlatformPermission,
+  });
+
+  /// Optional test hooks overriding `Permission.notification`.
+  final Future<handler.PermissionStatus> Function()? readPlatformStatus;
+  final Future<handler.PermissionStatus> Function()? requestPlatformPermission;
+
+  @override
+  Future<NotificationAccess> readStatus() async {
+    final access = await _access(readPlatformStatus ?? _readStatus);
+    // Only a request can tell that Android will not ask again.
+    return access == NotificationAccess.permanentlyDenied
+        ? NotificationAccess.denied
+        : access;
+  }
+
+  @override
+  Future<NotificationAccess> request() =>
+      _access(requestPlatformPermission ?? _request);
+
+  static Future<NotificationAccess> _access(
+    Future<handler.PermissionStatus> Function() ask,
+  ) async {
+    try {
+      return switch (await ask()) {
+        handler.PermissionStatus.granted ||
+        handler.PermissionStatus.limited ||
+        handler.PermissionStatus.provisional => NotificationAccess.granted,
+        handler.PermissionStatus.permanentlyDenied =>
+          NotificationAccess.permanentlyDenied,
+        _ => NotificationAccess.denied,
+      };
+    } catch (_) {
+      return NotificationAccess.unavailable;
+    }
+  }
+
+  static Future<handler.PermissionStatus> _readStatus() =>
+      handler.Permission.notification.status;
+
+  static Future<handler.PermissionStatus> _request() =>
+      handler.Permission.notification.request();
+}
+
+/// Opens the app's device settings page through `permission_handler`.
+final class PermissionHandlerSettingsOpener implements DeviceSettingsOpener {
+  const PermissionHandlerSettingsOpener({this.openPlatformSettings});
+
+  /// Optional test hook overriding the plugin's `openAppSettings`.
+  final Future<bool> Function()? openPlatformSettings;
+
+  @override
+  Future<bool> openAppSettings() async {
+    try {
+      return await (openPlatformSettings ?? handler.openAppSettings)();
+    } catch (_) {
+      return false;
+    }
+  }
 }

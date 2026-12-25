@@ -36,6 +36,9 @@ abstract final class AppRoutes {
   static const String customerHistory = '/customer/history';
   static const String customerAccount = '/customer/account';
 
+  /// Why alerts help, before Android asks.
+  static const String customerAlerts = '/customer/alerts';
+
   static const String staffDesk = '/staff/desk';
   static const String staffDetail = '/staff/desk/detail';
 
@@ -57,6 +60,7 @@ abstract final class AppRoutes {
     customerHome,
     customerHistory,
     customerAccount,
+    customerAlerts,
   };
   static const Set<String> _staffRoutes = {staffDesk, staffDetail};
   static const Set<String> _adminRoutes = {
