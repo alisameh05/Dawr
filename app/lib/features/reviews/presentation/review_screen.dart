@@ -410,6 +410,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     _ReviewPhase.checking => _CheckingView(onBack: widget.onBack),
     _ReviewPhase.loadError => _LoadErrorView(
       error: _error,
+      announce: !isOffline,
       onRetry: _loadInitial,
       onBack: widget.onBack,
     ),
@@ -506,7 +507,10 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                     spacing: PaperPassMetrics.xs,
                     children: [
                       Semantics(
-                        liveRegion: true,
+                        liveRegion:
+                            !_checkingStatus &&
+                            !_checkStatusFailed &&
+                            !isOffline,
                         header: true,
                         child: Text(
                           messages.reviewUncertainTitle,
@@ -549,7 +553,11 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                 }),
         ),
         if (_ratingMissing)
-          InlineStatus(text: messages.reviewRatingRequired, isAlert: true),
+          InlineStatus(
+            text: messages.reviewRatingRequired,
+            isAlert: true,
+            isAnnounced: !isOffline,
+          ),
         TextField(
           key: const Key('review_comment_field'),
           controller: _commentController,
@@ -573,7 +581,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
         ),
         if (isOffline || (!canMutate && !uncertain))
           Semantics(
-            liveRegion: true,
+            liveRegion: !isOffline && !canMutate && !uncertain,
             child: Text(
               messages.reviewOfflineDisabled,
               style: theme.textTheme.bodySmall?.copyWith(
@@ -582,13 +590,18 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
             ),
           ),
         if (_checkStatusFailed)
-          InlineStatus(text: messages.reviewCheckStatusFailed, isAlert: true)
+          InlineStatus(
+            text: messages.reviewCheckStatusFailed,
+            isAlert: true,
+            isAnnounced: !isOffline,
+          )
         else if (_error != null && !uncertain)
           InlineStatus(
             text: _error is ApiFailure
                 ? errorPresenterFor(messages).present(_error! as ApiFailure)
                 : messages.errorGeneric,
             isAlert: true,
+            isAnnounced: !isOffline,
           ),
         if (uncertain) ...[
           DawrPrimaryButton(
@@ -963,11 +976,13 @@ class _ReviewSessionExpiredViewState
 class _LoadErrorView extends StatelessWidget {
   const _LoadErrorView({
     required this.error,
+    required this.announce,
     required this.onRetry,
     required this.onBack,
   });
 
   final Object? error;
+  final bool announce;
   final VoidCallback onRetry;
   final VoidCallback onBack;
 
@@ -983,6 +998,7 @@ class _LoadErrorView extends StatelessWidget {
       icon: Icons.cloud_off_outlined,
       title: messages.reviewLoadErrorTitle,
       body: detail,
+      announce: announce,
       actions: [
         DawrPrimaryButton(label: messages.ticketRetry, onPressed: onRetry),
         DawrSecondaryButton(

@@ -1009,23 +1009,78 @@ void main() {
   );
 
   testWidgets(
-    'ReviewScreen exposes one live-region announcement for sent and expired states',
+    'AIR-114-006 ReviewScreen exposes one live-region announcement across sent, offline, uncertain, check-failed, and expired states',
     (tester) async {
       final semantics = tester.ensureSemantics();
+      int liveRegionCount() => find.semantics
+          .byPredicate((node) => node.flagsCollection.isLiveRegion)
+          .evaluate()
+          .length;
+
       final env = await setupCustomer();
+      final flakyReview = _DelegatingReviewRepository(
+        delegate: env.reviewRepo,
+        onSubmit: (_, _, _) async =>
+            throw const ApiFailure(errorCode: 'service_unavailable'),
+      );
+      final failingRefresh = _FailingRefreshTicketRepository(env.customerRepo);
+
       await pumpDawrApp(
         tester,
         clock: env.clock,
         backend: env.backend,
         authRepository: env.auth,
         connectivity: env.connectivity,
-        customerRepository: env.customerRepo,
-        reviewRepository: env.reviewRepo,
+        customerRepository: failingRefresh,
+        reviewRepository: flakyReview,
         initialLocation: AppRoutes.customerReview(env.completedTicket.ticketId),
       );
       final en = AppLocalizations.of(
         tester.element(find.byKey(const Key('review_screen'))),
       )!;
+
+      // Offline on form -> OfflineBanner alone announces.
+      env.connectivity.online = false;
+      await tester.pumpAndSettle();
+      expect(liveRegionCount(), 1);
+
+      // Reconnect, submit -> uncertain announces once.
+      env.connectivity.online = true;
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.byKey(const Key('star_rating_5')));
+      await tapVisible(tester, find.text(en.reviewSubmitAction));
+      expect(find.byKey(const Key('review_uncertain_view')), findsOneWidget);
+      expect(liveRegionCount(), 1);
+
+      // Going offline while uncertain -> OfflineBanner alone announces.
+      env.connectivity.online = false;
+      await tester.pumpAndSettle();
+      expect(liveRegionCount(), 1);
+
+      // Reconnect and fail Check status -> check-failed alert alone announces.
+      env.connectivity.online = true;
+      await tester.pumpAndSettle();
+      failingRefresh.failHistory = true;
+      await tapVisible(tester, find.text(en.reviewCheckStatusAction));
+      expect(find.text(en.reviewCheckStatusFailed), findsOneWidget);
+      expect(liveRegionCount(), 1);
+
+      // Sent state announces once.
+      final env2 = await setupCustomer();
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await pumpDawrApp(
+        tester,
+        clock: env2.clock,
+        backend: env2.backend,
+        authRepository: env2.auth,
+        connectivity: env2.connectivity,
+        customerRepository: env2.customerRepo,
+        reviewRepository: env2.reviewRepo,
+        initialLocation: AppRoutes.customerReview(
+          env2.completedTicket.ticketId,
+        ),
+      );
       await tapVisible(tester, find.byKey(const Key('star_rating_5')));
       await tapVisible(tester, find.text(en.reviewSubmitAction));
       expect(
@@ -1037,13 +1092,29 @@ void main() {
             .isLiveRegion,
         isTrue,
       );
-      final liveRegions = find
-          .byWidgetPredicate(
-            (w) => w is Semantics && w.properties.liveRegion == true,
-          )
-          .evaluate()
-          .length;
-      expect(liveRegions, 1);
+      expect(liveRegionCount(), 1);
+
+      // Expired state announces once.
+      final env3 = await setupCustomer();
+      env3.clock.time = env3.completedTicket.completedAt!.add(
+        const Duration(hours: 24, seconds: 1),
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await pumpDawrApp(
+        tester,
+        clock: env3.clock,
+        backend: env3.backend,
+        authRepository: env3.auth,
+        connectivity: env3.connectivity,
+        customerRepository: env3.customerRepo,
+        reviewRepository: env3.reviewRepo,
+        initialLocation: AppRoutes.customerReview(
+          env3.completedTicket.ticketId,
+        ),
+      );
+      expect(find.byKey(const Key('review_expired_view')), findsOneWidget);
+      expect(liveRegionCount(), 1);
       semantics.dispose();
     },
   );
