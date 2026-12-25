@@ -1,5 +1,6 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -44,12 +45,18 @@ final class ScreenLook {
     ExternalLinkLauncher? linkLauncher,
     NotificationPermission? notificationPermission,
     DeviceSettingsOpener? deviceSettings,
+    CameraPermission? cameraPermission,
+    QrScannerAdapter Function()? qrScannerFactory,
+    CustomerTicketRepository? customerRepository,
   }) => pumpDawrApp(
     tester,
     authRepository: authRepository,
     linkLauncher: linkLauncher,
     notificationPermission: notificationPermission,
     deviceSettings: deviceSettings,
+    cameraPermission: cameraPermission,
+    qrScannerFactory: qrScannerFactory,
+    customerRepository: customerRepository,
     connectivity: connectivity,
     locales: [Locale(language)],
     brightness: brightness,

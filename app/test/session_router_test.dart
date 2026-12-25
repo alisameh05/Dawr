@@ -284,6 +284,7 @@ void main() {
         AppRoutes.customerHome,
         [
           AppRoutes.customerHome,
+          AppRoutes.customerScan,
           AppRoutes.customerTicket('ticket 1/2'),
           AppRoutes.customerHistory,
           AppRoutes.customerAccount,
@@ -364,6 +365,7 @@ void main() {
       AppRoutes.providerOnboarding,
       AppRoutes.emailVerification,
       AppRoutes.customerHome,
+      AppRoutes.customerScan,
       AppRoutes.customerTicket('ticket 1/2'),
       '/customer/home/ticket',
       '/customer/home/ticket/',

@@ -96,6 +96,13 @@ void main() {
     expect(
       find.widgetWithText(
         DawrPrimaryButton,
+        look.pick(en: 'Scan QR', ar: 'مسح رمز QR'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.widgetWithText(
+        DawrSecondaryButton,
         look.pick(en: 'Enter code', ar: 'أدخل الرمز'),
       ),
       findsOneWidget,

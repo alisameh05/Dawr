@@ -1,0 +1,151 @@
+import 'dart:async';
+
+import 'package:dawr/core/domain/device_services.dart';
+import 'package:dawr/core/presentation/qr_scanner.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+
+/// Android QR scanner backed by `mobile_scanner` 7.x using its default bundled
+/// barcode model (no Play Services download needed at the desk).
+final class MobileQrScannerAdapter implements QrScannerAdapter {
+  MobileQrScannerAdapter()
+    : _controller = MobileScannerController(
+        autoStart: false,
+        formats: const [BarcodeFormat.qrCode],
+        detectionSpeed: DetectionSpeed.normal,
+      ) {
+    _controller.addListener(_syncFromController);
+  }
+
+  final MobileScannerController _controller;
+  final _states = StreamController<QrScannerState>.broadcast();
+  final _payloads = StreamController<String>.broadcast();
+  QrScannerState _state = QrScannerState.stopped;
+  bool _disposed = false;
+  bool _shouldRun = false;
+
+  @override
+  QrScannerState get state => _state;
+
+  @override
+  Stream<QrScannerState> watchState() => _states.stream;
+
+  @override
+  Stream<String> watchPayloads() => _payloads.stream;
+
+  @override
+  Future<void> start() async {
+    if (_disposed) return;
+    _shouldRun = true;
+    _emitState(QrScannerState.starting);
+    try {
+      await _controller.start();
+      if (_disposed || !_shouldRun) {
+        if (!_disposed) await _safeStop();
+        return;
+      }
+      _syncFromController();
+      if (_state == QrScannerState.starting) {
+        _emitState(QrScannerState.active);
+      }
+    } on MobileScannerException catch (error) {
+      if (_disposed || !_shouldRun) return;
+      if (error.errorCode ==
+              MobileScannerErrorCode.controllerAlreadyInitialized ||
+          error.errorCode == MobileScannerErrorCode.controllerInitializing) {
+        _syncFromController();
+        return;
+      }
+      _emitState(_mapError(error.errorCode));
+    } on MissingPluginException {
+      if (_disposed || !_shouldRun) return;
+      _emitState(QrScannerState.unavailable);
+    } on PlatformException catch (error) {
+      if (_disposed || !_shouldRun) return;
+      _emitState(
+        _mapError(MobileScannerErrorCode.fromPlatformException(error)),
+      );
+    } catch (_) {
+      if (_disposed || !_shouldRun) return;
+      _emitState(QrScannerState.error);
+    }
+  }
+
+  @override
+  Future<void> stop() async {
+    if (_disposed) return;
+    _shouldRun = false;
+    _emitState(QrScannerState.stopped);
+    await _safeStop();
+  }
+
+  @override
+  Widget buildPreview(BuildContext context) => MobileScanner(
+    controller: _controller,
+    onDetect: _onDetect,
+    errorBuilder: (_, _) => const SizedBox.shrink(),
+    placeholderBuilder: (_) => const SizedBox.shrink(),
+  );
+
+  @override
+  Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+    _shouldRun = false;
+    _controller.removeListener(_syncFromController);
+    await _states.close();
+    await _payloads.close();
+    try {
+      await _controller.dispose();
+    } catch (_) {
+      // Best-effort teardown when the platform camera was never started.
+    }
+  }
+
+  void _syncFromController() {
+    if (_disposed || !_shouldRun) return;
+    final value = _controller.value;
+    if (value.error case final error?) {
+      _emitState(_mapError(error.errorCode));
+      return;
+    }
+    if (value.isRunning) {
+      _emitState(QrScannerState.active);
+    } else if (value.isStarting) {
+      _emitState(QrScannerState.starting);
+    }
+  }
+
+  void _onDetect(BarcodeCapture capture) {
+    if (_disposed || !_shouldRun) return;
+    for (final barcode in capture.barcodes) {
+      final raw = barcode.rawValue;
+      if (raw != null && raw.isNotEmpty) {
+        _payloads.add(raw);
+      }
+    }
+  }
+
+  Future<void> _safeStop() async {
+    try {
+      await _controller.stop();
+    } catch (_) {
+      // Stopping an unstarted or already-stopped camera is a safe no-op.
+    }
+  }
+
+  void _emitState(QrScannerState next) {
+    if (_disposed || _state == next) return;
+    _state = next;
+    _states.add(next);
+  }
+
+  static QrScannerState _mapError(MobileScannerErrorCode code) =>
+      switch (code) {
+        MobileScannerErrorCode.permissionDenied =>
+          QrScannerState.permissionDenied,
+        MobileScannerErrorCode.unsupported => QrScannerState.unavailable,
+        _ => QrScannerState.error,
+      };
+}

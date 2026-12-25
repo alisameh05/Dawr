@@ -28,9 +28,15 @@ abstract final class AppRoutes {
   static const String customerJoinPattern = 'join';
   static const String customerJoinPreviewPattern = ':codeOrUrl';
 
+  /// Camera QR scanner for desk signs (R-06, R-08).
+  static const String customerScan = '$customerHome/$customerScanPattern';
+  static const String customerScanPattern = 'scan';
+
   /// The preview for a Fallback Queue Code or a desk QR URL.
-  static String customerJoinPreview(String codeOrUrl) =>
-      '$customerJoin/${Uri.encodeComponent(codeOrUrl)}';
+  static String customerJoinPreview(String codeOrUrl, {bool fromScan = false}) {
+    final base = '$customerJoin/${Uri.encodeComponent(codeOrUrl)}';
+    return fromScan ? '$base?from=scan' : base;
+  }
 
   static bool _isCustomerTicket(String location) =>
       _isOneSegmentBelow(location, _customerTicketPrefix);
@@ -69,6 +75,7 @@ abstract final class AppRoutes {
   };
   static const Set<String> _customerRoutes = {
     customerHome,
+    customerScan,
     customerHistory,
     customerAccount,
     customerAlerts,

@@ -106,6 +106,7 @@ class CodeNotRecognizedView extends StatelessWidget {
   const CodeNotRecognizedView({
     required this.noTicketIssued,
     required this.onEditCode,
+    this.onRetryScan,
     super.key,
   });
 
@@ -113,9 +114,14 @@ class CodeNotRecognizedView extends StatelessWidget {
   final bool noTicketIssued;
   final VoidCallback onEditCode;
 
+  /// When opened from the QR scanner, offers Retry scan first and Enter code
+  /// second.
+  final VoidCallback? onRetryScan;
+
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
+    final retryScan = onRetryScan;
     return TicketMessageState(
       icon: Icons.link_off,
       title: messages.joinCodeInvalidTitle,
@@ -123,7 +129,20 @@ class CodeNotRecognizedView extends StatelessWidget {
       actions: [
         if (noTicketIssued)
           Text(messages.joinNoTicketIssued, textAlign: TextAlign.center),
-        DawrPrimaryButton(label: messages.joinEditCode, onPressed: onEditCode),
+        if (retryScan != null) ...[
+          DawrPrimaryButton(
+            label: messages.scanRetryAction,
+            onPressed: retryScan,
+          ),
+          DawrSecondaryButton(
+            label: messages.enterCodeAction,
+            onPressed: onEditCode,
+          ),
+        ] else
+          DawrPrimaryButton(
+            label: messages.joinEditCode,
+            onPressed: onEditCode,
+          ),
       ],
     );
   }

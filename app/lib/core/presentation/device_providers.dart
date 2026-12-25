@@ -1,7 +1,9 @@
 import 'package:dawr/core/data/asset_chime_player.dart';
 import 'package:dawr/core/data/device_adapters.dart';
+import 'package:dawr/core/data/mobile_scanner_adapter.dart';
 import 'package:dawr/core/data/platform_connectivity.dart';
 import 'package:dawr/core/domain/device_services.dart';
+import 'package:dawr/core/presentation/qr_scanner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final clockProvider = Provider<Clock>((ref) => const SystemClock());
@@ -40,4 +42,12 @@ final notificationPermissionProvider = Provider<NotificationPermission>(
 
 final deviceSettingsOpenerProvider = Provider<DeviceSettingsOpener>(
   (ref) => const PermissionHandlerSettingsOpener(),
+);
+
+final cameraPermissionProvider = Provider<CameraPermission>(
+  (ref) => const PermissionHandlerCameraPermission(),
+);
+
+final qrScannerFactoryProvider = Provider<QrScannerAdapter Function()>(
+  (ref) => MobileQrScannerAdapter.new,
 );

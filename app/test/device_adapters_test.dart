@@ -163,4 +163,41 @@ void main() {
       }
     });
   });
+
+  group('PermissionHandlerCameraPermission', () {
+    PermissionHandlerCameraPermission reporting(PermissionStatus status) =>
+        PermissionHandlerCameraPermission(
+          readPlatformStatus: () async => status,
+          requestPlatformPermission: () async => status,
+        );
+
+    test('maps a request result to what the app can do', () async {
+      for (final (status, access) in [
+        (PermissionStatus.granted, CameraAccess.granted),
+        (PermissionStatus.limited, CameraAccess.granted),
+        (PermissionStatus.provisional, CameraAccess.granted),
+        (PermissionStatus.denied, CameraAccess.denied),
+        (PermissionStatus.restricted, CameraAccess.denied),
+        (PermissionStatus.permanentlyDenied, CameraAccess.permanentlyDenied),
+      ]) {
+        expect(await reporting(status).request(), access, reason: status.name);
+      }
+    });
+
+    test('never takes "permanently denied" from a status read', () async {
+      final permission = reporting(PermissionStatus.permanentlyDenied);
+
+      expect(await permission.readStatus(), CameraAccess.denied);
+    });
+
+    test('reports unavailable when the platform fails', () async {
+      final permission = PermissionHandlerCameraPermission(
+        readPlatformStatus: () async => throw Exception('no plugin'),
+        requestPlatformPermission: () async => throw Exception('no plugin'),
+      );
+
+      expect(await permission.readStatus(), CameraAccess.unavailable);
+      expect(await permission.request(), CameraAccess.unavailable);
+    });
+  });
 }
