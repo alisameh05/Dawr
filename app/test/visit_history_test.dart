@@ -212,6 +212,7 @@ void main() {
         cards: const [],
         departures: const [],
         joined: {'t_recalled': calledTicket},
+        reviewedIds: const {},
       );
 
       final recalled = findRecalledTickets(

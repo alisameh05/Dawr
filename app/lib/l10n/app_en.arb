@@ -854,5 +854,44 @@
   "historyDetailUnavailableTitle": "Visit not available",
   "historyDetailUnavailableBody": "This visit may be older than 12 months, recalled, or no longer available.",
   "historyBackToHistory": "Back to History",
-  "historyOfflineNotice": "Offline — showing loaded visits."
+  "historyOfflineNotice": "Offline — showing loaded visits.",
+  "reviewScreenTitle": "Private review",
+  "reviewLeaveAction": "Leave a private review",
+  "reviewCheckingTitle": "Checking review eligibility",
+  "reviewCheckingBody": "Verifying your 24-hour review window for this visit.",
+  "reviewBackToVisit": "Back to visit",
+  "reviewNotNowAction": "Not now",
+  "reviewNoticeWithDeadline": "Only venue admins can read this review. It is final once sent and open until {date} · {time}.",
+  "@reviewNoticeWithDeadline": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  },
+  "reviewSavingAction": "Sending…",
+  "reviewSentTitle": "Review submitted",
+  "reviewSentBody": "Your private review is final and cannot be edited. Only venue admins can read it.",
+  "reviewUncertainTitle": "Review not confirmed",
+  "reviewUncertainBody": "Your draft is saved here. Check status before trying again — we will not resend automatically.",
+  "reviewCheckStatusAction": "Check status",
+  "reviewCheckingStatus": "Checking status…",
+  "reviewCheckStatusFailed": "Couldn’t check review status. Your draft is still here.",
+  "reviewExpiredTitle": "Review window closed",
+  "reviewExpiredBody": "The 24-hour window to submit a private review for this visit ended on {date} · {time}.",
+  "@reviewExpiredBody": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  },
+  "reviewUnavailableTitle": "Review not available",
+  "reviewUnavailableBody": "This visit cannot be reviewed or is no longer available.",
+  "reviewLoadErrorTitle": "Couldn’t load review",
+  "reviewCompletedAt": "Completed · {date} · {time}",
+  "@reviewCompletedAt": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  }
 }

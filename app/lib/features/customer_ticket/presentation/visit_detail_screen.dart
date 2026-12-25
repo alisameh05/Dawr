@@ -19,12 +19,14 @@ class VisitDetailScreen extends ConsumerWidget {
     required this.ticketId,
     required this.onBack,
     required this.onOpenLiveTicket,
+    required this.onOpenReview,
     super.key,
   });
 
   final String ticketId;
   final VoidCallback onBack;
   final ValueChanged<String> onOpenLiveTicket;
+  final ValueChanged<String> onOpenReview;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,6 +49,7 @@ class VisitDetailScreen extends ConsumerWidget {
                   ticketId: ticketId,
                   onBack: onBack,
                   onOpenLiveTicket: onOpenLiveTicket,
+                  onOpenReview: onOpenReview,
                 ),
         ),
       ),
@@ -60,12 +63,14 @@ class _VisitDetailBody extends ConsumerStatefulWidget {
     required this.ticketId,
     required this.onBack,
     required this.onOpenLiveTicket,
+    required this.onOpenReview,
   });
 
   final CustomerTicketRepository repo;
   final String ticketId;
   final VoidCallback onBack;
   final ValueChanged<String> onOpenLiveTicket;
+  final ValueChanged<String> onOpenReview;
 
   @override
   ConsumerState<_VisitDetailBody> createState() => _VisitDetailBodyState();
@@ -135,9 +140,14 @@ class _VisitDetailBodyState extends ConsumerState<_VisitDetailBody> {
     }
 
     // Prefer already-loaded History items or session endings (works offline).
+    final reviewedInSession = session.reviewedIds.contains(ticketId);
     Ticket? ticket = loaded == null
         ? sessionEnding
-        : reconcileHistoryTicket(loaded, sessionEnding);
+        : reconcileHistoryTicket(
+            loaded,
+            sessionEnding,
+            reviewedInSession: reviewedInSession,
+          );
 
     if (ticket == null) {
       final lookup = ref.watch(
@@ -176,21 +186,35 @@ class _VisitDetailBodyState extends ConsumerState<_VisitDetailBody> {
       );
     }
 
-    if (visitReviewStatus(ticket, now) == VisitReviewStatus.eligible) {
-      ref.watch(ticketClockProvider);
-    }
+    final effectiveTicket =
+        reviewedInSession &&
+            ticket.status == TicketStatus.completed &&
+            !ticket.reviewed
+        ? ticket.copyWith(status: ticket.status, reviewed: true)
+        : ticket;
+
+    final effectiveNow =
+        visitReviewStatus(effectiveTicket, now) == VisitReviewStatus.eligible
+        ? (ref.watch(ticketClockProvider).value ?? now)
+        : now;
     return _VisitDetailContent(
-      ticket: ticket,
-      now: ref.read(clockProvider).now(),
+      ticket: effectiveTicket,
+      now: effectiveNow,
+      onOpenReview: () => widget.onOpenReview(effectiveTicket.ticketId),
     );
   }
 }
 
 class _VisitDetailContent extends StatelessWidget {
-  const _VisitDetailContent({required this.ticket, required this.now});
+  const _VisitDetailContent({
+    required this.ticket,
+    required this.now,
+    required this.onOpenReview,
+  });
 
   final Ticket ticket;
   final DateTime now;
+  final VoidCallback onOpenReview;
 
   @override
   Widget build(BuildContext context) {
@@ -290,7 +314,8 @@ class _VisitDetailContent extends StatelessWidget {
               ],
             ),
           ),
-        if (reviewStatus == VisitReviewStatus.eligible && deadlineWall != null)
+        if (reviewStatus == VisitReviewStatus.eligible &&
+            deadlineWall != null) ...[
           InfoNote(
             icon: Icons.schedule,
             text: messages.historyDetailReviewDeadline(
@@ -298,6 +323,12 @@ class _VisitDetailContent extends StatelessWidget {
               format.wallTime(deadlineWall, use24HourFormat: use24Hour),
             ),
           ),
+          DawrPrimaryButton(
+            key: const Key('leave_private_review_button'),
+            label: messages.reviewLeaveAction,
+            onPressed: onOpenReview,
+          ),
+        ],
       ],
     );
   }

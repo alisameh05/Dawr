@@ -258,6 +258,87 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           onContinue: () => context.go(AppRoutes.customerHome),
         ),
       ),
+      GoRoute(
+        path: AppRoutes.customerReviewPattern,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final ticketId = state.pathParameters['ticketId']!;
+          final from = state.uri.queryParameters['from'];
+          final repo = ref.read(customerTicketRepositoryProvider);
+          final session = repo == null
+              ? null
+              : ref.read(ticketSessionProvider(repo));
+          final loaded = repo == null
+              ? null
+              : ref
+                    .read(visitHistoryProvider(repo))
+                    .items
+                    .where((item) => item.ticketId == ticketId)
+                    .firstOrNull;
+          final ending = session?.endings[ticketId]?.ticket;
+          final initialTicket = loaded == null
+              ? ending
+              : reconcileHistoryTicket(
+                  loaded,
+                  ending,
+                  reviewedInSession:
+                      session?.reviewedIds.contains(ticketId) ?? false,
+                );
+          final alreadyReviewed =
+              session?.reviewedIds.contains(ticketId) ?? false;
+
+          void goBack() => switch (from) {
+            'ticket' => context.go(AppRoutes.customerTicket(ticketId)),
+            'detail' => context.go(AppRoutes.customerHistoryVisit(ticketId)),
+            _ => context.go(AppRoutes.customerHistory),
+          };
+
+          Future<Ticket?> loadTicket(String id) async {
+            if (repo == null) return null;
+            final active =
+                ref.read(activeTicketsProvider(repo)).value?.data ??
+                const <Ticket>[];
+            final activeMatch = active
+                .where((ticket) => ticket.ticketId == id)
+                .firstOrNull;
+            if (activeMatch != null) return activeMatch;
+            final found = await findFinalizedTicket(
+              repo,
+              id,
+              readOn: () => true,
+            );
+            return found?.ticket;
+          }
+
+          Future<Ticket?> refreshTicket(String id) async {
+            if (repo == null) return null;
+            final found = await findFinalizedTicket(
+              repo,
+              id,
+              readOn: () => true,
+            );
+            return found?.ticket;
+          }
+
+          return ReviewScreen(
+            key: ValueKey((repo, ticketId)),
+            ticketId: ticketId,
+            initialTicket: initialTicket,
+            isAlreadyReviewed: alreadyReviewed,
+            loadTicket: loadTicket,
+            refreshTicket: refreshTicket,
+            onReviewed: (id) {
+              if (repo == null) return;
+              ref.read(ticketSessionProvider(repo).notifier).markReviewed(id);
+              ref.invalidate(
+                visitDetailLookupProvider((repository: repo, ticketId: id)),
+              );
+            },
+            onBack: goBack,
+            onBackToHistory: () => context.go(AppRoutes.customerHistory),
+          );
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, navigationShell) =>
             CustomerShellScaffold(navigationShell: navigationShell),
@@ -292,6 +373,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                           : context.go(AppRoutes.customerHome),
                       onHome: () => context.go(AppRoutes.customerHome),
                       onHistory: () => context.go(AppRoutes.customerHistory),
+                      onOpenReview: (ticketId) => context.go(
+                        AppRoutes.customerReview(ticketId, from: 'ticket'),
+                      ),
                     ),
                   ),
                   GoRoute(
@@ -355,6 +439,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (context, _) => HistoryScreen(
                   onOpenVisit: (ticketId) =>
                       context.go(AppRoutes.customerHistoryVisit(ticketId)),
+                  onOpenReview: (ticketId) => context.go(
+                    AppRoutes.customerReview(ticketId, from: 'history'),
+                  ),
                   onOpenLiveTicket: (ticketId) =>
                       context.go(AppRoutes.customerTicket(ticketId)),
                   onJoinQueue: () => context.go(AppRoutes.customerJoin),
@@ -371,6 +458,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                           : context.go(AppRoutes.customerHistory),
                       onOpenLiveTicket: (ticketId) =>
                           context.go(AppRoutes.customerTicket(ticketId)),
+                      onOpenReview: (ticketId) => context.go(
+                        AppRoutes.customerReview(ticketId, from: 'detail'),
+                      ),
                     ),
                   ),
                 ],

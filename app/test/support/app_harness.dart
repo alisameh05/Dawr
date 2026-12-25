@@ -7,6 +7,7 @@ import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/organization/organization.dart';
+import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/routing/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -77,6 +78,8 @@ Future<void> pumpDawrApp(
   FakeBackend? backend,
   CustomerTicketRepository? customerRepository,
   CustomerTicketRepository? Function(Ref ref)? customerRepositoryFor,
+  ReviewRepository? reviewRepository,
+  ReviewRepository? Function(Ref ref)? reviewRepositoryFor,
   OrganizationRepository? Function(Ref ref)? organizationRepositoryFor,
   String? initialLocation,
   List<Locale> locales = const [Locale('en')],
@@ -143,6 +146,10 @@ Future<void> pumpDawrApp(
           ),
         if (customerRepositoryFor != null)
           customerTicketRepositoryProvider.overrideWith(customerRepositoryFor),
+        if (reviewRepository != null)
+          reviewRepositoryProvider.overrideWithValue(reviewRepository),
+        if (reviewRepositoryFor != null)
+          reviewRepositoryProvider.overrideWith(reviewRepositoryFor),
         if (organizationRepositoryFor != null)
           organizationRepositoryProvider.overrideWith(
             organizationRepositoryFor,

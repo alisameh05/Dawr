@@ -100,6 +100,15 @@ void main() {
         cancelTicket: (String customerUid, String ticketId) async {
           backend.cancelTicket(customerUid, ticketId);
         },
+        readTicket: (String customerUid, String ticketId) async {
+          final page = backend.listCustomerTicketHistory(
+            customerUid,
+            pageSize: 20,
+          );
+          return page.items
+              .where((item) => item.ticketId == ticketId)
+              .firstOrNull;
+        },
         advanceClock: (Duration delta) async {
           clock.time = clock.time.add(delta);
         },

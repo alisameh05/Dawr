@@ -356,11 +356,15 @@ void main() {
       ..complete(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
     await scrollAndTap(tester, outcomeCard(ticket));
+    await scrollAndTap(
+      tester,
+      find.byKey(const Key('leave_private_review_button')),
+    );
     expect(
-      find.text(
+      find.textContaining(
         look.pick(
-          en: 'Only venue admins can read this review. It is final once sent.',
-          ar: 'لا يطّلع على هذا التقييم سوى مسؤولي المكان، ويصبح نهائيًا بمجرد إرساله.',
+          en: 'Only venue admins can read this review. It is final once sent and open until',
+          ar: 'لا يطّلع على هذا التقييم سوى مسؤولي المكان، ويصبح نهائيًا بمجرد إرساله ومتاحًا حتى',
         ),
       ),
       findsOneWidget,

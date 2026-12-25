@@ -104,4 +104,12 @@ void main() {
     );
     expect(reviewDeadline(noCompletion), isNull);
   });
+
+  test('normalizeReviewComment trims blanks to null and preserves text', () {
+    expect(normalizeReviewComment(''), isNull);
+    expect(normalizeReviewComment('   \n\t  '), isNull);
+    expect(normalizeReviewComment('  Great desk.  '), 'Great desk.');
+    final max = 'a' * ReviewContractLimits.maxCommentLength;
+    expect(normalizeReviewComment('  $max  '), max);
+  });
 }

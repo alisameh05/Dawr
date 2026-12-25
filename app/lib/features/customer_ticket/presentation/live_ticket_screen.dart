@@ -19,6 +19,7 @@ class LiveTicketScreen extends ConsumerWidget {
     required this.onBack,
     required this.onHome,
     required this.onHistory,
+    required this.onOpenReview,
     super.key,
   });
 
@@ -26,6 +27,7 @@ class LiveTicketScreen extends ConsumerWidget {
   final VoidCallback onBack;
   final VoidCallback onHome;
   final VoidCallback onHistory;
+  final ValueChanged<String> onOpenReview;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -47,6 +49,7 @@ class LiveTicketScreen extends ConsumerWidget {
                   ticketId: ticketId,
                   onHome: onHome,
                   onHistory: onHistory,
+                  onOpenReview: onOpenReview,
                 ),
         ),
       ),
@@ -60,6 +63,7 @@ class _LiveTicketBody extends ConsumerWidget {
     required this.ticketId,
     required this.onHome,
     required this.onHistory,
+    required this.onOpenReview,
     super.key,
   });
 
@@ -67,6 +71,7 @@ class _LiveTicketBody extends ConsumerWidget {
   final String ticketId;
   final VoidCallback onHome;
   final VoidCallback onHistory;
+  final ValueChanged<String> onOpenReview;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -89,6 +94,7 @@ class _LiveTicketBody extends ConsumerWidget {
         repo: repo,
         ended: ended,
         onHistory: onHistory,
+        onOpenReview: onOpenReview,
       ),
       NoSavedTicket() => const NoSavedTicketsState(),
       ExpiredSession() => const SessionExpiredState(),
@@ -158,21 +164,20 @@ class _Ended extends ConsumerStatefulWidget {
     required this.repo,
     required this.ended,
     required this.onHistory,
+    required this.onOpenReview,
     super.key,
   });
 
   final CustomerTicketRepository repo;
   final EndedTicket ended;
   final VoidCallback onHistory;
+  final ValueChanged<String> onOpenReview;
 
   @override
   ConsumerState<_Ended> createState() => _EndedState();
 }
 
 class _EndedState extends ConsumerState<_Ended> {
-  /// Keeps the confirmation on screen once the review is no longer awaited.
-  bool _reviewedHere = false;
-
   /// Decided once, so that a rebuild does not take the announcement back.
   late final bool _announce;
 
@@ -190,7 +195,28 @@ class _EndedState extends ConsumerState<_Ended> {
     final EndedTicket(:ending, :projection) = widget.ended;
     final (:ticket, :canceledByClosure) = ending;
     final session = ref.read(ticketSessionProvider(widget.repo).notifier);
-    final now = ref.read(clockProvider).now();
+    final reviewedInSession = ref.watch(
+      ticketSessionProvider(widget.repo)
+          .select((state) => state.reviewedIds.contains(ticket.ticketId)),
+    );
+    final effectiveTicket =
+        reviewedInSession &&
+            ticket.status == TicketStatus.completed &&
+            !ticket.reviewed
+        ? ticket.copyWith(status: ticket.status, reviewed: true)
+        : ticket;
+    final initialNow = ref.read(clockProvider).now();
+    final now =
+        visitReviewStatus(effectiveTicket, initialNow) ==
+            VisitReviewStatus.eligible
+        ? (ref.watch(ticketClockProvider).value ?? initialNow)
+        : initialNow;
+    final reviewStatus = visitReviewStatus(effectiveTicket, now);
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = theme.extension<PaperPassColors>()!;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: PaperPassMetrics.md,
@@ -201,25 +227,43 @@ class _EndedState extends ConsumerState<_Ended> {
                 ? 'missed_ticket'
                 : 'ended_ticket',
           ),
-          ticket: ticket,
+          ticket: effectiveTicket,
           projection: projection,
           now: now,
           canceledByClosure: canceledByClosure,
           announceOutcome: _announce,
           takeCompletion: () => session.takeCompletion(ticket.ticketId),
         ),
-        if (_reviewedHere || isAwaitingReview(ticket, now))
-          ReviewSubmissionCard(
-            key: ValueKey('review_${ticket.ticketId}'),
-            ticket: ticket,
-            onSubmitted: (_) {
-              // The notifier outlives this screen, which may be gone by now.
-              session.markReviewed(ticket.ticketId);
-              if (mounted) setState(() => _reviewedHere = true);
-            },
+        if (reviewStatus == VisitReviewStatus.eligible)
+          DawrPrimaryButton(
+            key: const Key('leave_private_review_button'),
+            label: messages.reviewLeaveAction,
+            onPressed: () => widget.onOpenReview(ticket.ticketId),
+          )
+        else if (reviewStatus == VisitReviewStatus.reviewed)
+          InfoNote(
+            key: const Key('completion_reviewed_status'),
+            icon: Icons.check_circle_outline,
+            text: messages.historyReviewReviewed,
+          )
+        else if (reviewStatus == VisitReviewStatus.windowClosed)
+          Row(
+            key: const Key('completion_review_expired_status'),
+            spacing: PaperPassMetrics.xs,
+            children: [
+              Icon(Icons.schedule, size: 18, color: colors.onWarning),
+              Expanded(
+                child: Text(
+                  messages.historyReviewWindowClosed,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
           ),
         DawrSecondaryButton(
-          label: AppLocalizations.of(context)!.navCustomerHistory,
+          label: messages.navCustomerHistory,
           onPressed: widget.onHistory,
         ),
       ],
