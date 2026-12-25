@@ -51,11 +51,15 @@ final class DeletionUnconfirmed extends AccountDeletionState {
   const DeletionUnconfirmed(
     this.heldSession, {
     this.check = DeletionCheck.none,
+    this.isSigningOut = false,
   });
 
   @override
   final SessionState heldSession;
   final DeletionCheck check;
+
+  /// The person is leaving instead, so no check may start.
+  final bool isSigningOut;
 }
 
 /// The account is gone and nobody is signed in.
@@ -110,13 +114,13 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
           .read(authRepositoryProvider)
           .deleteAccount(confirmPhrase: confirmPhrase);
     } catch (failure) {
-      if (!_isUnderWay) return;
+      if (!_holds(session)) return;
       state = isUnconfirmed(failure)
           ? DeletionUnconfirmed(session)
           : DeletionIdle(refusal: failure);
       return;
     }
-    await _showReceipt(profile.role, result.canceledTicketIds.length);
+    await _showReceipt(session, result.canceledTicketIds.length);
   }
 
   /// Reads whether the account still exists. A clear answer ends the deletion.
@@ -127,38 +131,58 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
     final unconfirmed = state;
     if (unconfirmed is! DeletionUnconfirmed ||
         unconfirmed.check == DeletionCheck.running ||
+        unconfirmed.isSigningOut ||
         ref.read(offlineGuardProvider).isOffline) {
       return;
     }
     final session = unconfirmed.heldSession;
-    final profile = session.profile!;
     void show(DeletionCheck check) =>
         state = DeletionUnconfirmed(session, check: check);
     show(DeletionCheck.running);
     final _Account account;
     try {
-      account = await _whileOnline(_readAccount(profile.uid));
+      account = await _untilCutOff(
+        (cutOff) => _readAccount(session.profile!.uid, cutOff),
+      );
     } catch (_) {
-      if (_isUnderWay) show(DeletionCheck.failed);
+      if (_holds(session)) show(DeletionCheck.failed);
       return;
     }
-    if (!_isUnderWay) return;
+    if (!_holds(session)) return;
     switch (account) {
       case _Account.exists:
         state = const DeletionIdle(stillExists: true);
       case _Account.halfDeleted:
         show(DeletionCheck.unfinished);
       case _Account.gone:
-        await _showReceipt(profile.role, null);
+        await _showReceipt(session, null);
     }
   }
 
   /// Leaves an account whose deletion nothing has confirmed, so there is no
-  /// receipt.
+  /// receipt. Does nothing while a check or another sign-out is under way.
   Future<void> signOut() async {
-    await ref.read(authRepositoryProvider).signOut();
+    final unconfirmed = state;
+    if (unconfirmed is! DeletionUnconfirmed ||
+        unconfirmed.check == DeletionCheck.running ||
+        unconfirmed.isSigningOut) {
+      return;
+    }
+    final session = unconfirmed.heldSession;
+    state = DeletionUnconfirmed(
+      session,
+      check: unconfirmed.check,
+      isSigningOut: true,
+    );
+    try {
+      await ref.read(authRepositoryProvider).signOut();
+    } catch (_) {
+      if (_holds(session)) state = unconfirmed;
+      rethrow;
+    }
+    if (!_holds(session)) return;
     await _signedOut();
-    if (ref.mounted) state = const DeletionIdle();
+    if (_holds(session)) state = const DeletionIdle();
   }
 
   /// Forgets the receipt once the person leaves it, so nothing reopens it.
@@ -168,35 +192,47 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
 
   /// Waits for the session to end first. Letting go of the held one any sooner
   /// would show the role step, which an account without a profile gets.
-  Future<void> _showReceipt(AccountRole role, int? canceledTickets) async {
+  Future<void> _showReceipt(SessionState session, int? canceledTickets) async {
     await _signedOut();
-    if (!_isUnderWay) return;
-    state = DeletionReceipt(role: role, canceledTickets: canceledTickets);
+    if (!_holds(session)) return;
+    state = DeletionReceipt(
+      role: session.profile!.role,
+      canceledTickets: canceledTickets,
+    );
   }
 
-  /// False once someone else has signed in, whom the outcome is not about.
-  bool get _isUnderWay => ref.mounted && state.heldSession != null;
+  /// False once someone else has signed in, whom the outcome is not about, even
+  /// if they are deleting their own account by then.
+  bool _holds(SessionState session) =>
+      ref.mounted && identical(state.heldSession, session);
 
   Future<void> _signedOut() =>
       accountSessionAfter(ref, (session) => session is SessionSignedOut);
 
-  Future<_Account> _readAccount(String uid) async {
+  /// Every wait ends with [cutOff], so nothing after it is done any more.
+  Future<_Account> _readAccount(String uid, Future<Never> cutOff) async {
     final repository = ref.read(authRepositoryProvider);
     try {
-      await repository.refreshCurrentUser();
+      await Future.any([repository.refreshCurrentUser(), cutOff]);
     } on ApiFailure catch (failure) {
       if (failure.errorCode != 'unauthenticated') rethrow;
-      // The server no longer knows this sign-in, but the device may.
-      if (repository.currentUser != null) await repository.signOut();
+      // The server no longer knows this sign-in, but the device may. Someone
+      // else's is not to be ended.
+      if (repository.currentUser?.uid == uid) {
+        await Future.any([repository.signOut(), cutOff]);
+      }
       return _Account.gone;
     }
-    final profile = await _askServer(repository.watchUserProfile(uid));
+    final profile = await _askServer(repository.watchUserProfile(uid), cutOff);
     if (profile == null) return _Account.halfDeleted;
     // The app moves on from the held session to this one.
-    await accountSessionAfter(
-      ref,
-      (session) => session.profile != null || session is SessionCheckFailed,
-    );
+    await Future.any([
+      accountSessionAfter(
+        ref,
+        (session) => session.profile != null || session is SessionCheckFailed,
+      ),
+      cutOff,
+    ]);
     return _Account.exists;
   }
 
@@ -204,8 +240,8 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
   /// because it accepts the device's copy, which can outlive the account.
   Future<UserAccount?> _askServer(
     Stream<LiveSnapshot<UserAccount?>> read,
+    Future<Never> cutOff,
   ) async {
-    const failed = ApiFailure(errorCode: 'service_unavailable');
     final answer = Completer<UserAccount?>();
     void fail(Object error) {
       if (!answer.isCompleted) answer.completeError(error);
@@ -215,32 +251,47 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
       (snapshot) {
         if (answer.isCompleted) return;
         if (!snapshot.isFromCache) return answer.complete(snapshot.data);
-        if (snapshot.serverAttempted) fail(failed);
+        if (snapshot.serverAttempted) fail(_unavailable);
       },
       onError: fail,
-      onDone: () => fail(failed),
+      onDone: () => fail(_unavailable),
     );
     try {
-      return await answer.future;
+      return await Future.any([answer.future, cutOff]);
     } finally {
       unawaited(subscription.cancel());
     }
   }
 
-  /// Ends as failed when the connection drops, because the reads may then wait
-  /// for as long as it stays away.
-  Future<T> _whileOnline<T>(Future<T> work) async {
-    final dropped = Completer<T>();
-    final connection = ref.listen(offlineGuardProvider, (_, next) {
-      if (!next.isOffline || dropped.isCompleted) return;
-      dropped.completeError(const ApiFailure(errorCode: 'service_unavailable'));
-    });
+  /// Cuts [check] off when the connection drops, because its reads may then wait
+  /// for as long as it stays away, and once the state it runs for is gone.
+  Future<T> _untilCutOff<T>(
+    Future<T> Function(Future<Never> cutOff) check,
+  ) async {
+    final cutOff = Completer<Never>();
+    void end() {
+      if (!cutOff.isCompleted) cutOff.completeError(_unavailable);
+    }
+
+    // It can fail between two waits, when nothing listens to it.
+    cutOff.future.ignore();
+    final stops = [
+      ref.listen(offlineGuardProvider, (_, next) {
+        if (next.isOffline) end();
+      }).close,
+      listenSelf((_, _) => end()),
+      ref.onDispose(end),
+    ];
     try {
-      return await Future.any([work, dropped.future]);
+      return await check(cutOff.future);
     } finally {
-      connection.close();
+      for (final stop in stops) {
+        stop();
+      }
     }
   }
 }
+
+const _unavailable = ApiFailure(errorCode: 'service_unavailable');
 
 enum _Account { exists, halfDeleted, gone }

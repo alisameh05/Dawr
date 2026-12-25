@@ -88,12 +88,16 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
     _phrase.clear();
   }
 
-  void _signedInAgain() => setState(() {
-    _needsSignIn = false;
-    _signedInAt = ref.read(clockProvider).now();
-    _notice = (copy: _signedInCopy, isAlert: false);
-    _reviewSignIn();
-  });
+  /// Can come after the sign-in step made way for a failed check.
+  void _signedInAgain() {
+    if (!mounted) return;
+    setState(() {
+      _needsSignIn = false;
+      _signedInAt = ref.read(clockProvider).now();
+      _notice = (copy: _signedInCopy, isAlert: false);
+      _reviewSignIn();
+    });
+  }
 
   Future<void> _submit() async {
     setState(_reviewSignIn);
@@ -149,9 +153,10 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
       // The receipt has a route of its own, which opens next.
       case DeletionPending() || DeletionReceipt():
         return const DeletionPendingView();
-      case DeletionUnconfirmed(:final check):
+      case DeletionUnconfirmed(:final check, :final isSigningOut):
         return DeletionUnconfirmedView(
           check: check,
+          isSigningOut: isSigningOut,
           onCheck: ref.read(accountDeletionProvider.notifier).checkStatus,
         );
       case DeletionIdle():
@@ -172,7 +177,16 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
         onClose: widget.onClose,
       );
     }
-    if (_needsSignIn && !isAdmin) {
+    // Nobody can sign in either until this is read, because canMutate is false.
+    final known = facts.value;
+    if (known == null || facts.hasError) {
+      return DeletionFactsView(
+        hasFailed: !_isChecking(facts),
+        onRetry: () => retryDeletionFacts(ref),
+        onClose: widget.onClose,
+      );
+    }
+    if (_needsSignIn) {
       return DeletionSignInView(
         usesPassword:
             ref.read(authRepositoryProvider).currentUser?.hasPasswordProvider ??
@@ -180,14 +194,6 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
         notice: _notice,
         isNews: _hasMoved,
         onSignedIn: _signedInAgain,
-        onClose: widget.onClose,
-      );
-    }
-    final known = facts.value;
-    if (known == null || facts.hasError) {
-      return DeletionFactsView(
-        hasFailed: !_isChecking(facts),
-        onRetry: () => retryDeletionFacts(ref),
         onClose: widget.onClose,
       );
     }

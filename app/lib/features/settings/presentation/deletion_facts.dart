@@ -29,10 +29,36 @@ final class ProviderDeletionFacts extends DeletionFacts {
   const ProviderDeletionFacts();
 }
 
-final deletionFactsProvider = Provider.autoDispose<AsyncValue<DeletionFacts>>((
-  ref,
-) {
-  final session = ref.watch(sessionStateProvider);
+final deletionFactsProvider =
+    NotifierProvider.autoDispose<
+      DeletionFactsReader,
+      AsyncValue<DeletionFacts>
+    >(DeletionFactsReader.new);
+
+/// Reads the facts, and keeps those of the same membership while they are read
+/// again. New credentials or a reconnect start a read over, which must not take
+/// away the step the person is at.
+final class DeletionFactsReader extends Notifier<AsyncValue<DeletionFacts>> {
+  Object? _membership;
+  DeletionFacts? _known;
+
+  @override
+  AsyncValue<DeletionFacts> build() {
+    final session = ref.watch(sessionStateProvider);
+    final profile = session.profile;
+    final membership = (profile?.uid, profile?.orgId, profile?.memberRole);
+    final facts = _read(ref, session);
+    if (facts.hasError || membership != _membership) _known = null;
+    _membership = membership;
+    _known = facts.value ?? _known;
+    return switch (_known) {
+      final known? when !facts.hasValue => AsyncData(known),
+      _ => facts,
+    };
+  }
+}
+
+AsyncValue<DeletionFacts> _read(Ref ref, SessionState session) {
   switch (session) {
     case SessionCustomer():
       final repository = ref.watch(customerTicketRepositoryProvider);
@@ -61,7 +87,7 @@ final deletionFactsProvider = Provider.autoDispose<AsyncValue<DeletionFacts>>((
         SessionNeedsRole():
       return const AsyncLoading();
   }
-});
+}
 
 DeletionFacts _venue(OrganizationAndQueues read) => MemberDeletionFacts(
   BilingualName(

@@ -34,11 +34,15 @@ class DeletionPendingView extends StatelessWidget {
 class DeletionUnconfirmedView extends ConsumerWidget {
   const DeletionUnconfirmedView({
     required this.check,
+    required this.isSigningOut,
     required this.onCheck,
     super.key,
   });
 
   final DeletionCheck check;
+
+  /// Rules out a check, which could take the sign-out for a deleted account.
+  final bool isSigningOut;
   final VoidCallback onCheck;
 
   @override
@@ -85,12 +89,13 @@ class DeletionUnconfirmedView extends ConsumerWidget {
           label: isChecking
               ? messages.deleteAccountCheckPending
               : messages.deleteAccountCheckAction,
-          onPressed: isChecking || isOffline ? null : onCheck,
+          onPressed: isChecking || isSigningOut || isOffline ? null : onCheck,
         ),
         // Without it, a check that never settles anything would trap the
         // person here, as when their sign-in has ended.
         if (check == DeletionCheck.failed || check == DeletionCheck.unfinished)
           SignOutButton(
+            enabled: !isSigningOut,
             signOut: ref.read(accountDeletionProvider.notifier).signOut,
           ),
       ],

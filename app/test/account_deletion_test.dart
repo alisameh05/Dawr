@@ -16,6 +16,7 @@ import 'support/flaky_auth_repository.dart';
 
 const _conflict = ApiFailure(errorCode: 'conflict_retry');
 const _reauthRequired = ApiFailure(errorCode: 'reauth_required');
+const _refused = ApiFailure(errorCode: 'forbidden_org_access');
 const _signedOut = ApiFailure(errorCode: 'unauthenticated');
 
 void main() {
@@ -702,6 +703,207 @@ void main() {
     });
   });
 
+  group('An old sign-in', () {
+    const fromDevice = LiveSnapshot<List<Ticket>>(
+      [],
+      isFromCache: true,
+      serverAttempted: false,
+    );
+
+    /// The failed read comes first, because nobody can sign in until it is over.
+    Future<void> expectRetryBeforeSignIn(
+      WidgetTester tester, {
+      required void Function() recover,
+    }) async {
+      expect(find.text(en.deleteAccountReadFailed), findsOneWidget);
+      expect(find.text(en.deleteAccountSignInTitle), findsNothing);
+      recover();
+      await tapButton(tester, en.retryAction);
+      expect(find.text(en.deleteAccountReadFailed), findsNothing);
+      expect(find.text(en.deleteAccountSignInTitle), findsOneWidget);
+      expect(isButtonEnabled(tester, en.deleteAccountSignInAction), isTrue);
+      await _reauthenticate(tester);
+    }
+
+    testWidgets('waits for a Customer’s failed tickets', (tester) async {
+      final world = await _staleWorld();
+      final repository = world.ticketsAnswering(const LiveSnapshot.server([]));
+      repository.tickets.subscriptionFailure = unavailable;
+      await world.pump(tester, customerRepository: repository);
+      await openDeletion(tester, world.person);
+      await expectRetryBeforeSignIn(
+        tester,
+        recover: () => repository.tickets.subscriptionFailure = null,
+      );
+      await closeApp(tester);
+    });
+
+    for (final failure in [_refused, unavailable]) {
+      testWidgets('waits for a Staff member’s venue after '
+          '${failure.errorCode}', (tester) async {
+        final world = await _staleWorld(person: Person.staff);
+        final venue = VenueReads()..failure = failure;
+        await world.pump(tester, venue: venue);
+        await openDeletion(tester, world.person);
+        await expectRetryBeforeSignIn(
+          tester,
+          recover: () => venue.failure = null,
+        );
+        await closeApp(tester);
+      });
+    }
+
+    testWidgets('waits for a read that is still under way', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final world = await _staleWorld();
+      final repository = world.ticketsAnswering(fromDevice);
+      await world.pump(tester, customerRepository: repository);
+      await openDeletion(tester, world.person);
+      expect(find.text(en.deleteAccountChecking), findsOneWidget);
+      expect(find.text(en.deleteAccountSignInTitle), findsNothing);
+      expect(
+        await heard(
+          tester,
+          () async => repository.tickets.set(const LiveSnapshot.server([])),
+        ),
+        [en.deleteAccountSignInBody('5 minutes')],
+      );
+      expect(isButtonEnabled(tester, en.deleteAccountSignInAction), isTrue);
+      semantics.dispose();
+      await closeApp(tester);
+    });
+
+    // New credentials replace the session, which starts the venue read over.
+    for (final person in [Person.customer, Person.staff]) {
+      for (final withGoogle in [false, true]) {
+        testWidgets('of ${person.name} renewed with '
+            '${withGoogle ? 'Google' : 'a password'} leads straight to the '
+            'form', (tester) async {
+          final semantics = tester.ensureSemantics();
+          final world = await _staleWorld(
+            person: person,
+            withGoogle: withGoogle,
+          );
+          final venue = VenueReads();
+          await world.pump(tester, venue: venue);
+          await openDeletion(tester, world.person);
+          if (!withGoogle) {
+            await enterInField(tester, en.passwordLabel, testPassword);
+          }
+          final button = withGoogle
+              ? find.byType(GoogleSignInButton)
+              : buttonLabeled(en.deleteAccountSignInAction);
+          await tester.ensureVisible(button);
+          await tester.pumpAndSettle();
+          final reread = venue.gate = Completer<void>();
+          final reauth = world.auth.reauthGate = Completer<void>();
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          expect(await heard(tester, () async => reauth.complete()), [
+            en.deleteAccountSignInDone(word),
+          ]);
+          expect(findField(confirmLabel), findsOneWidget);
+          expect(await heard(tester, () async => reread.complete()), isEmpty);
+          await submitDeletion(tester);
+          await tester.pumpAndSettle();
+          expect(receiptScreen, findsOneWidget);
+          semantics.dispose();
+          await closeApp(tester);
+        });
+      }
+    }
+
+    String typedPassword(WidgetTester tester) =>
+        tester.widget<TextField>(findField(en.passwordLabel)).controller!.text;
+
+    testWidgets('keeps the typed password while the venue is read again', (
+      tester,
+    ) async {
+      final world = await _staleWorld(person: Person.staff);
+      final venue = VenueReads();
+      await world.pump(tester, venue: venue);
+      await openDeletion(tester, world.person);
+      await enterInField(tester, en.passwordLabel, testPassword);
+      final reread = venue.gate = Completer<void>();
+      world.auth.inner.updateMembership(
+        world.uid,
+        orgId: FakeBackend.primaryOrgId,
+        memberRole: MemberRole.staff,
+      );
+      await tester.pumpAndSettle();
+      expect(typedPassword(tester), testPassword);
+      reread.complete();
+      await tester.pumpAndSettle();
+      expect(typedPassword(tester), testPassword);
+      await tapButton(tester, en.deleteAccountSignInAction);
+      expect(findField(confirmLabel), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('keeps the typed password through a lost connection', (
+      tester,
+    ) async {
+      final connectivity = _connectivity();
+      final world = await _staleWorld();
+      final repository = world.ticketsAnswering(const LiveSnapshot.server([]));
+      await world.pump(
+        tester,
+        connectivity: connectivity,
+        customerRepository: repository,
+      );
+      await openDeletion(tester, world.person);
+      await enterInField(tester, en.passwordLabel, testPassword);
+      connectivity.online = false;
+      await tester.pumpAndSettle();
+      expect(typedPassword(tester), testPassword);
+      // The device's copy comes first again.
+      repository.tickets.set(fromDevice);
+      connectivity.online = true;
+      await tester.pumpAndSettle();
+      expect(typedPassword(tester), testPassword);
+      repository.tickets.set(const LiveSnapshot.server([]));
+      await tester.pumpAndSettle();
+      await tapButton(tester, en.deleteAccountSignInAction);
+      expect(findField(confirmLabel), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('renewed while the read fails is not asked for again', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final world = await _staleWorld(person: Person.staff);
+      final venue = VenueReads();
+      await world.pump(tester, venue: venue);
+      await openDeletion(tester, world.person);
+      await enterInField(tester, en.passwordLabel, testPassword);
+      final reauth = world.auth.reauthGate = Completer<void>();
+      await tester.ensureVisible(buttonLabeled(en.deleteAccountSignInAction));
+      await tester.pumpAndSettle();
+      await tester.tap(buttonLabeled(en.deleteAccountSignInAction));
+      venue.failure = _refused;
+      world.auth.inner.updateMembership(
+        world.uid,
+        orgId: FakeBackend.primaryOrgId,
+        memberRole: MemberRole.staff,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(en.deleteAccountReadFailed), findsOneWidget);
+      reauth.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(en.deleteAccountReadFailed), findsOneWidget);
+
+      venue.failure = null;
+      final retry = buttonLabeled(en.retryAction);
+      expect(await heard(tester, () => tester.tap(retry)), [
+        en.deleteAccountSignInDone(word),
+      ]);
+      expect(findField(confirmLabel), findsOneWidget);
+      semantics.dispose();
+      await closeApp(tester);
+    });
+  });
+
   group('A pending deletion', () {
     testWidgets('is sent once and can’t be left', (tester) async {
       final world = await DeletionWorld.create();
@@ -1064,6 +1266,209 @@ void main() {
     });
   });
 
+  group('Signing out of an unconfirmed deletion', () {
+    testWidgets('can’t be mistaken for a deleted account', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final world = await _unfinished(tester);
+      final deletion = _deletionOf(tester);
+      final held = _heldSession(tester);
+      final gate = world.auth.signOutGate = Completer<void>();
+      final refreshes = world.auth.refreshes;
+      final signOut = buttonLabeled(en.signOutAction);
+      final top = tester.getTopLeft(signOut);
+      expect(await heard(tester, () => tester.tap(signOut)), isEmpty);
+      expect(isButtonEnabled(tester, en.deleteAccountCheckAction), isFalse);
+      expect(isButtonEnabled(tester, en.signOutAction), isFalse);
+      expect(tester.getTopLeft(signOut), top);
+      expect(find.text(en.deleteAccountUnfinished), findsOneWidget);
+      expect(_heldSession(tester), same(held));
+
+      unawaited(deletion.checkStatus());
+      unawaited(deletion.signOut());
+      await tester.pumpAndSettle();
+      expect(world.auth.refreshes, refreshes);
+      expect(world.auth.signOuts, 1);
+      expect(find.text(en.deleteAccountUnfinished), findsOneWidget);
+      expect(_heldSession(tester), same(held));
+
+      gate.complete();
+      await _expectOnly(tester, [deleteScreen, welcomeScreen]);
+      expect(welcomeScreen, findsOneWidget);
+      semantics.dispose();
+      await closeApp(tester);
+    });
+
+    testWidgets('says so when it fails and can be tried again', (tester) async {
+      final world = await _unfinished(tester);
+      final held = _heldSession(tester);
+      final gate = world.auth.signOutGate = Completer<void>();
+      world.auth.signOutErrors.add(unavailable);
+      await tester.ensureVisible(buttonLabeled(en.signOutAction));
+      await tester.pumpAndSettle();
+      await tester.tap(buttonLabeled(en.signOutAction));
+      await tester.pumpAndSettle();
+      unawaited(_deletionOf(tester).checkStatus());
+      await tester.pumpAndSettle();
+      expect(isButtonEnabled(tester, en.deleteAccountCheckAction), isFalse);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(en.errorServiceUnavailable), findsOneWidget);
+      expect(find.text(en.deleteAccountUnfinished), findsOneWidget);
+      expect(isButtonEnabled(tester, en.deleteAccountCheckAction), isTrue);
+      expect(isButtonEnabled(tester, en.signOutAction), isTrue);
+      expect(_heldSession(tester), same(held));
+      await closeApp(tester);
+    });
+
+    testWidgets('that fails late is nothing to whoever signed in meanwhile', (
+      tester,
+    ) async {
+      final world = await _unfinished(tester);
+      final gate = world.auth.signOutGate = Completer<void>();
+      world.auth.signOutErrors.add(unavailable);
+      await tester.ensureVisible(buttonLabeled(en.signOutAction));
+      await tester.pumpAndSettle();
+      await tester.tap(buttonLabeled(en.signOutAction));
+      await tester.pumpAndSettle();
+      await world.auth.signInWithGoogle();
+      await tester.pumpAndSettle();
+      expect(roleStep, findsOneWidget);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(roleStep, findsOneWidget);
+      expect(_heldSession(tester), isNull);
+      await closeApp(tester);
+    });
+  });
+
+  group('An abandoned check', () {
+    /// Taps the button at an unconfirmed deletion that did nothing.
+    Future<(DeletionWorld, SwitchableConnectivity)> startCheck(
+      WidgetTester tester,
+      void Function(FlakyAuthRepository auth) hold,
+    ) async {
+      final connectivity = _connectivity();
+      final world = await DeletionWorld.create();
+      world.auth.deleteErrors.add(unavailable);
+      await world.pump(tester, connectivity: connectivity);
+      await openDeletion(tester, world.person);
+      await submitDeletion(tester);
+      await tester.pumpAndSettle();
+      hold(world.auth);
+      await tapButton(tester, en.deleteAccountCheckAction);
+      expect(find.text(en.deleteAccountCheckPending), findsWidgets);
+      return (world, connectivity);
+    }
+
+    for (final dropsFirst in [true, false]) {
+      testWidgets('signs nobody else out, '
+          '${dropsFirst ? 'offline' : 'nor while online'}', (tester) async {
+        final gate = Completer<void>();
+        final (world, connectivity) = await startCheck(
+          tester,
+          (auth) => auth
+            ..refreshGate = gate
+            ..refreshErrors.add(_signedOut),
+        );
+        if (dropsFirst) {
+          connectivity.online = false;
+          await tester.pumpAndSettle();
+          expect(find.text(en.deleteAccountCheckFailed), findsOneWidget);
+        }
+        await world.auth.signInWithGoogle();
+        await tester.pumpAndSettle();
+        final other = world.auth.currentUser!.uid;
+        expect(other, isNot(world.uid));
+
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(world.auth.currentUser?.uid, other);
+        expect(world.auth.signOuts, 0);
+        expect(receiptScreen, findsNothing);
+        await closeApp(tester);
+      });
+    }
+
+    testWidgets('starts no profile read after a late refresh', (tester) async {
+      final gate = Completer<void>();
+      final (world, connectivity) = await startCheck(
+        tester,
+        (auth) => auth.refreshGate = gate,
+      );
+      connectivity.online = false;
+      await tester.pumpAndSettle();
+      final reads = world.auth.profileReads;
+
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(world.auth.profileReads, reads);
+      expect(find.text(en.deleteAccountCheckFailed), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('lets go of the profile it waits for', (tester) async {
+      final gate = Completer<void>();
+      final (world, connectivity) = await startCheck(
+        tester,
+        (auth) => auth.profileGate = gate,
+      );
+      expect(world.auth.openProfileReads, 2);
+      connectivity.online = false;
+      await tester.pumpAndSettle();
+      expect(world.auth.openProfileReads, 1, reason: 'only the app’s own');
+      expect(find.text(en.deleteAccountCheckFailed), findsOneWidget);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(en.deleteAccountCheckFailed), findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('lets go of the profile once someone else signs in', (
+      tester,
+    ) async {
+      final gate = Completer<void>();
+      final (world, _) = await startCheck(
+        tester,
+        (auth) => auth.profileGate = gate,
+      );
+      await world.auth.signInWithGoogle();
+      await tester.pumpAndSettle();
+      expect(world.auth.openProfileReads, 1, reason: 'only the app’s own');
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(roleStep, findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('has no say in the one after it', (tester) async {
+      final first = Completer<void>();
+      final (world, connectivity) = await startCheck(
+        tester,
+        (auth) => auth
+          ..refreshGate = first
+          ..refreshErrors.add(_signedOut),
+      );
+      connectivity.online = false;
+      await tester.pumpAndSettle();
+      connectivity.online = true;
+      await tester.pumpAndSettle();
+      final second = world.auth.refreshGate = Completer<void>();
+      await tapButton(tester, en.deleteAccountCheckAction);
+      expect(world.auth.refreshes, 2);
+
+      first.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(en.deleteAccountCheckPending), findsWidgets);
+      expect(world.auth.signOuts, 0);
+      second.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(en.deleteAccountStillExists), findsOneWidget);
+      await closeApp(tester);
+    });
+  });
+
   group('The receipt', () {
     testWidgets('survives a language change and Privacy', (tester) async {
       final world = await _deleted(tester);
@@ -1292,8 +1697,23 @@ Future<void> _expectLocked(WidgetTester tester, String status) async {
   }
 }
 
-Future<DeletionWorld> _staleWorld({bool withGoogle = false}) async {
-  final world = await DeletionWorld.create(withGoogle: withGoogle);
+AccountDeletion _deletionOf(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(deleteScreen))
+        .read(accountDeletionProvider.notifier);
+
+SessionState? _heldSession(WidgetTester tester) =>
+    ProviderScope.containerOf(tester.element(find.byType(Navigator).first))
+        .read(accountDeletionProvider)
+        .heldSession;
+
+Future<DeletionWorld> _staleWorld({
+  Person person = Person.customer,
+  bool withGoogle = false,
+}) async {
+  final world = await DeletionWorld.create(
+    person: person,
+    withGoogle: withGoogle,
+  );
   world.clock.time = testNow.add(const Duration(minutes: 10));
   return world;
 }

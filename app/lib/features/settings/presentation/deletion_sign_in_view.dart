@@ -26,6 +26,8 @@ class DeletionSignInView extends ConsumerStatefulWidget {
 
   /// Whether this step replaced another one, so the person has to hear why.
   final bool isNews;
+
+  /// Called even if this step is gone by then.
   final VoidCallback onSignedIn;
   final VoidCallback onClose;
 
@@ -59,6 +61,7 @@ class _DeletionSignInViewState extends ConsumerState<DeletionSignInView> {
     if (_isIncomplete) return _passwordFocus.requestFocus();
     setState(() => _isBusy = true);
     final repository = ref.read(authRepositoryProvider);
+    final onSignedIn = widget.onSignedIn;
     Object? failure;
     try {
       await (widget.usesPassword
@@ -67,12 +70,13 @@ class _DeletionSignInViewState extends ConsumerState<DeletionSignInView> {
     } catch (error) {
       failure = error;
     }
-    if (!mounted) return;
-    setState(() {
-      _isBusy = false;
-      _failure = failure;
-    });
-    if (failure == null) widget.onSignedIn();
+    if (mounted) {
+      setState(() {
+        _isBusy = false;
+        _failure = failure;
+      });
+    }
+    if (failure == null) onSignedIn();
   }
 
   String _failureCopy(AppLocalizations messages, Object failure) {

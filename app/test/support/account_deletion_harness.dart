@@ -2,9 +2,13 @@ import 'dart:async';
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/domain/organization_models.dart';
+import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/customer_ticket/data/fake_customer_ticket_repository.dart';
+import 'package:dawr/features/organization/data/fake_organization_repository.dart';
+import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/routing/app_router.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -121,6 +125,7 @@ final class DeletionWorld {
     WidgetTester tester, {
     ConnectivitySource? connectivity,
     CustomerTicketRepository? customerRepository,
+    VenueReads? venue,
     String? initialLocation,
     NotificationPermission? notificationPermission,
   }) => pumpDawrApp(
@@ -130,6 +135,7 @@ final class DeletionWorld {
     authRepository: auth,
     connectivity: connectivity,
     customerRepository: customerRepository,
+    organizationRepositoryFor: venue?.repositoryFor,
     initialLocation: initialLocation,
     notificationPermission: notificationPermission,
   );
@@ -157,6 +163,52 @@ final class DeletionWorld {
     WidgetTester tester,
     String queueId,
   ) => currentOf(tester, backend.watchPublicQueueProjection(queueId));
+}
+
+/// Holds or fails the venue reads (API-25) of a member, whose repository is
+/// replaced each time their session is.
+final class VenueReads {
+  /// Thrown by every new read while set.
+  ApiFailure? failure;
+
+  /// Holds every new read, as on a slow network.
+  Completer<void>? gate;
+
+  OrganizationRepository? repositoryFor(Ref ref) {
+    final caller = ref.watch(providerCallerProvider);
+    if (caller == null) return null;
+    return _VenueRepository(
+      this,
+      FakeOrganizationRepository(
+        backend: ref.watch(fakeBackendProvider),
+        caller: caller,
+      ),
+    );
+  }
+}
+
+final class _VenueRepository implements OrganizationRepository {
+  _VenueRepository(this._reads, this._inner);
+
+  final VenueReads _reads;
+  final OrganizationRepository _inner;
+
+  @override
+  Stream<LiveSnapshot<OrganizationAndQueues>> watchOrganizationAndQueues(
+    String orgId, {
+    bool includeArchived = false,
+  }) async* {
+    await _reads.gate?.future;
+    if (_reads.failure case final failure?) throw failure;
+    yield* _inner.watchOrganizationAndQueues(
+      orgId,
+      includeArchived: includeArchived,
+    );
+  }
+
+  /// Nothing else is asked for on the way to deleting an account.
+  @override
+  Object? noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// What [live] shows now. Waiting for its first value instead would also wait

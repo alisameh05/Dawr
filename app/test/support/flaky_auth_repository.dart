@@ -94,6 +94,12 @@ final class FlakyAuthRepository implements AuthRepository {
   /// the server snapshot that [profileGate] can hold.
   bool emptyCacheFirst = false;
 
+  /// Profile reads started so far, the app's own included.
+  int profileReads = 0;
+
+  /// Those that nothing has canceled or ended yet.
+  int get openProfileReads => _profileReads.length;
+
   final _profileReads = <MultiStreamController<LiveSnapshot<UserAccount?>>>{};
 
   /// Ends the profile reads that are open now, as when access is refused. Only
@@ -174,6 +180,7 @@ final class FlakyAuthRepository implements AuthRepository {
 
   @override
   Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) {
+    profileReads++;
     if (profileErrors.isNotEmpty) {
       return Stream.error(profileErrors.removeAt(0));
     }
