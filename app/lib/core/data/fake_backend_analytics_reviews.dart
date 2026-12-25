@@ -273,6 +273,157 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
       comment: null,
       delayAfterCompletion: const Duration(minutes: 25),
     );
+
+    _seedDemoCustomerHistory(
+      cairoWall: cairoWall,
+      addSeedReview: addSeedReview,
+    );
+  }
+
+  void _seedDemoCustomerHistory({
+    required DateTime Function(String dateCairo, int hour, int minute)
+    cairoWall,
+    required void Function(
+      Ticket ticket, {
+      required int rating,
+      required String? comment,
+      required Duration delayAfterCompletion,
+    })
+    addSeedReview,
+  }) {
+    final now = _now;
+    final todayCairo = CairoTime.dateString(now);
+    final yesterdayCairo = CairoTime.addDays(todayCairo, -1);
+    const queueIds = ['que_clinic', 'que_registrar', 'que_service'];
+    var seq = 0;
+
+    Ticket addDemoVisit({
+      required String queueId,
+      required DateTime finalizedAt,
+      required TicketStatus status,
+      int? waitSeconds,
+      int serviceSeconds = 240,
+      bool reviewed = false,
+      int rating = 5,
+      String? comment,
+    }) {
+      seq++;
+      final queue = _queues[queueId]!;
+      final org = _organizations[queue.config.orgId]!;
+      final isServed = status.isCompleted;
+      final effectiveWait = isServed ? (waitSeconds ?? 420) : null;
+      final servingStart = isServed
+          ? finalizedAt.subtract(Duration(seconds: serviceSeconds))
+          : null;
+      final joinedAt = isServed
+          ? servingStart!.subtract(Duration(seconds: effectiveWait!))
+          : finalizedAt.subtract(const Duration(minutes: 5));
+      final ticket = Ticket(
+        ticketId: 'demo_tkt_${seq.toString().padLeft(4, '0')}',
+        queueId: queue.config.queueId,
+        orgId: org.orgId,
+        sessionId: 'ses_${queue.config.queueId}_demo_$seq',
+        orgNameAr: org.nameAr,
+        orgNameEn: org.nameEn,
+        queueNameAr: queue.config.nameAr,
+        queueNameEn: queue.config.nameEn,
+        ticketNumber:
+            '${queue.config.prefix}-${(10 + seq).toString().padLeft(3, '0')}',
+        sequenceNumber: 10 + seq,
+        isWalkIn: false,
+        customerUid: FakeBackend.demoCustomerUid,
+        displayLabel: 'Demo customer',
+        status: status,
+        joinedAt: joinedAt,
+        calledAt: isServed ? joinedAt.add(const Duration(seconds: 30)) : null,
+        servingStartedAt: servingStart,
+        completedAt: isServed ? finalizedAt : null,
+        finalizedAt: finalizedAt,
+        waitDurationSeconds: effectiveWait,
+        serviceDurationSeconds: status == TicketStatus.completed
+            ? serviceSeconds
+            : null,
+      );
+      _tickets[ticket.ticketId] = ticket;
+      if (reviewed) {
+        addSeedReview(
+          ticket,
+          rating: rating,
+          comment: comment,
+          delayAfterCompletion: const Duration(minutes: 10),
+        );
+      }
+      return ticket;
+    }
+
+    // Recent visits covering every row of the Review table and wait edge case.
+    addDemoVisit(
+      queueId: 'que_clinic',
+      finalizedAt: now.subtract(const Duration(hours: 2)),
+      status: TicketStatus.completed,
+      waitSeconds: 20,
+    );
+    addDemoVisit(
+      queueId: 'que_registrar',
+      finalizedAt: now.subtract(const Duration(hours: 4)),
+      status: TicketStatus.completed,
+      waitSeconds: 480,
+      reviewed: true,
+      comment: 'Helpful and well organized.',
+    );
+    addDemoVisit(
+      queueId: 'que_service',
+      finalizedAt: now.subtract(const Duration(hours: 6)),
+      status: TicketStatus.completedAutoClosed,
+      waitSeconds: 360,
+    );
+    addDemoVisit(
+      queueId: 'que_registrar',
+      finalizedAt: now.subtract(const Duration(hours: 8)),
+      status: TicketStatus.missed,
+    );
+    addDemoVisit(
+      queueId: 'que_service',
+      finalizedAt: now.subtract(const Duration(hours: 10)),
+      status: TicketStatus.canceled,
+    );
+    // Just after midnight in Africa/Cairo (always in the previous Cairo day
+    // so finalizedAt is never in the future even when tests run at 00:00 UTC).
+    addDemoVisit(
+      queueId: 'que_clinic',
+      finalizedAt: cairoWall(yesterdayCairo, 0, 15),
+      status: TicketStatus.completed,
+      waitSeconds: 540,
+    );
+
+    // 19 older visits spread across the past ~10 months so page 1 = 20, page 2 = 5.
+    const olderStatuses = [
+      TicketStatus.completed,
+      TicketStatus.completed,
+      TicketStatus.completedAutoClosed,
+      TicketStatus.missed,
+      TicketStatus.canceled,
+    ];
+    for (var i = 0; i < 19; i++) {
+      final status = olderStatuses[i % olderStatuses.length];
+      final reviewed = i == 5;
+      addDemoVisit(
+        queueId: queueIds[i % queueIds.length],
+        finalizedAt: now.subtract(Duration(days: 3 + i * 15, hours: i % 6)),
+        status: status,
+        waitSeconds: 180 + (i % 7) * 120,
+        reviewed: reviewed,
+        rating: 4,
+      );
+    }
+
+    // Outside the 12-month retention window; must never appear in History.
+    addDemoVisit(
+      queueId: 'que_service',
+      finalizedAt: now.subtract(const Duration(days: 366)),
+      status: TicketStatus.completed,
+      waitSeconds: 300,
+    );
   }
 
   /// Derives API-29 `DailyQueueStats` from finalized Tickets in the shared fake
