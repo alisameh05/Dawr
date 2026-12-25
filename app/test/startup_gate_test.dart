@@ -457,10 +457,17 @@ void main() {
         );
 
         repo.setActivated(StartupConfig.defaults);
-        tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-        tester.binding.handleAppLifecycleStateChanged(
+        // The order Android reports, which lifecycle listeners assert.
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.hidden,
+          AppLifecycleState.paused,
+          AppLifecycleState.hidden,
+          AppLifecycleState.inactive,
           AppLifecycleState.resumed,
-        );
+        ]) {
+          tester.binding.handleAppLifecycleStateChanged(state);
+        }
         await tester.pumpAndSettle();
 
         expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);

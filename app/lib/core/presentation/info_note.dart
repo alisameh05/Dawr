@@ -9,12 +9,16 @@ class InfoNote extends StatelessWidget {
     required this.icon,
     required this.text,
     this.warning = false,
+    this.action,
     super.key,
   });
 
   final IconData icon;
   final String text;
   final bool warning;
+
+  /// What can be done about it, under the text.
+  final Widget? action;
 
   @override
   Widget build(BuildContext context) {
@@ -35,9 +39,17 @@ class InfoNote extends StatelessWidget {
           children: [
             Icon(icon, size: 20, color: foreground),
             Expanded(
-              child: Text(
-                text,
-                style: theme.textTheme.bodySmall?.copyWith(color: foreground),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    text,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: foreground,
+                    ),
+                  ),
+                  ?action,
+                ],
               ),
             ),
           ],

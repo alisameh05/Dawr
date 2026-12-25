@@ -33,3 +33,11 @@ final buildInformationProvider = Provider<BuildInformation>(
 final externalLinkLauncherProvider = Provider<ExternalLinkLauncher>(
   (ref) => const UrlLauncherLinkLauncher(),
 );
+
+final notificationPermissionProvider = Provider<NotificationPermission>(
+  (ref) => const PermissionHandlerNotificationPermission(),
+);
+
+final deviceSettingsOpenerProvider = Provider<DeviceSettingsOpener>(
+  (ref) => const PermissionHandlerSettingsOpener(),
+);

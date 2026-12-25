@@ -13,6 +13,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'app_harness.dart';
+import 'fake_device_permissions.dart';
 import 'flaky_queue_ops_repository.dart';
 
 /// A running app signed in as Staff on the seeded Certificates Window desk.
@@ -79,6 +80,9 @@ Future<StaffDeskApp> pumpStaffDesk(
       overrides: [
         clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
         preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+        notificationPermissionProvider.overrideWithValue(
+          FakeNotificationPermission(),
+        ),
         buildInformationProvider.overrideWithValue(
           const BuildInformation(number: 1),
         ),

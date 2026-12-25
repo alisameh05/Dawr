@@ -14,6 +14,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
+import 'support/fake_device_permissions.dart';
 
 void main() {
   final now = DateTime.utc(2026, 12, 20, 12, 0);
@@ -274,6 +275,9 @@ Future<void> _pumpScopedRoute(
       overrides: [
         clockProvider.overrideWithValue(clock),
         preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+        notificationPermissionProvider.overrideWithValue(
+          FakeNotificationPermission(),
+        ),
         buildInformationProvider.overrideWithValue(
           const BuildInformation(number: 1),
         ),

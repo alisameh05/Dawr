@@ -62,6 +62,8 @@ Future<FakeBackend> pumpCustomer(
   DateTime? now,
   Clock? clock,
   ChimePlayer? chime,
+  NotificationPermission? notificationPermission,
+  DeviceSettingsOpener? deviceSettings,
   bool reduceMotion = true,
 }) async {
   final time = clock ?? FixedClock(now ?? DateTime.utc(2026));
@@ -73,6 +75,8 @@ Future<FakeBackend> pumpCustomer(
     authRepository: auth,
     connectivity: connectivity,
     chime: chime,
+    notificationPermission: notificationPermission,
+    deviceSettings: deviceSettings,
     reduceMotion: reduceMotion,
   );
   return ProviderScope.containerOf(tester.element(find.byType(Navigator).first))

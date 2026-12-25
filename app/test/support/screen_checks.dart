@@ -42,10 +42,14 @@ final class ScreenLook {
     WidgetTester tester, {
     AuthRepository? authRepository,
     ExternalLinkLauncher? linkLauncher,
+    NotificationPermission? notificationPermission,
+    DeviceSettingsOpener? deviceSettings,
   }) => pumpDawrApp(
     tester,
     authRepository: authRepository,
     linkLauncher: linkLauncher,
+    notificationPermission: notificationPermission,
+    deviceSettings: deviceSettings,
     connectivity: connectivity,
     locales: [Locale(language)],
     brightness: brightness,

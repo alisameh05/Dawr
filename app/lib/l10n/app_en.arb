@@ -653,5 +653,19 @@
   "ticketSessionExpiredBody": "Sign in to see your tickets.",
   "ticketSignIn": "Sign in",
   "ticketUnavailableTitle": "Ticket no longer available",
-  "ticketUnavailableBody": "This ticket link has expired or been removed."
+  "ticketUnavailableBody": "This ticket link has expired or been removed.",
+  "alertsIntroTitle": "Know when to move",
+  "alertsIntroBody": "Get notified as your turn approaches and when called.",
+  "alertsEnableAction": "Enable notifications",
+  "alertsNotNowAction": "Not now",
+  "alertsEnabledTitle": "Alerts enabled",
+  "alertsEnabledBody": "Alerts are on even when the app is closed.",
+  "alertsDeniedTitle": "Alerts only while app is open",
+  "alertsDeniedBody": "You can turn on notifications anytime in your device settings.",
+  "alertsUnavailableTitle": "Background alerts unavailable",
+  "alertsUnavailableBody": "In-app alerts still work while Dawr is open.",
+  "alertsContinueAction": "Continue to Home",
+  "alertsDeviceSettingsAction": "Device settings",
+  "alertsOffNotice": "Alerts only work while the app is open.",
+  "alertsSettingsFailed": "We couldn’t open device settings. Open them from your phone’s Settings app."
 }

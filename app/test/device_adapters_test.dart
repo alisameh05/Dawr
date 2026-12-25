@@ -1,5 +1,7 @@
 import 'package:dawr/core/data/device_adapters.dart';
+import 'package:dawr/core/domain/device_services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 void main() {
   group('PackageInfoBuildInformationReader', () {
@@ -102,6 +104,63 @@ void main() {
 
       expect(await returnsFalse.openExternalHttps(target), isFalse);
       expect(await throwsError.openExternalHttps(target), isFalse);
+    });
+  });
+
+  group('PermissionHandlerNotificationPermission', () {
+    PermissionHandlerNotificationPermission reporting(
+      PermissionStatus status,
+    ) => PermissionHandlerNotificationPermission(
+      readPlatformStatus: () async => status,
+      requestPlatformPermission: () async => status,
+    );
+
+    test('maps a request result to what the app can do', () async {
+      for (final (status, access) in [
+        (PermissionStatus.granted, NotificationAccess.granted),
+        (PermissionStatus.limited, NotificationAccess.granted),
+        (PermissionStatus.provisional, NotificationAccess.granted),
+        (PermissionStatus.denied, NotificationAccess.denied),
+        (PermissionStatus.restricted, NotificationAccess.denied),
+        (
+          PermissionStatus.permanentlyDenied,
+          NotificationAccess.permanentlyDenied,
+        ),
+      ]) {
+        expect(await reporting(status).request(), access, reason: status.name);
+      }
+    });
+
+    test('never takes "permanently denied" from a status read', () async {
+      final permission = reporting(PermissionStatus.permanentlyDenied);
+
+      expect(await permission.readStatus(), NotificationAccess.denied);
+    });
+
+    test('reports unavailable when the platform fails', () async {
+      final permission = PermissionHandlerNotificationPermission(
+        readPlatformStatus: () async => throw Exception('no plugin'),
+        requestPlatformPermission: () async => throw Exception('no plugin'),
+      );
+
+      expect(await permission.readStatus(), NotificationAccess.unavailable);
+      expect(await permission.request(), NotificationAccess.unavailable);
+    });
+  });
+
+  group('PermissionHandlerSettingsOpener', () {
+    test('says whether the settings page opened', () async {
+      for (final (platform, opened) in <(Future<bool> Function(), bool)>[
+        (() async => true, true),
+        (() async => false, false),
+        (() async => throw Exception('no settings'), false),
+      ]) {
+        final opener = PermissionHandlerSettingsOpener(
+          openPlatformSettings: platform,
+        );
+
+        expect(await opener.openAppSettings(), opened);
+      }
     });
   });
 }
