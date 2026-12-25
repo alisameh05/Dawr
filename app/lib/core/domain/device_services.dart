@@ -62,3 +62,33 @@ abstract interface class NotificationPermission {
 abstract interface class DeviceSettingsOpener {
   Future<bool> openAppSettings();
 }
+
+/// Whether this device allows the app to open the camera for QR scanning (R-06).
+enum CameraAccess {
+  granted,
+  denied,
+
+  /// Android will not ask again. Only ever the result of a request.
+  permanentlyDenied,
+
+  /// Camera access cannot be checked or granted on this device.
+  unavailable,
+}
+
+/// The permission to use the device camera.
+abstract interface class CameraPermission {
+  Future<CameraAccess> readStatus();
+
+  /// Asks Android, which answers at once without a dialog if it won't ask again.
+  Future<CameraAccess> request();
+}
+
+/// Live state of the replaceable QR scanner device adapter (R-06, R-08).
+enum QrScannerState {
+  stopped,
+  starting,
+  active,
+  permissionDenied,
+  unavailable,
+  error,
+}

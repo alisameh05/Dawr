@@ -11,9 +11,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// The one Settings, for every role. Signed out, it holds only the choices kept
 /// on the device.
 class SettingsScreen extends ConsumerWidget {
-  const SettingsScreen({required this.onOpenPrivacy, super.key});
+  const SettingsScreen({
+    required this.onOpenPrivacy,
+    required this.onDeleteAccount,
+    super.key,
+  });
 
   final VoidCallback onOpenPrivacy;
+  final VoidCallback onDeleteAccount;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -57,6 +62,13 @@ class SettingsScreen extends ConsumerWidget {
               if (isSignedIn) ...[
                 _PrivacyRow(onPressed: onOpenPrivacy),
                 const SignOutButton(),
+              ],
+              if (profile != null) ...[
+                const Divider(),
+                DawrDestructiveButton(
+                  label: messages.deleteAccountAction,
+                  onPressed: onDeleteAccount,
+                ),
               ],
             ],
           ),

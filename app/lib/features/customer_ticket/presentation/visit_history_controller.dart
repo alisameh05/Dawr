@@ -149,15 +149,30 @@ final class VisitHistoryNotifier extends Notifier<VisitHistoryState> {
 
 /// Chooses the fresher snapshot between a loaded History item and an in-session
 /// ending (handles both recall + re-finalization and in-session reviews).
-Ticket reconcileHistoryTicket(Ticket loaded, Ticket? sessionEnding) {
-  if (sessionEnding == null) return loaded;
-  if (sessionEnding.reviewed && !loaded.reviewed) return sessionEnding;
-  final loadedAt = loaded.finalizedAt;
-  final endingAt = sessionEnding.finalizedAt;
-  if (endingAt != null && (loadedAt == null || endingAt.isAfter(loadedAt))) {
-    return sessionEnding;
+Ticket reconcileHistoryTicket(
+  Ticket loaded,
+  Ticket? sessionEnding, {
+  bool reviewedInSession = false,
+}) {
+  Ticket candidate = loaded;
+  if (sessionEnding != null) {
+    if (sessionEnding.reviewed && !candidate.reviewed) {
+      candidate = sessionEnding;
+    } else {
+      final loadedAt = candidate.finalizedAt;
+      final endingAt = sessionEnding.finalizedAt;
+      if (endingAt != null &&
+          (loadedAt == null || endingAt.isAfter(loadedAt))) {
+        candidate = sessionEnding;
+      }
+    }
   }
-  return loaded;
+  if (reviewedInSession &&
+      candidate.status == TicketStatus.completed &&
+      !candidate.reviewed) {
+    return candidate.copyWith(status: candidate.status, reviewed: true);
+  }
+  return candidate;
 }
 
 /// Active `called` Tickets that were recalled after appearing as `missed` in
@@ -206,6 +221,7 @@ List<Ticket> mergeHistoryWithSession({
     final reconciled = reconcileHistoryTicket(
       item,
       session.endings[item.ticketId]?.ticket,
+      reviewedInSession: session.reviewedIds.contains(item.ticketId),
     );
     if (reconciled.finalizedAt == null) continue;
     byId[item.ticketId] = reconciled;
@@ -216,7 +232,13 @@ List<Ticket> mergeHistoryWithSession({
     if (ticket.finalizedAt == null || !isWithinHistoryRetention(ticket, now)) {
       continue;
     }
-    byId.putIfAbsent(ticket.ticketId, () => ticket);
+    final reconciled =
+        session.reviewedIds.contains(ticket.ticketId) &&
+            ticket.status == TicketStatus.completed &&
+            !ticket.reviewed
+        ? ticket.copyWith(status: ticket.status, reviewed: true)
+        : ticket;
+    byId.putIfAbsent(ticket.ticketId, () => reconciled);
   }
   final merged = byId.values.toList()
     ..sort((a, b) {

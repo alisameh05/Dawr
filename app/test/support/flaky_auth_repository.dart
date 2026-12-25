@@ -28,6 +28,9 @@ final class FlakyAuthRepository implements AuthRepository {
   final resetEmails = <String>[];
   int verificationSends = 0;
   int refreshes = 0;
+  int passwordReauths = 0;
+  int googleReauths = 0;
+  int deletions = 0;
 
   /// Errors thrown, one per call, before the call is applied.
   final signUpErrors = <Object>[];
@@ -39,6 +42,8 @@ final class FlakyAuthRepository implements AuthRepository {
   final resetErrors = <Object>[];
   final verificationErrors = <Object>[];
   final refreshErrors = <Object>[];
+  final reauthErrors = <Object>[];
+  final deleteErrors = <Object>[];
 
   /// Errors thrown, one per API-01 call, after it was applied, as when a reply
   /// never arrives.
@@ -46,6 +51,9 @@ final class FlakyAuthRepository implements AuthRepository {
 
   /// The same for API-02 calls.
   final lostUpdateResponses = <Object>[];
+
+  /// The same for API-03 calls.
+  final lostDeleteResponses = <Object>[];
 
   /// Makes sign-up land on the account that already uses the email, as when
   /// another device registered it in between.
@@ -69,6 +77,11 @@ final class FlakyAuthRepository implements AuthRepository {
   Completer<void>? resetGate;
   Completer<void>? verificationGate;
   Completer<void>? refreshGate;
+  Completer<void>? reauthGate;
+  Completer<void>? deleteGate;
+
+  /// Holds the reply of an API-03 call that was already applied.
+  Completer<void>? deleteReplyGate;
 
   /// Holds every profile snapshot, as on a slow network.
   Completer<void>? profileGate;
@@ -80,6 +93,12 @@ final class FlakyAuthRepository implements AuthRepository {
   /// Answers each new profile read from an empty device cache first, before
   /// the server snapshot that [profileGate] can hold.
   bool emptyCacheFirst = false;
+
+  /// Profile reads started so far, the app's own included.
+  int profileReads = 0;
+
+  /// Those that nothing has canceled or ended yet.
+  int get openProfileReads => _profileReads.length;
 
   final _profileReads = <MultiStreamController<LiveSnapshot<UserAccount?>>>{};
 
@@ -161,6 +180,7 @@ final class FlakyAuthRepository implements AuthRepository {
 
   @override
   Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) {
+    profileReads++;
     if (profileErrors.isNotEmpty) {
       return Stream.error(profileErrors.removeAt(0));
     }
@@ -226,11 +246,20 @@ final class FlakyAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<void> reauthenticateWithPassword({required String password}) =>
-      inner.reauthenticateWithPassword(password: password);
+  Future<void> reauthenticateWithPassword({required String password}) async {
+    passwordReauths++;
+    await reauthGate?.future;
+    if (reauthErrors.isNotEmpty) throw reauthErrors.removeAt(0);
+    await inner.reauthenticateWithPassword(password: password);
+  }
 
   @override
-  Future<void> reauthenticateWithGoogle() => inner.reauthenticateWithGoogle();
+  Future<void> reauthenticateWithGoogle() async {
+    googleReauths++;
+    await reauthGate?.future;
+    if (reauthErrors.isNotEmpty) throw reauthErrors.removeAt(0);
+    await inner.reauthenticateWithGoogle();
+  }
 
   @override
   Future<UserAccount> updateUserProfile({
@@ -252,8 +281,17 @@ final class FlakyAuthRepository implements AuthRepository {
   }
 
   @override
-  Future<DeleteAccountResult> deleteAccount({required String confirmPhrase}) =>
-      inner.deleteAccount(confirmPhrase: confirmPhrase);
+  Future<DeleteAccountResult> deleteAccount({
+    required String confirmPhrase,
+  }) async {
+    deletions++;
+    await deleteGate?.future;
+    if (deleteErrors.isNotEmpty) throw deleteErrors.removeAt(0);
+    final result = await inner.deleteAccount(confirmPhrase: confirmPhrase);
+    await deleteReplyGate?.future;
+    if (lostDeleteResponses.isNotEmpty) throw lostDeleteResponses.removeAt(0);
+    return result;
+  }
 }
 
 /// Connectivity a test can switch while the app runs.

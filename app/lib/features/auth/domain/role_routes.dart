@@ -6,6 +6,10 @@ abstract final class AppRoutes {
   static const String welcome = '/welcome';
   static const String settings = '/settings';
   static const String privacy = '/privacy';
+  static const String deleteAccount = '/delete-account';
+
+  /// The receipt of a deletion. The router shows it only while there is one.
+  static const String accountDeleted = '/account-deleted';
   static const String roleSelection = '/onboarding/role';
   static const String register = '/register';
   static const String signIn = '/sign-in';
@@ -28,9 +32,15 @@ abstract final class AppRoutes {
   static const String customerJoinPattern = 'join';
   static const String customerJoinPreviewPattern = ':codeOrUrl';
 
+  /// Camera QR scanner for desk signs (R-06, R-08).
+  static const String customerScan = '$customerHome/$customerScanPattern';
+  static const String customerScanPattern = 'scan';
+
   /// The preview for a Fallback Queue Code or a desk QR URL.
-  static String customerJoinPreview(String codeOrUrl) =>
-      '$customerJoin/${Uri.encodeComponent(codeOrUrl)}';
+  static String customerJoinPreview(String codeOrUrl, {bool fromScan = false}) {
+    final base = '$customerJoin/${Uri.encodeComponent(codeOrUrl)}';
+    return fromScan ? '$base?from=scan' : base;
+  }
 
   static bool _isCustomerTicket(String location) =>
       _isOneSegmentBelow(location, _customerTicketPrefix);
@@ -55,6 +65,18 @@ abstract final class AppRoutes {
   static bool _isCustomerHistoryVisit(String location) =>
       _isOneSegmentBelow(location, '$customerHistory/');
 
+  static const String customerReviewPattern = '/customer/review/:ticketId';
+  static const String _customerReviewPrefix = '/customer/review/';
+
+  /// Dedicated private Review screen for one Completed Ticket.
+  static String customerReview(String ticketId, {String? from}) {
+    final base = '$_customerReviewPrefix${Uri.encodeComponent(ticketId)}';
+    return from == null ? base : '$base?from=$from';
+  }
+
+  static bool _isCustomerReview(String location) =>
+      _isOneSegmentBelow(location, _customerReviewPrefix);
+
   static const String customerAccount = '/customer/account';
 
   /// Why alerts help, before Android asks.
@@ -75,9 +97,11 @@ abstract final class AppRoutes {
     register,
     signIn,
     passwordReset,
+    accountDeleted,
   };
   static const Set<String> _customerRoutes = {
     customerHome,
+    customerScan,
     customerHistory,
     customerAccount,
     customerAlerts,
@@ -110,7 +134,7 @@ String homeRouteForSession(SessionState session) => switch (session) {
 /// Returns `null` when [location] is permitted for [session], otherwise the
 /// caller's own home route. [AppRoutes.settings] and [AppRoutes.privacy] are
 /// reachable from every settled shell while [SessionLoading] stays on
-/// [AppRoutes.launch].
+/// [AppRoutes.launch]. [AppRoutes.deleteAccount] needs a registered account.
 String? resolveRoleRedirect({
   required SessionState session,
   required String location,
@@ -120,6 +144,10 @@ String? resolveRoleRedirect({
   }
 
   if (location == AppRoutes.settings || location == AppRoutes.privacy) {
+    return null;
+  }
+
+  if (location == AppRoutes.deleteAccount && session.profile != null) {
     return null;
   }
 
@@ -133,7 +161,8 @@ String? resolveRoleRedirect({
         when AppRoutes._customerRoutes.contains(location) ||
             AppRoutes._isCustomerTicket(location) ||
             AppRoutes._isCustomerJoin(location) ||
-            AppRoutes._isCustomerHistoryVisit(location) =>
+            AppRoutes._isCustomerHistoryVisit(location) ||
+            AppRoutes._isCustomerReview(location) =>
       null,
     SessionProviderNeedsOrg() when location == AppRoutes.providerOnboarding =>
       null,

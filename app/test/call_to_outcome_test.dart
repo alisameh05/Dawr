@@ -63,7 +63,7 @@ void main() {
       'Your visit is complete.',
     ]);
     expect(card, isSemantics(isButton: true, hasTapAction: true));
-    expect(find.byKey(const Key('review_submission_card')), findsNothing);
+    expect(find.byKey(const Key('leave_private_review_button')), findsNothing);
 
     final dismiss = find.byTooltip(_dismissLabel(ticket));
     expect(tester.getSemantics(dismiss).id, isNot(card.id));
@@ -931,7 +931,7 @@ void main() {
       await scrollAndTap(tester, outcomeCard(ticket));
       expect(find.text('Service complete'), findsOneWidget);
       expect(
-        find.byKey(const Key('review_submission_card')),
+        find.byKey(const Key('leave_private_review_button')),
         offered ? findsOneWidget : findsNothing,
       );
       await tester.pumpWidget(const SizedBox.shrink());
@@ -996,17 +996,27 @@ void main() {
           'Completed',
           'Service complete',
           'Your visit is complete.',
-          'Rate your service',
+          'Leave a private review',
           'History',
         ],
         ar: [
           'مكتملة',
           'تمت الخدمة بنجاح',
           'تم إتمام زيارتك بنجاح.',
-          'قيّم الخدمة',
+          'أضف تقييمًا خاصًا',
           'السجل',
         ],
       ),
+    );
+    await tapVisible(
+      tester,
+      find.byKey(const Key('leave_private_review_button')),
+    );
+    expect(find.byKey(const Key('review_screen')), findsOneWidget);
+    await expectAccessible(
+      tester,
+      look,
+      find.text('\u2066${ticket.ticketNumber}\u2069'),
     );
   });
 

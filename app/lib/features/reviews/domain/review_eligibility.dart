@@ -25,3 +25,9 @@ DateTime? reviewDeadline(Ticket ticket) {
 /// Whether an ended Ticket still invites a review (PRD R-21).
 bool isAwaitingReview(Ticket ticket, DateTime now) =>
     visitReviewStatus(ticket, now) == VisitReviewStatus.eligible;
+
+/// Trims an optional Review comment and converts blank input to `null` (API-18).
+String? normalizeReviewComment(String comment) {
+  final trimmed = comment.trim();
+  return trimmed.isEmpty ? null : trimmed;
+}

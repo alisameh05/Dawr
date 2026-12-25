@@ -1,6 +1,7 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/settings/presentation/display_preferences.dart';
+import 'package:dawr/features/settings/presentation/status_news.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,10 +29,8 @@ class _NameSectionState extends ConsumerState<NameSection> {
   Object? _failure;
   bool _showErrors = false;
 
-  /// Whether the save's status is still to be announced. In another language
-  /// it would be read out again, on top of that change's own status.
-  bool _isNews = false;
-  Locale? _locale;
+  /// Makes a repeated failure news, even if "saving" was never built.
+  int _attempt = 0;
 
   bool get _isChanged => _name.text.trim() != _savedName;
 
@@ -47,19 +46,6 @@ class _NameSectionState extends ConsumerState<NameSection> {
     } else if (_save == _NameSave.failed && !_isChanged) {
       // Only the reply was lost.
       _save = _NameSave.saved;
-      _isNews = true;
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final locale = Localizations.localeOf(context);
-    if (locale != _locale) _isNews = false;
-    _locale = locale;
-    // Coming back to the screen would announce it a second time.
-    if (!TickerMode.valuesOf(context).enabled && _save == _NameSave.saved) {
-      _save = _NameSave.idle;
     }
   }
 
@@ -86,7 +72,7 @@ class _NameSectionState extends ConsumerState<NameSection> {
     final name = _name.text.trim();
     setState(() {
       _save = _NameSave.saving;
-      _isNews = true;
+      _attempt++;
       _showErrors = false;
     });
     Object? failure;
@@ -103,7 +89,6 @@ class _NameSectionState extends ConsumerState<NameSection> {
     setState(() {
       _save = saved ? _NameSave.saved : _NameSave.failed;
       _failure = failure;
-      _isNews = true;
       if (saved) _name.text = _savedName = name;
     });
     if (!saved && isRejectedField(failure, 'displayName')) {
@@ -132,42 +117,45 @@ class _NameSectionState extends ConsumerState<NameSection> {
       _NameSave.failed when !rejected => failureCopy(messages, _failure!),
       _ => null,
     };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: PaperPassMetrics.md,
-      children: [
-        DisplayNameField(
-          controller: _name,
-          focusNode: _focus,
-          error: rejected || _showErrors && !isValidDisplayName(_name.text)
-              ? messages.nameError
-              : null,
-          enabled: !isSaving,
-          onChanged: (_) => setState(() => _save = _NameSave.idle),
-          onSubmitted: _submit,
-        ),
-        // A failure stays in place until it is dealt with.
-        if (outcome != null && (_isNews || _save == _NameSave.failed))
-          InlineStatus(
-            text: outcome,
-            isAlert: _save == _NameSave.failed,
-            isAnnounced: _isNews,
+    return StatusNews(
+      status: (_attempt, _save),
+      builder: (_, isNews) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: PaperPassMetrics.md,
+        children: [
+          DisplayNameField(
+            controller: _name,
+            focusNode: _focus,
+            error: rejected || _showErrors && !isValidDisplayName(_name.text)
+                ? messages.nameError
+                : null,
+            enabled: !isSaving,
+            onChanged: (_) => setState(() => _save = _NameSave.idle),
+            onSubmitted: _submit,
           ),
-        // The app's offline banner already announces the change.
-        if (connection.isOffline)
-          InfoNote(
-            icon: Icons.cloud_off_outlined,
-            text: messages.settingsNameOffline,
+          // A failure stays in place until it is dealt with.
+          if (outcome != null && (isNews || _save == _NameSave.failed))
+            InlineStatus(
+              text: outcome,
+              isAlert: _save == _NameSave.failed,
+              isAnnounced: isNews,
+            ),
+          // The app's offline banner already announces the change.
+          if (connection.isOffline)
+            InfoNote(
+              icon: Icons.cloud_off_outlined,
+              text: messages.settingsNameOffline,
+            ),
+          DawrSecondaryButton(
+            label: isSaving
+                ? messages.settingsNameSaving
+                : messages.settingsNameSave,
+            onPressed: isSaving || !_isChanged || !connection.canMutate
+                ? null
+                : _submit,
           ),
-        DawrSecondaryButton(
-          label: isSaving
-              ? messages.settingsNameSaving
-              : messages.settingsNameSave,
-          onPressed: isSaving || !_isChanged || !connection.canMutate
-              ? null
-              : _submit,
-        ),
-      ],
+        ],
+      ),
     );
   }
 }

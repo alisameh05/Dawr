@@ -7,7 +7,6 @@ import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/customer_ticket/presentation/join_rate_limits.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_card.dart';
-import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

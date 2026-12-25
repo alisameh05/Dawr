@@ -237,7 +237,7 @@ void main() {
     backend.complete(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
     expect(outcomeCard(ticket), findsOneWidget);
-    expect(find.byKey(const Key('review_submission_card')), findsNothing);
+    expect(find.byKey(const Key('leave_private_review_button')), findsNothing);
 
     // As a link to the finished Ticket would, leaving Home's card alone.
     ProviderScope.containerOf(tester.element(find.byType(Navigator).first))
@@ -250,6 +250,11 @@ void main() {
       findsOneWidget,
     );
 
+    await scrollAndTap(
+      tester,
+      find.byKey(const Key('leave_private_review_button')),
+    );
+    expect(find.byKey(const Key('review_screen')), findsOneWidget);
     final stars = find.byKey(const Key('star_rating_4'));
     await tester.ensureVisible(stars);
     await tester.tap(stars);
@@ -265,12 +270,19 @@ void main() {
 
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ended_ticket')), findsOneWidget);
+    expect(find.byKey(const Key('completion_reviewed_status')), findsOneWidget);
+    expect(find.byKey(const Key('leave_private_review_button')), findsNothing);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('dawr_customer_shell')), findsOneWidget);
-    expect(find.byKey(const Key('review_submission_card')), findsNothing);
+    expect(find.byKey(const Key('leave_private_review_button')), findsNothing);
 
     await scrollAndTap(tester, outcomeCard(ticket));
     expect(find.byKey(const Key('ended_ticket')), findsOneWidget);
-    expect(find.byKey(const Key('review_submission_card')), findsNothing);
+    expect(find.byKey(const Key('completion_reviewed_status')), findsOneWidget);
+    expect(find.byKey(const Key('leave_private_review_button')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1366,7 +1378,7 @@ void main() {
       initialLocation: AppRoutes.customerTicket(ticket.ticketId),
     );
     expect(find.text('Completed'), findsOneWidget);
-    expect(find.byKey(const Key('review_submission_card')), findsNothing);
+    expect(find.byKey(const Key('leave_private_review_button')), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1429,7 +1441,7 @@ void main() {
               of: outcomeCard(ticket),
               matching: find.text('Missed'),
             );
-      final review = find.byKey(const Key('review_submission_card'));
+      final review = find.byKey(const Key('leave_private_review_button'));
       expect(missed, findsOneWidget);
 
       connectivity.online = false;
@@ -1498,7 +1510,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(missed, findsNothing);
     await scrollAndTap(tester, outcomeCard(ticket));
-    expect(find.byKey(const Key('review_submission_card')), findsOneWidget);
+    expect(
+      find.byKey(const Key('leave_private_review_button')),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1667,7 +1682,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(missed, findsNothing);
     await scrollAndTap(tester, outcomeCard(ticket));
-    expect(find.byKey(const Key('review_submission_card')), findsOneWidget);
+    expect(
+      find.byKey(const Key('leave_private_review_button')),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -1857,8 +1875,8 @@ void main() {
           ..startServing(ticket.queueId)
           ..complete(ticket.queueId),
         look.pick(
-          en: ['Completed', 'Rate your service', 'Submit review'],
-          ar: ['مكتملة', 'قيّم الخدمة', 'إرسال التقييم'],
+          en: ['Completed', 'Leave a private review'],
+          ar: ['مكتملة', 'أضف تقييمًا خاصًا'],
         ),
       ),
       (

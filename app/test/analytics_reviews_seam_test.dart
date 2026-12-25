@@ -122,12 +122,16 @@ void main() {
         backend.complete(FakeBackend.primaryQueueId);
         await tester.pumpAndSettle();
         await scrollAndTap(tester, outcomeCard(ticket));
+        await scrollAndTap(
+          tester,
+          find.byKey(const Key('leave_private_review_button')),
+        );
 
-        // Go offline: review submission card locks through offlineGuardProvider.
+        // Go offline: review screen locks through offlineGuardProvider.
         connectivity.online = false;
         await tester.pumpAndSettle();
 
-        expect(find.byKey(const Key('review_submission_card')), findsOneWidget);
+        expect(find.byKey(const Key('review_screen')), findsOneWidget);
         expect(find.text(m.reviewOfflineDisabled), findsOneWidget);
         final star1Size = tester.getSize(
           find.byKey(const Key('star_rating_1')),
@@ -197,6 +201,14 @@ void main() {
           findsOneWidget,
         );
         expect(find.text(m.reviewSubmitAction), findsNothing);
+        // Check star color token matches DESIGN.md (#C27803), not #FFB400.
+        final starIcon = tester.widget<Icon>(
+          find.descendant(
+            of: find.byKey(const Key('star_rating_5')),
+            matching: find.byType(Icon),
+          ),
+        );
+        expect(starIcon.color, const Color(0xFFC27803));
 
         // Switch to Org Admin on the same shared FakeBackend.
         final adminAuth = FakeAuthRepository(

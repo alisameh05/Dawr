@@ -44,6 +44,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   late final GoRouter router;
 
   bool hasChosenRole() => ref.read(registrationDraftProvider).role != null;
+  bool hasReceipt() => ref.read(accountDeletionProvider) is DeletionReceipt;
 
   /// Rebuilds the stack as [location] with Welcome beneath it.
   void openOverWelcome(String location) {
@@ -54,6 +55,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   ref.listen<SessionState>(_routerSessionProvider, (previous, next) {
     if (next is SessionLoading) {
       refreshNotifier.refresh();
+      return;
+    }
+    if (next is SessionSignedOut && hasReceipt()) {
+      router.go(AppRoutes.accountDeleted);
       return;
     }
     // The one way to the explanation, so that a permission lost later never
@@ -107,6 +112,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     redirect: (_, state) {
       final session = ref.read(_routerSessionProvider);
       final location = state.uri.path;
+      // Until its outcome is known, a deletion can't be left.
+      if (ref.read(accountDeletionProvider).heldSession != null) {
+        return location == AppRoutes.deleteAccount
+            ? null
+            : AppRoutes.deleteAccount;
+      }
       if (session is SessionLoading &&
           location != AppRoutes.launch &&
           location != AppRoutes.sessionError) {
@@ -199,6 +210,33 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         parentNavigatorKey: rootNavigatorKey,
         builder: (context, _) => SettingsScreen(
           onOpenPrivacy: () => context.push(AppRoutes.privacy),
+          onDeleteAccount: () => context.push(AppRoutes.deleteAccount),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.deleteAccount,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, _) => DeleteAccountScreen(
+          // A deep link has nothing beneath it to return to.
+          onClose: () => context.canPop()
+              ? context.pop()
+              : context.go(
+                  homeRouteForSession(ref.read(_routerSessionProvider)),
+                ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.accountDeleted,
+        redirect: (_, _) => hasReceipt() ? null : AppRoutes.welcome,
+        // Leaving it in any way is the end of it. Privacy opens on top.
+        onExit: (_, _) {
+          ref.read(accountDeletionProvider.notifier).dismissReceipt();
+          return true;
+        },
+        builder: (context, _) => AccountDeletedScreen(
+          onSignIn: () => openOverWelcome(AppRoutes.signIn),
+          onOpenPrivacy: () => context.push(AppRoutes.privacy),
+          onClose: () => context.go(AppRoutes.welcome),
         ),
       ),
       GoRoute(
@@ -220,6 +258,87 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           onContinue: () => context.go(AppRoutes.customerHome),
         ),
       ),
+      GoRoute(
+        path: AppRoutes.customerReviewPattern,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, state) {
+          final ticketId = state.pathParameters['ticketId']!;
+          final from = state.uri.queryParameters['from'];
+          final repo = ref.read(customerTicketRepositoryProvider);
+          final session = repo == null
+              ? null
+              : ref.read(ticketSessionProvider(repo));
+          final loaded = repo == null
+              ? null
+              : ref
+                    .read(visitHistoryProvider(repo))
+                    .items
+                    .where((item) => item.ticketId == ticketId)
+                    .firstOrNull;
+          final ending = session?.endings[ticketId]?.ticket;
+          final initialTicket = loaded == null
+              ? ending
+              : reconcileHistoryTicket(
+                  loaded,
+                  ending,
+                  reviewedInSession:
+                      session?.reviewedIds.contains(ticketId) ?? false,
+                );
+          final alreadyReviewed =
+              session?.reviewedIds.contains(ticketId) ?? false;
+
+          void goBack() => switch (from) {
+            'ticket' => context.go(AppRoutes.customerTicket(ticketId)),
+            'detail' => context.go(AppRoutes.customerHistoryVisit(ticketId)),
+            _ => context.go(AppRoutes.customerHistory),
+          };
+
+          Future<Ticket?> loadTicket(String id) async {
+            if (repo == null) return null;
+            final active =
+                ref.read(activeTicketsProvider(repo)).value?.data ??
+                const <Ticket>[];
+            final activeMatch = active
+                .where((ticket) => ticket.ticketId == id)
+                .firstOrNull;
+            if (activeMatch != null) return activeMatch;
+            final found = await findFinalizedTicket(
+              repo,
+              id,
+              readOn: () => false,
+            );
+            return found?.ticket;
+          }
+
+          Future<Ticket?> refreshTicket(String id) async {
+            if (repo == null) return null;
+            final found = await findFinalizedTicket(
+              repo,
+              id,
+              readOn: () => false,
+            );
+            return found?.ticket;
+          }
+
+          return ReviewScreen(
+            key: ValueKey((repo, ticketId)),
+            ticketId: ticketId,
+            initialTicket: initialTicket,
+            isAlreadyReviewed: alreadyReviewed,
+            loadTicket: loadTicket,
+            refreshTicket: refreshTicket,
+            onReviewed: (id) {
+              if (repo == null) return;
+              ref.read(ticketSessionProvider(repo).notifier).markReviewed(id);
+              ref.invalidate(
+                visitDetailLookupProvider((repository: repo, ticketId: id)),
+              );
+            },
+            onBack: goBack,
+            onBackToHistory: () => context.go(AppRoutes.customerHistory),
+          );
+        },
+      ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, navigationShell) =>
             CustomerShellScaffold(navigationShell: navigationShell),
@@ -237,6 +356,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       // `go`, so a double tap cannot stack two screens.
                       onOpenTicket: (ticketId) =>
                           context.go(AppRoutes.customerTicket(ticketId)),
+                      onScanQr: () => context.go(AppRoutes.customerScan),
                       onEnterCode: () => context.go(AppRoutes.customerJoin),
                     ),
                     onOpenSettings: () => context.go(AppRoutes.customerAccount),
@@ -253,6 +373,21 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                           : context.go(AppRoutes.customerHome),
                       onHome: () => context.go(AppRoutes.customerHome),
                       onHistory: () => context.go(AppRoutes.customerHistory),
+                      onOpenReview: (ticketId) => context.go(
+                        AppRoutes.customerReview(ticketId, from: 'ticket'),
+                      ),
+                    ),
+                  ),
+                  GoRoute(
+                    path: AppRoutes.customerScanPattern,
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, _) => ScanQrScreen(
+                      onBack: () => context.go(AppRoutes.customerHome),
+                      onEnterCode: () => context.go(AppRoutes.customerJoin),
+                      // `go` directly to preview with no intermediate step.
+                      onValidScan: (url) => context.go(
+                        AppRoutes.customerJoinPreview(url, fromScan: true),
+                      ),
                     ),
                   ),
                   GoRoute(
@@ -268,16 +403,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: AppRoutes.customerJoinPreviewPattern,
                         parentNavigatorKey: rootNavigatorKey,
-                        builder: (context, state) => JoinPreviewScreen(
-                          codeOrUrl: state.pathParameters['codeOrUrl']!,
-                          onBack: () => context.go(AppRoutes.customerJoin),
-                          onEditCode: () => context.go(AppRoutes.customerJoin),
-                          // Replaces the preview: Back from the Ticket is Home.
-                          onOpenTicket: (ticketId) =>
-                              context.go(AppRoutes.customerTicket(ticketId)),
-                          onViewTickets: () =>
-                              context.go(AppRoutes.customerHome),
-                        ),
+                        builder: (context, state) {
+                          final fromScan =
+                              state.uri.queryParameters['from'] == 'scan';
+                          return JoinPreviewScreen(
+                            codeOrUrl: state.pathParameters['codeOrUrl']!,
+                            onBack: () => context.go(
+                              fromScan
+                                  ? AppRoutes.customerScan
+                                  : AppRoutes.customerJoin,
+                            ),
+                            onRetryScan: fromScan
+                                ? () => context.go(AppRoutes.customerScan)
+                                : null,
+                            onEditCode: () =>
+                                context.go(AppRoutes.customerJoin),
+                            // Replaces the preview: Back from the Ticket is Home.
+                            onOpenTicket: (ticketId) =>
+                                context.go(AppRoutes.customerTicket(ticketId)),
+                            onViewTickets: () =>
+                                context.go(AppRoutes.customerHome),
+                          );
+                        },
                       ),
                     ],
                   ),
@@ -292,6 +439,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 builder: (context, _) => HistoryScreen(
                   onOpenVisit: (ticketId) =>
                       context.go(AppRoutes.customerHistoryVisit(ticketId)),
+                  onOpenReview: (ticketId) => context.go(
+                    AppRoutes.customerReview(ticketId, from: 'history'),
+                  ),
                   onOpenLiveTicket: (ticketId) =>
                       context.go(AppRoutes.customerTicket(ticketId)),
                   onJoinQueue: () => context.go(AppRoutes.customerJoin),
@@ -308,6 +458,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                           : context.go(AppRoutes.customerHistory),
                       onOpenLiveTicket: (ticketId) =>
                           context.go(AppRoutes.customerTicket(ticketId)),
+                      onOpenReview: (ticketId) => context.go(
+                        AppRoutes.customerReview(ticketId, from: 'detail'),
+                      ),
                     ),
                   ),
                 ],
@@ -320,6 +473,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                 path: AppRoutes.customerAccount,
                 builder: (context, _) => SettingsScreen(
                   onOpenPrivacy: () => context.push(AppRoutes.privacy),
+                  onDeleteAccount: () => context.push(AppRoutes.deleteAccount),
                 ),
               ),
             ],

@@ -12,6 +12,13 @@ final reviewCanMutateProvider = Provider<bool>(
   (ref) => ref.watch(offlineGuardProvider.select((state) => state.canMutate)),
 );
 
+/// Periodic clock used while the Review screen is open so a 24-hour window
+/// that expires mid-draft switches cleanly to Review window closed.
+final reviewClockProvider = StreamProvider.autoDispose<DateTime>((ref) {
+  final clock = ref.watch(clockProvider);
+  return Stream.periodic(const Duration(seconds: 1), (_) => clock.now());
+});
+
 final reviewRepositoryProvider = Provider<ReviewRepository?>((ref) {
   final session = ref.watch(sessionStateProvider);
   final backend = ref.watch(fakeBackendProvider);

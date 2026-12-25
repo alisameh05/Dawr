@@ -332,7 +332,7 @@ void main() {
         scrollable: historyScrollable,
       );
       expect(find.text(en.historyReviewWindowClosed), findsOneWidget);
-      expect(find.byKey(const Key('review_submission_card')), findsNothing);
+      expect(find.byKey(const Key('review_screen')), findsNothing);
       expect(find.text(en.reviewSubmitAction), findsNothing);
 
       // Scroll back up to verify top Cairo dates & Review statuses.
@@ -358,7 +358,10 @@ void main() {
         findsOneWidget,
       );
       expect(find.textContaining('December 22, 2026'), findsOneWidget);
-      expect(find.byKey(const Key('review_submission_card')), findsNothing);
+      expect(
+        find.byKey(const Key('leave_private_review_button')),
+        findsOneWidget,
+      );
       expect(find.text(en.reviewSubmitAction), findsNothing);
 
       // Back returns to History tab with navigation bar visible.

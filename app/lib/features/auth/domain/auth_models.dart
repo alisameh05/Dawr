@@ -183,3 +183,6 @@ abstract final class AuthContractLimits {
   static const int maxReauthAgeSeconds = 300;
   static const String deleteConfirmPhrase = 'DELETE';
 }
+
+/// Deleting an account erases its personal data within this long (R-02).
+const accountErasureWindow = Duration(hours: 24);

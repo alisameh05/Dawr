@@ -14,14 +14,15 @@ class LeaveQueueButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final messages = AppLocalizations.of(context)!;
-    final serving = ticket.status == TicketStatus.serving;
     final button = DawrSecondaryButton(
       label: messages.ticketLeave,
-      onPressed: !serving && ref.watch(offlineGuardProvider).canMutate
+      onPressed:
+          ticket.status.canBeCanceled &&
+              ref.watch(offlineGuardProvider).canMutate
           ? () => showLeaveQueueSheet(context, repo: repo, ticket: ticket)
           : null,
     );
-    if (!serving) return button;
+    if (ticket.status != TicketStatus.serving) return button;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: PaperPassMetrics.sm,

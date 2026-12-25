@@ -14,6 +14,7 @@ import 'flaky_auth_repository.dart';
 /// move between and the steps a person takes on them.
 final testNow = DateTime.utc(2026, 12, 20, 12);
 final en = lookupAppLocalizations(const Locale('en'));
+final ar = lookupAppLocalizations(const Locale('ar'));
 const testEmail = 'nour@example.com';
 const testPassword = 'password123';
 const unavailable = ApiFailure(errorCode: 'service_unavailable');
@@ -111,6 +112,23 @@ List<String> announced(WidgetTester tester) => [
           .evaluate())
     node.label,
 ];
+
+/// Every status read out from [act] on, frame by frame.
+Future<List<String>> heard(
+  WidgetTester tester,
+  Future<Object?> Function() act,
+) async {
+  final heard = <String>[];
+  var live = announced(tester);
+  await act();
+  for (var frame = 0; frame < 30; frame++) {
+    await tester.pump(const Duration(milliseconds: 16));
+    final now = announced(tester);
+    heard.addAll(now.where((status) => !live.contains(status)));
+    live = now;
+  }
+  return heard;
+}
 
 /// Errors marked as alerts, whether or not they are read out unasked.
 List<String> alerts(WidgetTester tester) {
