@@ -54,10 +54,18 @@ final ticketClockProvider = StreamProvider.autoDispose<DateTime>((ref) {
   return Stream.periodic(const Duration(seconds: 1), (_) => clock.now());
 });
 
+/// How long an answer from the server, not from the cache, is waited for.
+const serverReadWait = Duration(seconds: 3);
+
 /// The active Tickets as the server has them now, whatever a live read shows.
+/// Cached lists and silence are waited out only so long, so that a leave
+/// settles, and not at all once [abandoned] completes, so that no listener is
+/// left behind.
 Future<List<Ticket>> readActiveTickets(
-  CustomerTicketRepository repository,
-) async {
+  CustomerTicketRepository repository, {
+  required Future<void> abandoned,
+}) async {
+  const noAnswer = ApiFailure(errorCode: 'service_unavailable');
   final answer = Completer<List<Ticket>>();
   final subscription = repository.watchCustomerActiveTickets().listen(
     (snapshot) {
@@ -69,12 +77,19 @@ Future<List<Ticket>> readActiveTickets(
       if (!answer.isCompleted) answer.completeError(error, stack);
     },
     onDone: () {
-      if (answer.isCompleted) return;
-      answer.completeError(const ApiFailure(errorCode: 'service_unavailable'));
+      if (!answer.isCompleted) answer.completeError(noAnswer);
     },
   );
+  unawaited(
+    abandoned.then((_) {
+      if (!answer.isCompleted) answer.completeError(noAnswer);
+    }),
+  );
   try {
-    return await answer.future;
+    return await answer.future.timeout(
+      serverReadWait,
+      onTimeout: () => throw noAnswer,
+    );
   } finally {
     // Not waited for, as `first` would: closing a listener can take its time.
     unawaited(subscription.cancel());

@@ -5,6 +5,7 @@ import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/domain/join_block.dart';
 import 'package:dawr/features/customer_ticket/presentation/join_rate_limits.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -250,7 +251,7 @@ final class JoinPreviewNotifier extends Notifier<JoinPreviewState> {
       final queue = await key.repository
           .watchPublicQueueProjection(queueId)
           .where((queue) => !queue.isFromCache)
-          .timeout(const Duration(seconds: 3))
+          .timeout(serverReadWait)
           .first;
       return queue.data.status == QueueStatus.draining
           ? QueueStatus.draining

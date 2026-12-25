@@ -72,8 +72,9 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
   /// Set by the Live Ticket on screen: whether it shows this Ticket ID.
   bool Function(String ticketId)? isShowing;
 
-  /// The reads that are to settle a leave, by Ticket ID.
-  final _leaveReads = <String, Object>{};
+  /// The reads that are to settle a leave, by Ticket ID. Completing one drops
+  /// it.
+  final _leaveReads = <String, Completer<void>>{};
 
   /// The setbacks already shown beside their Ticket.
   final _shown = <LeaveSetback>{};
@@ -133,6 +134,12 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
       ]);
       _abandonLeaves();
       _readUnsettled();
+    });
+    // Signing out must not leave a read listening.
+    ref.onDispose(() {
+      for (final read in _leaveReads.values) {
+        read.complete();
+      }
     });
     _built = true;
     return _view();
@@ -247,7 +254,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     final ticketId = ticket.ticketId;
     Object? failure;
     if (_engine.ending(ticketId) == null) {
-      final token = _leaveReads[ticketId] = Object();
+      final token = _leaveReads[ticketId] = Completer<void>();
       bool superseded() => !ref.mounted || _leaveReads[ticketId] != token;
       try {
         // A Ticket that ended just now is on the newest page.
@@ -260,7 +267,10 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
         if (ended != null) _observe(ended);
         // Also asked when that visit was Missed before a recall.
         if (_engine.ending(ticketId) == null) {
-          final active = await readActiveTickets(repository);
+          final active = await readActiveTickets(
+            repository,
+            abandoned: token.future,
+          );
           if (superseded()) return;
           final current = active
               .where((ticket) => ticket.ticketId == ticketId)
@@ -310,7 +320,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   /// Only the Customer's own cancellation, asked for or confirmed, is no news.
   void _setLeave(String ticketId, LeaveStatus? status) {
-    _leaveReads.remove(ticketId);
+    _leaveReads.remove(ticketId)?.complete();
     if (status == null) {
       _leaves.remove(ticketId);
     } else {

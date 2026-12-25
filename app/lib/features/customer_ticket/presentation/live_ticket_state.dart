@@ -122,7 +122,9 @@ final liveTicketProvider = Provider.autoDispose
             .select((session) => session.leaves[key.ticketId]),
       );
       switch (leave) {
+        // Only signing in helps, and the pass has no way to.
         case LeaveUnconfirmed(:final failure) when isSignedOut(failure):
+        case LeaveRefused(:final failure) when isSignedOut(failure):
           return const ExpiredSession();
         case final LeaveStage stage:
           return LeavingTicket(stage);

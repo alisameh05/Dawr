@@ -663,6 +663,106 @@ void main() {
     }
   });
 
+  group('A live list that only answers from cache', () {
+    testWidgets('lets a check be tried again', (tester) async {
+      final app = await _open(tester, holdsList: true);
+      final live = app.live!;
+      app.repository.rejections.add(_unavailable);
+      await _leave(tester);
+      live.tickets.seed(_cached(app.ticket));
+      final listening = live.tickets.listening;
+      await scrollAndTap(tester, _check);
+      expect(find.text('Checking ticket status…'), findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Checking ticket status…'), findsNothing);
+      expect(find.text(_unavailableMessage), findsOneWidget);
+      expect(tester.widget<DawrPrimaryButton>(_check).onPressed, isNotNull);
+      expect(live.tickets.listening, listening);
+      expect(app.repository.cancels, hasLength(1));
+      await closeApp(tester);
+    });
+
+    testWidgets('does not keep a refused leave pending', (tester) async {
+      final app = await _open(tester, holdsList: true);
+      app.live!
+        ..history = _emptyHistory
+        ..tickets.seed(_cached(app.ticket));
+      app.repository.rejections.add(
+        const ApiFailure(errorCode: 'invalid_ticket_state'),
+      );
+      await _leave(tester);
+      expect(find.text('Leaving queue…'), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing);
+
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(find.text('Cancellation unconfirmed'), findsOneWidget);
+      expect(app.repository.cancels, hasLength(1));
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('live_ticket_screen')), findsNothing);
+      await closeApp(tester);
+    });
+
+    testWidgets('is dropped at once when an outage abandons the read', (
+      tester,
+    ) async {
+      final app = await _open(tester, holdsList: true);
+      final live = app.live!;
+      app.repository.rejections.add(_unavailable);
+      await _leave(tester);
+      live.tickets.seed(_cached(app.ticket));
+      final listening = live.tickets.listening;
+      await scrollAndTap(tester, _check);
+      expect(live.tickets.listening, listening + 1);
+
+      live.tickets.seed(LiveSnapshot.server([app.ticket]));
+      app.connectivity.online = false;
+      await tester.pumpAndSettle();
+      app.connectivity.online = true;
+      await tester.pumpAndSettle();
+      expect(live.tickets.listening, listening);
+      await closeApp(tester);
+    });
+
+    testWidgets('is dropped at once on signing out', (tester) async {
+      final (:backend, repository: fake) = customerFakes();
+      final ticket = joinBehind(backend, 0);
+      final live = SnapshotRepository(
+        fake,
+        tickets: LiveSnapshot.server([ticket]),
+        projection: LiveSnapshot.server(projectionFor(ticket)),
+      );
+      addTearDown(live.close);
+      final repository = FlakyCustomerTicketRepository(live);
+      final auth = customerAuth(FixedClock(DateTime.utc(2026)));
+      addTearDown(auth.dispose);
+      await pumpDawrApp(
+        tester,
+        authRepository: auth,
+        customerRepositoryFor: (ref) =>
+            ref.watch(sessionStateProvider) is SessionCustomer
+            ? repository
+            : null,
+      );
+      await scrollAndTap(tester, find.text(ticket.ticketNumber));
+      repository.rejections.add(_unavailable);
+      await _leave(tester);
+      live.tickets.seed(_cached(ticket));
+      await scrollAndTap(tester, _check);
+      expect(find.text('Checking ticket status…'), findsOneWidget);
+
+      await auth.signOut();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);
+      expect(live.tickets.listening, 0);
+      expect(tester.takeException(), isNull);
+      await closeApp(tester);
+    });
+  });
+
   group('A reply lost in an outage', () {
     /// Leaves, with an outage before the server has the request, and returns
     /// what lets it through.
@@ -806,6 +906,18 @@ void main() {
     await _leave(tester);
     expect(_receipt, findsOneWidget);
     expect(app.repository.cancels, hasLength(2));
+    await closeApp(tester);
+  });
+
+  testWidgets('A leave refused as signed out asks to sign in', (tester) async {
+    final app = await _open(tester, holdsList: true);
+    app.repository.rejections.add(
+      const ApiFailure(errorCode: 'unauthenticated'),
+    );
+    await _leave(tester);
+    expect(find.text('Session expired'), findsOneWidget);
+    expect(find.widgetWithText(DawrPrimaryButton, 'Sign in'), findsOneWidget);
+    expect(find.byType(InlineStatus), findsNothing);
     await closeApp(tester);
   });
 
@@ -1147,6 +1259,11 @@ const _unavailable = ApiFailure(errorCode: 'service_unavailable');
 const _leftBehind =
     'Ticket \u2066A-001\u2069 has left the queue. You can rejoin 5 minutes '
     'after leaving.';
+const _unavailableMessage =
+    'The service is temporarily unavailable. Check your connection and try '
+    'again shortly.';
+LiveSnapshot<List<Ticket>> _cached(Ticket ticket) =>
+    LiveSnapshot([ticket], isFromCache: true, serverAttempted: false);
 final _emptyHistory = TicketHistoryPage(
   items: const [],
   hasMore: false,
