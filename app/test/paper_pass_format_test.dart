@@ -9,12 +9,14 @@ void main() {
     const format = PaperPassFormat('ar');
     expect(format.count(4019), '٤٬٠١٩');
     expect(format.monthDay(DateTime(2026, 12, 18)), '١٨ ديسمبر');
+    expect(format.monthDayYear(DateTime(2026, 12, 18)), '١٨ ديسمبر ٢٠٢٦');
   });
 
   test('English keeps Latin counts and its month-day order', () {
     const format = PaperPassFormat('en');
     expect(format.count(4019), '4,019');
     expect(format.monthDay(DateTime(2026, 12, 18)), 'December 18');
+    expect(format.monthDayYear(DateTime(2026, 12, 18)), 'December 18, 2026');
   });
 
   test(
