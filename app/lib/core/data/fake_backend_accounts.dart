@@ -19,9 +19,7 @@ extension FakeBackendAccounts on FakeBackend {
         .where((ticket) => ticket.customerUid == uid)
         .toList();
     for (final ticket in own) {
-      final isCanceled =
-          ticket.status == TicketStatus.waiting ||
-          ticket.status == TicketStatus.called;
+      final isCanceled = ticket.status.canBeCanceled;
       _tickets[ticket.ticketId] = ticket.copyWith(
         status: isCanceled ? TicketStatus.canceled : ticket.status,
         finalizedAt: isCanceled ? _ticketTransitionTime(ticket.calledAt) : null,

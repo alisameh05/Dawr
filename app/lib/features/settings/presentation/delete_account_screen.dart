@@ -106,10 +106,18 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
       _notice = null;
       _hasMoved = false;
     });
-    try {
-      await ref.read(accountDeletionProvider.notifier).submit(_phrase.text);
-    } catch (failure) {
-      if (mounted) setState(() => _explain(failure));
+    await ref.read(accountDeletionProvider.notifier).submit(_phrase.text);
+  }
+
+  /// Says how a deletion ended that left the account in place.
+  void _showOutcome(DeletionIdle outcome) {
+    if (outcome.refusal case final refusal?) {
+      _explain(refusal);
+    } else if (outcome.stillExists) {
+      _phrase.clear();
+      // This can end at the sign-in step, which has to say it as well.
+      _reviewSignIn();
+      _notice = (copy: _stillExistsCopy, isAlert: true);
     }
   }
 
@@ -128,28 +136,24 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
     }
   }
 
-  Future<void> _checkStatus() async {
-    final stillExists = await ref
-        .read(accountDeletionProvider.notifier)
-        .checkStatus();
-    if (!mounted || !stillExists) return;
-    setState(() {
-      _phrase.clear();
-      // This can end at the sign-in step, which has to say it as well.
-      _reviewSignIn();
-      _notice = (copy: _stillExistsCopy, isAlert: true);
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
+    // Only a change is told, so a screen opened later repeats nothing. A link
+    // may have replaced the screen that sent the deletion, so the outcome can't
+    // come back through that one.
+    ref.listen(accountDeletionProvider, (_, next) {
+      if (next is DeletionIdle) setState(() => _showOutcome(next));
+    });
     switch (ref.watch(accountDeletionProvider)) {
       // The receipt has a route of its own, which opens next.
       case DeletionPending() || DeletionReceipt():
         return const DeletionPendingView();
       case DeletionUnconfirmed(:final check):
-        return DeletionUnconfirmedView(check: check, onCheck: _checkStatus);
+        return DeletionUnconfirmedView(
+          check: check,
+          onCheck: ref.read(accountDeletionProvider.notifier).checkStatus,
+        );
       case DeletionIdle():
         break;
     }

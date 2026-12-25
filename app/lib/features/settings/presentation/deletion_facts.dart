@@ -46,7 +46,7 @@ final deletionFactsProvider = Provider.autoDispose<AsyncValue<DeletionFacts>>((
       return tickets.whenData(
         (snapshot) => CustomerDeletionFacts([
           for (final ticket in snapshot.data)
-            if (ticket.status != TicketStatus.serving) ticket,
+            if (ticket.status.canBeCanceled) ticket,
         ]),
       );
     case SessionStaff(:final profile) || SessionAdmin(:final profile):

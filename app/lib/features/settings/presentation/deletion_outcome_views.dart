@@ -87,8 +87,9 @@ class DeletionUnconfirmedView extends ConsumerWidget {
               : messages.deleteAccountCheckAction,
           onPressed: isChecking || isOffline ? null : onCheck,
         ),
-        // Without it, a deletion that never finishes would trap the person.
-        if (check == DeletionCheck.unfinished)
+        // Without it, a check that never settles anything would trap the
+        // person here, as when their sign-in has ended.
+        if (check == DeletionCheck.failed || check == DeletionCheck.unfinished)
           SignOutButton(
             signOut: ref.read(accountDeletionProvider.notifier).signOut,
           ),

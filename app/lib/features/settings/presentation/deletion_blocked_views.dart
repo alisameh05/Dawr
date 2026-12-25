@@ -36,11 +36,12 @@ class DeletionFactsView extends StatelessWidget {
           ),
         ),
         if (hasFailed)
-          DawrPrimaryButton(label: messages.retryAction, onPressed: onRetry),
-        DawrDestructiveButton(
-          label: messages.deleteAccountConfirmAction,
-          onPressed: null,
-        ),
+          DawrPrimaryButton(label: messages.retryAction, onPressed: onRetry)
+        else
+          DawrDestructiveButton(
+            label: messages.deleteAccountConfirmAction,
+            onPressed: null,
+          ),
       ],
     );
   }

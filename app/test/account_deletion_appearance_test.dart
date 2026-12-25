@@ -226,7 +226,7 @@ void main() {
     await tester.pumpAndSettle();
     await look.expectSound(
       tester,
-      shows: [m.deleteAccountCheckFailed],
+      shows: [m.deleteAccountCheckFailed, m.signOutAction],
       announces: m.deleteAccountCheckFailed,
     );
 

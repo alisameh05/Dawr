@@ -300,7 +300,7 @@ void main() {
       await openDeletion(tester, world.person);
       expect(find.text(en.deleteAccountReadFailed), findsOneWidget);
       expect(findField(confirmLabel), findsNothing);
-      expect(isButtonEnabled(tester, en.deleteAccountConfirmAction), isFalse);
+      expect(find.text(en.deleteAccountConfirmAction), findsNothing);
 
       await tapButton(tester, en.retryAction);
       expect(find.text(en.deleteAccountReadFailed), findsOneWidget);
@@ -349,7 +349,7 @@ void main() {
       await world.pump(tester, customerRepository: repository);
       await openDeletion(tester, world.person);
       expect(find.text(en.deleteAccountReadFailed), findsOneWidget);
-      expect(isButtonEnabled(tester, en.deleteAccountConfirmAction), isFalse);
+      expect(find.text(en.deleteAccountConfirmAction), findsNothing);
 
       repository.tickets.subscriptionFailure = null;
       await tapButton(tester, en.retryAction);
@@ -757,6 +757,73 @@ void main() {
     }
   });
 
+  group('Following a link during a deletion', () {
+    for (final (code, answer) in [
+      ('reauth_required', en.deleteAccountSignInTitle),
+      ('org_must_be_deleted', en.deleteAccountOwnerTitleUnnamed),
+      ('conflict_retry', en.errorConflictRetry),
+    ]) {
+      testWidgets('keeps the answer $code', (tester) async {
+        final world = await DeletionWorld.create();
+        final gate = world.auth.deleteGate = Completer<void>();
+        world.auth.deleteErrors.add(ApiFailure(errorCode: code));
+        await world.pump(tester);
+        await openDeletion(tester, world.person);
+        await submitDeletion(tester);
+        await openLink(tester, AppRoutes.customerHome);
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(deleteScreen, findsOneWidget);
+        expect(find.text(answer), findsOneWidget);
+        expect(world.auth.deletions, 1);
+        await closeApp(tester);
+      });
+    }
+
+    testWidgets('keeps the news that the account still exists', (tester) async {
+      final world = await DeletionWorld.create();
+      final gate = world.auth.refreshGate = Completer<void>();
+      world.auth.deleteErrors.add(unavailable);
+      await world.pump(tester);
+      await openDeletion(tester, world.person);
+      await submitDeletion(tester);
+      await tester.pumpAndSettle();
+      await tester.tap(buttonLabeled(en.deleteAccountCheckAction));
+      await openLink(tester, AppRoutes.customerHome);
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(en.deleteAccountStillExists), findsOneWidget);
+      expect(confirmationText(tester), isEmpty);
+      expect(world.auth.deletions, 1);
+      await closeApp(tester);
+    });
+  });
+
+  testWidgets('An answer is not repeated when the screen is opened again', (
+    tester,
+  ) async {
+    final world = await DeletionWorld.create();
+    world.auth.deleteErrors.addAll([_reauthRequired, _conflict]);
+    await world.pump(tester);
+    await openDeletion(tester, world.person);
+    await submitDeletion(tester);
+    await tester.pumpAndSettle();
+    expect(find.text(en.deleteAccountSignInTitle), findsOneWidget);
+
+    await tapButton(tester, en.cancelAction);
+    await tapButton(tester, en.deleteAccountAction);
+    expect(find.text(en.deleteAccountSignInTitle), findsNothing);
+    await submitDeletion(tester);
+    await tester.pumpAndSettle();
+    expect(find.text(en.errorConflictRetry), findsOneWidget);
+
+    await tapButton(tester, en.cancelAction);
+    await tapButton(tester, en.deleteAccountAction);
+    expect(find.text(en.errorConflictRetry), findsNothing);
+    expect(findField(confirmLabel), findsOneWidget);
+    await closeApp(tester);
+  });
+
   testWidgets('A late reply is nothing to whoever signed in meanwhile', (
     tester,
   ) async {
@@ -837,7 +904,7 @@ void main() {
       await closeApp(tester);
     });
 
-    testWidgets('the server is still working on can be checked again', (
+    testWidgets('that left the sign-in behind can be checked again', (
       tester,
     ) async {
       final world = await _unfinished(tester);
@@ -852,7 +919,7 @@ void main() {
       await closeApp(tester);
     });
 
-    testWidgets('the server is still working on can be signed out of', (
+    testWidgets('that left the sign-in behind can be signed out of', (
       tester,
     ) async {
       final world = await _unfinished(tester);
@@ -884,6 +951,46 @@ void main() {
 
       await tapButton(tester, en.deleteAccountCheckAction);
       expect(receiptScreen, findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('is not settled by a sign-in that ended', (tester) async {
+      final world = await DeletionWorld.create();
+      world.auth
+        ..deleteErrors.add(unavailable)
+        ..refreshErrors.add(_reauthRequired);
+      await world.pump(tester);
+      await openDeletion(tester, world.person);
+      await submitDeletion(tester);
+      await tester.pumpAndSettle();
+      expect(find.text(en.signOutAction), findsNothing);
+      await tapButton(tester, en.deleteAccountCheckAction);
+      expect(find.text(en.deleteAccountCheckFailed), findsOneWidget);
+      expect(receiptScreen, findsNothing);
+      await _expectLocked(tester, en.deleteAccountUnknownBody);
+
+      await tapButton(tester, en.signOutAction);
+      expect(welcomeScreen, findsOneWidget);
+      expect(world.auth.currentUser, isNull);
+      expect(world.auth.deletions, 1);
+      await openLink(tester, AppRoutes.accountDeleted);
+      expect(welcomeScreen, findsOneWidget);
+      await closeApp(tester);
+    });
+
+    testWidgets('is not settled by a profile read without a sign-in', (
+      tester,
+    ) async {
+      final world = await DeletionWorld.create();
+      world.auth.deleteErrors.add(unavailable);
+      await world.pump(tester);
+      await openDeletion(tester, world.person);
+      await submitDeletion(tester);
+      await tester.pumpAndSettle();
+      world.auth.profileErrors.add(_signedOut);
+      await tapButton(tester, en.deleteAccountCheckAction);
+      expect(find.text(en.deleteAccountCheckFailed), findsOneWidget);
+      expect(world.auth.currentUser, isNotNull);
       await closeApp(tester);
     });
 
@@ -1034,6 +1141,7 @@ void main() {
       world.auth
         ..reauthGate = Completer<void>()
         ..deleteGate = Completer<void>()
+        ..refreshGate = Completer<void>()
         ..lostDeleteResponses.add(unavailable)
         ..refreshErrors.add(unavailable);
       await world.pump(tester);
@@ -1066,14 +1174,16 @@ void main() {
         [en.deleteAccountUnknownBody],
       );
       final check = buttonLabeled(en.deleteAccountCheckAction);
+      expect(await heard(tester, () => tester.tap(check)), [
+        en.deleteAccountCheckPending,
+      ]);
       expect(
-        (await heard(tester, () => tester.tap(check))).last,
-        en.deleteAccountCheckFailed,
+        await heard(tester, () async => world.auth.refreshGate!.complete()),
+        [en.deleteAccountCheckFailed],
       );
-      expect(
-        (await heard(tester, () => tester.tap(check))).last,
+      expect(await heard(tester, () => tester.tap(check)), [
         en.accountDeletedBody,
-      );
+      ]);
       expect(announced(tester), [en.accountDeletedBody]);
 
       final arabic = find.text(en.languageArabic);
@@ -1104,7 +1214,7 @@ void main() {
           tester,
           () => tester.tap(buttonLabeled(en.deleteAccountCheckAction)),
         ),
-        contains(en.deleteAccountStillExists),
+        [en.deleteAccountStillExists],
       );
       expect(announced(tester), [en.deleteAccountStillExists]);
       semantics.dispose();

@@ -42,7 +42,12 @@ abstract interface class AuthRepository {
   ///
   /// The implementation also refreshes the ID token, so later API-04 and
   /// API-09 calls carry the verified claim. This is not a re-authentication:
-  /// [AuthUser.lastAuthAt] stays. Throws `unauthenticated` when signed out.
+  /// [AuthUser.lastAuthAt] stays.
+  ///
+  /// Throws `unauthenticated` when signed out or when the account no longer
+  /// exists, and `reauth_required` when only the sign-in has ended, as after a
+  /// password reset elsewhere. The account may still exist then. Keep the two
+  /// apart: an unconfirmed deletion takes the first to mean it went through.
   Future<AuthUser> refreshCurrentUser();
 
   Future<void> reauthenticateWithPassword({required String password});

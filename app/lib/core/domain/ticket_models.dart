@@ -30,6 +30,12 @@ enum TicketStatus {
     _ => false,
   };
 
+  /// The Customer can cancel it, and deleting their account does (API-03).
+  bool get canBeCanceled => switch (this) {
+    waiting || called => true,
+    _ => false,
+  };
+
   /// Only Staff can act on it, and only on a Missed Ticket.
   bool get canBeRecalled => this == missed;
 }

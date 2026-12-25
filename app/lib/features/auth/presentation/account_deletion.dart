@@ -15,8 +15,17 @@ sealed class AccountDeletionState {
   SessionState? get heldSession => null;
 }
 
+/// Nothing is under way. It carries how the last deletion ended, if that left
+/// the account in place, because the screen that sent it may have been replaced
+/// since.
 final class DeletionIdle extends AccountDeletionState {
-  const DeletionIdle();
+  const DeletionIdle({this.refusal, this.stillExists = false});
+
+  /// Why the server refused, which changed nothing.
+  final Object? refusal;
+
+  /// Whether a check found the account after an unconfirmed deletion.
+  final bool stillExists;
 }
 
 /// Sent, with no reply yet.
@@ -33,7 +42,7 @@ enum DeletionCheck {
   running,
   failed,
 
-  /// The profile is gone but the sign-in isn't, so the server is still at it.
+  /// The profile is gone but the sign-in isn't. The server may still be at it.
   unfinished,
 }
 
@@ -85,8 +94,7 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
   }
 
   /// Sends the deletion once. Does nothing while one is under way or the app
-  /// can't mutate. Throws a refusal, which changed nothing, for the form to
-  /// explain.
+  /// can't mutate.
   Future<void> submit(String confirmPhrase) async {
     final session = ref.read(accountSessionProvider);
     final profile = session.profile;
@@ -103,27 +111,24 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
           .deleteAccount(confirmPhrase: confirmPhrase);
     } catch (failure) {
       if (!_isUnderWay) return;
-      if (isUnconfirmed(failure)) {
-        state = DeletionUnconfirmed(session);
-        return;
-      }
-      state = const DeletionIdle();
-      rethrow;
+      state = isUnconfirmed(failure)
+          ? DeletionUnconfirmed(session)
+          : DeletionIdle(refusal: failure);
+      return;
     }
     await _showReceipt(profile.role, result.canceledTicketIds.length);
   }
 
-  /// Reads whether the account still exists. Returns true if it does, which
-  /// ends the deletion with nothing changed.
+  /// Reads whether the account still exists. A clear answer ends the deletion.
   ///
   /// Only being offline rules it out: a deleted Staff member's refused
   /// Organization read makes `canMutate` false for good.
-  Future<bool> checkStatus() async {
+  Future<void> checkStatus() async {
     final unconfirmed = state;
     if (unconfirmed is! DeletionUnconfirmed ||
         unconfirmed.check == DeletionCheck.running ||
         ref.read(offlineGuardProvider).isOffline) {
-      return false;
+      return;
     }
     final session = unconfirmed.heldSession;
     final profile = session.profile!;
@@ -135,23 +140,21 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
       account = await _whileOnline(_readAccount(profile.uid));
     } catch (_) {
       if (_isUnderWay) show(DeletionCheck.failed);
-      return false;
+      return;
     }
-    if (!_isUnderWay) return false;
+    if (!_isUnderWay) return;
     switch (account) {
       case _Account.exists:
-        state = const DeletionIdle();
-        return true;
+        state = const DeletionIdle(stillExists: true);
       case _Account.halfDeleted:
         show(DeletionCheck.unfinished);
       case _Account.gone:
         await _showReceipt(profile.role, null);
     }
-    return false;
   }
 
-  /// Leaves an account whose deletion is still finishing. There is no receipt,
-  /// because nothing has confirmed it.
+  /// Leaves an account whose deletion nothing has confirmed, so there is no
+  /// receipt.
   Future<void> signOut() async {
     await ref.read(authRepositoryProvider).signOut();
     await _signedOut();
@@ -181,20 +184,20 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
     final repository = ref.read(authRepositoryProvider);
     try {
       await repository.refreshCurrentUser();
-      final profile = await _askServer(repository.watchUserProfile(uid));
-      if (profile == null) return _Account.halfDeleted;
-      // The app moves on from the held session to this one.
-      await accountSessionAfter(
-        ref,
-        (session) => session.profile != null || session is SessionCheckFailed,
-      );
-      return _Account.exists;
     } on ApiFailure catch (failure) {
       if (failure.errorCode != 'unauthenticated') rethrow;
       // The server no longer knows this sign-in, but the device may.
       if (repository.currentUser != null) await repository.signOut();
       return _Account.gone;
     }
+    final profile = await _askServer(repository.watchUserProfile(uid));
+    if (profile == null) return _Account.halfDeleted;
+    // The app moves on from the held session to this one.
+    await accountSessionAfter(
+      ref,
+      (session) => session.profile != null || session is SessionCheckFailed,
+    );
+    return _Account.exists;
   }
 
   /// The server's answer to one read. The app's own profile stream won't do,
