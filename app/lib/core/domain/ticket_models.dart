@@ -2,6 +2,9 @@ import 'package:dawr/core/domain/bilingual_name.dart';
 
 const queueRejoinCooldown = Duration(minutes: 5);
 
+/// How many active Tickets a Customer may hold at once (R-08).
+const activeTicketLimit = 3;
+
 /// Queue status from the API.md shared objects.
 enum QueueStatus { open, paused, draining, closed }
 

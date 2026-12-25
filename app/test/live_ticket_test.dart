@@ -33,6 +33,7 @@ void main() {
         final first = StreamController<LiveSnapshot<List<Ticket>>>();
         addTearDown(first.close);
         var attempts = 0;
+        var entries = 0;
         await pumpDawrApp(tester, locales: [Locale(language)]);
         await pushDawrScreen(
           tester,
@@ -46,22 +47,32 @@ void main() {
               ),
             ],
             child: Scaffold(
-              body: SafeArea(child: CustomerTickets(onOpenTicket: (_) {})),
+              body: SafeArea(
+                child: CustomerTickets(
+                  onOpenTicket: (_) {},
+                  onEnterCode: () => entries++,
+                ),
+              ),
             ),
           ),
         );
-        final field = find.byType(TextField);
-        final m = AppLocalizations.of(tester.element(field))!;
+        final m = AppLocalizations.of(
+          tester.element(find.byType(CustomerTickets)),
+        )!;
+        final enterCode = find.text(m.enterCodeAction);
         expect(find.text(m.ticketLoading), findsOneWidget);
-        await tester.enterText(field, 'K7M4P9');
+        expect(enterCode, findsOneWidget);
         first.addError(const ApiFailure(errorCode: 'service_unavailable'));
         await tester.pumpAndSettle();
         expect(find.text(m.errorServiceUnavailable), findsOneWidget);
         expect(find.text(m.ticketEmpty), findsNothing);
+        await tapVisible(tester, enterCode);
+        expect(entries, 1);
         await tester.tap(find.text(m.ticketRetry));
         await tester.pumpAndSettle();
         expect(find.text(m.ticketEmpty), findsOneWidget);
-        expect(tester.widget<TextField>(field).controller!.text, 'K7M4P9');
+        await tapVisible(tester, enterCode);
+        expect(entries, 2);
       },
     );
 
@@ -92,31 +103,33 @@ void main() {
         clock: clock,
         locales: [Locale(language)],
       );
-      final field = find.byType(TextField);
-      expect(tester.widget<TextField>(field).textDirection, TextDirection.ltr);
-      final m = AppLocalizations.of(tester.element(field))!;
+      final home = tester.element(find.byType(CustomerTickets));
+      final m = AppLocalizations.of(home)!;
       expect(find.text(m.ticketEmpty), findsOneWidget);
-      final container = ProviderScope.containerOf(
-        tester.element(field),
-        listen: false,
-      );
+      final container = ProviderScope.containerOf(home, listen: false);
       final backend = container.read(fakeBackendProvider);
       const queue = FakeBackend.primaryQueueId;
       backend.joinQueue('earlier', 'Mona', FakeBackend.primaryCode);
+      final enterCode = find.text(m.enterCodeAction);
+      final preview = find.text(m.joinPreviewAction);
       final join = find.text(m.ticketJoin);
+      await tapVisible(tester, enterCode);
+      final field = find.byType(TextField);
+      expect(tester.widget<TextField>(field).textDirection, TextDirection.ltr);
       await tester.enterText(field, 'OO1234');
       await tester.pump();
       expect(
         tester.widget<TextField>(field).style?.fontFamily,
         'Plus Jakarta Sans',
       );
-      await tester.tap(join);
-      await tester.pumpAndSettle();
-      expect(find.text(m.ticketInvalid), findsOneWidget);
+      final disallowed = find.text(m.joinCodeDisallowed('\u2066O\u2069'));
+      expect(disallowed, findsOneWidget);
+      await tapVisible(tester, preview);
+      expect(find.byKey(const Key('join_preview_screen')), findsNothing);
       await tester.enterText(field, 'AAAAAA');
-      await tester.tap(join);
-      await tester.pumpAndSettle();
+      await tapVisible(tester, preview);
       expect(find.text(m.errorQueueCodeInvalid), findsOneWidget);
+      await tapVisible(tester, find.text(m.joinEditCode));
       final messenger = tester.binding.defaultBinaryMessenger;
       messenger.setMockMethodCallHandler(
         SystemChannels.platform,
@@ -129,12 +142,10 @@ void main() {
       await tester.tap(find.byTooltip(m.ticketPaste));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(field).controller!.text, 'K7M4P9');
-      expect(find.text(m.ticketInvalid), findsNothing);
-      await tester.tap(join);
-      await tester.pumpAndSettle();
+      expect(disallowed, findsNothing);
+      await tapVisible(tester, preview);
+      await tapVisible(tester, join);
       expect(find.text('A-002'), findsOneWidget);
-      await tester.tap(find.text('A-002'));
-      await tester.pumpAndSettle();
       expect(
         find.text(m.ticketPosition(language == 'ar' ? '٢' : '2')),
         findsOneWidget,
@@ -166,12 +177,13 @@ void main() {
       await tester.tap(find.byType(BackButton));
       await tester.pumpAndSettle();
       expect(find.text(m.ticketStatusMissed), findsOneWidget);
-      await tester.ensureVisible(field);
+      await tapVisible(tester, enterCode);
       await tester.enterText(field, FakeBackend.primaryCode);
-      await tester.ensureVisible(join);
-      await tester.tap(join);
-      await tester.pumpAndSettle();
+      await tapVisible(tester, preview);
+      await tapVisible(tester, join);
       expect(find.text('A-003'), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
       backend.callNext(queue);
       backend.startServing(queue);
       backend.complete(queue);

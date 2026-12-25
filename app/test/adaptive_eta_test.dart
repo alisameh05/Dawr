@@ -2,7 +2,52 @@ import 'package:dawr/core/domain/adaptive_eta.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+QueuePreview preview({
+  required int waiting,
+  required bool busy,
+  required double average,
+  QueueStatus status = QueueStatus.open,
+}) => QueuePreview(
+  queueId: 'que',
+  orgId: 'org',
+  orgNameAr: null,
+  orgNameEn: 'Venue',
+  queueNameAr: null,
+  queueNameEn: 'Desk',
+  status: status,
+  waitingCount: waiting,
+  hasActiveTicket: busy,
+  effectiveAvgServiceMinutes: average,
+  capacityCap: null,
+  countedSessionTickets: waiting,
+  existingTicketId: null,
+);
+
 void main() {
+  test('R-16 a preview counts everyone waiting and the occupied desk', () {
+    final result = previewEstimate(
+      preview(waiting: 2, busy: true, average: 2.7),
+    );
+    expect((result.waitingAhead, result.deskBusy), (2, true));
+    expect((result.ahead, result.position, result.minutes), (3, 4, 9));
+  });
+
+  test('a preview of an empty free desk is next up, never zero minutes', () {
+    final empty = previewEstimate(preview(waiting: 0, busy: false, average: 4));
+    expect((empty.nextUp, empty.minutes, empty.paused), (true, null, false));
+    final quick = previewEstimate(
+      preview(waiting: 0, busy: true, average: 0.2),
+    );
+    expect(quick.minutes, 1);
+  });
+
+  test('a paused preview holds the estimate', () {
+    final paused = previewEstimate(
+      preview(waiting: 2, busy: false, average: 5, status: QueueStatus.paused),
+    );
+    expect((paused.paused, paused.minutes, paused.nextUp), (true, null, false));
+  });
+
   test('R-16 includes the occupied desk and rounds the total up once', () {
     final result = waitingEstimate(
       ticketId: 'mine',

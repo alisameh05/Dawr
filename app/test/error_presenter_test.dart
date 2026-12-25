@@ -64,7 +64,11 @@ void main() {
           expect(RegExp(r'[\u0600-\u06ff]').hasMatch(copy), language == 'ar');
         }
         for (final param in params) {
-          final sample = samples[param]!;
+          // The cooldown reads as a timer (R-08), not as a count of seconds.
+          final sample =
+              code == 'rejoin_cooldown_active' && param == 'retryAfterSeconds'
+              ? (value: 240, en: '\u206604:00\u2069', ar: '\u206604:00\u2069')
+              : samples[param]!;
           expect(
             message,
             contains(language == 'ar' ? sample.ar : sample.en),
@@ -78,56 +82,76 @@ void main() {
   test('retry countdowns use localized plural units and formatted digits', () {
     final en = errorPresenterFor(lookupAppLocalizations(const Locale('en')));
     final ar = errorPresenterFor(lookupAppLocalizations(const Locale('ar')));
+    String present(ErrorPresenter presenter, String code, int seconds) =>
+        presenter.present(
+          ApiFailure(errorCode: code, params: {'retryAfterSeconds': seconds}),
+        );
 
     for (final code in ['rate_limited', 'rejoin_cooldown_active']) {
-      expect(
-        en.present(
-          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 0}),
-        ),
-        en.present(ApiFailure(errorCode: code)),
+      for (final presenter in [en, ar]) {
+        expect(
+          present(presenter, code, 0),
+          presenter.present(ApiFailure(errorCode: code)),
+        );
+      }
+    }
+    expect(present(en, 'rate_limited', 1), contains('1 second.'));
+    expect(present(en, 'rate_limited', 5), contains('5 seconds.'));
+    expect(present(ar, 'rate_limited', 1), contains('ثانية واحدة.'));
+    expect(present(ar, 'rate_limited', 2), contains('ثانيتين.'));
+    expect(present(ar, 'rate_limited', 5), contains('٥ ثوانٍ.'));
+    expect(present(ar, 'rate_limited', 240), contains('٢٤٠ ثانية.'));
+  });
+
+  test('R-08 the rejoin cooldown counts down in MM:SS', () {
+    final en = errorPresenterFor(lookupAppLocalizations(const Locale('en')));
+    final ar = errorPresenterFor(lookupAppLocalizations(const Locale('ar')));
+    for (final (seconds, timer) in [
+      (1, '00:01'),
+      (59, '00:59'),
+      (240, '04:00'),
+      (299, '04:59'),
+    ]) {
+      final failure = ApiFailure(
+        errorCode: 'rejoin_cooldown_active',
+        params: {'retryAfterSeconds': seconds},
       );
       expect(
-        ar.present(
-          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 0}),
-        ),
-        ar.present(ApiFailure(errorCode: code)),
+        en.present(failure),
+        'You recently left this queue. You can rejoin in \u2066$timer\u2069.',
       );
       expect(
-        en.present(
-          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 1}),
-        ),
-        contains('1 second.'),
+        ar.present(failure),
+        'غادرت هذا الطابور مؤخرًا. يمكنك الانضمام مرة أخرى بعد '
+        '\u2066$timer\u2069.',
       );
-      expect(
-        en.present(
-          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 5}),
-        ),
-        contains('5 seconds.'),
-      );
-      expect(
-        ar.present(
-          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 1}),
-        ),
-        contains('ثانية واحدة.'),
-      );
-      expect(
-        ar.present(
-          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 2}),
-        ),
-        contains('ثانيتين.'),
-      );
-      expect(
-        ar.present(
-          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 5}),
-        ),
-        contains('٥ ثوانٍ.'),
-      );
-      expect(
-        ar.present(
-          ApiFailure(errorCode: code, params: {'retryAfterSeconds': 240}),
-        ),
-        contains('٢٤٠ ثانية.'),
-      );
+    }
+  });
+
+  test('R-08 blocked joins read as the PRD words them', () {
+    final en = errorPresenterFor(lookupAppLocalizations(const Locale('en')));
+    for (final (code, copy) in [
+      (
+        'queue_code_invalid',
+        'This queue code is invalid or no longer active. Please check the '
+            'code at the service desk.',
+      ),
+      (
+        'queue_paused',
+        'This queue is temporarily paused and not accepting new tickets.',
+      ),
+      ('queue_closed', 'This queue is currently closed.'),
+      (
+        'queue_capacity_reached',
+        'This queue has reached its capacity limit for this session.',
+      ),
+      (
+        'active_ticket_limit_reached',
+        'You can hold up to 3 active tickets at a time. Leave another queue '
+            'to join this one.',
+      ),
+    ]) {
+      expect(en.present(ApiFailure(errorCode: code)), copy);
     }
   });
 

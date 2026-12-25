@@ -211,7 +211,7 @@ final class FakeBackend {
         params: {'retryAfterSeconds': _remainingSeconds(cooldown, now)},
       );
     }
-    if (activeTickets.length >= 3) {
+    if (activeTickets.length >= activeTicketLimit) {
       throw const ApiFailure(errorCode: 'active_ticket_limit_reached');
     }
     final cap = config.capacityCap;
