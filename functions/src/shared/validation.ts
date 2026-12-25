@@ -1,6 +1,7 @@
 import {
-  CODE_ALPHABET,
+  INVITE_CODE_ALPHABET,
   INVITE_CODE_LENGTH,
+  QUEUE_CODE_ALPHABET,
   QUEUE_CODE_LENGTH,
 } from "./codes";
 import { createDawrError } from "./errors";
@@ -8,10 +9,10 @@ import { createDawrError } from "./errors";
 export const UUID_V4_LOWERCASE_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 export const QUEUE_CODE_PATTERN = new RegExp(
-  `^[${CODE_ALPHABET}]{${QUEUE_CODE_LENGTH}}$`,
+  `^[${QUEUE_CODE_ALPHABET}]{${QUEUE_CODE_LENGTH}}$`,
 );
 export const INVITE_CODE_PATTERN = new RegExp(
-  `^[${CODE_ALPHABET}]{${INVITE_CODE_LENGTH}}$`,
+  `^[${INVITE_CODE_ALPHABET}]{${INVITE_CODE_LENGTH}}$`,
 );
 export const QUEUE_PREFIX_PATTERN = /^[A-Z]{1,3}$/;
 export const RESOURCE_ID_PATTERN = /^[^\s/]{1,128}$/;

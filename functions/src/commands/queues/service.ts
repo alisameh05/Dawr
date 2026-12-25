@@ -344,8 +344,7 @@ export class QueueManagementService {
     }
     for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
       const fallbackCode = this.generateCode();
-      if (!QUEUE_CODE_PATTERN.test(fallbackCode) || fallbackCode.includes("L") ||
-          fallbackCode === retiredCode) {
+      if (!QUEUE_CODE_PATTERN.test(fallbackCode) || fallbackCode === retiredCode) {
         continue;
       }
       const codeRef = this.db.doc(`queueCodes/${fallbackCode}`);
