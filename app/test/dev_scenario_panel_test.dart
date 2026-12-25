@@ -469,15 +469,10 @@ Future<void> _joinAsCustomer(
   await _tapInPanel(tester, messages.devRoleCustomer);
   await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
   await tester.pumpAndSettle();
+  await tapVisible(tester, find.text(messages.enterCodeAction));
   await tester.enterText(find.byType(TextField), code);
-  final join = find.text(messages.ticketJoin);
-  await tester.ensureVisible(join);
-  await tester.pumpAndSettle();
-  await tester.tap(join);
-  await tester.pumpAndSettle();
-  // The pass now lives behind the Home card.
-  await tester.tap(find.byType(TicketNumber));
-  await tester.pumpAndSettle();
+  await tapVisible(tester, find.text(messages.joinPreviewAction));
+  await tapVisible(tester, find.text(messages.ticketJoin));
   expect(find.byType(PaperPass), findsOneWidget);
   await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
   await tester.pumpAndSettle();

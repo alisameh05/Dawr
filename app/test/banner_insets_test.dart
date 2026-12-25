@@ -257,6 +257,10 @@ void main() {
     backend.joinQueue(uid, 'Nour', FakeBackend.primaryCode);
     await tester.pumpAndSettle();
     await _expireAlerts(tester);
+    await tapVisible(
+      tester,
+      find.text(look.pick(en: 'Enter code', ar: 'أدخل الرمز')),
+    );
     await tester.enterText(find.byType(TextField), 'AB2');
     final field = tester.state(find.byType(EditableText));
     void expectKept() {

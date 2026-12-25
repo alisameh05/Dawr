@@ -161,6 +161,9 @@ class _LiveTicketBody extends ConsumerWidget {
           now: ref.read(clockProvider).now(),
           announceCall: false,
           lastKnown: offline,
+          takeReveal: () => ref
+              .read(ticketSessionProvider(repo).notifier)
+              .takeReveal(ticket.ticketId),
           onRefresh: offline
               ? ref.read(offlineGuardProvider.notifier).refresh
               : null,

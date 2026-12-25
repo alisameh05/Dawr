@@ -237,6 +237,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       // `go`, so a double tap cannot stack two screens.
                       onOpenTicket: (ticketId) =>
                           context.go(AppRoutes.customerTicket(ticketId)),
+                      onEnterCode: () => context.go(AppRoutes.customerJoin),
                     ),
                     onOpenSettings: () => context.go(AppRoutes.customerAccount),
                   );
@@ -254,6 +255,32 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       onHistory: () => context.go(AppRoutes.customerHistory),
                     ),
                   ),
+                  GoRoute(
+                    path: AppRoutes.customerJoinPattern,
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, _) => JoinCodeScreen(
+                      onBack: () => context.go(AppRoutes.customerHome),
+                      // `go`, so a double tap cannot stack two previews.
+                      onPreview: (code) =>
+                          context.go(AppRoutes.customerJoinPreview(code)),
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: AppRoutes.customerJoinPreviewPattern,
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (context, state) => JoinPreviewScreen(
+                          codeOrUrl: state.pathParameters['codeOrUrl']!,
+                          onBack: () => context.go(AppRoutes.customerJoin),
+                          onEditCode: () => context.go(AppRoutes.customerJoin),
+                          // Replaces the preview: Back from the Ticket is Home.
+                          onOpenTicket: (ticketId) =>
+                              context.go(AppRoutes.customerTicket(ticketId)),
+                          onViewTickets: () =>
+                              context.go(AppRoutes.customerHome),
+                        ),
+                      ),
+                    ],
+                  ),
                 ],
               ),
             ],
@@ -262,14 +289,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.customerHistory,
-                builder: (context, _) {
-                  final messages = AppLocalizations.of(context)!;
-                  return RoleTabPlaceholderScreen(
-                    title: messages.navCustomerHistory,
-                    body: messages.customerHistoryPlaceholder,
-                    onOpenSettings: () => context.go(AppRoutes.customerAccount),
-                  );
-                },
+                builder: (context, _) => HistoryScreen(
+                  onOpenVisit: (ticketId) =>
+                      context.go(AppRoutes.customerHistoryVisit(ticketId)),
+                  onOpenLiveTicket: (ticketId) =>
+                      context.go(AppRoutes.customerTicket(ticketId)),
+                  onJoinQueue: () => context.go(AppRoutes.customerJoin),
+                  onOpenSettings: () => context.go(AppRoutes.customerAccount),
+                ),
+                routes: [
+                  GoRoute(
+                    path: AppRoutes.customerHistoryVisitPattern,
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, state) => VisitDetailScreen(
+                      ticketId: state.pathParameters['ticketId']!,
+                      onBack: () => context.canPop()
+                          ? context.pop()
+                          : context.go(AppRoutes.customerHistory),
+                      onOpenLiveTicket: (ticketId) =>
+                          context.go(AppRoutes.customerTicket(ticketId)),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

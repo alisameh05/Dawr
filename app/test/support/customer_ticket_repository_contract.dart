@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/adaptive_eta.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
@@ -368,6 +369,58 @@ void defineCustomerTicketRepositoryContract({
       expect(nextPage.items.single.ticketId, earlier.ticketId);
       expect(nextPage.hasMore, isFalse);
       expect(nextPage.nextCursor, isNull);
+    });
+
+    test('R-16 a preview estimates what the new Ticket then shows', () async {
+      // Three visits of uneven length, so that the average needs rounding.
+      var guests = 0;
+      Future<CustomerTicketRepository> guest() =>
+          fixture.createCustomer('guest_${guests++}');
+      for (final seconds in [100, 200, 190]) {
+        final ticket = await (await guest()).joinQueue('K7M4P9');
+        await fixture.callNext(ticket.queueId);
+        await fixture.startServing(ticket.queueId);
+        await fixture.advanceClock(Duration(seconds: seconds));
+        await fixture.complete(ticket.queueId);
+      }
+      for (var i = 0; i < 4; i++) {
+        await (await guest()).joinQueue('K7M4P9');
+      }
+      await fixture.callNext('que_certificates');
+
+      (int?, int, bool, bool) shown(TicketEstimate estimate) => (
+        estimate.minutes,
+        estimate.waitingAhead,
+        estimate.deskBusy,
+        estimate.paused,
+      );
+      final preview = await fixture.customer.lookupQueue('K7M4P9');
+      final ticket = await fixture.customer.joinQueue('K7M4P9');
+      final queue = await fixture.customer
+          .watchPublicQueueProjection(ticket.queueId)
+          .first;
+      expect(
+        shown(previewEstimate(preview)),
+        shown(ticketEstimate(ticket, queue.data)!),
+      );
+    });
+
+    test('a join sent again names the Ticket the first one issued', () async {
+      final ticket = await fixture.customer.joinQueue('K7M4P9');
+      await expectLater(
+        fixture.customer.joinQueue('K7M4P9'),
+        throwsA(
+          _failure('already_in_queue').having(
+            (failure) => failure.params['existingTicketId'],
+            'existingTicketId',
+            ticket.ticketId,
+          ),
+        ),
+      );
+      expect(
+        (await fixture.customer.lookupQueue('K7M4P9')).existingTicketId,
+        ticket.ticketId,
+      );
     });
 
     test('issues sequential Tickets shared across Customers', () async {

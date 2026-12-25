@@ -67,8 +67,8 @@ final class ArbErrorCatalog implements ErrorMessageCatalog {
       messages.errorRateLimitedSeconds(seconds, formattedCount);
 
   @override
-  String rejoinCooldownSeconds(int seconds, String formattedCount) =>
-      messages.errorRejoinCooldownSeconds(seconds, formattedCount);
+  String rejoinCooldownTime(String time) =>
+      messages.errorRejoinCooldownTime(time);
 }
 
 /// Creates an [ErrorPresenter] bound to the locale of [messages].

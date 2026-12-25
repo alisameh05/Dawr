@@ -126,7 +126,11 @@ void main() {
         tester,
         find.widgetWithText(OutlinedButton, 'History'),
       );
-      expect(find.text('Your past visits will appear here.'), findsOneWidget);
+      expect(find.byKey(const Key('history_screen')), findsOneWidget);
+      expect(
+        find.byKey(ValueKey('history_visit_${ticket.ticketId}')),
+        findsOneWidget,
+      );
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }

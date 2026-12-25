@@ -11,6 +11,7 @@ export 'package:dawr/core/domain/device_services.dart';
 export 'package:dawr/core/domain/error_presenter.dart';
 export 'package:dawr/core/domain/live_snapshot.dart';
 export 'package:dawr/core/domain/paper_pass_format.dart';
+export 'package:dawr/core/domain/queue_code.dart';
 export 'package:dawr/core/domain/startup_config.dart';
 export 'package:dawr/core/domain/startup_config_repository.dart';
 export 'package:dawr/core/domain/ticket_models.dart';

@@ -5,22 +5,23 @@ import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 
 /// The signed-in demo Customer whose Tickets these tests drive.
-FakeAuthRepository customerAuth(Clock clock) => FakeAuthRepository(
-  clock: clock,
-  initialUser: AuthUser(uid: 'c1', lastAuthAt: clock.now()),
-  initialProfile: UserAccount(
-    uid: 'c1',
-    role: AccountRole.customer,
-    displayName: 'Nour',
-    language: 'en',
-    orgId: null,
-    memberRole: null,
-    assignedQueueIds: const [],
-    hasFcmToken: false,
-    createdAt: clock.now(),
-    updatedAt: clock.now(),
-  ),
-);
+FakeAuthRepository customerAuth(Clock clock, {String? email}) =>
+    FakeAuthRepository(
+      clock: clock,
+      initialUser: AuthUser(uid: 'c1', email: email, lastAuthAt: clock.now()),
+      initialProfile: UserAccount(
+        uid: 'c1',
+        role: AccountRole.customer,
+        displayName: 'Nour',
+        language: 'en',
+        orgId: null,
+        memberRole: null,
+        assignedQueueIds: const [],
+        hasFcmToken: false,
+        createdAt: clock.now(),
+        updatedAt: clock.now(),
+      ),
+    );
 
 /// An open Queue with three visitors ahead of [ticket].
 PublicQueueProjection projectionFor(Ticket ticket) => PublicQueueProjection(

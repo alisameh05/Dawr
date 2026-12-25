@@ -4,6 +4,7 @@ import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/domain/leave_status.dart';
 import 'package:dawr/features/customer_ticket/domain/turn_alert_engine.dart';
+import 'package:dawr/features/customer_ticket/presentation/join_rate_limits.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -26,6 +27,9 @@ typedef TicketSession = ({
 
   /// The Customer's own requests to leave, by Ticket ID.
   Map<String, LeaveStatus> leaves,
+
+  /// Confirmed joins that the active list has yet to name, by Ticket ID.
+  Map<String, Ticket> joined,
 });
 
 /// The one place that follows the Customer's Tickets, so that alerts, Home and
@@ -62,6 +66,13 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   /// The completions whose check has been drawn.
   final _drawn = <String>{};
+
+  /// Confirmed joins that no list has named and History has not ended. They are
+  /// waiting for all this session knows, and History is asked until it knows.
+  final _joined = <String, Ticket>{};
+
+  /// The joins whose pass has yet to lift.
+  final _reveals = <String>{};
   final _thresholdRequests = <String, ({DateTime updatedAt, Object token})>{};
   final _subscriptions =
       <
@@ -84,6 +95,8 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   @override
   TicketSession build() {
+    // This lasts as long as the sign-in, and so must its rate limits.
+    ref.listen(joinRateLimitsProvider(repository), (_, _) {});
     ref.listen(activeTicketsProvider(repository), (_, next) {
       if (next case AsyncData(:final value) when !value.isFromCache) {
         _update(value);
@@ -116,6 +129,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
           if (_engine.calledAgain(ticket.ticketId)) ticket.ticketId,
       },
       cards: _engine.unacknowledged,
+      joined: Map.unmodifiable(_joined),
       departures: [
         for (final ticket in _engine.unexplained)
           (
@@ -224,7 +238,11 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
         if (current != null) {
           _emit(_engine.observeTicket(current));
         } else {
-          final ending = await findFinalizedTicket(repository, ticketId);
+          final ending = await findFinalizedTicket(
+            repository,
+            ticketId,
+            readOn: () => !superseded(),
+          );
           if (superseded()) return;
           ending == null
               ? failure = const ApiFailure(errorCode: 'not_found')
@@ -293,6 +311,27 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     }
   }
 
+  /// The server confirmed a join. The active list may not name the Ticket yet,
+  /// and must not make it look gone. The reply can also be older than the last
+  /// list, so History is asked whether it has ended already.
+  void recordJoin(Ticket ticket) {
+    if (!ref.mounted) return;
+    final ticketId = ticket.ticketId;
+    if (_engine.ending(ticketId) != null ||
+        _engine.listed.any((listed) => listed.ticketId == ticketId)) {
+      return;
+    }
+    _joined[ticketId] = ticket;
+    _publish();
+    retry(ticketId);
+  }
+
+  /// The pass of a join just confirmed is about to show.
+  void prepareReveal(String ticketId) => _reveals.add(ticketId);
+
+  /// True once after [prepareReveal], so that the pass lifts once.
+  bool takeReveal(String ticketId) => _reveals.remove(ticketId);
+
   void markReviewed(String ticketId) {
     if (!ref.mounted) return;
     _engine.markReviewed(ticketId);
@@ -311,12 +350,15 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     }
   }
 
-  void _observe(TicketFinalization ending) => _emit(
-    _engine.observeTicket(
-      ending.ticket,
-      canceledByClosure: ending.canceledByClosure,
-    ),
-  );
+  void _observe(TicketFinalization ending) {
+    _joined.remove(ending.ticket.ticketId);
+    _emit(
+      _engine.observeTicket(
+        ending.ticket,
+        canceledByClosure: ending.canceledByClosure,
+      ),
+    );
+  }
 
   void _update(LiveSnapshot<List<Ticket>> snapshot) {
     if (snapshot case CustomerTicketSnapshot(:final finalized)) {
@@ -324,6 +366,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     }
     _emit(_engine.observeActive(snapshot.data));
     for (final ticket in _engine.listed) {
+      _joined.remove(ticket.ticketId);
       // Whatever was being asked about it is out of date.
       _reading.remove(ticket.ticketId);
       _failures.remove(ticket.ticketId);
@@ -332,13 +375,19 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     }
     _syncSubscriptions();
     _publish();
+    // A read begun before this list may answer with old news.
+    _joined.keys.forEach(_reading.remove);
     _readUnsettled();
   }
 
   /// Asks History about everything it has yet to settle. A failure is asked
   /// again by the next fresh snapshot or reconnection.
   void _readUnsettled() {
-    for (final ticketId in {..._engine.departed, ..._recheck}) {
+    for (final ticketId in {
+      ..._engine.departed,
+      ..._recheck,
+      ..._joined.keys,
+    }) {
       retry(ticketId);
     }
   }
@@ -352,8 +401,14 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   Future<void> _read(String ticketId, Object token) async {
     bool superseded() => !ref.mounted || _reading[ticketId] != token;
+    // A Ticket that ended just after joining is on the newest page.
+    final justJoined = _joined.containsKey(ticketId);
     try {
-      final result = await findFinalizedTicket(repository, ticketId);
+      final result = await findFinalizedTicket(
+        repository,
+        ticketId,
+        readOn: () => !justJoined && !superseded(),
+      );
       if (superseded()) return;
       _failures.remove(ticketId);
       _recheck.remove(ticketId);

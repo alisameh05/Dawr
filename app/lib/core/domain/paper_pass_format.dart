@@ -60,6 +60,10 @@ final class PaperPassFormat {
     return '$minutes:${(seconds % 60).toString().padLeft(2, '0')}';
   }
 
+  /// [countdown] set into a sentence, keeping its own direction.
+  String isolatedCountdown(Duration remaining) =>
+      identifier(countdown(remaining));
+
   String starCount(int stars) => '${count(stars)}/${count(5)}';
 
   /// Formats a Cairo hour label such as `09:00` (EN) or `٠٩:٠٠` (AR).
@@ -80,6 +84,10 @@ final class PaperPassFormat {
   /// Uses the locale date data initialized by Flutter's localization delegate.
   String monthDay(DateTime date) =>
       _localDigits(DateFormat.MMMMd(_locale).format(date));
+
+  /// Full calendar date including year, e.g. `December 18, 2026` or `١٨ ديسمبر ٢٠٢٦`.
+  String monthDayYear(DateTime date) =>
+      _localDigits(DateFormat.yMMMMd(_locale).format(date));
 
   String wallTime(DateTime time, {required bool use24HourFormat}) =>
       _localDigits(

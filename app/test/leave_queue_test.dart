@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
 import 'support/flaky_customer_ticket_repository.dart';
+import 'support/join_harness.dart';
 import 'support/snapshot_repository.dart';
 import 'support/ticket_harness.dart';
 
@@ -97,7 +98,7 @@ void main() {
       await _join(tester);
       expect(
         find.text(
-          'You recently left this queue. Try joining again in 210 seconds.',
+          'You recently left this queue. You can rejoin in \u206603:30\u2069.',
         ),
         findsOneWidget,
       );
@@ -758,12 +759,8 @@ Future<void> _leave(WidgetTester tester) async {
 }
 
 Future<void> _join(WidgetTester tester) async {
-  await tester.enterText(find.byType(TextField), FakeBackend.primaryCode);
-  await tester.pumpAndSettle();
-  await scrollAndTap(
-    tester,
-    find.widgetWithText(DawrPrimaryButton, 'Join queue'),
-  );
+  await previewCode(tester);
+  await tapText(tester, 'Join queue');
 }
 
 /// Ends the clock and alert timers the app still holds.
