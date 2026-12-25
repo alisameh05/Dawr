@@ -23,6 +23,9 @@ final class TurnAlertEngine {
   final _unacknowledged = <String>[];
   final _left = <String>{};
 
+  /// Endings kept from Home because the Customer is leaving.
+  final _withheld = <String>{};
+
   /// The Tickets of the latest active list.
   Iterable<Ticket> get listed => [for (final id in _listed) _tickets[id]!];
 
@@ -53,10 +56,18 @@ final class TurnAlertEngine {
     }
   }
 
-  /// The Customer canceled [ticketId] here, so its ending is no news to them.
+  /// The Customer is canceling or canceled [ticketId] here, so its ending is no
+  /// news to them.
   void recordLeave(String ticketId) {
     _left.add(ticketId);
-    _unacknowledged.remove(ticketId);
+    if (_unacknowledged.remove(ticketId)) _withheld.add(ticketId);
+  }
+
+  /// The leave of [ticketId] did not happen, or is not known to have. An ending
+  /// heard in the meantime is news after all.
+  void withdrawLeave(String ticketId) {
+    _left.remove(ticketId);
+    if (_withheld.remove(ticketId)) _owe(_tickets[ticketId]!);
   }
 
   /// Every ending this session saw, by Ticket ID.
@@ -109,6 +120,7 @@ final class TurnAlertEngine {
     if (previous != null && !_isNewer(ticket, previous)) return const [];
     _tickets[ticket.ticketId] = ticket;
     _unacknowledged.remove(ticket.ticketId);
+    _withheld.remove(ticket.ticketId);
     if (!ticket.status.isActive) {
       _listed.remove(ticket.ticketId);
       _departed.remove(ticket.ticketId);
@@ -131,7 +143,10 @@ final class TurnAlertEngine {
   }
 
   void _owe(Ticket ended) {
-    if (_left.contains(ended.ticketId)) return;
+    if (_left.contains(ended.ticketId)) {
+      _withheld.add(ended.ticketId);
+      return;
+    }
     final older = _unacknowledged.indexWhere(
       (ticketId) => !_version(_tickets[ticketId]!).isAfter(_version(ended)),
     );

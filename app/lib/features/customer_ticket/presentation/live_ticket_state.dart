@@ -1,5 +1,6 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
+import 'package:dawr/features/customer_ticket/domain/leave_status.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,12 +26,15 @@ final class CheckingTicket extends LiveTicketState {
 }
 
 final class LiveTicketPass extends LiveTicketState {
-  const LiveTicketPass(this.ticket, this.projection);
+  const LiveTicketPass(this.ticket, this.projection, {this.setback});
 
   final Ticket ticket;
 
   /// Null until the Queue has been read; the pass then has no metrics.
   final PublicQueueProjection? projection;
+
+  /// Why the Customer's last try to leave changed nothing.
+  final LeaveSetback? setback;
 }
 
 /// The Ticket is over, as the session saw or History says.
@@ -41,6 +45,13 @@ final class EndedTicket extends LiveTicketState {
 
   /// For the ribbon only; null when the Queue is unread.
   final PublicQueueProjection? projection;
+}
+
+/// The Customer asked to leave, and that is what there is to say.
+final class LeavingTicket extends LiveTicketState {
+  const LeavingTicket(this.leave);
+
+  final LeaveStage leave;
 }
 
 /// Neither active nor on the first History page: unknown, another Customer's or
@@ -105,6 +116,23 @@ final _endedTicketProvider = FutureProvider.autoDispose
 
 final liveTicketProvider = Provider.autoDispose
     .family<LiveTicketState, LiveTicketKey>((ref, key) {
+      // Ahead of every read, so that a failed one cannot hide a receipt.
+      final leave = ref.watch(
+        ticketSessionProvider(key.repository)
+            .select((session) => session.leaves[key.ticketId]),
+      );
+      switch (leave) {
+        // Only signing in helps, and the pass has no way to.
+        case LeaveUnconfirmed(:final failure) when isSignedOut(failure):
+        case LeaveRefused(:final failure) when isSignedOut(failure):
+          return const ExpiredSession();
+        case final LeaveStage stage:
+          return LeavingTicket(stage);
+        // The Ticket itself is still what there is to show.
+        case null || LeaveSetback():
+          break;
+      }
+
       final active = ref.watch(activeTicketsProvider(key.repository));
       final offline = ref.watch(
         offlineGuardProvider.select((status) => status.isOffline),
@@ -136,7 +164,11 @@ final liveTicketProvider = Provider.autoDispose
               ? const ExpiredSession()
               : FailedTicketRead(projection.error!, read);
         }
-        return LiveTicketPass(ticket, projection.value?.data);
+        return LiveTicketPass(
+          ticket,
+          projection.value?.data,
+          setback: leave is LeaveSetback ? leave : null,
+        );
       }
 
       LiveTicketState ended(TicketFinalization ending) {

@@ -245,6 +245,26 @@ void main() {
       expect(find.text('Waiting'), findsOneWidget);
       expect(app.lists.historyReads, 1);
     });
+
+    testWidgets('can be left, which Home has nothing to say about', (
+      tester,
+    ) async {
+      final app = await pumpLagging(tester);
+      await tapText(tester, 'Join queue');
+      await tapText(tester, 'Leave queue');
+      await tester.tap(
+        find.widgetWithText(DawrDestructiveButton, 'Leave queue'),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('leave_receipt')), findsOneWidget);
+
+      app.lists.tickets.set(emptyList());
+      await tapText(tester, 'Home');
+      expect(find.text('No active tickets'), findsOneWidget);
+      expect(find.byType(TicketCard), findsNothing);
+      expect(outcomeCard(app.expected), findsNothing);
+      expectNoDoubt();
+    });
   });
 
   testWidgets('a superseded History read stops after the page in flight', (

@@ -169,6 +169,58 @@ void defineCustomerTicketRepositoryContract({
       },
     );
 
+    test('leaving while Waiting moves up the people behind and starts the '
+        'cooldown as the Ticket ends', () async {
+      final ticket = await fixture.customer.joinQueue('K7M4P9');
+      final behind = await fixture.otherCustomer.joinQueue('K7M4P9');
+      final last = await (await fixture.createCustomer('customer_3'))
+          .joinQueue('K7M4P9');
+      Future<List<String>> waiting() async =>
+          (await fixture.otherCustomer
+                  .watchPublicQueueProjection(ticket.queueId)
+                  .first)
+              .data
+              .waitingTicketIds;
+      expect(await waiting(), [
+        ticket.ticketId,
+        behind.ticketId,
+        last.ticketId,
+      ]);
+
+      await fixture.advanceClock(const Duration(minutes: 1));
+      final left = await fixture.customer.cancelTicket(ticket.ticketId);
+      expect(await waiting(), [behind.ticketId, last.ticketId]);
+      expect(left.ticket.calledAt, isNull);
+      expect(
+        left.cooldownUntil.difference(left.ticket.finalizedAt!),
+        const Duration(minutes: 5),
+      );
+      expect(
+        (await fixture.customer.watchCustomerActiveTickets().first).data,
+        isEmpty,
+      );
+    });
+
+    test('a cancellation refused while Serving starts no cooldown', () async {
+      final ticket = await fixture.customer.joinQueue('K7M4P9');
+      await fixture.callNext(ticket.queueId);
+      await fixture.startServing(ticket.queueId);
+      await expectLater(
+        fixture.customer.cancelTicket(ticket.ticketId),
+        throwsA(_failure('ticket_already_serving')),
+      );
+      expect(
+        (await fixture.customer.watchCustomerActiveTickets().first)
+            .data
+            .single
+            .status,
+        TicketStatus.serving,
+      );
+      await fixture.complete(ticket.queueId);
+      final rejoined = await fixture.customer.joinQueue('K7M4P9');
+      expect(rejoined.ticketNumber, 'A-002');
+    });
+
     test(
       'finds the existing Ticket while paused and rejects new joins',
       () async {

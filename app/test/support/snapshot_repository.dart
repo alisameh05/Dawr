@@ -158,6 +158,9 @@ final class Replay<T> {
   T _value;
   var _changes = StreamController<T>.broadcast();
   int subscriptions = 0;
+
+  /// The listeners that have not canceled.
+  int listening = 0;
   bool failNextSubscription = false;
 
   /// Thrown by every new subscription while set.
@@ -171,12 +174,30 @@ final class Replay<T> {
 
   void fail(Object failure) => _changes.addError(failure);
 
+  /// What the next subscription starts with. Those already open hear nothing,
+  /// as when a live read is behind the server.
+  void seed(T value) => _value = value;
+
   void set(T value) {
     _value = value;
     _changes.add(value);
   }
 
-  Stream<T> watch() async* {
+  Stream<T> watch() => Stream.multi((listener) {
+    listening++;
+    final source = _events().listen(
+      listener.addSync,
+      onError: listener.addErrorSync,
+      onDone: listener.closeSync,
+    );
+    listener.onCancel = () {
+      listening--;
+      // Not handed on: under fake async it can hold back the done event.
+      unawaited(source.cancel());
+    };
+  });
+
+  Stream<T> _events() async* {
     subscriptions++;
     if (subscriptionFailure case final failure?) throw failure;
     if (failNextSubscription) {

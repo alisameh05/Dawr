@@ -211,6 +211,7 @@ void main() {
         calledAgain: const {'t_recalled'},
         cards: const [],
         departures: const [],
+        leaves: const {},
         joined: {'t_recalled': calledTicket},
         reviewedIds: const {},
       );

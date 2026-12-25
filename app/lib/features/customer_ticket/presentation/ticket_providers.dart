@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -51,6 +53,48 @@ final ticketClockProvider = StreamProvider.autoDispose<DateTime>((ref) {
   final clock = ref.watch(clockProvider);
   return Stream.periodic(const Duration(seconds: 1), (_) => clock.now());
 });
+
+/// How long an answer from the server, not from the cache, is waited for.
+const serverReadWait = Duration(seconds: 3);
+
+/// The active Tickets as the server has them now, whatever a live read shows.
+/// Cached lists and silence are waited out only so long, so that a leave
+/// settles, and not at all once [abandoned] completes, so that no listener is
+/// left behind.
+Future<List<Ticket>> readActiveTickets(
+  CustomerTicketRepository repository, {
+  required Future<void> abandoned,
+}) async {
+  const noAnswer = ApiFailure(errorCode: 'service_unavailable');
+  final answer = Completer<List<Ticket>>();
+  final subscription = repository.watchCustomerActiveTickets().listen(
+    (snapshot) {
+      if (!snapshot.isFromCache && !answer.isCompleted) {
+        answer.complete(snapshot.data);
+      }
+    },
+    onError: (Object error, StackTrace stack) {
+      if (!answer.isCompleted) answer.completeError(error, stack);
+    },
+    onDone: () {
+      if (!answer.isCompleted) answer.completeError(noAnswer);
+    },
+  );
+  unawaited(
+    abandoned.then((_) {
+      if (!answer.isCompleted) answer.completeError(noAnswer);
+    }),
+  );
+  try {
+    return await answer.future.timeout(
+      serverReadWait,
+      onTimeout: () => throw noAnswer,
+    );
+  } finally {
+    // Not waited for, as `first` would: closing a listener can take its time.
+    unawaited(subscription.cancel());
+  }
+}
 
 /// Looks for a finalized Ticket, newest page first. [readOn] is asked before
 /// each older page.

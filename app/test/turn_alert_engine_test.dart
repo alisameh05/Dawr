@@ -114,6 +114,51 @@ void main() {
       },
     );
 
+    test('once, in its order, when a leave turns out not to have happened', () {
+      final engine = TurnAlertEngine();
+      engine.observeActive([
+        _called(minute: 1),
+        _called(minute: 1, id: 't2', queueId: 'q2'),
+      ]);
+      engine.recordLeave('t1');
+      engine.observeTicket(_missed(minute: 4));
+      engine.observeTicket(_missed(minute: 5, id: 't2', queueId: 'q2'));
+      expect(unacknowledged(engine), ['t2']);
+
+      engine.withdrawLeave('t1');
+      engine.withdrawLeave('t1');
+      expect(unacknowledged(engine), ['t2', 't1']);
+
+      engine.acknowledge('t1');
+      engine.recordLeave('t1');
+      engine.withdrawLeave('t1');
+      expect(unacknowledged(engine), ['t2']);
+    });
+
+    test('when it is heard after the leave was withdrawn', () {
+      final engine = TurnAlertEngine();
+      engine.observeActive([_called(minute: 1)]);
+      engine.recordLeave('t1');
+      engine.observeActive([]);
+      expect(engine.unexplained, isEmpty);
+
+      engine.withdrawLeave('t1');
+      expect(_ids(engine.unexplained), ['t1']);
+      expect(unacknowledged(engine), isEmpty);
+      engine.observeTicket(_missed(minute: 4));
+      expect(unacknowledged(engine), ['t1']);
+    });
+
+    test('not for a miss that a recall undid while leaving', () {
+      final engine = TurnAlertEngine();
+      engine.observeActive([_called(minute: 1)]);
+      engine.recordLeave('t1');
+      engine.observeTicket(_missed(minute: 4));
+      engine.observeActive([_called(minute: 5)]);
+      engine.withdrawLeave('t1');
+      expect(unacknowledged(engine), isEmpty);
+    });
+
     test('a departure stays unexplained until something says how it ended', () {
       final engine = TurnAlertEngine();
       engine.observeActive([_called(minute: 1)]);

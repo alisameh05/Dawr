@@ -362,7 +362,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(leave.last);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('ended_ticket')), findsOneWidget);
+    expect(find.byKey(const Key('leave_receipt')), findsOneWidget);
     expect(leave, findsNothing);
 
     await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));

@@ -775,12 +775,7 @@ void main() {
     await scrollAndTap(tester, leave);
     await tester.tap(leave.last);
     await tester.pumpAndSettle();
-    expect(
-      find.text(
-        'This ticket was canceled and no longer holds a place in the queue.',
-      ),
-      findsOneWidget,
-    );
+    expect(find.byKey(const Key('leave_receipt')), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await tester.pumpAndSettle();
     expect(outcomeCard(ticket), findsNothing);

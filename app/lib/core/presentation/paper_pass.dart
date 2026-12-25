@@ -2,11 +2,11 @@ import 'package:dawr/core/domain/adaptive_eta.dart';
 import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/outcome_motion.dart';
+import 'package:dawr/core/presentation/pass_header.dart';
 import 'package:dawr/core/presentation/pass_surface.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:dawr/core/presentation/ticket_grace_indicator.dart';
-import 'package:dawr/core/presentation/ticket_number.dart';
 import 'package:dawr/core/presentation/ticket_status_badge.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -63,6 +63,7 @@ class PaperPass extends StatelessWidget {
     required this.projection,
     required this.now,
     this.announceCall = true,
+    this.announceQueue = true,
     this.lastKnown = false,
     this.calledAgain = false,
     this.canceledByClosure = false,
@@ -79,6 +80,9 @@ class PaperPass extends StatelessWidget {
   final PublicQueueProjection? projection;
   final DateTime now;
   final bool announceCall;
+
+  /// False when a notice below the pass speaks instead of the Queue's status.
+  final bool announceQueue;
 
   /// The app is offline, so this is the last state it heard of.
   final bool lastKnown;
@@ -113,6 +117,7 @@ class PaperPass extends StatelessWidget {
     final estimate = projection == null
         ? null
         : ticketEstimate(ticket, projection);
+    final position = estimate == null ? null : format.count(estimate.position);
     final called = ticket.status == TicketStatus.called;
     final calledAt = ticket.calledAt;
     final expiresAt = ticket.graceExpiresAt;
@@ -143,6 +148,7 @@ class PaperPass extends StatelessWidget {
             // An ended Ticket has nothing to hear about its Queue, and the
             // paused alert speaks to a Waiting Customer.
             announce:
+                announceQueue &&
                 ticket.status.isActive &&
                 (projection.status != QueueStatus.paused ||
                     ticket.status != TicketStatus.waiting),
@@ -219,49 +225,21 @@ class PaperPass extends StatelessWidget {
                       ],
                     ],
                   ),
-            child: Column(
-              children: [
-                Text(
-                  venue,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.passMuted,
-                  ),
-                ),
-                const SizedBox(height: PaperPassMetrics.xs),
-                Text(
-                  queue,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.headlineLarge?.copyWith(
-                    color: colors.onPass,
-                  ),
-                ),
-                const SizedBox(height: PaperPassMetrics.md),
-                TicketStatusBadge(
-                  ticket.status,
-                  lastKnown: lastKnown,
-                  calledAgain: calledAgain,
-                  announce: announceOutcome && !canceledByClosure,
-                ),
-                const SizedBox(height: PaperPassMetrics.sm),
-                TicketNumber(ticket.ticketNumber),
-                if (estimate != null) ...[
-                  const SizedBox(height: PaperPassMetrics.xs),
-                  Text(
-                    lastKnown
-                        ? messages.ticketLastKnownPosition(
-                            format.count(estimate.position),
-                          )
-                        : messages.ticketPosition(
-                            format.count(estimate.position),
-                          ),
-                    textAlign: TextAlign.center,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: colors.onPass,
-                    ),
-                  ),
-                ],
-              ],
+            child: PassHeader(
+              venue: venue,
+              queue: queue,
+              badge: TicketStatusBadge(
+                ticket.status,
+                lastKnown: lastKnown,
+                calledAgain: calledAgain,
+                announce: announceOutcome && !canceledByClosure,
+              ),
+              number: ticket.ticketNumber,
+              note: position == null
+                  ? null
+                  : lastKnown
+                  ? messages.ticketLastKnownPosition(position)
+                  : messages.ticketPosition(position),
             ),
           ),
         ),
