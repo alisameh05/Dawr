@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
+import 'package:dawr/features/customer_ticket/domain/leave_status.dart';
 import 'package:dawr/features/customer_ticket/domain/turn_alert_engine.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -22,6 +23,9 @@ typedef TicketSession = ({
 
   /// The departures Home still reports.
   List<Departure> departures,
+
+  /// The Customer's own requests to leave, by Ticket ID.
+  Map<String, LeaveStatus> leaves,
 });
 
 /// The one place that follows the Customer's Tickets, so that alerts, Home and
@@ -50,6 +54,11 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
   /// The endings already announced, by Ticket ID and when it ended, so that an
   /// ending after a recall speaks again.
   final _heard = <(String, DateTime?)>{};
+
+  final _leaves = <String, LeaveStatus>{};
+
+  /// The reads that are to settle a leave, by Ticket ID.
+  final _leaveReads = <String, Object>{};
 
   /// The completions whose check has been drawn.
   final _drawn = <String>{};
@@ -92,6 +101,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
         for (final (:ticket, canceledByClosure: _) in _engine.endings.values)
           if (ticket.status.canBeRecalled) ticket.ticketId,
       ]);
+      _abandonLeaveReads();
       _readUnsettled();
     });
     _built = true;
@@ -114,10 +124,12 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
             notFound: _notFound.contains(ticket.ticketId),
           ),
       ],
+      leaves: Map.unmodifiable(_leaves),
     );
   }
 
   void _publish() {
+    _settleLeaves();
     if (_built) state = _view();
   }
 
@@ -140,12 +152,145 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     });
   }
 
-  /// The Customer canceled the Ticket from this app. The screen that asked may
+  /// Cancels [ticket] at the Customer's request, once. The screen that asked may
   /// be gone by the time the answer arrives.
-  void recordLeave(String ticketId) {
-    if (!ref.mounted) return;
-    _engine.recordLeave(ticketId);
+  Future<void> leave(Ticket ticket) async {
+    final ticketId = ticket.ticketId;
+    final before = _leaves[ticketId];
+    if (before is Leaving ||
+        before is LeftQueue ||
+        !ref.read(offlineGuardProvider).canMutate) {
+      return;
+    }
+    final leaving = Leaving(ticket);
+    _setLeave(ticketId, leaving);
     _publish();
+    try {
+      final result = await repository.cancelTicket(ticketId);
+      if (!ref.mounted) return;
+      // Known to have ended from here on, however late the active list is.
+      _observe((ticket: result.ticket, canceledByClosure: false));
+      _setLeave(
+        ticketId,
+        LeftQueue(result.ticket, cooldownUntil: result.cooldownUntil),
+      );
+      _publish();
+    } catch (error) {
+      // Service may have started, which a late refusal cannot undo.
+      if (!ref.mounted || !identical(_leaves[ticketId], leaving)) return;
+      if (error case ApiFailure(errorCode: 'invalid_ticket_state')) {
+        // An earlier cancellation, whose reply was lost, may have ended it.
+        return _readLeave(ticket, canceledHere: before is StillInQueue);
+      }
+      _setLeave(ticketId, switch (error) {
+        ApiFailure(errorCode: 'ticket_already_serving') => ServiceStartedFirst(
+          ticket,
+        ),
+        _ when isUnconfirmed(error) => LeaveUnconfirmed(ticket),
+        _ => LeaveRefused(ticket, error),
+      });
+      _publish();
+    }
+  }
+
+  /// Reads what became of an unconfirmed cancellation, without sending it again.
+  Future<void> checkLeave(String ticketId) async {
+    final status = _leaves[ticketId];
+    if (status is! LeaveUnconfirmed ||
+        status.checking ||
+        ref.read(offlineGuardProvider).isOffline) {
+      return;
+    }
+    final ticket = status.ticket;
+    _setLeave(ticketId, LeaveUnconfirmed(ticket, checking: true));
+    _publish();
+    await _readLeave(ticket, canceledHere: true);
+  }
+
+  /// Settles a leave by the Ticket's current state. [canceledHere] says whether
+  /// a cancellation found there can be the one this app sent.
+  Future<void> _readLeave(Ticket ticket, {required bool canceledHere}) async {
+    final ticketId = ticket.ticketId;
+    Object? failure;
+    if (_engine.ending(ticketId) == null) {
+      final token = _leaveReads[ticketId] = Object();
+      bool superseded() => !ref.mounted || _leaveReads[ticketId] != token;
+      try {
+        final active = await readActiveTickets(repository);
+        if (superseded()) return;
+        final current = active
+            .where((ticket) => ticket.ticketId == ticketId)
+            .firstOrNull;
+        if (current != null) {
+          _emit(_engine.observeTicket(current));
+        } else {
+          final ending = await findFinalizedTicket(repository, ticketId);
+          if (superseded()) return;
+          ending == null
+              ? failure = const ApiFailure(errorCode: 'not_found')
+              : _observe(ending);
+        }
+      } catch (error) {
+        // Errors too: nothing thrown here says that the Ticket was kept.
+        if (superseded()) return;
+        failure = error;
+      }
+    }
+    final ending = _engine.ending(ticketId);
+    _setLeave(
+      ticketId,
+      ending != null
+          ? (canceledHere ? ownCancellation(ending) : null)
+          : _isServing(ticketId)
+          ? ServiceStartedFirst(ticket)
+          : failure != null
+          ? LeaveUnconfirmed(ticket, failure: failure)
+          : StillInQueue(ticket),
+    );
+    _publish();
+  }
+
+  /// Reads from before an outage may never answer. The Customer can check again.
+  void _abandonLeaveReads() {
+    for (final ticketId in _leaveReads.keys.toList()) {
+      _setLeave(ticketId, LeaveUnconfirmed(_leaves[ticketId]!.ticket));
+    }
+    _publish();
+  }
+
+  /// The Customer has read that service started first.
+  void acknowledgeLeave(String ticketId) {
+    _setLeave(ticketId, null);
+    _publish();
+  }
+
+  /// Only the Customer's own cancellation, asked for or confirmed, is no news.
+  void _setLeave(String ticketId, LeaveStatus? status) {
+    _leaveReads.remove(ticketId);
+    if (status == null) {
+      _leaves.remove(ticketId);
+    } else {
+      _leaves[ticketId] = status;
+    }
+    status is Leaving || status is LeftQueue
+        ? _engine.recordLeave(ticketId)
+        : _engine.withdrawLeave(ticketId);
+  }
+
+  bool _isServing(String ticketId) =>
+      _engine.activeTicket(ticketId)?.status == TicketStatus.serving;
+
+  /// Applies whatever was heard of the Tickets since, in this one place.
+  void _settleLeaves() {
+    for (final MapEntry(key: ticketId, value: status)
+        in _leaves.entries.toList()) {
+      final settled = settleLeave(
+        status,
+        ending: _engine.ending(ticketId),
+        serving: _isServing(ticketId),
+      );
+      if (!identical(settled, status)) _setLeave(ticketId, settled);
+    }
   }
 
   void markReviewed(String ticketId) {

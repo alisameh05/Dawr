@@ -170,6 +170,10 @@ final class Replay<T> {
 
   void fail(Object failure) => _changes.addError(failure);
 
+  /// What the next subscription starts with. Those already open hear nothing,
+  /// as when a live read is behind the server.
+  void seed(T value) => _value = value;
+
   void set(T value) {
     _value = value;
     _changes.add(value);

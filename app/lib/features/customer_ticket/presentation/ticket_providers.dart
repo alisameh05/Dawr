@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -51,6 +53,33 @@ final ticketClockProvider = StreamProvider.autoDispose<DateTime>((ref) {
   final clock = ref.watch(clockProvider);
   return Stream.periodic(const Duration(seconds: 1), (_) => clock.now());
 });
+
+/// The active Tickets as the server has them now, whatever a live read shows.
+Future<List<Ticket>> readActiveTickets(
+  CustomerTicketRepository repository,
+) async {
+  final answer = Completer<List<Ticket>>();
+  final subscription = repository.watchCustomerActiveTickets().listen(
+    (snapshot) {
+      if (!snapshot.isFromCache && !answer.isCompleted) {
+        answer.complete(snapshot.data);
+      }
+    },
+    onError: (Object error, StackTrace stack) {
+      if (!answer.isCompleted) answer.completeError(error, stack);
+    },
+    onDone: () {
+      if (answer.isCompleted) return;
+      answer.completeError(const ApiFailure(errorCode: 'service_unavailable'));
+    },
+  );
+  try {
+    return await answer.future;
+  } finally {
+    // Not waited for, as `first` would: closing a listener can take its time.
+    unawaited(subscription.cancel());
+  }
+}
 
 Future<TicketFinalization?> findFinalizedTicket(
   CustomerTicketRepository repository,

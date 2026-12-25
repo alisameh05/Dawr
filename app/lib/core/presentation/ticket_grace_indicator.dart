@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/paper_pass_format.dart';
 import 'package:dawr/core/presentation/dawr_buttons.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_colors.dart';
 import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
@@ -30,12 +31,8 @@ class TicketGraceIndicator extends StatelessWidget {
     final colors = theme.extension<PaperPassColors>()!;
     final label = AppLocalizations.of(context)!.ticketGraceRemaining;
     final microseconds = remaining.isNegative ? 0 : remaining.inMicroseconds;
-    final seconds =
-        (microseconds + Duration.microsecondsPerSecond - 1) ~/
-        Duration.microsecondsPerSecond;
-    final minutesText = (seconds ~/ 60).toString().padLeft(2, '0');
-    final secondsText = (seconds % 60).toString().padLeft(2, '0');
-    final time = '$minutesText:$secondsText';
+    final time = PaperPassFormat(Localizations.localeOf(context).languageCode)
+        .countdown(remaining);
     final fraction = window.inMicroseconds > 0
         ? (microseconds / window.inMicroseconds).clamp(0.0, 1.0)
         : 0.0;

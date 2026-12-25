@@ -968,9 +968,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('A-001'));
     await tester.pumpAndSettle();
-    SemanticsNode badge() => tester.getSemantics(
+    SemanticsNode badge(String pass) => tester.getSemantics(
       find.descendant(
-        of: find.byKey(const Key('ended_ticket')),
+        of: find.byKey(Key(pass)),
         matching: find.text('Canceled'),
       ),
     );
@@ -981,7 +981,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(leave.last);
     await tester.pumpAndSettle();
-    expect(badge().flagsCollection.isLiveRegion, isTrue);
+    expect(badge('leave_receipt').flagsCollection.isLiveRegion, isTrue);
 
     // The closure has its own alert, so the badge stays quiet.
     final other = backend.joinQueue(
@@ -996,7 +996,7 @@ void main() {
     await tester.pumpAndSettle();
     backend.setQueueStatus(other.queueId, QueueStatus.closed);
     await tester.pumpAndSettle();
-    expect(badge().flagsCollection.isLiveRegion, isFalse);
+    expect(badge('ended_ticket').flagsCollection.isLiveRegion, isFalse);
     expect(
       find.textContaining('closed and canceled your ticket'),
       findsOneWidget,

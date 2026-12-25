@@ -1,5 +1,6 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,13 +41,17 @@ final class ScreenLook {
 
   Future<void> pump(
     WidgetTester tester, {
+    Clock? clock,
     AuthRepository? authRepository,
+    CustomerTicketRepository? customerRepository,
     ExternalLinkLauncher? linkLauncher,
     NotificationPermission? notificationPermission,
     DeviceSettingsOpener? deviceSettings,
   }) => pumpDawrApp(
     tester,
+    clock: clock,
     authRepository: authRepository,
+    customerRepository: customerRepository,
     linkLauncher: linkLauncher,
     notificationPermission: notificationPermission,
     deviceSettings: deviceSettings,

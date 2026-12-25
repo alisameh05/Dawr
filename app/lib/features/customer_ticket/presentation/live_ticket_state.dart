@@ -1,5 +1,6 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
+import 'package:dawr/features/customer_ticket/domain/leave_status.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +42,13 @@ final class EndedTicket extends LiveTicketState {
 
   /// For the ribbon only; null when the Queue is unread.
   final PublicQueueProjection? projection;
+}
+
+/// The Customer asked to leave, and that is what there is to say.
+final class LeavingTicket extends LiveTicketState {
+  const LeavingTicket(this.leave);
+
+  final LeaveStatus leave;
 }
 
 /// Neither active nor on the first History page: unknown, another Customer's or
@@ -103,6 +111,21 @@ final _endedTicketProvider = FutureProvider.autoDispose
 
 final liveTicketProvider = Provider.autoDispose
     .family<LiveTicketState, LiveTicketKey>((ref, key) {
+      // Ahead of every read, so that a failed one cannot hide a receipt.
+      final leave = ref.watch(
+        ticketSessionProvider(key.repository)
+            .select((session) => session.leaves[key.ticketId]),
+      );
+      switch (leave) {
+        case LeaveUnconfirmed(:final failure) when isSignedOut(failure):
+          return const ExpiredSession();
+        // The Ticket itself is still what there is to show.
+        case null || StillInQueue() || LeaveRefused():
+          break;
+        case final LeaveStatus leave:
+          return LeavingTicket(leave);
+      }
+
       final active = ref.watch(activeTicketsProvider(key.repository));
       final offline = ref.watch(
         offlineGuardProvider.select((status) => status.isOffline),

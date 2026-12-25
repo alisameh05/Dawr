@@ -1,7 +1,9 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
+import 'package:dawr/features/customer_ticket/domain/leave_status.dart';
 import 'package:dawr/features/customer_ticket/presentation/alerts_notice.dart';
 import 'package:dawr/features/customer_ticket/presentation/leave_queue_button.dart';
+import 'package:dawr/features/customer_ticket/presentation/leave_views.dart';
 import 'package:dawr/features/customer_ticket/presentation/live_ticket_state.dart';
 import 'package:dawr/features/customer_ticket/presentation/notification_access.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_messages.dart';
@@ -30,24 +32,43 @@ class LiveTicketScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final repo = ref.watch(customerTicketRepositoryProvider);
-    return Scaffold(
-      key: const Key('live_ticket_screen'),
-      appBar: AppBar(
-        leading: BackButton(onPressed: onBack),
-        title: Text(AppLocalizations.of(context)!.liveTicketTitle),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-          child: repo == null
-              ? const SizedBox.shrink()
-              : _LiveTicketBody(
-                  key: ValueKey((repo, ticketId)),
-                  repo: repo,
-                  ticketId: ticketId,
-                  onHome: onHome,
-                  onHistory: onHistory,
-                ),
+    final messages = AppLocalizations.of(context)!;
+    final state = repo == null
+        ? null
+        : ref.watch(liveTicketProvider((repository: repo, ticketId: ticketId)));
+    final leave = state is LeavingTicket ? state.leave : null;
+    // An outage gives the way back, as the reply may never come.
+    final locked =
+        leave is Leaving &&
+        !ref.watch(offlineGuardProvider.select((status) => status.isOffline));
+    return PopScope(
+      canPop: !locked,
+      child: Scaffold(
+        key: const Key('live_ticket_screen'),
+        appBar: AppBar(
+          automaticallyImplyLeading: false,
+          leading: locked ? null : BackButton(onPressed: onBack),
+          title: Text(switch (leave) {
+            null => messages.liveTicketTitle,
+            LeftQueue() => messages.ticketLeaveReceiptTitle,
+            _ => messages.ticketLeave,
+          }),
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            // Each new state is read from its top.
+            key: ValueKey(leave.runtimeType),
+            padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+            child: repo == null
+                ? const SizedBox.shrink()
+                : _LiveTicketBody(
+                    key: ValueKey((repo, ticketId)),
+                    repo: repo,
+                    ticketId: ticketId,
+                    onHome: onHome,
+                    onHistory: onHistory,
+                  ),
+          ),
         ),
       ),
     );
@@ -90,6 +111,12 @@ class _LiveTicketBody extends ConsumerWidget {
         ended: ended,
         onHistory: onHistory,
       ),
+      LeavingTicket(:final leave) => LeaveView(
+        repo: repo,
+        leave: leave,
+        onHome: onHome,
+        onHistory: onHistory,
+      ),
       NoSavedTicket() => const NoSavedTicketsState(),
       ExpiredSession() => const SessionExpiredState(),
       FailedTicketRead(:final error, :final read) => TicketRetry(
@@ -120,6 +147,10 @@ class _LiveTicketBody extends ConsumerWidget {
     final offline = ref.watch(
       offlineGuardProvider.select((status) => status.isOffline),
     );
+    final leave = ref.watch(
+      ticketSessionProvider(repo)
+          .select((session) => session.leaves[ticket.ticketId]),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: PaperPassMetrics.md,
@@ -143,6 +174,7 @@ class _LiveTicketBody extends ConsumerWidget {
           const MayHaveBeenCalledNote(),
         if (ref.watch(alertsOffProvider))
           const AlertsNotice(key: ValueKey('alerts_notice')),
+        if (leave != null) LeaveNotice(leave),
         LeaveQueueButton(repo: repo, ticket: ticket),
       ],
     );
