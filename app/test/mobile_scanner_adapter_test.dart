@@ -175,4 +175,94 @@ void main() {
       expect(controller.disposeCalls, 1);
     },
   );
+
+  test('AIR-112-006 start waits for in-flight stop before calling controller.start', () async {
+    final controller = _FakeMobileScannerController();
+    final stopGate = Completer<void>();
+    controller.stopHandler = () => stopGate.future;
+    controller.startHandlers.add(() async {
+      controller.setRunning(isRunning: true);
+    });
+
+    final adapter = MobileQrScannerAdapter(controller: controller);
+    addTearDown(adapter.dispose);
+
+    final stopFuture = adapter.stop();
+    final startFuture = adapter.start();
+
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.stopCalls, 1);
+    expect(controller.startCalls, 0);
+
+    stopGate.complete();
+    await Future.wait([stopFuture, startFuture]);
+    expect(controller.startCalls, 1);
+    expect(adapter.state, QrScannerState.active);
+  });
+
+  test('AIR-112-006 start waiting on in-flight stop cancels when stop or dispose runs', () async {
+    // Cancelled by stop().
+    final stopController = _FakeMobileScannerController();
+    final stopGate = Completer<void>();
+    stopController.stopHandler = () => stopGate.future;
+    final stopAdapter = MobileQrScannerAdapter(controller: stopController);
+    addTearDown(stopAdapter.dispose);
+
+    final firstStop = stopAdapter.stop();
+    final cancelledStart = stopAdapter.start();
+    await Future<void>.delayed(Duration.zero);
+    final secondStop = stopAdapter.stop();
+    stopGate.complete();
+    await Future.wait([firstStop, cancelledStart, secondStop]);
+    expect(stopController.startCalls, 0);
+    expect(stopAdapter.state, QrScannerState.stopped);
+
+    // Cancelled by dispose().
+    final disposeController = _FakeMobileScannerController();
+    final disposeGate = Completer<void>();
+    disposeController.stopHandler = () => disposeGate.future;
+    final disposeAdapter = MobileQrScannerAdapter(
+      controller: disposeController,
+    );
+
+    final pendingStop = disposeAdapter.stop();
+    final disposedStart = disposeAdapter.start();
+    await Future<void>.delayed(Duration.zero);
+    final disposing = disposeAdapter.dispose();
+    expect(disposeController.disposeCalls, 0);
+    disposeGate.complete();
+    await Future.wait([pendingStop, disposedStart, disposing]);
+    expect(disposeController.startCalls, 0);
+    expect(disposeController.disposeCalls, 1);
+  });
+
+  test('AIR-112-006 trailing stop from superseded start is tracked in _pendingStop', () async {
+    final controller = _FakeMobileScannerController();
+    final firstStart = Completer<void>();
+    final trailingStop = Completer<void>();
+    var stopAttempt = 0;
+    controller.startHandlers.add(() => firstStart.future);
+    controller.stopHandler = () {
+      stopAttempt++;
+      return stopAttempt == 1 ? Future<void>.value() : trailingStop.future;
+    };
+
+    final adapter = MobileQrScannerAdapter(controller: controller);
+    final first = adapter.start();
+    await adapter.stop();
+    expect(stopAttempt, 1);
+
+    // Superseded start settles while stopped and starts a trailing stop.
+    firstStart.complete();
+    await Future<void>.delayed(Duration.zero);
+    expect(stopAttempt, 2);
+
+    final disposing = adapter.dispose();
+    await Future<void>.delayed(Duration.zero);
+    expect(controller.disposeCalls, 0);
+
+    trailingStop.complete();
+    await Future.wait([first, disposing]);
+    expect(controller.disposeCalls, 1);
+  });
 }

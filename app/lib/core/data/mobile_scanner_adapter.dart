@@ -44,10 +44,15 @@ final class MobileQrScannerAdapter implements QrScannerAdapter {
     final generation = ++_generation;
     _shouldRun = true;
     _emitState(QrScannerState.starting);
+    final pendingStop = _pendingStop;
+    if (pendingStop != null) {
+      await pendingStop;
+      if (_disposed || generation != _generation) return;
+    }
     try {
       await _controller.start();
       if (_disposed || generation != _generation) {
-        if (!_disposed && !_shouldRun) await _safeStop();
+        if (!_disposed && !_shouldRun) await _ensureStopping();
         return;
       }
       _syncFromController();
@@ -85,9 +90,18 @@ final class MobileQrScannerAdapter implements QrScannerAdapter {
     _generation++;
     _shouldRun = false;
     _emitState(QrScannerState.stopped);
-    return _pendingStop ??= _safeStop().whenComplete(() {
-      _pendingStop = null;
+    return _ensureStopping();
+  }
+
+  Future<void> _ensureStopping() {
+    final existing = _pendingStop;
+    if (existing != null) return existing;
+    late final Future<void> future;
+    future = _safeStop().whenComplete(() {
+      if (identical(_pendingStop, future)) _pendingStop = null;
     });
+    _pendingStop = future;
+    return future;
   }
 
   @override
