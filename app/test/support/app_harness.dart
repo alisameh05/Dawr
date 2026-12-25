@@ -10,6 +10,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'fake_device_permissions.dart';
+
 final class FixedClock implements Clock {
   FixedClock(this.time);
 
@@ -24,6 +26,9 @@ final class MemoryPreferences implements PreferencesStore {
     : _values = Map.of(initial);
 
   final Map<String, String> _values;
+
+  /// Everything on the device, to check what is kept.
+  Map<String, String> get values => Map.unmodifiable(_values);
 
   @override
   Future<String?> readString(String key) async => _values[key];
@@ -59,6 +64,8 @@ Future<void> pumpDawrApp(
   BuildInformation build = const BuildInformation(number: 1),
   StartupConfigRepository? startupConfig,
   ExternalLinkLauncher? linkLauncher,
+  NotificationPermission? notificationPermission,
+  DeviceSettingsOpener? deviceSettings,
   AuthRepository? authRepository,
   CustomerTicketRepository? customerRepository,
   String? initialLocation,
@@ -100,6 +107,13 @@ Future<void> pumpDawrApp(
         ),
         chimePlayerProvider.overrideWithValue(chime ?? const _SilentChime()),
         buildInformationProvider.overrideWithValue(build),
+        // No test reaches the plugin. Granted keeps the explanation away.
+        notificationPermissionProvider.overrideWithValue(
+          notificationPermission ?? FakeNotificationPermission(),
+        ),
+        deviceSettingsOpenerProvider.overrideWithValue(
+          deviceSettings ?? FakeDeviceSettings(),
+        ),
         if (startupConfig != null)
           startupConfigRepositoryProvider.overrideWithValue(startupConfig),
         if (linkLauncher != null)

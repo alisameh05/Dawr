@@ -36,3 +36,29 @@ abstract interface class BuildInformationReader {
 abstract interface class ExternalLinkLauncher {
   Future<bool> openExternalHttps(Uri uri);
 }
+
+/// Whether alerts can reach this device while the app is closed (R-17).
+enum NotificationAccess {
+  granted,
+  denied,
+
+  /// Android will not ask again. Only ever the result of a request.
+  permanentlyDenied,
+
+  /// Background alerts can't be delivered on this device. SPEC-4.1 also reports
+  /// it when push registration fails.
+  unavailable,
+}
+
+/// The permission to post notifications.
+abstract interface class NotificationPermission {
+  Future<NotificationAccess> readStatus();
+
+  /// Asks Android, which answers at once without a dialog if it won't ask again.
+  Future<NotificationAccess> request();
+}
+
+/// Opens this app's page in the device settings.
+abstract interface class DeviceSettingsOpener {
+  Future<bool> openAppSettings();
+}

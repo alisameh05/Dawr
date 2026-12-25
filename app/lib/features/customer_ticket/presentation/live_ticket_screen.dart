@@ -1,7 +1,9 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
+import 'package:dawr/features/customer_ticket/presentation/alerts_notice.dart';
 import 'package:dawr/features/customer_ticket/presentation/leave_queue_button.dart';
 import 'package:dawr/features/customer_ticket/presentation/live_ticket_state.dart';
+import 'package:dawr/features/customer_ticket/presentation/notification_access.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_messages.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
@@ -142,6 +144,8 @@ class _LiveTicketBody extends ConsumerWidget {
         ),
         if (offline && ticket.status == TicketStatus.waiting)
           const MayHaveBeenCalledNote(),
+        if (ref.watch(alertsOffProvider))
+          const AlertsNotice(key: ValueKey('alerts_notice')),
         LeaveQueueButton(repo: repo, ticket: ticket),
       ],
     );

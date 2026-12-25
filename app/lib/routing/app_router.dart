@@ -15,6 +15,22 @@ import 'package:go_router/go_router.dart';
 /// Optional initial route override used by app-seam deep-link tests.
 final initialRouteProvider = Provider<String>((ref) => AppRoutes.launch);
 
+/// The session as the router sees it: a Customer is still loading until it is
+/// known whether alerts need explaining, so Home never shows first.
+final _routerSessionProvider = Provider<SessionState>((ref) {
+  final session = ref.watch(sessionStateProvider);
+  // Watched whoever is signed in, so both are read as the app starts.
+  final accessRead = ref.watch(
+    notificationAccessProvider.select((access) => access.hasValue),
+  );
+  final explainedRead = ref.watch(
+    alertsExplainedProvider.select((explained) => explained.hasValue),
+  );
+  return session is SessionCustomer && !(accessRead && explainedRead)
+      ? const SessionLoading()
+      : session;
+});
+
 /// Application `go_router` enforcing locked role-separated shells and live
 /// re-routing on Auth and API-22 profile/membership changes (SPEC-3.1.4).
 final appRouterProvider = Provider<GoRouter>((ref) {
@@ -35,9 +51,20 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     unawaited(router.push(location));
   }
 
-  ref.listen<SessionState>(sessionStateProvider, (previous, next) {
+  ref.listen<SessionState>(_routerSessionProvider, (previous, next) {
     if (next is SessionLoading) {
       refreshNotifier.refresh();
+      return;
+    }
+    // The one way to the explanation, so that a permission lost later never
+    // pulls anyone off a screen.
+    if (next is SessionCustomer &&
+        previous is! SessionCustomer &&
+        ref.read(alertsExplainedProvider).value == false &&
+        ref.read(notificationAccessProvider).value ==
+            NotificationAccess.denied) {
+      pendingLocation = null;
+      router.go(AppRoutes.customerAlerts);
       return;
     }
     if (previous is SessionCheckFailed && next is SessionSignedOut) {
@@ -78,7 +105,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     initialLocation: initialRoute,
     refreshListenable: refreshNotifier,
     redirect: (_, state) {
-      final session = ref.read(sessionStateProvider);
+      final session = ref.read(_routerSessionProvider);
       final location = state.uri.path;
       if (session is SessionLoading &&
           location != AppRoutes.launch &&
@@ -181,7 +208,16 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           // A deep link has nothing beneath it to return to.
           onBack: () => context.canPop()
               ? context.pop()
-              : context.go(homeRouteForSession(ref.read(sessionStateProvider))),
+              : context.go(
+                  homeRouteForSession(ref.read(_routerSessionProvider)),
+                ),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.customerAlerts,
+        parentNavigatorKey: rootNavigatorKey,
+        builder: (context, _) => AlertsExplanationScreen(
+          onContinue: () => context.go(AppRoutes.customerHome),
         ),
       ),
       StatefulShellRoute.indexedStack(

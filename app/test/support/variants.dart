@@ -48,6 +48,7 @@ final class Look {
     String? user,
     ConnectivitySource? connectivity,
     CustomerTicketRepository? customerRepository,
+    NotificationPermission? notificationPermission,
     String? initialLocation,
     Size viewport = const Size(390, 884),
     DateTime? time,
@@ -92,6 +93,7 @@ final class Look {
       textScale: textScale,
       connectivity: connectivity,
       customerRepository: customerRepository,
+      notificationPermission: notificationPermission,
       initialLocation: initialLocation,
       viewport: viewport,
     );
