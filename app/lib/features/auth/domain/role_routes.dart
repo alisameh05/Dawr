@@ -65,6 +65,18 @@ abstract final class AppRoutes {
   static bool _isCustomerHistoryVisit(String location) =>
       _isOneSegmentBelow(location, '$customerHistory/');
 
+  static const String customerReviewPattern = '/customer/review/:ticketId';
+  static const String _customerReviewPrefix = '/customer/review/';
+
+  /// Dedicated private Review screen for one Completed Ticket.
+  static String customerReview(String ticketId, {String? from}) {
+    final base = '$_customerReviewPrefix${Uri.encodeComponent(ticketId)}';
+    return from == null ? base : '$base?from=$from';
+  }
+
+  static bool _isCustomerReview(String location) =>
+      _isOneSegmentBelow(location, _customerReviewPrefix);
+
   static const String customerAccount = '/customer/account';
 
   /// Why alerts help, before Android asks.
@@ -149,7 +161,8 @@ String? resolveRoleRedirect({
         when AppRoutes._customerRoutes.contains(location) ||
             AppRoutes._isCustomerTicket(location) ||
             AppRoutes._isCustomerJoin(location) ||
-            AppRoutes._isCustomerHistoryVisit(location) =>
+            AppRoutes._isCustomerHistoryVisit(location) ||
+            AppRoutes._isCustomerReview(location) =>
       null,
     SessionProviderNeedsOrg() when location == AppRoutes.providerOnboarding =>
       null,

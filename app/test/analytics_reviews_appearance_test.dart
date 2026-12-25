@@ -153,9 +153,10 @@ void main() {
           expect(tester.takeException(), isNull);
         });
 
-        testWidgets('Review rating card renders cleanly at $variant', (
+        testWidgets('Review screen renders cleanly at $variant', (
           tester,
         ) async {
+          final clock = FixedClock(now);
           final locale = Locale(language);
           final theme = brightness == Brightness.dark
               ? PaperPassTheme.dark
@@ -188,6 +189,7 @@ void main() {
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
+                clockProvider.overrideWithValue(clock),
                 connectivitySourceProvider.overrideWithValue(
                   const _AlwaysOnline(),
                 ),
@@ -197,19 +199,18 @@ void main() {
                 locale: locale,
                 localizationsDelegates: AppLocalizations.localizationsDelegates,
                 supportedLocales: AppLocalizations.supportedLocales,
-                home: Scaffold(
-                  body: MediaQuery(
-                    data: MediaQueryData(
-                      textScaler: TextScaler.linear(scale.toDouble()),
-                    ),
-                    child: SafeArea(
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(
-                          PaperPassMetrics.pageMargin,
-                        ),
-                        child: ReviewSubmissionCard(ticket: ticket),
-                      ),
-                    ),
+                home: MediaQuery(
+                  data: MediaQueryData(
+                    textScaler: TextScaler.linear(scale.toDouble()),
+                  ),
+                  child: ReviewScreen(
+                    ticketId: ticket.ticketId,
+                    initialTicket: ticket,
+                    loadTicket: (_) async => ticket,
+                    refreshTicket: (_) async => ticket,
+                    onReviewed: (_) {},
+                    onBack: () {},
+                    onBackToHistory: () {},
                   ),
                 ),
               ),
@@ -217,9 +218,9 @@ void main() {
           );
           await tester.pumpAndSettle();
 
-          final card = find.byKey(const Key('review_submission_card'));
-          expect(card, findsOneWidget);
-          expect(Directionality.of(tester.element(card)), expectedDirection);
+          final screen = find.byKey(const Key('review_screen'));
+          expect(screen, findsOneWidget);
+          expect(Directionality.of(tester.element(screen)), expectedDirection);
           for (var star = 1; star <= 5; star++) {
             final size = tester.getSize(find.byKey(Key('star_rating_$star')));
             expect(size.width, greaterThanOrEqualTo(48));

@@ -564,5 +564,44 @@
   "historyDetailUnavailableTitle": "الزيارة غير متاحة",
   "historyDetailUnavailableBody": "قد تكون هذه الزيارة أقدم من ١٢ شهرًا، أو أُعيد النداء عليها، أو لم تعد متاحة.",
   "historyBackToHistory": "العودة إلى السجل",
-  "historyOfflineNotice": "غير متصل — تُعرض الزيارات المحمّلة."
+  "historyOfflineNotice": "غير متصل — تُعرض الزيارات المحمّلة.",
+  "reviewScreenTitle": "تقييم خاص",
+  "reviewLeaveAction": "أضف تقييمًا خاصًا",
+  "reviewCheckingTitle": "جارٍ التحقق من إمكانية التقييم",
+  "reviewCheckingBody": "نتأكد من أن مهلة الـ ٢٤ ساعة لهذه الزيارة لا تزال متاحة.",
+  "reviewBackToVisit": "العودة إلى الزيارة",
+  "reviewNotNowAction": "ليس الآن",
+  "reviewNoticeWithDeadline": "لا يطّلع على هذا التقييم سوى مسؤولي المكان، ويصبح نهائيًا بمجرد إرساله ومتاحًا حتى {date} · {time}.",
+  "@reviewNoticeWithDeadline": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  },
+  "reviewSavingAction": "جارٍ الإرسال…",
+  "reviewSentTitle": "تم إرسال التقييم",
+  "reviewSentBody": "تقييمك الخاص نهائي ولا يمكن تعديله. لا يطّلع عليه سوى مسؤولي المكان.",
+  "reviewUncertainTitle": "لم يُؤكَّد إرسال التقييم",
+  "reviewUncertainBody": "مسودتك محفوظة هنا. تحقّق من الحالة قبل المحاولة مرة أخرى — لن نعيد الإرسال تلقائيًا.",
+  "reviewCheckStatusAction": "التحقق من الحالة",
+  "reviewCheckingStatus": "جارٍ التحقق من الحالة…",
+  "reviewCheckStatusFailed": "تعذّر التحقق من حالة التقييم. لا تزال مسودتك محفوظة.",
+  "reviewExpiredTitle": "انتهت مهلة التقييم",
+  "reviewExpiredBody": "انتهت مهلة الـ ٢٤ ساعة لإرسال تقييم خاص لهذه الزيارة في {date} · {time}.",
+  "@reviewExpiredBody": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  },
+  "reviewUnavailableTitle": "التقييم غير متاح",
+  "reviewUnavailableBody": "لا يمكن تقييم هذه الزيارة أو لم تعد متاحة.",
+  "reviewLoadErrorTitle": "تعذّر تحميل التقييم",
+  "reviewCompletedAt": "مكتملة · {date} · {time}",
+  "@reviewCompletedAt": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  }
 }

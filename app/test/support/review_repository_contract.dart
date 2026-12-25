@@ -24,6 +24,7 @@ typedef ReviewRepositoryFixture = ({
   Future<Ticket> Function(String queueId) skip,
   Future<Ticket> Function(String queueId) autoCloseServing,
   Future<void> Function(String customerUid, String ticketId) cancelTicket,
+  Future<Ticket?> Function(String customerUid, String ticketId) readTicket,
   Future<void> Function(Duration delta) advanceClock,
   Future<void> Function() dispose,
 });
@@ -60,6 +61,14 @@ void defineReviewRepositoryContract({
         );
         expect(result.ticketId, ticket.ticketId);
         expect(result.reviewId, isNotEmpty);
+
+        // API-18 flips Ticket.reviewed to true atomically with the Review.
+        final updatedTicket = await fixture.readTicket(
+          'cust_1',
+          ticket.ticketId,
+        );
+        expect(updatedTicket, isNotNull);
+        expect(updatedTicket!.reviewed, isTrue);
 
         // One review per Completed Ticket.
         await expectLater(

@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class HistoryScreen extends ConsumerWidget {
   const HistoryScreen({
     required this.onOpenVisit,
+    required this.onOpenReview,
     required this.onOpenLiveTicket,
     required this.onJoinQueue,
     required this.onOpenSettings,
@@ -26,6 +27,7 @@ class HistoryScreen extends ConsumerWidget {
   });
 
   final ValueChanged<String> onOpenVisit;
+  final ValueChanged<String> onOpenReview;
   final ValueChanged<String> onOpenLiveTicket;
   final VoidCallback onJoinQueue;
   final VoidCallback onOpenSettings;
@@ -49,6 +51,7 @@ class HistoryScreen extends ConsumerWidget {
                       key: ObjectKey(repo),
                       repo: repo,
                       onOpenVisit: onOpenVisit,
+                      onOpenReview: onOpenReview,
                       onOpenLiveTicket: onOpenLiveTicket,
                       onJoinQueue: onJoinQueue,
                     ),
@@ -134,6 +137,7 @@ class _HistoryBody extends ConsumerWidget {
   const _HistoryBody({
     required this.repo,
     required this.onOpenVisit,
+    required this.onOpenReview,
     required this.onOpenLiveTicket,
     required this.onJoinQueue,
     super.key,
@@ -141,6 +145,7 @@ class _HistoryBody extends ConsumerWidget {
 
   final CustomerTicketRepository repo;
   final ValueChanged<String> onOpenVisit;
+  final ValueChanged<String> onOpenReview;
   final ValueChanged<String> onOpenLiveTicket;
   final VoidCallback onJoinQueue;
 
@@ -171,7 +176,6 @@ class _HistoryBody extends ConsumerWidget {
     final offline = ref.watch(
       offlineGuardProvider.select((status) => status.isOffline),
     );
-    final now = ref.read(clockProvider).now();
     final messages = AppLocalizations.of(context)!;
 
     final recalledTickets = findRecalledTickets(
@@ -212,12 +216,20 @@ class _HistoryBody extends ConsumerWidget {
       );
     }
 
+    final initialNow = ref.read(clockProvider).now();
     final merged = mergeHistoryWithSession(
       loadedItems: historyState.items,
       activeTickets: activeTickets,
       session: session,
-      now: now,
+      now: initialNow,
     );
+    final hasEligible = merged.any(
+      (ticket) =>
+          visitReviewStatus(ticket, initialNow) == VisitReviewStatus.eligible,
+    );
+    final now = hasEligible
+        ? (ref.watch(ticketClockProvider).value ?? initialNow)
+        : initialNow;
     final groups = groupVisitsByCairoDate(merged, now: now);
 
     if (groups.isEmpty) {
@@ -264,6 +276,7 @@ class _HistoryBody extends ConsumerWidget {
             ticket: visit,
             now: now,
             onTap: () => onOpenVisit(visit.ticketId),
+            onOpenReview: () => onOpenReview(visit.ticketId),
           ),
       ],
       if (historyState.isLoadingMore)
@@ -348,12 +361,14 @@ class _HistoryVisitCard extends StatefulWidget {
     required this.ticket,
     required this.now,
     required this.onTap,
+    required this.onOpenReview,
     super.key,
   });
 
   final Ticket ticket;
   final DateTime now;
   final VoidCallback onTap;
+  final VoidCallback onOpenReview;
 
   @override
   State<_HistoryVisitCard> createState() => _HistoryVisitCardState();
@@ -380,10 +395,8 @@ class _HistoryVisitCardState extends State<_HistoryVisitCard> {
             use24HourFormat: use24Hour,
           );
     final waitMinutes = visitWaitMinutes(ticket);
-    final reviewInfo = visitReviewStatusInfo(
-      messages,
-      visitReviewStatus(ticket, widget.now),
-    );
+    final reviewStatus = visitReviewStatus(ticket, widget.now);
+    final reviewInfo = visitReviewStatusInfo(messages, reviewStatus);
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
 
@@ -422,108 +435,140 @@ class _HistoryVisitCardState extends State<_HistoryVisitCard> {
       ],
     );
 
-    return PaperPassTheme.focusRing(
-      scheme.surface,
-      MergeSemantics(
-        child: Semantics(
-          button: true,
-          child: Material(
-            color: scheme.surfaceContainer,
-            borderRadius: const BorderRadius.all(
-              Radius.circular(PaperPassMetrics.largeRadius),
-            ),
-            child: InkWell(
-              onTap: widget.onTap,
-              onFocusChange: (focused) => setState(() => _focused = focused),
-              borderRadius: const BorderRadius.all(
-                Radius.circular(PaperPassMetrics.largeRadius),
-              ),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(
-                  minHeight: PaperPassMetrics.minimumTarget,
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(PaperPassMetrics.md),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    spacing: PaperPassMetrics.sm,
-                    children: [
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+    return Container(
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: const BorderRadius.all(
+          Radius.circular(PaperPassMetrics.largeRadius),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PaperPassTheme.focusRing(
+            scheme.surface,
+            MergeSemantics(
+              child: Semantics(
+                button: true,
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: const BorderRadius.all(
+                    Radius.circular(PaperPassMetrics.largeRadius),
+                  ),
+                  child: InkWell(
+                    onTap: widget.onTap,
+                    onFocusChange: (focused) =>
+                        setState(() => _focused = focused),
+                    borderRadius: const BorderRadius.all(
+                      Radius.circular(PaperPassMetrics.largeRadius),
+                    ),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minHeight: PaperPassMetrics.minimumTarget,
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(PaperPassMetrics.md),
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.center,
                           spacing: PaperPassMetrics.sm,
                           children: [
-                            if (largeText) ...[
-                              headerDetails,
-                              numberAndTime,
-                            ] else
-                              Row(
+                            Expanded(
+                              child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 spacing: PaperPassMetrics.sm,
                                 children: [
-                                  Expanded(child: headerDetails),
-                                  numberAndTime,
-                                ],
-                              ),
-                            Wrap(
-                              spacing: PaperPassMetrics.sm,
-                              runSpacing: PaperPassMetrics.xs,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                TicketStatusBadge(
-                                  ticket.status,
-                                  announce: false,
-                                ),
-                                if (waitMinutes != null)
-                                  Text(
-                                    messages.historyWaited(
-                                      format.durationMinutes(waitMinutes),
+                                  if (largeText) ...[
+                                    headerDetails,
+                                    numberAndTime,
+                                  ] else
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      spacing: PaperPassMetrics.sm,
+                                      children: [
+                                        Expanded(child: headerDetails),
+                                        numberAndTime,
+                                      ],
                                     ),
-                                    style: theme.textTheme.bodySmall?.copyWith(
-                                      color: scheme.onSurfaceVariant,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                            if (reviewInfo != null)
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                spacing: PaperPassMetrics.xs,
-                                children: [
-                                  Icon(
-                                    reviewInfo.icon,
-                                    size: 16,
-                                    color: scheme.onSurfaceVariant,
-                                  ),
-                                  Flexible(
-                                    child: Text(
-                                      reviewInfo.label,
-                                      style: theme.textTheme.labelSmall
-                                          ?.copyWith(
-                                            color: scheme.onSurfaceVariant,
+                                  Wrap(
+                                    spacing: PaperPassMetrics.sm,
+                                    runSpacing: PaperPassMetrics.xs,
+                                    crossAxisAlignment:
+                                        WrapCrossAlignment.center,
+                                    children: [
+                                      TicketStatusBadge(
+                                        ticket.status,
+                                        announce: false,
+                                      ),
+                                      if (waitMinutes != null)
+                                        Text(
+                                          messages.historyWaited(
+                                            format.durationMinutes(waitMinutes),
                                           ),
-                                    ),
+                                          style: theme.textTheme.bodySmall
+                                              ?.copyWith(
+                                                color: scheme.onSurfaceVariant,
+                                              ),
+                                        ),
+                                    ],
                                   ),
+                                  if (reviewInfo != null)
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      spacing: PaperPassMetrics.xs,
+                                      children: [
+                                        Icon(
+                                          reviewInfo.icon,
+                                          size: 16,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                        Flexible(
+                                          child: Text(
+                                            reviewInfo.label,
+                                            style: theme.textTheme.labelSmall
+                                                ?.copyWith(
+                                                  color:
+                                                      scheme.onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
                                 ],
                               ),
+                            ),
+                            Icon(
+                              isRtl
+                                  ? Icons.chevron_left_rounded
+                                  : Icons.chevron_right_rounded,
+                              color: scheme.onSurfaceVariant,
+                            ),
                           ],
                         ),
                       ),
-                      Icon(
-                        isRtl
-                            ? Icons.chevron_left_rounded
-                            : Icons.chevron_right_rounded,
-                        color: scheme.onSurfaceVariant,
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
             ),
+            focused: _focused,
           ),
-        ),
+          if (reviewStatus == VisitReviewStatus.eligible)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                PaperPassMetrics.md,
+                0,
+                PaperPassMetrics.md,
+                PaperPassMetrics.md,
+              ),
+              child: DawrSecondaryButton(
+                key: ValueKey('history_review_action_${ticket.ticketId}'),
+                label: messages.reviewLeaveAction,
+                onPressed: widget.onOpenReview,
+              ),
+            ),
+        ],
       ),
-      focused: _focused,
     );
   }
 }

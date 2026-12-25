@@ -11,6 +11,13 @@ export 'package:dawr/features/customer_ticket/presentation/live_ticket_screen.da
 export 'package:dawr/features/customer_ticket/presentation/notification_access.dart';
 export 'package:dawr/features/customer_ticket/presentation/scan_qr_screen.dart';
 export 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
+export 'package:dawr/features/customer_ticket/presentation/ticket_session.dart'
+    show ticketSessionProvider;
 export 'package:dawr/features/customer_ticket/presentation/turn_alerts.dart'
     show CustomerAlerts;
 export 'package:dawr/features/customer_ticket/presentation/visit_detail_screen.dart';
+export 'package:dawr/features/customer_ticket/presentation/visit_history_controller.dart'
+    show
+        reconcileHistoryTicket,
+        visitDetailLookupProvider,
+        visitHistoryProvider;

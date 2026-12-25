@@ -26,6 +26,10 @@ typedef TicketSession = ({
 
   /// Confirmed joins that the active list has yet to name, by Ticket ID.
   Map<String, Ticket> joined,
+
+  /// Ticket IDs reviewed during this session (covers older History visits
+  /// that [TurnAlertEngine] never observed directly).
+  Set<String> reviewedIds,
 });
 
 /// The one place that follows the Customer's Tickets, so that alerts, Home and
@@ -64,6 +68,9 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   /// The joins whose pass has yet to lift.
   final _reveals = <String>{};
+
+  /// Ticket IDs marked reviewed in this session, even if loaded from History.
+  final _reviewed = <String>{};
   final _thresholdRequests = <String, ({DateTime updatedAt, Object token})>{};
   final _subscriptions =
       <
@@ -120,6 +127,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
       },
       cards: _engine.unacknowledged,
       joined: Map.unmodifiable(_joined),
+      reviewedIds: Set.unmodifiable(_reviewed),
       departures: [
         for (final ticket in _engine.unexplained)
           (
@@ -186,8 +194,9 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   void markReviewed(String ticketId) {
     if (!ref.mounted) return;
+    final added = _reviewed.add(ticketId);
     _engine.markReviewed(ticketId);
-    _publish();
+    if (added || _engine.ending(ticketId) != null) _publish();
   }
 
   /// True once for each completion this session saw, so that it is drawn once.

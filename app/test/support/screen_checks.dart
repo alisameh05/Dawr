@@ -51,7 +51,6 @@ final class ScreenLook {
     DeviceSettingsOpener? deviceSettings,
     CameraPermission? cameraPermission,
     QrScannerAdapter Function()? qrScannerFactory,
-    CustomerTicketRepository? customerRepository,
   }) => pumpDawrApp(
     tester,
     clock: clock,
@@ -63,7 +62,6 @@ final class ScreenLook {
     deviceSettings: deviceSettings,
     cameraPermission: cameraPermission,
     qrScannerFactory: qrScannerFactory,
-    customerRepository: customerRepository,
     connectivity: connectivity,
     locales: [Locale(language)],
     brightness: brightness,
