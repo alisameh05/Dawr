@@ -232,7 +232,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: AppRoutes.customerJoinPreviewPattern,
                         parentNavigatorKey: rootNavigatorKey,
-                        builder: (context, state) => QueuePreviewScreen(
+                        builder: (context, state) => JoinPreviewScreen(
                           codeOrUrl: state.pathParameters['codeOrUrl']!,
                           onBack: () => context.go(AppRoutes.customerJoin),
                           onEditCode: () => context.go(AppRoutes.customerJoin),

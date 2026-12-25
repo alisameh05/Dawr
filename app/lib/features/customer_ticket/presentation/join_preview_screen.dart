@@ -3,10 +3,10 @@ import 'dart:async';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/domain/join_block.dart';
+import 'package:dawr/features/customer_ticket/presentation/join_preview_state.dart';
+import 'package:dawr/features/customer_ticket/presentation/join_preview_views.dart';
 import 'package:dawr/features/customer_ticket/presentation/join_rate_limits.dart';
 import 'package:dawr/features/customer_ticket/presentation/live_ticket_state.dart';
-import 'package:dawr/features/customer_ticket/presentation/queue_preview_state.dart';
-import 'package:dawr/features/customer_ticket/presentation/queue_preview_views.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_messages.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
@@ -16,8 +16,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// What joining the Queue behind [codeOrUrl] would mean, before any Ticket is
 /// issued. A scanned desk QR opens this same screen with its URL.
-class QueuePreviewScreen extends ConsumerWidget {
-  const QueuePreviewScreen({
+class JoinPreviewScreen extends ConsumerWidget {
+  const JoinPreviewScreen({
     required this.codeOrUrl,
     required this.onBack,
     required this.onEditCode,
@@ -36,7 +36,7 @@ class QueuePreviewScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final repo = ref.watch(customerTicketRepositoryProvider);
     return Scaffold(
-      key: const Key('queue_preview_screen'),
+      key: const Key('join_preview_screen'),
       appBar: AppBar(
         leading: BackButton(onPressed: onBack),
         title: Text(AppLocalizations.of(context)!.joinPreviewTitle),
@@ -61,11 +61,11 @@ class _PreviewBody extends ConsumerWidget {
   const _PreviewBody({required this.repo, required this.screen, super.key});
 
   final CustomerTicketRepository repo;
-  final QueuePreviewScreen screen;
+  final JoinPreviewScreen screen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final provider = queuePreviewProvider((
+    final provider = joinPreviewProvider((
       repository: repo,
       codeOrUrl: screen.codeOrUrl,
     ));

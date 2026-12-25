@@ -10,31 +10,31 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// What the preview of one code shows. Sealed, so a new state cannot be left
 /// out of the screen.
-sealed class QueuePreviewState {
-  const QueuePreviewState();
+sealed class JoinPreviewState {
+  const JoinPreviewState();
 }
 
 /// Nothing has been sent: the app was offline when the preview opened.
-final class PreviewUnchecked extends QueuePreviewState {
+final class PreviewUnchecked extends JoinPreviewState {
   const PreviewUnchecked();
 }
 
-final class CheckingQueue extends QueuePreviewState {
+final class CheckingQueue extends JoinPreviewState {
   const CheckingQueue();
 }
 
 /// Lookup is held back until its rate limit ends.
-final class LookupLimited extends QueuePreviewState {
+final class LookupLimited extends JoinPreviewState {
   const LookupLimited();
 }
 
-final class LookupFailed extends QueuePreviewState {
+final class LookupFailed extends JoinPreviewState {
   const LookupFailed(this.error);
 
   final Object error;
 }
 
-final class PreviewReady extends QueuePreviewState {
+final class PreviewReady extends JoinPreviewState {
   const PreviewReady(this.preview, {this.joining = false, this.failure});
 
   final QueuePreview preview;
@@ -44,7 +44,7 @@ final class PreviewReady extends QueuePreviewState {
   final ApiFailure? failure;
 }
 
-final class PreviewBlocked extends QueuePreviewState {
+final class PreviewBlocked extends JoinPreviewState {
   const PreviewBlocked(
     this.preview,
     this.block, {
@@ -68,18 +68,18 @@ enum RecheckProblem { failed, limited }
 /// The join was sent and the reply says nothing about what happened. Only a
 /// lookup that answers leaves this state: until then the Customer may hold a
 /// Ticket, and has to go on being told so.
-final class JoinUnconfirmed extends QueuePreviewState {
+final class JoinUnconfirmed extends JoinPreviewState {
   const JoinUnconfirmed({this.checking = false, this.problem});
 
   final bool checking;
   final RecheckProblem? problem;
 }
 
-final class JoinSignedOut extends QueuePreviewState {
+final class JoinSignedOut extends JoinPreviewState {
   const JoinSignedOut();
 }
 
-final class JoinConfirmed extends QueuePreviewState {
+final class JoinConfirmed extends JoinPreviewState {
   const JoinConfirmed(this.preview, this.ticketId);
 
   final QueuePreview preview;
@@ -90,22 +90,22 @@ final class JoinConfirmed extends QueuePreviewState {
 /// preview: the [ticket] that was issued, or the [failure].
 typedef UnseenJoin = void Function(Ticket? ticket, Object? failure);
 
-typedef QueuePreviewKey = ({
+typedef JoinPreviewKey = ({
   CustomerTicketRepository repository,
   String codeOrUrl,
 });
 
 /// One lookup when the preview opens, and after that only what the Customer
 /// asks for.
-final queuePreviewProvider = NotifierProvider.autoDispose
-    .family<QueuePreviewNotifier, QueuePreviewState, QueuePreviewKey>(
-      QueuePreviewNotifier.new,
+final joinPreviewProvider = NotifierProvider.autoDispose
+    .family<JoinPreviewNotifier, JoinPreviewState, JoinPreviewKey>(
+      JoinPreviewNotifier.new,
     );
 
-final class QueuePreviewNotifier extends Notifier<QueuePreviewState> {
-  QueuePreviewNotifier(this.key);
+final class JoinPreviewNotifier extends Notifier<JoinPreviewState> {
+  JoinPreviewNotifier(this.key);
 
-  final QueuePreviewKey key;
+  final JoinPreviewKey key;
 
   bool _checking = false;
 
@@ -117,7 +117,7 @@ final class QueuePreviewNotifier extends Notifier<QueuePreviewState> {
       ref.read(joinRateLimitsProvider(key.repository).notifier);
 
   @override
-  QueuePreviewState build() {
+  JoinPreviewState build() {
     scheduleMicrotask(() {
       if (ref.mounted) unawaited(check());
     });
@@ -145,7 +145,7 @@ final class QueuePreviewNotifier extends Notifier<QueuePreviewState> {
         ? const JoinUnconfirmed(checking: true)
         : const CheckingQueue();
     limits.sendingLookup();
-    QueuePreviewState next;
+    JoinPreviewState next;
     try {
       final preview = await key.repository.lookupQueue(key.codeOrUrl);
       final block = blockFromPreview(preview);
@@ -192,7 +192,7 @@ final class QueuePreviewNotifier extends Notifier<QueuePreviewState> {
     final session = ref.read(ticketSessionProvider(key.repository).notifier);
     final clock = ref.read(clockProvider);
     limits.sendingJoin();
-    QueuePreviewState next;
+    JoinPreviewState next;
     Ticket? ticket;
     Object? failure;
     try {
@@ -214,7 +214,7 @@ final class QueuePreviewNotifier extends Notifier<QueuePreviewState> {
     pending.close();
   }
 
-  Future<QueuePreviewState> _refused(
+  Future<JoinPreviewState> _refused(
     QueuePreview preview,
     Object error,
     Clock clock,

@@ -125,7 +125,7 @@ void main() {
       final disallowed = find.text(m.joinCodeDisallowed('\u2066O\u2069'));
       expect(disallowed, findsOneWidget);
       await tapVisible(tester, preview);
-      expect(find.byKey(const Key('queue_preview_screen')), findsNothing);
+      expect(find.byKey(const Key('join_preview_screen')), findsNothing);
       await tester.enterText(field, 'AAAAAA');
       await tapVisible(tester, preview);
       expect(find.text(m.errorQueueCodeInvalid), findsOneWidget);
