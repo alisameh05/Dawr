@@ -85,6 +85,10 @@ final class PaperPassFormat {
   String monthDay(DateTime date) =>
       _localDigits(DateFormat.MMMMd(_locale).format(date));
 
+  /// Full calendar date including year, e.g. `December 18, 2026` or `١٨ ديسمبر ٢٠٢٦`.
+  String monthDayYear(DateTime date) =>
+      _localDigits(DateFormat.yMMMMd(_locale).format(date));
+
   String wallTime(DateTime time, {required bool use24HourFormat}) =>
       _localDigits(
         (use24HourFormat ? DateFormat.Hm(_locale) : DateFormat.jm(_locale))

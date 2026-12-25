@@ -45,4 +45,63 @@ void main() {
       expect(isAwaitingReview(ticket, completedAt), isFalse);
     }
   });
+
+  test('visitReviewStatus and reviewDeadline cover every Review table row', () {
+    final deadline = completedAt.add(const Duration(hours: 24));
+    final eligible = ended(TicketStatus.completed);
+    expect(
+      visitReviewStatus(eligible, completedAt),
+      VisitReviewStatus.eligible,
+    );
+    expect(visitReviewStatus(eligible, deadline), VisitReviewStatus.eligible);
+    expect(reviewDeadline(eligible), deadline);
+
+    expect(
+      visitReviewStatus(
+        eligible,
+        deadline.add(const Duration(microseconds: 1)),
+      ),
+      VisitReviewStatus.windowClosed,
+    );
+
+    final reviewed = ended(TicketStatus.completed, reviewed: true);
+    expect(
+      visitReviewStatus(reviewed, completedAt),
+      VisitReviewStatus.reviewed,
+    );
+    expect(reviewDeadline(reviewed), isNull);
+
+    for (final status in [
+      TicketStatus.completedAutoClosed,
+      TicketStatus.missed,
+      TicketStatus.canceled,
+    ]) {
+      final other = ended(status);
+      expect(visitReviewStatus(other, completedAt), VisitReviewStatus.none);
+      expect(reviewDeadline(other), isNull);
+    }
+
+    final noCompletion = Ticket(
+      ticketId: 'tkt_no_time',
+      queueId: 'que_1',
+      orgId: 'org_1',
+      sessionId: 'ses_1',
+      orgNameAr: null,
+      orgNameEn: 'Venue',
+      queueNameAr: null,
+      queueNameEn: 'Desk',
+      ticketNumber: 'A-002',
+      sequenceNumber: 2,
+      isWalkIn: false,
+      customerUid: 'c1',
+      displayLabel: 'Nour',
+      status: TicketStatus.completed,
+      joinedAt: completedAt,
+    );
+    expect(
+      visitReviewStatus(noCompletion, completedAt),
+      VisitReviewStatus.none,
+    );
+    expect(reviewDeadline(noCompletion), isNull);
+  });
 }

@@ -52,6 +52,15 @@ abstract final class AppRoutes {
   }
 
   static const String customerHistory = '/customer/history';
+  static const String customerHistoryVisitPattern = ':ticketId';
+
+  /// Visit details for one finalized Ticket in History.
+  static String customerHistoryVisit(String ticketId) =>
+      '$customerHistory/${Uri.encodeComponent(ticketId)}';
+
+  static bool _isCustomerHistoryVisit(String location) =>
+      _isOneSegmentBelow(location, '$customerHistory/');
+
   static const String customerAccount = '/customer/account';
 
   /// Why alerts help, before Android asks.
@@ -130,7 +139,8 @@ String? resolveRoleRedirect({
     SessionCustomer()
         when AppRoutes._customerRoutes.contains(location) ||
             AppRoutes._isCustomerTicket(location) ||
-            AppRoutes._isCustomerJoin(location) =>
+            AppRoutes._isCustomerJoin(location) ||
+            AppRoutes._isCustomerHistoryVisit(location) =>
       null,
     SessionProviderNeedsOrg() when location == AppRoutes.providerOnboarding =>
       null,

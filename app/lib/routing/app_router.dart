@@ -314,14 +314,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.customerHistory,
-                builder: (context, _) {
-                  final messages = AppLocalizations.of(context)!;
-                  return RoleTabPlaceholderScreen(
-                    title: messages.navCustomerHistory,
-                    body: messages.customerHistoryPlaceholder,
-                    onOpenSettings: () => context.go(AppRoutes.customerAccount),
-                  );
-                },
+                builder: (context, _) => HistoryScreen(
+                  onOpenVisit: (ticketId) =>
+                      context.go(AppRoutes.customerHistoryVisit(ticketId)),
+                  onOpenLiveTicket: (ticketId) =>
+                      context.go(AppRoutes.customerTicket(ticketId)),
+                  onJoinQueue: () => context.go(AppRoutes.customerJoin),
+                  onOpenSettings: () => context.go(AppRoutes.customerAccount),
+                ),
+                routes: [
+                  GoRoute(
+                    path: AppRoutes.customerHistoryVisitPattern,
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, state) => VisitDetailScreen(
+                      ticketId: state.pathParameters['ticketId']!,
+                      onBack: () => context.canPop()
+                          ? context.pop()
+                          : context.go(AppRoutes.customerHistory),
+                      onOpenLiveTicket: (ticketId) =>
+                          context.go(AppRoutes.customerTicket(ticketId)),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),

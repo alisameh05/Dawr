@@ -725,5 +725,45 @@
   "scanCameraErrorTitle": "Couldn’t start camera",
   "scanCameraErrorBody": "Try again or enter the six-character code from the desk sign.",
   "scanInvalidTitle": "QR code not recognized",
-  "scanRetryAction": "Retry scan"
+  "scanRetryAction": "Retry scan",
+  "historySubtitle": "Last 12 months",
+  "historyTodayHeader": "Today · {date}",
+  "@historyTodayHeader": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "historyWaited": "Waited {duration}",
+  "@historyWaited": {
+    "placeholders": {
+      "duration": { "type": "String" }
+    }
+  },
+  "historyReviewEligible": "Review available",
+  "historyReviewReviewed": "Reviewed",
+  "historyReviewWindowClosed": "Review window closed",
+  "historyLoading": "Loading visits…",
+  "historyLoadingMore": "Loading more visits…",
+  "historyLoadMoreFailed": "Couldn’t load older visits. Your loaded visits are still here.",
+  "historyErrorTitle": "Couldn’t load visits",
+  "historyEmptyTitle": "No visits yet",
+  "historyEmptyBody": "Your visits from the last 12 months will appear here. Scan a QR code or enter a queue code to join.",
+  "historyJoinAction": "Join a queue",
+  "historyRecallBannerTitle": "Called again",
+  "historyOpenLiveTicket": "Open live ticket",
+  "historyDetailTitle": "Visit details",
+  "historyDetailDateTime": "Date & time",
+  "historyDetailWaitTime": "Wait time",
+  "historyDetailReviewStatus": "Review status",
+  "historyDetailReviewDeadline": "You can leave a private review until {date} · {time}",
+  "@historyDetailReviewDeadline": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  },
+  "historyDetailUnavailableTitle": "Visit not available",
+  "historyDetailUnavailableBody": "This visit may be older than 12 months, recalled, or no longer available.",
+  "historyBackToHistory": "Back to History",
+  "historyOfflineNotice": "Offline — showing loaded visits."
 }

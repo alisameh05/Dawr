@@ -481,5 +481,45 @@
   "scanCameraErrorTitle": "تعذّر تشغيل الكاميرا",
   "scanCameraErrorBody": "حاول مرة أخرى أو أدخل الرمز المكوّن من ستة أحرف من لافتة المكتب.",
   "scanInvalidTitle": "تعذّر التعرّف على رمز QR",
-  "scanRetryAction": "إعادة المسح"
+  "scanRetryAction": "إعادة المسح",
+  "historySubtitle": "آخر ١٢ شهرًا",
+  "historyTodayHeader": "اليوم · {date}",
+  "@historyTodayHeader": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "historyWaited": "الانتظار {duration}",
+  "@historyWaited": {
+    "placeholders": {
+      "duration": { "type": "String" }
+    }
+  },
+  "historyReviewEligible": "متاح للتقييم",
+  "historyReviewReviewed": "تم التقييم",
+  "historyReviewWindowClosed": "انتهت مهلة التقييم",
+  "historyLoading": "جارٍ تحميل الزيارات…",
+  "historyLoadingMore": "جارٍ تحميل المزيد من الزيارات…",
+  "historyLoadMoreFailed": "تعذّر تحميل الزيارات الأقدم. لا تزال الزيارات المحمّلة ظاهرة.",
+  "historyErrorTitle": "تعذّر تحميل الزيارات",
+  "historyEmptyTitle": "لا توجد زيارات بعد",
+  "historyEmptyBody": "ستظهر زياراتك خلال آخر ١٢ شهرًا هنا. امسح رمز QR أو أدخل رمز الطابور للانضمام.",
+  "historyJoinAction": "انضم إلى طابور",
+  "historyRecallBannerTitle": "تم النداء مجددًا",
+  "historyOpenLiveTicket": "فتح التذكرة المباشرة",
+  "historyDetailTitle": "تفاصيل الزيارة",
+  "historyDetailDateTime": "التاريخ والوقت",
+  "historyDetailWaitTime": "مدة الانتظار",
+  "historyDetailReviewStatus": "حالة التقييم",
+  "historyDetailReviewDeadline": "يمكنك ترك تقييم خاص حتى {date} · {time}",
+  "@historyDetailReviewDeadline": {
+    "placeholders": {
+      "date": { "type": "String" },
+      "time": { "type": "String" }
+    }
+  },
+  "historyDetailUnavailableTitle": "الزيارة غير متاحة",
+  "historyDetailUnavailableBody": "قد تكون هذه الزيارة أقدم من ١٢ شهرًا، أو أُعيد النداء عليها، أو لم تعد متاحة.",
+  "historyBackToHistory": "العودة إلى السجل",
+  "historyOfflineNotice": "غير متصل — تُعرض الزيارات المحمّلة."
 }

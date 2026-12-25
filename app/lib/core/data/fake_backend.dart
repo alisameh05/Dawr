@@ -98,6 +98,7 @@ final class FakeBackend {
 
   static const primaryOrgId = 'org_university';
   static const primaryAdminUid = 'admin_org_university';
+  static const demoCustomerUid = 'dev_customer';
   static const primaryCode = 'K7M4P9';
   static const primaryQueueId = 'que_certificates';
   static const longNameCode = 'N8R5T2';

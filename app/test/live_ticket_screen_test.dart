@@ -308,7 +308,7 @@ void main() {
 
     await tester.tap(find.widgetWithText(DawrSecondaryButton, 'History'));
     await tester.pumpAndSettle();
-    expect(find.text('Your past visits will appear here.'), findsOneWidget);
+    expect(find.byKey(const Key('history_screen')), findsOneWidget);
     router.go(AppRoutes.customerTicket(theirs.ticketId));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(DawrPrimaryButton, 'Home'));
