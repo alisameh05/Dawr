@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/domain/turn_alert_engine.dart';
+import 'package:dawr/features/customer_ticket/presentation/join_rate_limits.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -85,6 +86,8 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   @override
   TicketSession build() {
+    // This lasts as long as the sign-in, and so must its rate limits.
+    ref.listen(joinRateLimitsProvider(repository), (_, _) {});
     ref.listen(activeTicketsProvider(repository), (_, next) {
       if (next case AsyncData(:final value) when !value.isFromCache) {
         _update(value);
@@ -250,8 +253,14 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   Future<void> _read(String ticketId, Object token) async {
     bool superseded() => !ref.mounted || _reading[ticketId] != token;
+    // A Ticket that ended just after joining is on the newest page.
+    final justJoined = _joined.containsKey(ticketId);
     try {
-      final result = await findFinalizedTicket(repository, ticketId);
+      final result = await findFinalizedTicket(
+        repository,
+        ticketId,
+        readOn: () => !justJoined && !superseded(),
+      );
       if (superseded()) return;
       _failures.remove(ticketId);
       _recheck.remove(ticketId);

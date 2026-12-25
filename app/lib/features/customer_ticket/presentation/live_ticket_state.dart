@@ -88,15 +88,17 @@ final _endedTicketProvider = FutureProvider.autoDispose
       ) {
         if (before == true && !offline && !settled) ref.invalidateSelf();
       });
-      final page = await key.repository.listCustomerTicketHistory();
-      final ticket = page.items
-          .where((ticket) => ticket.ticketId == key.ticketId)
-          .firstOrNull;
+      final found = await findFinalizedTicket(
+        key.repository,
+        key.ticketId,
+        readOn: () => false,
+      );
+      final ticket = found?.ticket;
       final online = ref.mounted && !ref.read(offlineGuardProvider).isOffline;
       settled = ticket == null ? online : !ticket.status.canBeRecalled;
       return (
         ticket: ticket,
-        canceledByClosure: page.closedTicketIds.contains(key.ticketId),
+        canceledByClosure: found?.canceledByClosure ?? false,
         online: online,
       );
     }, retry: (_, _) => null);

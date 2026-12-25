@@ -7,13 +7,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 typedef RateLimitDeadlines = ({DateTime? lookup, DateTime? join});
 
 /// Kept outside the screens, so that leaving one does not unlock its submit
-/// button. Each sign-in has its own repository, and so starts unlimited.
-final joinRateLimitsProvider =
-    NotifierProvider.family<
-      JoinRateLimits,
-      RateLimitDeadlines,
-      CustomerTicketRepository
-    >(JoinRateLimits.new);
+/// button. Each sign-in has its own repository, and so starts unlimited. The
+/// Ticket session keeps it for as long as that sign-in lasts.
+final joinRateLimitsProvider = NotifierProvider.autoDispose
+    .family<JoinRateLimits, RateLimitDeadlines, CustomerTicketRepository>(
+      JoinRateLimits.new,
+    );
 
 final class JoinRateLimits extends Notifier<RateLimitDeadlines> {
   JoinRateLimits(this.repository);
@@ -23,37 +22,57 @@ final class JoinRateLimits extends Notifier<RateLimitDeadlines> {
   @override
   RateLimitDeadlines build() => (lookup: null, join: null);
 
-  Duration get lookupWait => timeLeft(state.lookup, ref.read(clockProvider));
-  Duration get joinWait => timeLeft(state.join, ref.read(clockProvider));
+  // Signing out disposes this, and a command may still be answered afterwards,
+  // so every method asks whether it is still mounted.
+
+  Duration get lookupWait => ref.mounted
+      ? timeLeft(state.lookup, ref.read(clockProvider))
+      : Duration.zero;
+  Duration get joinWait => ref.mounted
+      ? timeLeft(state.join, ref.read(clockProvider))
+      : Duration.zero;
 
   /// A deadline stays after it has passed, so that its end can be told, until
-  /// the next command of its kind is sent.
-  void sendingLookup() => state = (lookup: null, join: state.join);
-  void sendingJoin() => state = (lookup: state.lookup, join: null);
+  /// the next command of its kind is sent. A lookup opens a new preview, which
+  /// has no ended join limit to tell of.
+  void sendingLookup() {
+    if (!ref.mounted) return;
+    state = (lookup: null, join: joinWait > Duration.zero ? state.join : null);
+  }
+
+  void sendingJoin() {
+    if (!ref.mounted) return;
+    state = (lookup: state.lookup, join: null);
+  }
 
   /// Holds lookup back if [failure] is its rate limit, and says whether it is.
   bool recordLookup(Object failure) {
-    final until = _deadline(failure);
-    if (until != null) state = (lookup: until, join: state.join);
-    return until != null;
+    final wait = _retryAfter(failure);
+    if (wait != null && ref.mounted) {
+      state = (lookup: _deadline(wait), join: state.join);
+    }
+    return wait != null;
   }
 
   /// Holds join back the same way.
   void recordJoin(Object failure) {
-    if (_deadline(failure) case final until?) {
-      state = (lookup: state.lookup, join: until);
+    if (!ref.mounted) return;
+    if (_retryAfter(failure) case final wait?) {
+      state = (lookup: state.lookup, join: _deadline(wait));
     }
   }
 
-  DateTime? _deadline(Object failure) => switch (failure) {
+  Duration? _retryAfter(Object failure) => switch (failure) {
     ApiFailure(
       errorCode: 'rate_limited',
       params: {'retryAfterSeconds': final int seconds},
     )
         when seconds > 0 =>
-      ref.read(clockProvider).now().add(Duration(seconds: seconds)),
+      Duration(seconds: seconds),
     _ => null,
   };
+
+  DateTime _deadline(Duration wait) => ref.read(clockProvider).now().add(wait);
 }
 
 /// What is left of a countdown to [deadline], never below zero.

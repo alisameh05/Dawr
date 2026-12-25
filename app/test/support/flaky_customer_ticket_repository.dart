@@ -24,6 +24,9 @@ final class FlakyCustomerTicketRepository implements CustomerTicketRepository {
   /// Makes every read of a public Queue fail while set.
   Object? queueReadFailure;
 
+  /// Served instead of the public Queue while set, to whoever reads it first.
+  Stream<LiveSnapshot<PublicQueueProjection>>? queueReads;
+
   /// Lookups and commands wait for these while set.
   Future<void>? lookupGate;
   Future<void>? commandGate;
@@ -74,7 +77,9 @@ final class FlakyCustomerTicketRepository implements CustomerTicketRepository {
     String queueId,
   ) {
     final failure = queueReadFailure;
-    if (failure == null) return _inner.watchPublicQueueProjection(queueId);
+    if (failure == null) {
+      return queueReads ?? _inner.watchPublicQueueProjection(queueId);
+    }
     // A cancel future from this zone: the built-in one never completes under
     // the test's fake async.
     final reply = StreamController<LiveSnapshot<PublicQueueProjection>>(

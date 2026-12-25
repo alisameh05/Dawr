@@ -166,12 +166,14 @@ class _PreviewBody extends ConsumerWidget {
           atJoin: atJoin,
           existingNumber: switch (block) {
             AlreadyInQueue(:final ticketId) =>
-              ref
-                  .watch(activeTicketsProvider(repo))
-                  .value
-                  ?.data
-                  .where((ticket) => ticket.ticketId == ticketId)
-                  .firstOrNull
+              (ref
+                          .watch(activeTicketsProvider(repo))
+                          .value
+                          ?.data
+                          .where((ticket) => ticket.ticketId == ticketId)
+                          .firstOrNull ??
+                      // Just joined: the active list is behind.
+                      ref.watch(ticketSessionProvider(repo)).joined[ticketId])
                   ?.ticketNumber,
             _ => null,
           },

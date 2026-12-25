@@ -35,6 +35,12 @@ class CustomerTickets extends ConsumerWidget {
   }
 }
 
+/// The order the repository lists active Tickets in.
+int _byJoining(Ticket a, Ticket b) {
+  final byDate = a.joinedAt.compareTo(b.joinedAt);
+  return byDate != 0 ? byDate : a.ticketId.compareTo(b.ticketId);
+}
+
 class _TicketList extends ConsumerStatefulWidget {
   const _TicketList({
     required this.repo,
@@ -72,11 +78,16 @@ class _TicketListState extends ConsumerState<_TicketList> {
       offlineGuardProvider.select((status) => status.isOffline),
     );
     final snapshot = tickets.value;
-    // A list from before a Ticket ended may still name it.
+    // A list from before a Ticket ended may still name it, and one from before
+    // a join does not name it yet.
     final listed = [
-      for (final ticket in snapshot?.data ?? const <Ticket>[])
-        if (!session.endings.containsKey(ticket.ticketId)) ticket,
-    ];
+      if (snapshot != null)
+        for (final ticket in {
+          ...session.joined,
+          for (final ticket in snapshot.data) ticket.ticketId: ticket,
+        }.values)
+          if (!session.endings.containsKey(ticket.ticketId)) ticket,
+    ]..sort(_byJoining);
     final projections = [
       if (!tickets.hasError)
         for (final ticket in listed)

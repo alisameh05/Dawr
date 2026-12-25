@@ -27,6 +27,21 @@ class _JoinCodeScreenState extends ConsumerState<JoinCodeScreen> {
   /// Set by a submit of an unfinished code, until it is edited.
   bool _incomplete = false;
 
+  /// A lookup limit that had run out before this screen opened, which is not
+  /// told of.
+  DateTime? _over;
+
+  @override
+  void initState() {
+    super.initState();
+    final repo = ref.read(customerTicketRepositoryProvider);
+    if (repo == null) return;
+    final deadline = ref.read(joinRateLimitsProvider(repo)).lookup;
+    if (timeLeft(deadline, ref.read(clockProvider)) == Duration.zero) {
+      _over = deadline;
+    }
+  }
+
   @override
   void dispose() {
     _code.dispose();
@@ -56,9 +71,10 @@ class _JoinCodeScreenState extends ConsumerState<JoinCodeScreen> {
       offlineGuardProvider.select((status) => status.isOffline),
     );
     final repo = ref.watch(customerTicketRepositoryProvider);
-    final deadline = repo == null
+    final limit = repo == null
         ? null
         : ref.watch(joinRateLimitsProvider(repo)).lookup;
+    final deadline = limit == _over ? null : limit;
     final wait = timeLeft(deadline, ref.read(clockProvider));
     if (wait > Duration.zero) ref.watch(ticketClockProvider);
     return Scaffold(

@@ -243,11 +243,13 @@ final class JoinPreviewNotifier extends Notifier<JoinPreviewState> {
   }
 
   /// `queue_closed` does not say which of the two it is, so the public Queue is
-  /// read once. Without an answer it is told as Closed.
+  /// read once, from the server: a cached one may still say Open. Without an
+  /// answer it is told as Closed.
   Future<QueueStatus> _closedOrDraining(String queueId) async {
     try {
       final queue = await key.repository
           .watchPublicQueueProjection(queueId)
+          .where((queue) => !queue.isFromCache)
           .timeout(const Duration(seconds: 3))
           .first;
       return queue.data.status == QueueStatus.draining
