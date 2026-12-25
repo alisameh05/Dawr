@@ -323,6 +323,174 @@ void main() {
     expect(find.byKey(const Key('visit_detail_screen')), findsOneWidget);
   });
 
+  testWidgets(
+    'AIR-114-001 Android system Back returns to originating screen and blocks while saving',
+    (tester) async {
+      final env = await setupCustomer();
+      final ticket = env.completedTicket;
+      final gate = Completer<SubmitReviewResult>();
+      final pendingRepo = _DelegatingReviewRepository(
+        delegate: env.reviewRepo,
+        onSubmit: (ticketId, rating, comment) async {
+          final result = await env.reviewRepo.submitReview(
+            ticketId: ticketId,
+            rating: rating,
+            comment: comment,
+          );
+          return gate.future.then((_) => result);
+        },
+      );
+
+      // From History.
+      await pumpDawrApp(
+        tester,
+        clock: env.clock,
+        backend: env.backend,
+        authRepository: env.auth,
+        connectivity: env.connectivity,
+        customerRepository: env.customerRepo,
+        reviewRepository: pendingRepo,
+        initialLocation: AppRoutes.customerHistory,
+      );
+      await tapVisible(
+        tester,
+        find.byKey(Key('history_review_action_${ticket.ticketId}')),
+      );
+      expect(find.byKey(const Key('review_screen')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('history_screen')), findsOneWidget);
+
+      // From VisitDetailScreen.
+      await tapVisible(tester, find.textContaining(ticket.ticketNumber));
+      expect(find.byKey(const Key('visit_detail_screen')), findsOneWidget);
+      await tapVisible(
+        tester,
+        find.byKey(const Key('leave_private_review_button')),
+      );
+      expect(find.byKey(const Key('review_screen')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('visit_detail_screen')), findsOneWidget);
+
+      // From LiveTicketScreen completion summary (and blocked while saving).
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump();
+      await pumpDawrApp(
+        tester,
+        clock: env.clock,
+        backend: env.backend,
+        authRepository: env.auth,
+        connectivity: env.connectivity,
+        customerRepository: env.customerRepo,
+        reviewRepository: pendingRepo,
+        initialLocation: AppRoutes.customerTicket(ticket.ticketId),
+      );
+      await tapVisible(
+        tester,
+        find.byKey(const Key('leave_private_review_button')),
+      );
+      expect(find.byKey(const Key('review_screen')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('live_ticket_screen')), findsOneWidget);
+
+      // Re-open, begin saving, and confirm system Back stays blocked.
+      await tapVisible(
+        tester,
+        find.byKey(const Key('leave_private_review_button')),
+      );
+      final en = AppLocalizations.of(
+        tester.element(find.byKey(const Key('review_screen'))),
+      )!;
+      await tapVisible(tester, find.byKey(const Key('star_rating_4')));
+      await tester.tap(find.text(en.reviewSubmitAction));
+      await tester.pump();
+      expect(find.byKey(const Key('review_saving_view')), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.byKey(const Key('review_saving_view')), findsOneWidget);
+      gate.complete(
+        SubmitReviewResult(
+          reviewId: 'rev_pop',
+          ticketId: ticket.ticketId,
+          createdAt: env.clock.now(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('review_sent_view')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AIR-114-002 uncertain Check status disables offline and ignores offline taps',
+    (tester) async {
+      final env = await setupCustomer();
+      final spyCustomer = _FailingRefreshTicketRepository(env.customerRepo);
+      final flakyReview = _DelegatingReviewRepository(
+        delegate: env.reviewRepo,
+        onSubmit: (_, _, _) async =>
+            throw const ApiFailure(errorCode: 'service_unavailable'),
+      );
+
+      await pumpDawrApp(
+        tester,
+        clock: env.clock,
+        backend: env.backend,
+        authRepository: env.auth,
+        connectivity: env.connectivity,
+        customerRepository: spyCustomer,
+        reviewRepository: flakyReview,
+        initialLocation: AppRoutes.customerReview(env.completedTicket.ticketId),
+      );
+      final en = AppLocalizations.of(
+        tester.element(find.byKey(const Key('review_screen'))),
+      )!;
+
+      await tapVisible(tester, find.byKey(const Key('star_rating_4')));
+      await tapVisible(tester, find.text(en.reviewSubmitAction));
+      expect(find.byKey(const Key('review_uncertain_view')), findsOneWidget);
+      final callsBeforeOffline = spyCustomer.historyCalls;
+
+      env.connectivity.online = false;
+      await tester.pumpAndSettle();
+      final checkBtn = find.widgetWithText(
+        FilledButton,
+        en.reviewCheckStatusAction,
+      );
+      expect(tester.widget<FilledButton>(checkBtn).onPressed, isNull);
+      expect(find.text(en.reviewOfflineDisabled), findsOneWidget);
+      await tester.tap(checkBtn);
+      await tester.pumpAndSettle();
+      expect(spyCustomer.historyCalls, callsBeforeOffline);
+
+      env.connectivity.online = true;
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(checkBtn).onPressed, isNotNull);
+    },
+  );
+
+  testWidgets(
+    'AIR-114-003 unknown review deep link reads only page 1 of history',
+    (tester) async {
+      final env = await setupCustomer(seedHistory: true, completeOne: false);
+      final spyCustomer = _FailingRefreshTicketRepository(env.customerRepo);
+
+      await pumpDawrApp(
+        tester,
+        clock: env.clock,
+        backend: env.backend,
+        authRepository: env.auth,
+        connectivity: env.connectivity,
+        customerRepository: spyCustomer,
+        reviewRepository: env.reviewRepo,
+        initialLocation: AppRoutes.customerReview('nonexistent_ticket'),
+      );
+      expect(find.byKey(const Key('review_unavailable_view')), findsOneWidget);
+      expect(spyCustomer.paginatedHistoryCalls, 0);
+    },
+  );
+
   testWidgets('saving locks the form until the request completes', (
     tester,
   ) async {
@@ -492,6 +660,8 @@ void main() {
       await tapVisible(tester, find.byKey(const Key('star_rating_4')));
       await tapVisible(tester, find.text(en.reviewSubmitAction));
       expect(find.byKey(const Key('review_sent_view')), findsOneWidget);
+      // AIR-114-004: rejected draft rating must not be shown as submitted.
+      expect(find.byType(DawrStarRating), findsNothing);
 
       // History reflects Reviewed even after review_already_submitted.
       await tapVisible(tester, find.text(en.historyBackToHistory));
@@ -713,6 +883,73 @@ void main() {
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('review_expired_view')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AIR-114-005 reviewClockProvider cancels and disposes once window expires',
+    (tester) async {
+      final clock = FixedClock(baseNow);
+      final ticket = Ticket(
+        ticketId: 'tkt_clock_1',
+        queueId: FakeBackend.primaryQueueId,
+        orgId: FakeBackend.primaryOrgId,
+        sessionId: 'ses_clock',
+        orgNameAr: null,
+        orgNameEn: 'Venue',
+        queueNameAr: null,
+        queueNameEn: 'Desk',
+        ticketNumber: 'A-015',
+        sequenceNumber: 15,
+        isWalkIn: false,
+        customerUid: FakeBackend.demoCustomerUid,
+        displayLabel: 'Nour',
+        status: TicketStatus.completed,
+        joinedAt: baseNow.subtract(const Duration(minutes: 10)),
+        completedAt: baseNow,
+        finalizedAt: baseNow,
+      );
+      final ticks = StreamController<DateTime>.broadcast();
+      var disposed = false;
+      addTearDown(ticks.close);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(clock),
+            connectivitySourceProvider.overrideWithValue(
+              const _AlwaysOnlineSource(),
+            ),
+            reviewClockProvider.overrideWith((ref) {
+              ref.onDispose(() => disposed = true);
+              return ticks.stream;
+            }),
+          ],
+          child: MaterialApp(
+            theme: PaperPassTheme.light,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ReviewScreen(
+              ticketId: ticket.ticketId,
+              initialTicket: ticket,
+              loadTicket: (_) async => ticket,
+              refreshTicket: (_) async => ticket,
+              onReviewed: (_) {},
+              onBack: () {},
+              onBackToHistory: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('review_empty_view')), findsOneWidget);
+      expect(disposed, isFalse);
+
+      clock.time = baseNow.add(const Duration(hours: 24, seconds: 1));
+      ticks.add(clock.time);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('review_expired_view')), findsOneWidget);
+      expect(disposed, isTrue);
     },
   );
 
@@ -978,6 +1215,8 @@ final class _FailingRefreshTicketRepository
 
   final CustomerTicketRepository _delegate;
   bool failHistory = false;
+  int historyCalls = 0;
+  int paginatedHistoryCalls = 0;
 
   @override
   Future<CancelTicketResult> cancelTicket(String ticketId) =>
@@ -991,6 +1230,8 @@ final class _FailingRefreshTicketRepository
     int pageSize = 20,
     TicketHistoryCursor? startAfterCursor,
   }) async {
+    historyCalls++;
+    if (startAfterCursor != null) paginatedHistoryCalls++;
     if (failHistory) {
       throw const ApiFailure(errorCode: 'service_unavailable');
     }
@@ -1050,6 +1291,13 @@ final class _DelegatingReviewRepository implements ReviewRepository {
     pageSize: pageSize,
     startAfterCursor: startAfterCursor,
   );
+}
+
+final class _AlwaysOnlineSource implements ConnectivitySource {
+  const _AlwaysOnlineSource();
+
+  @override
+  Stream<bool> watchOnline() => Stream.value(true);
 }
 
 final class _ControllableConnectivity implements ConnectivitySource {

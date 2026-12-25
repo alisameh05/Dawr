@@ -208,7 +208,10 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
   }
 
   Future<void> _checkStatus() async {
-    if (_checkingStatus) return;
+    final isOffline = widget.canMutate != null
+        ? !widget.canMutate!
+        : ref.read(offlineGuardProvider).isOffline;
+    if (_checkingStatus || isOffline) return;
     setState(() {
       _checkingStatus = true;
       _checkStatusFailed = false;
@@ -293,6 +296,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       setState(() {
         switch (failure.errorCode) {
           case 'review_already_submitted':
+            _rating = null;
             widget.onReviewed(ticket.ticketId);
             _phase = _ReviewPhase.sent;
           case 'review_window_expired':
@@ -333,13 +337,20 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final repo = widget.repository ?? ref.watch(reviewRepositoryProvider);
     final canMutate =
         widget.canMutate ?? ref.watch<bool>(reviewCanMutateProvider);
+    final isOffline = widget.canMutate != null
+        ? !widget.canMutate!
+        : ref.watch(offlineGuardProvider.select((status) => status.isOffline));
     final ticket = _ticket;
 
-    // Watch the clock while the form is open so crossing 24 hours transitions
-    // straight to "Review window closed" without requiring a tap.
-    final now = _phase == _ReviewPhase.form && ticket != null
-        ? (ref.watch(reviewClockProvider).value ?? _now())
-        : _now();
+    // Watch the clock only while the visit is still eligible so the stream
+    // auto-disposes once the 24-hour window closes (matches History/Detail).
+    final initialNow = _now();
+    final now =
+        _phase == _ReviewPhase.form &&
+            ticket != null &&
+            visitReviewStatus(ticket, initialNow) == VisitReviewStatus.eligible
+        ? (ref.watch(reviewClockProvider).value ?? initialNow)
+        : initialNow;
     final effectivePhase =
         _phase == _ReviewPhase.form &&
             ticket != null &&
@@ -349,7 +360,10 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     final saving = effectivePhase == _ReviewPhase.saving;
 
     return PopScope(
-      canPop: !saving,
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && !saving) widget.onBack();
+      },
       child: Scaffold(
         key: const Key('review_screen'),
         appBar: AppBar(
@@ -374,6 +388,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
                   ticket: ticket,
                   repo: repo,
                   canMutate: canMutate,
+                  isOffline: isOffline,
                 ),
               ],
             ),
@@ -390,6 +405,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     required Ticket? ticket,
     required ReviewRepository? repo,
     required bool canMutate,
+    required bool isOffline,
   }) => switch (phase) {
     _ReviewPhase.checking => _CheckingView(onBack: widget.onBack),
     _ReviewPhase.loadError => _LoadErrorView(
@@ -427,6 +443,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
       ticket: ticket!,
       repo: repo,
       canMutate: canMutate,
+      isOffline: isOffline,
     ),
   };
 
@@ -437,6 +454,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
     required Ticket ticket,
     required ReviewRepository? repo,
     required bool canMutate,
+    required bool isOffline,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -553,7 +571,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
             ),
           ),
         ),
-        if (!canMutate && !uncertain)
+        if (isOffline || (!canMutate && !uncertain))
           Semantics(
             liveRegion: true,
             child: Text(
@@ -577,7 +595,7 @@ class _ReviewScreenState extends ConsumerState<ReviewScreen> {
             label: _checkingStatus
                 ? messages.reviewCheckingStatus
                 : messages.reviewCheckStatusAction,
-            onPressed: _checkingStatus ? null : _checkStatus,
+            onPressed: _checkingStatus || isOffline ? null : _checkStatus,
           ),
           DawrSecondaryButton(
             label: messages.reviewNotNowAction,

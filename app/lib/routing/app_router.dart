@@ -305,7 +305,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             final found = await findFinalizedTicket(
               repo,
               id,
-              readOn: () => true,
+              readOn: () => false,
             );
             return found?.ticket;
           }
@@ -315,7 +315,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             final found = await findFinalizedTicket(
               repo,
               id,
-              readOn: () => true,
+              readOn: () => false,
             );
             return found?.ticket;
           }
