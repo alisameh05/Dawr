@@ -66,6 +66,8 @@ Future<void> pumpDawrApp(
   ExternalLinkLauncher? linkLauncher,
   NotificationPermission? notificationPermission,
   DeviceSettingsOpener? deviceSettings,
+  CameraPermission? cameraPermission,
+  QrScannerAdapter Function()? qrScannerFactory,
   AuthRepository? authRepository,
   CustomerTicketRepository? customerRepository,
   CustomerTicketRepository? Function(Ref ref)? customerRepositoryFor,
@@ -114,6 +116,12 @@ Future<void> pumpDawrApp(
         ),
         deviceSettingsOpenerProvider.overrideWithValue(
           deviceSettings ?? FakeDeviceSettings(),
+        ),
+        cameraPermissionProvider.overrideWithValue(
+          cameraPermission ?? FakeCameraPermission(),
+        ),
+        qrScannerFactoryProvider.overrideWithValue(
+          qrScannerFactory ?? FakeQrScanner.new,
         ),
         if (startupConfig != null)
           startupConfigRepositoryProvider.overrideWithValue(startupConfig),

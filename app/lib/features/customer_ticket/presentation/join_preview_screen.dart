@@ -23,6 +23,7 @@ class JoinPreviewScreen extends ConsumerWidget {
     required this.onEditCode,
     required this.onOpenTicket,
     required this.onViewTickets,
+    this.onRetryScan,
     super.key,
   });
 
@@ -31,26 +32,33 @@ class JoinPreviewScreen extends ConsumerWidget {
   final VoidCallback onEditCode;
   final ValueChanged<String> onOpenTicket;
   final VoidCallback onViewTickets;
+  final VoidCallback? onRetryScan;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final repo = ref.watch(customerTicketRepositoryProvider);
-    return Scaffold(
-      key: const Key('join_preview_screen'),
-      appBar: AppBar(
-        leading: BackButton(onPressed: onBack),
-        title: Text(AppLocalizations.of(context)!.joinPreviewTitle),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-          child: repo == null
-              ? const SizedBox.shrink()
-              : _PreviewBody(
-                  key: ValueKey((repo, codeOrUrl)),
-                  repo: repo,
-                  screen: this,
-                ),
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) onBack();
+      },
+      child: Scaffold(
+        key: const Key('join_preview_screen'),
+        appBar: AppBar(
+          leading: BackButton(onPressed: onBack),
+          title: Text(AppLocalizations.of(context)!.joinPreviewTitle),
+        ),
+        body: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+            child: repo == null
+                ? const SizedBox.shrink()
+                : _PreviewBody(
+                    key: ValueKey((repo, codeOrUrl)),
+                    repo: repo,
+                    screen: this,
+                  ),
+          ),
         ),
       ),
     );
@@ -115,6 +123,7 @@ class _PreviewBody extends ConsumerWidget {
     Widget codeNotRecognized({required bool atJoin}) => CodeNotRecognizedView(
       noTicketIssued: atJoin,
       onEditCode: screen.onEditCode,
+      onRetryScan: screen.onRetryScan,
     );
 
     return switch (state) {

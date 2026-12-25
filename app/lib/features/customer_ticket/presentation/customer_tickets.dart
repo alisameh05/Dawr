@@ -15,11 +15,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 class CustomerTickets extends ConsumerWidget {
   const CustomerTickets({
     required this.onOpenTicket,
+    required this.onScanQr,
     required this.onEnterCode,
     super.key,
   });
 
   final ValueChanged<String> onOpenTicket;
+  final VoidCallback onScanQr;
   final VoidCallback onEnterCode;
 
   @override
@@ -30,6 +32,7 @@ class CustomerTickets extends ConsumerWidget {
       key: ObjectKey(repo),
       repo: repo,
       onOpenTicket: onOpenTicket,
+      onScanQr: onScanQr,
       onEnterCode: onEnterCode,
     );
   }
@@ -45,11 +48,13 @@ class _TicketList extends ConsumerStatefulWidget {
   const _TicketList({
     required this.repo,
     required this.onOpenTicket,
+    required this.onScanQr,
     required this.onEnterCode,
     super.key,
   });
   final CustomerTicketRepository repo;
   final ValueChanged<String> onOpenTicket;
+  final VoidCallback onScanQr;
   final VoidCallback onEnterCode;
   @override
   ConsumerState<_TicketList> createState() => _TicketListState();
@@ -113,18 +118,14 @@ class _TicketListState extends ConsumerState<_TicketList> {
     final loaded = !nothingSaved && !tickets.hasError && snapshot != null;
     final empty = loaded && listed.isEmpty;
     final messages = AppLocalizations.of(context)!;
-    // Only navigates, so it stays usable offline. The server still decides the
+    // Only navigates, so they stay usable offline. The server still decides the
     // limit, so a join can be refused for it too.
     final join = loaded && listed.length >= activeTicketLimit
         ? InfoNote(icon: Icons.info_outline, text: messages.homeTicketLimit)
-        : empty
-        ? DawrPrimaryButton(
-            label: messages.enterCodeAction,
-            onPressed: widget.onEnterCode,
-          )
-        : DawrSecondaryButton(
-            label: messages.enterCodeAction,
-            onPressed: widget.onEnterCode,
+        : _JoinActions(
+            emphasizeScan: empty,
+            onScanQr: widget.onScanQr,
+            onEnterCode: widget.onEnterCode,
           );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -222,6 +223,52 @@ class _HomeCard extends ConsumerWidget {
       lastKnown: lastKnown,
       calledAgain: calledAgain,
       onTap: onTap,
+    );
+  }
+}
+
+class _JoinActions extends StatelessWidget {
+  const _JoinActions({
+    required this.emphasizeScan,
+    required this.onScanQr,
+    required this.onEnterCode,
+  });
+
+  final bool emphasizeScan;
+  final VoidCallback onScanQr;
+  final VoidCallback onEnterCode;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final scanButton = emphasizeScan
+        ? DawrPrimaryButton(label: messages.scanQrAction, onPressed: onScanQr)
+        : DawrSecondaryButton(
+            label: messages.scanQrAction,
+            onPressed: onScanQr,
+          );
+    final codeButton = DawrSecondaryButton(
+      label: messages.enterCodeAction,
+      onPressed: onEnterCode,
+    );
+    final largeText = MediaQuery.textScalerOf(context).scale(1) > 1.3;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (largeText || constraints.maxWidth < 300) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: PaperPassMetrics.sm,
+            children: [scanButton, codeButton],
+          );
+        }
+        return Row(
+          spacing: PaperPassMetrics.sm,
+          children: [
+            Expanded(child: scanButton),
+            Expanded(child: codeButton),
+          ],
+        );
+      },
     );
   }
 }

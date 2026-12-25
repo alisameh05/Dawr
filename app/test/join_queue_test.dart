@@ -939,15 +939,18 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('Home offers Enter code beneath the cards too', (tester) async {
+  testWidgets('Home offers Scan QR and Enter code beneath the cards too', (
+    tester,
+  ) async {
     final app = await pumpJoin(
       tester,
       arrange: (backend, _) => joinBehind(backend, 0),
     );
+    expect(find.widgetWithText(DawrSecondaryButton, 'Scan QR'), findsOne);
     expect(find.widgetWithText(DawrSecondaryButton, 'Enter code'), findsOne);
-    expect(find.textContaining('Scan'), findsNothing);
     app.connectivity.online = false;
     await tester.pumpAndSettle();
+    expect(isEnabled(tester, 'Scan QR'), isTrue);
     expect(isEnabled(tester, 'Enter code'), isTrue);
   });
 }

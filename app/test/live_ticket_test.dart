@@ -50,6 +50,7 @@ void main() {
               body: SafeArea(
                 child: CustomerTickets(
                   onOpenTicket: (_) {},
+                  onScanQr: () {},
                   onEnterCode: () => entries++,
                 ),
               ),

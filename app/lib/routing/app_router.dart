@@ -237,6 +237,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       // `go`, so a double tap cannot stack two screens.
                       onOpenTicket: (ticketId) =>
                           context.go(AppRoutes.customerTicket(ticketId)),
+                      onScanQr: () => context.go(AppRoutes.customerScan),
                       onEnterCode: () => context.go(AppRoutes.customerJoin),
                     ),
                     onOpenSettings: () => context.go(AppRoutes.customerAccount),
@@ -256,6 +257,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     ),
                   ),
                   GoRoute(
+                    path: AppRoutes.customerScanPattern,
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, _) => ScanQrScreen(
+                      onBack: () => context.go(AppRoutes.customerHome),
+                      onEnterCode: () => context.go(AppRoutes.customerJoin),
+                      // `go` directly to preview with no intermediate step.
+                      onValidScan: (url) => context.go(
+                        AppRoutes.customerJoinPreview(url, fromScan: true),
+                      ),
+                    ),
+                  ),
+                  GoRoute(
                     path: AppRoutes.customerJoinPattern,
                     parentNavigatorKey: rootNavigatorKey,
                     builder: (context, _) => JoinCodeScreen(
@@ -268,16 +281,28 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       GoRoute(
                         path: AppRoutes.customerJoinPreviewPattern,
                         parentNavigatorKey: rootNavigatorKey,
-                        builder: (context, state) => JoinPreviewScreen(
-                          codeOrUrl: state.pathParameters['codeOrUrl']!,
-                          onBack: () => context.go(AppRoutes.customerJoin),
-                          onEditCode: () => context.go(AppRoutes.customerJoin),
-                          // Replaces the preview: Back from the Ticket is Home.
-                          onOpenTicket: (ticketId) =>
-                              context.go(AppRoutes.customerTicket(ticketId)),
-                          onViewTickets: () =>
-                              context.go(AppRoutes.customerHome),
-                        ),
+                        builder: (context, state) {
+                          final fromScan =
+                              state.uri.queryParameters['from'] == 'scan';
+                          return JoinPreviewScreen(
+                            codeOrUrl: state.pathParameters['codeOrUrl']!,
+                            onBack: () => context.go(
+                              fromScan
+                                  ? AppRoutes.customerScan
+                                  : AppRoutes.customerJoin,
+                            ),
+                            onRetryScan: fromScan
+                                ? () => context.go(AppRoutes.customerScan)
+                                : null,
+                            onEditCode: () =>
+                                context.go(AppRoutes.customerJoin),
+                            // Replaces the preview: Back from the Ticket is Home.
+                            onOpenTicket: (ticketId) =>
+                                context.go(AppRoutes.customerTicket(ticketId)),
+                            onViewTickets: () =>
+                                context.go(AppRoutes.customerHome),
+                          );
+                        },
                       ),
                     ],
                   ),

@@ -137,3 +137,51 @@ final class PermissionHandlerSettingsOpener implements DeviceSettingsOpener {
     }
   }
 }
+
+/// Camera permission through `permission_handler`.
+final class PermissionHandlerCameraPermission implements CameraPermission {
+  const PermissionHandlerCameraPermission({
+    this.readPlatformStatus,
+    this.requestPlatformPermission,
+  });
+
+  /// Optional test hooks overriding `Permission.camera`.
+  final Future<handler.PermissionStatus> Function()? readPlatformStatus;
+  final Future<handler.PermissionStatus> Function()? requestPlatformPermission;
+
+  @override
+  Future<CameraAccess> readStatus() async {
+    final access = await _access(readPlatformStatus ?? _readStatus);
+    // Only a request can tell that Android will not ask again.
+    return access == CameraAccess.permanentlyDenied
+        ? CameraAccess.denied
+        : access;
+  }
+
+  @override
+  Future<CameraAccess> request() =>
+      _access(requestPlatformPermission ?? _request);
+
+  static Future<CameraAccess> _access(
+    Future<handler.PermissionStatus> Function() ask,
+  ) async {
+    try {
+      return switch (await ask()) {
+        handler.PermissionStatus.granted ||
+        handler.PermissionStatus.limited ||
+        handler.PermissionStatus.provisional => CameraAccess.granted,
+        handler.PermissionStatus.permanentlyDenied =>
+          CameraAccess.permanentlyDenied,
+        _ => CameraAccess.denied,
+      };
+    } catch (_) {
+      return CameraAccess.unavailable;
+    }
+  }
+
+  static Future<handler.PermissionStatus> _readStatus() =>
+      handler.Permission.camera.status;
+
+  static Future<handler.PermissionStatus> _request() =>
+      handler.Permission.camera.request();
+}
