@@ -30,6 +30,8 @@ Future<_ScanApp> _pumpScanApp(
   bool autoActivate = true,
   QrScannerState? startResult,
   Completer<void>? startGate,
+  Completer<void>? stopGate,
+  WidgetBuilder? previewBuilder,
   bool reduceMotion = true,
 }) async {
   final clock = FixedClock(DateTime.utc(2026, 12, 20, 12));
@@ -58,10 +60,11 @@ Future<_ScanApp> _pumpScanApp(
     deviceSettings: settings,
     reduceMotion: reduceMotion,
     qrScannerFactory: () {
-      final scanner = FakeQrScanner(
-        autoActivate: autoActivate,
-        startResult: startResult,
-      )..startGate = startGate;
+      final scanner =
+          FakeQrScanner(autoActivate: autoActivate, startResult: startResult)
+            ..startGate = startGate
+            ..stopGate = stopGate
+            ..previewBuilder = previewBuilder;
       scanners.add(scanner);
       return scanner;
     },
@@ -282,6 +285,175 @@ void main() {
   );
 
   testWidgets(
+    'AIR-112-001 system Back from scanned preview returns to scanner, not code entry',
+    (tester) async {
+      final app = await _pumpScanApp(
+        tester,
+        initialCamera: CameraAccess.granted,
+      );
+      await tapVisible(tester, find.text('Scan QR'));
+      const url = '${AppIdentity.hostingOrigin}/q/${FakeBackend.primaryCode}';
+      app.scanners.single.emitPayload(url);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('join_preview_screen')), findsOneWidget);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('join_code_screen')), findsNothing);
+      expect(find.byKey(const Key('scan_qr_screen')), findsOneWidget);
+      expect(find.text('Camera active'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AIR-112-002 viewfinder keeps preview mounted across opening and active transitions',
+    (tester) async {
+      var initCount = 0;
+      var disposeCount = 0;
+      final gate = Completer<void>();
+
+      await _pumpScanApp(
+        tester,
+        initialCamera: CameraAccess.granted,
+        startGate: gate,
+        previewBuilder: (_) => _CountingPreview(
+          onInit: () => initCount++,
+          onDispose: () => disposeCount++,
+        ),
+      );
+      await tapVisible(tester, find.text('Scan QR'));
+
+      expect(find.text('Preparing camera…'), findsOneWidget);
+      expect(initCount, 1);
+      expect(disposeCount, 0);
+
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(find.text('Camera active'), findsOneWidget);
+      expect(initCount, 1);
+      expect(disposeCount, 0);
+
+      await _sendToBackground(tester);
+      expect(find.text('Camera active'), findsNothing);
+      expect(initCount, 1);
+      expect(disposeCount, 0);
+
+      await _returnToForeground(tester);
+      expect(find.text('Camera active'), findsOneWidget);
+      expect(initCount, 1);
+      expect(disposeCount, 0);
+    },
+  );
+
+  testWidgets(
+    'AIR-112-003 background and resume during endOfFrame wait does not overlap start calls',
+    (tester) async {
+      final app = await _pumpScanApp(
+        tester,
+        initialCamera: CameraAccess.granted,
+      );
+      await tester.ensureVisible(find.text('Scan QR'));
+      await tester.tap(find.text('Scan QR'));
+      // First pump builds ScanQrScreen and lets readStatus() resolve into
+      // _startScanning(), which now awaits endOfFrame.
+      await tester.pump();
+      expect(app.scanners.single.startCalls, 0);
+      // Cycle background -> resume before endOfFrame completes.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(app.scanners.single.startCalls, 1);
+      expect(find.text('Camera active'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AIR-112-004 resuming during initial camera check shows intro instead of denied',
+    (tester) async {
+      final readGate = Completer<void>();
+      final app = await _pumpScanApp(
+        tester,
+        initialCamera: CameraAccess.denied,
+      );
+      app.camera.readGate = readGate;
+
+      await tester.ensureVisible(find.text('Scan QR'));
+      await tester.tap(find.text('Scan QR'));
+      await tester.pump();
+      await tester.pump();
+
+      await _sendToBackground(tester);
+      await _returnToForeground(tester, settle: false);
+
+      readGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(app.camera.requests, 0);
+      expect(find.text('Camera access for desk QR'), findsOneWidget);
+      expect(find.text('Camera is off'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AIR-112-005 dispose waits for stop to settle before disposing scanner',
+    (tester) async {
+      final stopGate = Completer<void>();
+      final app = await _pumpScanApp(
+        tester,
+        initialCamera: CameraAccess.granted,
+        stopGate: stopGate,
+      );
+      await tapVisible(tester, find.text('Scan QR'));
+      final scanner = app.scanners.single;
+      expect(scanner.state, QrScannerState.active);
+
+      appContainer(tester).read(appRouterProvider).go(AppRoutes.customerHome);
+      await tester.pump();
+      await tester.pump();
+
+      expect(scanner.stopCalls, 1);
+      expect(scanner.disposeCalls, 0);
+
+      stopGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(scanner.stopCalls, 1);
+      expect(scanner.disposeCalls, 1);
+    },
+  );
+
+  testWidgets(
+    'AIR-112-005 leaving via Back waits for in-flight stop without stopping twice',
+    (tester) async {
+      final stopGate = Completer<void>();
+      final app = await _pumpScanApp(
+        tester,
+        initialCamera: CameraAccess.granted,
+        stopGate: stopGate,
+      );
+      await tapVisible(tester, find.text('Scan QR'));
+      final scanner = app.scanners.single;
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pump();
+      await tester.pump();
+
+      expect(scanner.stopCalls, 1);
+      expect(scanner.disposeCalls, 0);
+
+      stopGate.complete();
+      await tester.pumpAndSettle();
+
+      expect(scanner.stopCalls, 1);
+      expect(scanner.disposeCalls, 1);
+    },
+  );
+
+  testWidgets(
     'R-08 inactive or replaced scanned QR shows R-08 message with Retry scan and Enter code',
     (tester) async {
       final app = await _pumpScanApp(
@@ -407,4 +579,32 @@ Future<void> _returnToForeground(
   } else {
     await tester.pump();
   }
+}
+
+final class _CountingPreview extends StatefulWidget {
+  const _CountingPreview({required this.onInit, required this.onDispose});
+
+  final VoidCallback onInit;
+  final VoidCallback onDispose;
+
+  @override
+  State<_CountingPreview> createState() => _CountingPreviewState();
+}
+
+class _CountingPreviewState extends State<_CountingPreview> {
+  @override
+  void initState() {
+    super.initState();
+    widget.onInit();
+  }
+
+  @override
+  void dispose() {
+    widget.onDispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      const ColoredBox(key: Key('fake_qr_preview'), color: Color(0xFF181818));
 }

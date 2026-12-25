@@ -9,12 +9,14 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 /// Android QR scanner backed by `mobile_scanner` 7.x using its default bundled
 /// barcode model (no Play Services download needed at the desk).
 final class MobileQrScannerAdapter implements QrScannerAdapter {
-  MobileQrScannerAdapter()
-    : _controller = MobileScannerController(
-        autoStart: false,
-        formats: const [BarcodeFormat.qrCode],
-        detectionSpeed: DetectionSpeed.normal,
-      ) {
+  MobileQrScannerAdapter({MobileScannerController? controller})
+    : _controller =
+          controller ??
+          MobileScannerController(
+            autoStart: false,
+            formats: const [BarcodeFormat.qrCode],
+            detectionSpeed: DetectionSpeed.normal,
+          ) {
     _controller.addListener(_syncFromController);
   }
 
@@ -24,6 +26,8 @@ final class MobileQrScannerAdapter implements QrScannerAdapter {
   QrScannerState _state = QrScannerState.stopped;
   bool _disposed = false;
   bool _shouldRun = false;
+  int _generation = 0;
+  Future<void>? _pendingStop;
 
   @override
   QrScannerState get state => _state;
@@ -37,20 +41,23 @@ final class MobileQrScannerAdapter implements QrScannerAdapter {
   @override
   Future<void> start() async {
     if (_disposed) return;
+    final generation = ++_generation;
     _shouldRun = true;
     _emitState(QrScannerState.starting);
     try {
       await _controller.start();
-      if (_disposed || !_shouldRun) {
-        if (!_disposed) await _safeStop();
+      if (_disposed || generation != _generation) {
+        if (!_disposed && !_shouldRun) await _safeStop();
         return;
       }
       _syncFromController();
-      if (_state == QrScannerState.starting) {
-        _emitState(QrScannerState.active);
+      if (_state == QrScannerState.starting &&
+          !_controller.value.isRunning &&
+          !_controller.value.isStarting) {
+        _emitState(QrScannerState.error);
       }
     } on MobileScannerException catch (error) {
-      if (_disposed || !_shouldRun) return;
+      if (_disposed || generation != _generation) return;
       if (error.errorCode ==
               MobileScannerErrorCode.controllerAlreadyInitialized ||
           error.errorCode == MobileScannerErrorCode.controllerInitializing) {
@@ -59,25 +66,28 @@ final class MobileQrScannerAdapter implements QrScannerAdapter {
       }
       _emitState(_mapError(error.errorCode));
     } on MissingPluginException {
-      if (_disposed || !_shouldRun) return;
+      if (_disposed || generation != _generation) return;
       _emitState(QrScannerState.unavailable);
     } on PlatformException catch (error) {
-      if (_disposed || !_shouldRun) return;
+      if (_disposed || generation != _generation) return;
       _emitState(
         _mapError(MobileScannerErrorCode.fromPlatformException(error)),
       );
     } catch (_) {
-      if (_disposed || !_shouldRun) return;
+      if (_disposed || generation != _generation) return;
       _emitState(QrScannerState.error);
     }
   }
 
   @override
-  Future<void> stop() async {
-    if (_disposed) return;
+  Future<void> stop() {
+    if (_disposed) return Future<void>.value();
+    _generation++;
     _shouldRun = false;
     _emitState(QrScannerState.stopped);
-    await _safeStop();
+    return _pendingStop ??= _safeStop().whenComplete(() {
+      _pendingStop = null;
+    });
   }
 
   @override
@@ -92,10 +102,15 @@ final class MobileQrScannerAdapter implements QrScannerAdapter {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _generation++;
     _shouldRun = false;
     _controller.removeListener(_syncFromController);
     await _states.close();
     await _payloads.close();
+    final pendingStop = _pendingStop;
+    if (pendingStop != null) {
+      await pendingStop;
+    }
     try {
       await _controller.dispose();
     } catch (_) {

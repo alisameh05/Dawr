@@ -87,6 +87,12 @@ final class FakeQrScanner implements QrScannerAdapter {
   /// Optional gate to hold [start] in `starting` until completed.
   Completer<void>? startGate;
 
+  /// Optional gate to keep [stop] pending after emitting `stopped`.
+  Completer<void>? stopGate;
+
+  /// Optional custom preview builder for lifecycle/remount tests.
+  WidgetBuilder? previewBuilder;
+
   final _states = StreamController<QrScannerState>.broadcast();
   final _payloads = StreamController<String>.broadcast();
   QrScannerState _state = QrScannerState.stopped;
@@ -122,6 +128,8 @@ final class FakeQrScanner implements QrScannerAdapter {
   Future<void> stop() async {
     stopCalls++;
     emitState(QrScannerState.stopped);
+    final gate = stopGate;
+    if (gate != null) await gate.future;
   }
 
   void emitState(QrScannerState next) {
@@ -136,6 +144,7 @@ final class FakeQrScanner implements QrScannerAdapter {
 
   @override
   Widget buildPreview(BuildContext context) =>
+      previewBuilder?.call(context) ??
       const ColoredBox(key: Key('fake_qr_preview'), color: Color(0xFF181818));
 
   @override

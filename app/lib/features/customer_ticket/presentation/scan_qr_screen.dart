@@ -39,6 +39,7 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
   QrScannerAdapter? _scanner;
   StreamSubscription<QrScannerState>? _stateSub;
   StreamSubscription<String>? _payloadSub;
+  Future<void>? _stopFuture;
   late final AppLifecycleListener _lifecycle;
 
   _ScanView _view = _ScanView.checking;
@@ -67,23 +68,51 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
     final stateSub = _stateSub;
     final payloadSub = _payloadSub;
     final scanner = _scanner;
+    final pendingStop = _stopFuture;
     _stateSub = null;
     _payloadSub = null;
     _scanner = null;
+    _stopFuture = null;
     if (stateSub != null) unawaited(stateSub.cancel());
     if (payloadSub != null) unawaited(payloadSub.cancel());
     if (scanner != null) {
-      unawaited(scanner.stop());
-      unawaited(scanner.dispose());
+      final stop =
+          pendingStop ??
+          (scanner.state == QrScannerState.stopped ? null : scanner.stop());
+      if (stop == null) {
+        unawaited(scanner.dispose());
+      } else {
+        unawaited(_stopThenDispose(stop, scanner));
+      }
     }
     super.dispose();
+  }
+
+  static Future<void> _stopThenDispose(
+    Future<void> stop,
+    QrScannerAdapter scanner,
+  ) async {
+    try {
+      await stop;
+    } catch (_) {
+      // Still release the scanner even if stopping failed.
+    } finally {
+      await scanner.dispose();
+    }
   }
 
   void _handleBackground() {
     if (_backgrounded) return;
     _backgrounded = true;
+    _revision++;
     unawaited(_stopScanner());
-    if (mounted) setState(() {});
+    if (mounted) {
+      setState(() {
+        if (_view == _ScanView.active) {
+          _view = _ScanView.opening;
+        }
+      });
+    }
   }
 
   void _handleResume() {
@@ -119,7 +148,8 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
         await _stopScanner();
         if (!mounted || revision != _revision) return;
         setState(() {
-          _view = initial || _view == _ScanView.intro
+          _view =
+              initial || _view == _ScanView.checking || _view == _ScanView.intro
               ? _ScanView.intro
               : _ScanView.denied;
         });
@@ -222,13 +252,15 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
 
   Future<void> _startScanning() async {
     if (!mounted || _backgrounded) return;
+    final revision = _revision;
     _handled = false;
     _settingsFailed = false;
+    _stopFuture = null;
     final scanner = _ensureScanner();
     setState(() => _view = _ScanView.opening);
     // Wait one frame so the preview surface is mounted before `start()`.
     await WidgetsBinding.instance.endOfFrame;
-    if (!mounted || _handled || _backgrounded) return;
+    if (!mounted || revision != _revision || _handled || _backgrounded) return;
     if (_view != _ScanView.opening && _view != _ScanView.active) return;
     await scanner.start();
   }
@@ -238,11 +270,17 @@ class _ScanQrScreenState extends ConsumerState<ScanQrScreen> {
     await _checkPermission(initial: false);
   }
 
-  Future<void> _stopScanner() async {
+  Future<void> _stopScanner() {
     final scanner = _scanner;
-    if (scanner != null && scanner.state != QrScannerState.stopped) {
-      await scanner.stop();
+    if (scanner == null) return Future<void>.value();
+    if (scanner.state == QrScannerState.stopped) {
+      return _stopFuture ?? Future<void>.value();
     }
+    final future = scanner.stop();
+    _stopFuture = future;
+    return future.whenComplete(() {
+      if (identical(_stopFuture, future)) _stopFuture = null;
+    });
   }
 
   void _leave(VoidCallback action) {
@@ -404,15 +442,18 @@ class _ViewfinderBody extends StatelessWidget {
             border: Border.all(color: colors.passDivider),
           ),
           clipBehavior: Clip.antiAlias,
-          child: active
-              ? SizedBox(
+          child: Stack(
+            children: [
+              // Always mounted while starting or active so mobile_scanner
+              // stays attached across opening <-> active transitions.
+              Positioned.fill(child: scanner.buildPreview(context)),
+              if (active)
+                SizedBox(
                   height: 320,
+                  width: double.infinity,
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      // Always mounted while starting or active so
-                      // mobile_scanner stays attached before start().
-                      scanner.buildPreview(context),
                       PositionedDirectional(
                         top: PaperPassMetrics.md,
                         start: PaperPassMetrics.md,
@@ -468,57 +509,54 @@ class _ViewfinderBody extends StatelessWidget {
                     ],
                   ),
                 )
-              : Stack(
-                  children: [
-                    // Always mounted while starting or active so
-                    // mobile_scanner stays attached before start().
-                    Positioned.fill(child: scanner.buildPreview(context)),
-                    ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 320),
-                      child: ColoredBox(
-                        color: colors.pass,
-                        child: Padding(
-                          padding: const EdgeInsets.all(PaperPassMetrics.lg),
-                          child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              spacing: PaperPassMetrics.md,
-                              children: [
-                                if (reduceMotion)
-                                  Icon(
-                                    Icons.hourglass_top_rounded,
-                                    size: 36,
-                                    color: theme.colorScheme.primary,
-                                  )
-                                else
-                                  CircularProgressIndicator(
-                                    color: theme.colorScheme.primary,
-                                  ),
-                                Semantics(
-                                  header: true,
-                                  liveRegion: true,
-                                  child: Text(
-                                    messages.scanCameraOpeningTitle,
-                                    textAlign: TextAlign.center,
-                                    style: theme.textTheme.titleMedium
-                                        ?.copyWith(color: colors.onPass),
-                                  ),
+              else
+                ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 320),
+                  child: ColoredBox(
+                    color: colors.pass,
+                    child: Padding(
+                      padding: const EdgeInsets.all(PaperPassMetrics.lg),
+                      child: Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: PaperPassMetrics.md,
+                          children: [
+                            if (reduceMotion)
+                              Icon(
+                                Icons.hourglass_top_rounded,
+                                size: 36,
+                                color: theme.colorScheme.primary,
+                              )
+                            else
+                              CircularProgressIndicator(
+                                color: theme.colorScheme.primary,
+                              ),
+                            Semantics(
+                              header: true,
+                              liveRegion: true,
+                              child: Text(
+                                messages.scanCameraOpeningTitle,
+                                textAlign: TextAlign.center,
+                                style: theme.textTheme.titleMedium?.copyWith(
+                                  color: colors.onPass,
                                 ),
-                                Text(
-                                  messages.scanCameraOpeningBody,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.bodyMedium?.copyWith(
-                                    color: colors.passMuted,
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
-                          ),
+                            Text(
+                              messages.scanCameraOpeningBody,
+                              textAlign: TextAlign.center,
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: colors.passMuted,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                  ],
+                  ),
                 ),
+            ],
+          ),
         ),
         if (active)
           Text(
