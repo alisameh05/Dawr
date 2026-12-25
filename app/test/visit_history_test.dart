@@ -1,5 +1,7 @@
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/customer_ticket/domain/visit_history.dart';
+import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
+import 'package:dawr/features/customer_ticket/presentation/visit_history_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -180,6 +182,54 @@ void main() {
       final groups = groupVisitsByCairoDate([summerAfterMidnight], now: now);
       expect(groups.single.dateCairo, '2026-07-16');
       expect(groups.single.isToday, isTrue);
+    });
+  });
+
+  group('session.endings precedence over stale activeTickets', () {
+    test('mergeHistoryWithSession includes ending and findRecalledTickets suppresses banner', () {
+      final now = DateTime.utc(2026, 12, 20, 12);
+      final missedTicket = visit(
+        't_recalled',
+        status: TicketStatus.missed,
+        finalizedAt: now.subtract(const Duration(minutes: 10)),
+      );
+      final calledTicket = visit(
+        't_recalled',
+        status: TicketStatus.called,
+        finalizedAt: now.subtract(const Duration(minutes: 2)),
+      );
+      final completedTicket = visit(
+        't_recalled',
+        status: TicketStatus.completed,
+        finalizedAt: now.subtract(const Duration(minutes: 1)),
+        waitDurationSeconds: 120,
+      );
+      final TicketSession session = (
+        endings: {
+          't_recalled': (ticket: completedTicket, canceledByClosure: false),
+        },
+        calledAgain: const {'t_recalled'},
+        cards: const [],
+        departures: const [],
+        joined: {'t_recalled': calledTicket},
+      );
+
+      final recalled = findRecalledTickets(
+        activeTickets: [calledTicket],
+        historyItems: [missedTicket],
+        session: session,
+      );
+      final merged = mergeHistoryWithSession(
+        loadedItems: [missedTicket],
+        activeTickets: [calledTicket],
+        session: session,
+        now: now,
+      );
+
+      expect(recalled, isEmpty);
+      expect(merged.map((t) => (t.ticketId, t.status)).toList(), [
+        ('t_recalled', TicketStatus.completed),
+      ]);
     });
   });
 }

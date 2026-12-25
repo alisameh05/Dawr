@@ -180,13 +180,15 @@ class _HistoryBody extends ConsumerWidget {
       session: session,
     );
 
+    if (isSignedOut(historyState.initialError) ||
+        isSignedOut(historyState.nextPageError)) {
+      return const SingleChildScrollView(
+        padding: EdgeInsets.all(PaperPassMetrics.pageMargin),
+        child: SessionExpiredState(),
+      );
+    }
+
     if (historyState.initialError case final error?) {
-      if (isSignedOut(error)) {
-        return const SingleChildScrollView(
-          padding: EdgeInsets.all(PaperPassMetrics.pageMargin),
-          child: SessionExpiredState(),
-        );
-      }
       return _withBanners(
         recalledTickets,
         TicketMessageState(

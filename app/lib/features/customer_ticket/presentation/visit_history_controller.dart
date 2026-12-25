@@ -173,7 +173,8 @@ List<Ticket> findRecalledTickets({
   };
   return [
     for (final ticket in activeTickets)
-      if (ticket.status == TicketStatus.called &&
+      if (!session.endings.containsKey(ticket.ticketId) &&
+          ticket.status == TicketStatus.called &&
           (session.calledAgain.contains(ticket.ticketId) ||
               missedInHistory.contains(ticket.ticketId)))
         ticket,
@@ -189,10 +190,15 @@ List<Ticket> mergeHistoryWithSession({
   required TicketSession session,
   required DateTime now,
 }) {
+  // session.endings wins over a stale activeTickets snapshot, matching Home
+  // and Live Ticket.
   final activeIds = {
-    for (final ticket in activeTickets) ticket.ticketId,
-    ...session.calledAgain,
-    ...session.joined.keys,
+    for (final ticket in activeTickets)
+      if (!session.endings.containsKey(ticket.ticketId)) ticket.ticketId,
+    for (final ticketId in session.calledAgain)
+      if (!session.endings.containsKey(ticketId)) ticketId,
+    for (final ticketId in session.joined.keys)
+      if (!session.endings.containsKey(ticketId)) ticketId,
   };
   final byId = <String, Ticket>{};
   for (final item in loadedItems) {

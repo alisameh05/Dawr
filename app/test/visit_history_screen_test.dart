@@ -575,6 +575,217 @@ void main() {
     },
   );
 
+  testWidgets(
+    'AIR-113-001 VisitDetailScreen never shows stale Missed after recall to serving or on deep-linked recall',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 20, 12);
+      final clock = FixedClock(now);
+      final backend = FakeBackend(clock: clock, seedHistory: false);
+      addTearDown(backend.close);
+      final base = FakeCustomerTicketRepository(
+        backend: backend,
+        customerUid: 'c1',
+        displayLabel: () => 'Nour',
+      );
+      final joined = backend.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
+      backend.callNext(joined.queueId);
+      backend.skip(joined.queueId);
+
+      // (1) Open VisitDetailScreen on Missed visit, recall -> serving.
+      await pumpRepository(
+        tester,
+        base,
+        clock: clock,
+        initialLocation: AppRoutes.customerHistory,
+      );
+      await tapVisible(
+        tester,
+        find.byKey(ValueKey('history_visit_${joined.ticketId}')),
+      );
+      expect(find.byKey(const Key('visit_detail_screen')), findsOneWidget);
+      expect(find.text(en.ticketStatusMissed), findsOneWidget);
+
+      backend.recall(joined.ticketId);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(ValueKey('history_recall_banner_${joined.ticketId}')),
+        findsOneWidget,
+      );
+
+      backend.startServing(joined.queueId);
+      await tester.pumpAndSettle();
+      expect(find.text(en.ticketStatusMissed), findsNothing);
+      expect(find.text(en.historyOpenLiveTicket), findsOneWidget);
+
+      // (2) Deep-link to a pre-session Missed visit on page 2, then recall.
+      await tester.pumpWidget(const SizedBox.shrink());
+      final backend2 = FakeBackend(clock: clock, seedHistory: false);
+      addTearDown(backend2.close);
+      final base2 = FakeCustomerTicketRepository(
+        backend: backend2,
+        customerUid: 'c1',
+        displayLabel: () => 'Nour',
+      );
+      final missed = backend2.joinQueue('c1', 'Nour', FakeBackend.primaryCode);
+      backend2.callNext(missed.queueId);
+      backend2.skip(missed.queueId);
+      for (var i = 0; i < 20; i++) {
+        clock.time = clock.time.add(const Duration(minutes: 2));
+        final t = backend2.joinQueue('c1', 'Nour', FakeBackend.longNameCode);
+        backend2.callNext(t.queueId);
+        backend2.startServing(t.queueId);
+        backend2.complete(t.queueId);
+      }
+
+      final pagedBase2 = _PagedHistoryRepository(base2);
+      await pumpRepository(
+        tester,
+        pagedBase2,
+        clock: clock,
+        initialLocation: AppRoutes.customerHistoryVisit(missed.ticketId),
+      );
+      expect(find.text(en.ticketStatusMissed), findsOneWidget);
+      final callsBeforeRecall = pagedBase2.calls;
+
+      backend2.recall(missed.ticketId);
+      await tester.pumpAndSettle();
+      expect(find.text(en.ticketStatusMissed), findsNothing);
+      expect(
+        find.byKey(ValueKey('history_recall_banner_${missed.ticketId}')),
+        findsOneWidget,
+      );
+
+      // Subsequent rebuilds while still called keep the recall banner without
+      // re-running visitDetailLookupProvider.
+      final other = backend2.joinQueue('c1', 'Nour', FakeBackend.longNameCode);
+      backend2.callNext(other.queueId);
+      await tester.pumpAndSettle();
+      expect(find.text(en.ticketStatusMissed), findsNothing);
+      expect(
+        find.byKey(ValueKey('history_recall_banner_${missed.ticketId}')),
+        findsOneWidget,
+      );
+      expect(pagedBase2.calls, callsBeforeRecall);
+    },
+  );
+
+  testWidgets(
+    'AIR-113-002 session.endings wins over a stale activeTickets snapshot',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 20, 12);
+      final clock = FixedClock(now);
+      final backend = FakeBackend(clock: clock, seedHistory: false);
+      addTearDown(backend.close);
+      final base = FakeCustomerTicketRepository(
+        backend: backend,
+        customerUid: 'c1',
+        displayLabel: () => 'Nour',
+      );
+      final calledTicket = _visit(
+        't_race',
+        number: 'A-301',
+        status: TicketStatus.called,
+        finalizedAt: now.subtract(const Duration(minutes: 2)),
+      );
+      final completedTicket = _visit(
+        't_race',
+        number: 'A-301',
+        status: TicketStatus.completed,
+        finalizedAt: now.subtract(const Duration(minutes: 1)),
+        waitSeconds: 120,
+      );
+      final repo = SnapshotRepository(
+        base,
+        tickets: CustomerTicketSnapshot.server(
+          [calledTicket],
+          [(ticket: completedTicket, canceledByClosure: false)],
+        ),
+        projection: LiveSnapshot.server(projectionFor(calledTicket)),
+      );
+      addTearDown(repo.close);
+
+      await pumpRepository(
+        tester,
+        repo,
+        clock: clock,
+        initialLocation: AppRoutes.customerHistory,
+      );
+      expect(
+        find.byKey(const ValueKey('history_visit_t_race')),
+        findsOneWidget,
+      );
+      expect(find.text(en.historyRecallBannerTitle), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AIR-113-003 next-page unauthenticated error shows SessionExpiredState',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 20, 12);
+      final clock = FixedClock(now);
+      final backend = FakeBackend(clock: clock);
+      addTearDown(backend.close);
+      final base = FakeCustomerTicketRepository(
+        backend: backend,
+        customerUid: FakeBackend.demoCustomerUid,
+        displayLabel: () => 'Demo customer',
+      );
+      final repo = _PagedHistoryRepository(base)
+        ..failOnCall = 2
+        ..failure = const ApiFailure(errorCode: 'unauthenticated');
+      final auth = _demoAuth(clock);
+      addTearDown(auth.dispose);
+
+      await pumpDawrApp(
+        tester,
+        clock: clock,
+        authRepository: auth,
+        customerRepository: repo,
+        initialLocation: AppRoutes.customerHistory,
+      );
+      final historyScrollable = find.descendant(
+        of: find.byKey(const Key('history_list')),
+        matching: find.byType(Scrollable),
+      );
+      final pos = tester.state<ScrollableState>(historyScrollable).position;
+      for (var i = 0; i < 15; i++) {
+        pos.jumpTo(pos.maxScrollExtent);
+        await tester.pumpAndSettle();
+        if (find.text(en.ticketSessionExpiredTitle).evaluate().isNotEmpty) {
+          break;
+        }
+      }
+      expect(find.text(en.ticketSessionExpiredTitle), findsOneWidget);
+      expect(find.text(en.historyLoadMoreFailed), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AIR-113-004 VisitDetailScreen PassSurface does not paint unclipped Ink',
+    (tester) async {
+      final now = DateTime.utc(2026, 12, 20, 12);
+      final clock = FixedClock(now);
+      final backend = FakeBackend(clock: clock);
+      addTearDown(backend.close);
+      final auth = _demoAuth(clock);
+      addTearDown(auth.dispose);
+
+      await pumpDawrApp(
+        tester,
+        clock: clock,
+        authRepository: auth,
+        initialLocation: AppRoutes.customerHistoryVisit('demo_tkt_0001'),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(PassSurface),
+          matching: find.byType(Ink),
+        ),
+        findsNothing,
+      );
+    },
+  );
+
   testWidgets('24-hour review boundary flips eligible to window closed', (
     tester,
   ) async {

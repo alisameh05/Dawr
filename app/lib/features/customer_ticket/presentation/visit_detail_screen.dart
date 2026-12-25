@@ -54,7 +54,7 @@ class VisitDetailScreen extends ConsumerWidget {
   }
 }
 
-class _VisitDetailBody extends ConsumerWidget {
+class _VisitDetailBody extends ConsumerStatefulWidget {
   const _VisitDetailBody({
     required this.repo,
     required this.ticketId,
@@ -68,7 +68,28 @@ class _VisitDetailBody extends ConsumerWidget {
   final ValueChanged<String> onOpenLiveTicket;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_VisitDetailBody> createState() => _VisitDetailBodyState();
+}
+
+class _VisitDetailBodyState extends ConsumerState<_VisitDetailBody> {
+  // Remembers if this detail view already observed a Missed snapshot (e.g.
+  // from a page-2 deep link lookup) so recalling it keeps showing the recall
+  // banner across rebuilds without re-reading the autoDispose lookup provider.
+  bool _sawMissed = false;
+
+  @override
+  void didUpdateWidget(covariant _VisitDetailBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ticketId != widget.ticketId ||
+        oldWidget.repo != widget.repo) {
+      _sawMissed = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = widget.repo;
+    final ticketId = widget.ticketId;
     final messages = AppLocalizations.of(context)!;
     final now = ref.read(clockProvider).now();
     final activeTickets =
@@ -76,23 +97,44 @@ class _VisitDetailBody extends ConsumerWidget {
     final session = ref.watch(ticketSessionProvider(repo));
 
     final loadedItems = ref.watch(visitHistoryProvider(repo)).items;
-    final recalled = findRecalledTickets(
-      activeTickets: activeTickets,
-      historyItems: loadedItems,
-      session: session,
-    ).where((ticket) => ticket.ticketId == ticketId).firstOrNull;
-    if (recalled != null) {
-      return RecalledTicketBanner(
-        ticket: recalled,
-        onOpen: () => onOpenLiveTicket(recalled.ticketId),
-      );
-    }
-
-    // Prefer already-loaded History items or session endings (works offline).
     final loaded = loadedItems
         .where((item) => item.ticketId == ticketId)
         .firstOrNull;
     final sessionEnding = session.endings[ticketId]?.ticket;
+    if (loaded?.status == TicketStatus.missed ||
+        sessionEnding?.status == TicketStatus.missed) {
+      _sawMissed = true;
+    }
+    final activeTicket = activeTickets
+        .where((ticket) => ticket.ticketId == ticketId)
+        .firstOrNull;
+
+    // Never render a stale finalized snapshot while the Ticket is active.
+    if (activeTicket != null && sessionEnding == null) {
+      final recalledFromMissed =
+          session.calledAgain.contains(ticketId) ||
+          loaded?.status == TicketStatus.missed ||
+          _sawMissed;
+      if (activeTicket.status == TicketStatus.called && recalledFromMissed) {
+        return RecalledTicketBanner(
+          ticket: activeTicket,
+          onOpen: () => widget.onOpenLiveTicket(activeTicket.ticketId),
+        );
+      }
+      return TicketMessageState(
+        icon: Icons.confirmation_number_outlined,
+        title: messages.historyDetailUnavailableTitle,
+        body: messages.historyDetailUnavailableBody,
+        actions: [
+          DawrPrimaryButton(
+            label: messages.historyOpenLiveTicket,
+            onPressed: () => widget.onOpenLiveTicket(activeTicket.ticketId),
+          ),
+        ],
+      );
+    }
+
+    // Prefer already-loaded History items or session endings (works offline).
     Ticket? ticket = loaded == null
         ? sessionEnding
         : reconcileHistoryTicket(loaded, sessionEnding);
@@ -116,6 +158,10 @@ class _VisitDetailBody extends ConsumerWidget {
       ticket = lookup.value;
     }
 
+    if (ticket?.status == TicketStatus.missed) {
+      _sawMissed = true;
+    }
+
     if (ticket == null || !isWithinHistoryRetention(ticket, now)) {
       return TicketMessageState(
         icon: Icons.history_toggle_off_rounded,
@@ -124,7 +170,7 @@ class _VisitDetailBody extends ConsumerWidget {
         actions: [
           DawrSecondaryButton(
             label: messages.historyBackToHistory,
-            onPressed: onBack,
+            onPressed: widget.onBack,
           ),
         ],
       );
@@ -190,7 +236,6 @@ class _VisitDetailContent extends StatelessWidget {
       spacing: PaperPassMetrics.md,
       children: [
         PassSurface(
-          compact: true,
           child: Column(
             children: [
               Text(
