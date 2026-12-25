@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
+import 'package:dawr/features/customer_ticket/domain/leave_status.dart';
 import 'package:dawr/features/customer_ticket/domain/turn_alert_engine.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_session.dart';
@@ -63,6 +64,23 @@ class _AlertDisplayState extends ConsumerState<_AlertDisplay> {
     }
   }
 
+  /// Tells of a leave confirmed after its Live Ticket was left, as there is no
+  /// receipt to see and the Ticket just goes from Home.
+  void _tellOfLeave(Ticket ticket) {
+    final messages = AppLocalizations.of(context)!;
+    final format = PaperPassFormat(messages.localeName);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          messages.ticketLeaveConfirmed(
+            format.identifier(ticket.ticketNumber),
+            format.durationMinutes(queueRejoinCooldown.inMinutes),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   void didUpdateWidget(_AlertDisplay oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -90,6 +108,21 @@ class _AlertDisplayState extends ConsumerState<_AlertDisplay> {
         final alert = next.value;
         if (next is! AsyncData<TurnAlert> || alert == null) return;
         _show(alert);
+      });
+      final session = ticketSessionProvider(repo);
+      ref.listen(session.select((session) => session.leaves), (before, now) {
+        // Signing out ends this only with the next frame.
+        if (!identical(ref.read(customerTicketRepositoryProvider), repo)) {
+          return;
+        }
+        final isShowing = ref.read(session.notifier).isShowing;
+        for (final MapEntry(key: ticketId, value: leave) in now.entries) {
+          if (leave is LeftQueue &&
+              before?[ticketId] is! LeftQueue &&
+              !(isShowing?.call(ticketId) ?? false)) {
+            _tellOfLeave(leave.ticket);
+          }
+        }
       });
     }
     return BannerStack(

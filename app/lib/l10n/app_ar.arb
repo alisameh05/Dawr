@@ -422,6 +422,7 @@
   "ticketLeaveCheck": "التحقق من حالة التذكرة",
   "ticketLeaveChecking": "جارٍ التحقق من حالة التذكرة…",
   "ticketLeaveStillInQueue": "ما زلت في الطابور. يمكنك محاولة المغادرة مرة أخرى.",
+  "ticketLeaveConfirmed": "غادرت التذكرة {number} الطابور. يمكنك الانضمام إليه مجددًا بعد {duration} من المغادرة.",
   "ticketCompletedTitle": "تمت الخدمة بنجاح",
   "ticketCompletedBody": "تم إتمام زيارتك بنجاح.",
   "ticketMissedTitle": "انتهى وقت النداء",

@@ -663,6 +663,8 @@
   "ticketLeaveCheck": "Check ticket status",
   "ticketLeaveChecking": "Checking ticket status…",
   "ticketLeaveStillInQueue": "You’re still in the queue. You can try leaving again.",
+  "ticketLeaveConfirmed": "Ticket {number} has left the queue. You can rejoin {duration} after leaving.",
+  "@ticketLeaveConfirmed": {"placeholders": {"number": {"type": "String"}, "duration": {"type": "String"}}},
   "ticketCompletedTitle": "Service complete",
   "ticketCompletedBody": "Your visit is complete.",
   "ticketMissedTitle": "Turn missed",

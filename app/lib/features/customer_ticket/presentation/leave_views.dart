@@ -22,7 +22,7 @@ class LeaveView extends ConsumerWidget {
   });
 
   final CustomerTicketRepository repo;
-  final LeaveStatus leave;
+  final LeaveStage leave;
   final VoidCallback onHome;
   final VoidCallback onHistory;
 
@@ -44,17 +44,15 @@ class LeaveView extends ConsumerWidget {
         onHome: onHome,
         onHistory: onHistory,
       ),
-      // LeaveNotice shows these with the Ticket.
-      StillInQueue() || LeaveRefused() => const SizedBox.shrink(),
     };
   }
 }
 
 /// Why the Customer is still in the Queue after trying to leave.
 class LeaveNotice extends StatefulWidget {
-  const LeaveNotice(this.leave, {super.key});
+  const LeaveNotice(this.setback, {super.key});
 
-  final LeaveStatus leave;
+  final LeaveSetback setback;
 
   @override
   State<LeaveNotice> createState() => _LeaveNoticeState();
@@ -78,7 +76,7 @@ class _LeaveNoticeState extends State<LeaveNotice> {
   }
 
   @override
-  Widget build(BuildContext context) => switch (widget.leave) {
+  Widget build(BuildContext context) => switch (widget.setback) {
     StillInQueue() => InlineStatus(
       text: AppLocalizations.of(context)!.ticketLeaveStillInQueue,
       isAlert: false,
@@ -87,7 +85,6 @@ class _LeaveNoticeState extends State<LeaveNotice> {
       text: ticketErrorMessage(context, failure),
       isAlert: true,
     ),
-    _ => const SizedBox.shrink(),
   };
 }
 
@@ -275,37 +272,15 @@ class _LeavePass extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.extension<PaperPassColors>()!;
     final messages = AppLocalizations.of(context)!;
     return PassSurface(
       stub: stub,
-      child: Column(
-        children: [
-          Text(
-            ticket.venueName.resolveLocalized(messages),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),
-          ),
-          const SizedBox(height: PaperPassMetrics.xs),
-          Text(
-            ticket.queueName.resolveLocalized(messages),
-            textAlign: TextAlign.center,
-            style: theme.textTheme.headlineLarge?.copyWith(
-              color: colors.onPass,
-            ),
-          ),
-          if (badge case final badge?) ...[
-            const SizedBox(height: PaperPassMetrics.md),
-            badge,
-          ],
-          const SizedBox(height: PaperPassMetrics.sm),
-          TicketNumber(ticket.ticketNumber),
-          if (note case final note?) ...[
-            const SizedBox(height: PaperPassMetrics.xs),
-            _PassText(note, emphasized: true),
-          ],
-        ],
+      child: PassHeader(
+        venue: ticket.venueName.resolveLocalized(messages),
+        queue: ticket.queueName.resolveLocalized(messages),
+        badge: badge,
+        number: ticket.ticketNumber,
+        note: note,
       ),
     );
   }

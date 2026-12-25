@@ -33,6 +33,13 @@ class LiveTicketScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final repo = ref.watch(customerTicketRepositoryProvider);
     final messages = AppLocalizations.of(context)!;
+    if (repo != null) {
+      // Not once it is on the way out, but still under the sheet.
+      ref.read(ticketSessionProvider(repo).notifier).isShowing = (id) =>
+          id == ticketId &&
+          context.mounted &&
+          (ModalRoute.of(context)?.isActive ?? true);
+    }
     final state = repo == null
         ? null
         : ref.watch(liveTicketProvider((repository: repo, ticketId: ticketId)));
@@ -51,7 +58,9 @@ class LiveTicketScreen extends ConsumerWidget {
           title: Text(switch (leave) {
             null => messages.liveTicketTitle,
             LeftQueue() => messages.ticketLeaveReceiptTitle,
-            _ => messages.ticketLeave,
+            Leaving() ||
+            LeaveUnconfirmed() ||
+            ServiceStartedFirst() => messages.ticketLeave,
           }),
         ),
         body: SafeArea(
@@ -99,11 +108,7 @@ class _LiveTicketBody extends ConsumerWidget {
       CheckingTicket() => TicketSkeleton(
         label: AppLocalizations.of(context)!.ticketChecking,
       ),
-      LiveTicketPass(:final ticket, :final projection) => _pass(
-        ref,
-        ticket,
-        projection,
-      ),
+      final LiveTicketPass pass => _LivePass(repo: repo, pass: pass),
       final EndedTicket ended => _Ended(
         // A new ending of the same Ticket is announced afresh.
         key: ValueKey(ended.ending.ticket.finalizedAt),
@@ -137,19 +142,55 @@ class _LiveTicketBody extends ConsumerWidget {
       ),
     };
   }
+}
 
-  Widget _pass(
-    WidgetRef ref,
-    Ticket ticket,
-    PublicQueueProjection? projection,
-  ) {
+class _LivePass extends ConsumerStatefulWidget {
+  const _LivePass({required this.repo, required this.pass});
+
+  final CustomerTicketRepository repo;
+  final LiveTicketPass pass;
+
+  @override
+  ConsumerState<_LivePass> createState() => _LivePassState();
+}
+
+class _LivePassState extends ConsumerState<_LivePass> {
+  /// The setback this visit is the first to show, kept through its rebuilds.
+  LeaveSetback? _setback;
+
+  /// False from a setback until the Queue itself has news.
+  bool _announceQueue = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _takeSetback();
+  }
+
+  @override
+  void didUpdateWidget(_LivePass oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.pass.projection?.status;
+    if (before != null && before != widget.pass.projection?.status) {
+      _announceQueue = true;
+    }
+    if (!identical(oldWidget.pass.setback, widget.pass.setback)) _takeSetback();
+  }
+
+  void _takeSetback() {
+    final setback = widget.pass.setback;
+    final session = ref.read(ticketSessionProvider(widget.repo).notifier);
+    _setback = setback != null && session.takeSetback(setback) ? setback : null;
+    if (_setback != null) _announceQueue = false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final repo = widget.repo;
+    final LiveTicketPass(:ticket, :projection) = widget.pass;
     if (ticket.status == TicketStatus.called) ref.watch(ticketClockProvider);
     final offline = ref.watch(
       offlineGuardProvider.select((status) => status.isOffline),
-    );
-    final leave = ref.watch(
-      ticketSessionProvider(repo)
-          .select((session) => session.leaves[ticket.ticketId]),
     );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -160,6 +201,7 @@ class _LiveTicketBody extends ConsumerWidget {
           projection: projection,
           now: ref.read(clockProvider).now(),
           announceCall: false,
+          announceQueue: _announceQueue,
           lastKnown: offline,
           takeReveal: () => ref
               .read(ticketSessionProvider(repo).notifier)
@@ -177,7 +219,8 @@ class _LiveTicketBody extends ConsumerWidget {
           const MayHaveBeenCalledNote(),
         if (ref.watch(alertsOffProvider))
           const AlertsNotice(key: ValueKey('alerts_notice')),
-        if (leave != null) LeaveNotice(leave),
+        if (_setback case final setback?)
+          LeaveNotice(setback, key: ObjectKey(setback)),
         LeaveQueueButton(repo: repo, ticket: ticket),
       ],
     );

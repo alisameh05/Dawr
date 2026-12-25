@@ -18,7 +18,13 @@ void main() {
     LeaveStatus status, {
     TicketFinalization? ending,
     bool serving = false,
-  }) => settleLeave(status, ending: ending, serving: serving);
+    bool canceledHere = true,
+  }) => settleLeave(
+    status,
+    ending: ending,
+    serving: serving,
+    canceledHere: canceledHere,
+  );
 
   test('nothing heard changes nothing', () {
     for (final status in [
@@ -46,7 +52,11 @@ void main() {
   });
 
   test('a cancellation the venue did not make completes an unanswered one', () {
-    for (final status in [LeaveUnconfirmed(waiting), StillInQueue(waiting)]) {
+    for (final status in [
+      LeaveUnconfirmed(waiting),
+      StillInQueue(waiting),
+      LeaveRefused(waiting, const ApiFailure(errorCode: 'conflict_retry')),
+    ]) {
       expect(
         settle(status, ending: own),
         isA<LeftQueue>().having(
@@ -57,6 +67,8 @@ void main() {
       );
       expect(settle(status, ending: closed), isNull);
       expect(settle(status, ending: missed), isNull);
+      // Every request was answered, so this one was made elsewhere.
+      expect(settle(status, ending: own, canceledHere: false), isNull);
     }
   });
 
@@ -67,13 +79,8 @@ void main() {
     }
   });
 
-  test('an ending speaks for itself after a refusal', () {
-    for (final status in [
-      ServiceStartedFirst(waiting),
-      LeaveRefused(waiting, const ApiFailure(errorCode: 'conflict_retry')),
-    ]) {
-      expect(settle(status, ending: own), isNull);
-    }
+  test('an ending speaks for itself once service started', () {
+    expect(settle(ServiceStartedFirst(waiting), ending: own), isNull);
   });
 
   test('a receipt stays', () {

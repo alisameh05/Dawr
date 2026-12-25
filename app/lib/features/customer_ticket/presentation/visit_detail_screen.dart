@@ -196,13 +196,10 @@ class _VisitDetailContent extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final colors = theme.extension<PaperPassColors>()!;
     final messages = AppLocalizations.of(context)!;
     final localeTag = Localizations.localeOf(context).toLanguageTag();
     final format = PaperPassFormat(localeTag);
     final use24Hour = MediaQuery.alwaysUse24HourFormatOf(context);
-    final venue = ticket.venueName.resolveLocalized(messages);
-    final queue = ticket.queueName.resolveLocalized(messages);
     final finalizedAt = ticket.finalizedAt;
     final finalizedWall = finalizedAt == null
         ? null
@@ -236,28 +233,11 @@ class _VisitDetailContent extends StatelessWidget {
       spacing: PaperPassMetrics.md,
       children: [
         PassSurface(
-          child: Column(
-            children: [
-              Text(
-                venue,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colors.passMuted,
-                ),
-              ),
-              const SizedBox(height: PaperPassMetrics.xs),
-              Text(
-                queue,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.headlineLarge?.copyWith(
-                  color: colors.onPass,
-                ),
-              ),
-              const SizedBox(height: PaperPassMetrics.md),
-              TicketStatusBadge(ticket.status, announce: false),
-              const SizedBox(height: PaperPassMetrics.sm),
-              TicketNumber(ticket.ticketNumber),
-            ],
+          child: PassHeader(
+            venue: ticket.venueName.resolveLocalized(messages),
+            queue: ticket.queueName.resolveLocalized(messages),
+            badge: TicketStatusBadge(ticket.status, announce: false),
+            number: ticket.ticketNumber,
           ),
         ),
         if (details.isNotEmpty)

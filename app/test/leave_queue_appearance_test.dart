@@ -177,11 +177,35 @@ void main() {
     await closeApp(tester);
   });
 
+  eachScreenVariant('a leave confirmed after the Ticket was left', (
+    tester,
+    look,
+  ) async {
+    final app = await _open(tester, look, holdsList: true);
+    app.repository.lostResponses.add(_unavailable);
+    await _leave(tester, look);
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    app.live!.tickets.set(const LiveSnapshot.server([]));
+    await tester.pumpAndSettle();
+    final told = look.pick(
+      en:
+          'Ticket \u2066B-001\u2069 has left the queue. You can rejoin '
+          '5 minutes after leaving.',
+      ar:
+          'غادرت التذكرة \u2066B-001\u2069 الطابور. يمكنك الانضمام إليه '
+          'مجددًا بعد ٥ دقائق من المغادرة.',
+    );
+    await look.expectSound(tester, shows: [told], announces: told);
+    await closeApp(tester);
+  });
+
   eachScreenVariant('why the Ticket was kept', (tester, look) async {
     final m = look.messages;
     final app = await _open(tester, look);
     app.repository.rejections.addAll([
       _unavailable,
+      const ApiFailure(errorCode: 'conflict_retry'),
       const ApiFailure(errorCode: 'conflict_retry'),
     ]);
     await _leave(tester, look);
@@ -190,8 +214,7 @@ void main() {
     await look.expectSound(
       tester,
       shows: [m.ticketLeaveStillInQueue, m.ticketLeave],
-      // The Queue's ribbon speaks here too.
-      announces: null,
+      announces: m.ticketLeaveStillInQueue,
     );
     await look.tap(tester, m.ticketLeave);
     await look.tap(tester, m.ticketLeave);
@@ -200,8 +223,11 @@ void main() {
     await look.expectSound(
       tester,
       shows: [m.errorConflictRetry, m.ticketLeave],
-      announces: null,
+      announces: m.errorConflictRetry,
     );
+    // Again without scrolling, to see that it settles.
+    await _leave(tester, look);
+    expect(find.text(m.errorConflictRetry), findsOneWidget);
     await closeApp(tester);
   });
 }

@@ -31,6 +31,7 @@ export 'package:dawr/core/presentation/localized_copy.dart';
 export 'package:dawr/core/presentation/offline_guard.dart';
 export 'package:dawr/core/presentation/outcome_motion.dart';
 export 'package:dawr/core/presentation/paper_pass.dart';
+export 'package:dawr/core/presentation/pass_header.dart';
 export 'package:dawr/core/presentation/pass_surface.dart';
 export 'package:dawr/core/presentation/queue_code_field.dart';
 export 'package:dawr/core/presentation/startup_gate.dart';
