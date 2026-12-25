@@ -88,7 +88,9 @@ class _AccountDeletedScreenState extends ConsumerState<AccountDeletedScreen> {
                 ],
                 DeletionPoint(
                   icon: Icons.schedule_rounded,
-                  text: messages.deleteAccountErasure(format.count(24)),
+                  text: messages.deleteAccountErasure(
+                    format.count(accountErasureWindow.inHours),
+                  ),
                 ),
                 DawrPrimaryButton(
                   label: messages.signInAction,

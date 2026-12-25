@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/account_deletion_harness.dart';
 import 'support/account_entry_harness.dart';
 import 'support/app_harness.dart';
+import 'support/fake_device_permissions.dart';
 import 'support/flaky_auth_repository.dart';
 
 const _conflict = ApiFailure(errorCode: 'conflict_retry');
@@ -1134,6 +1135,27 @@ void main() {
     });
   });
 
+  testWidgets(
+    'Alerts denied since sign-in, deleting still ends on the receipt',
+    (tester) async {
+      final world = await DeletionWorld.create();
+      // Granted at first, so the explanation has not been shown yet.
+      final permission = FakeNotificationPermission();
+      await world.pump(tester, notificationPermission: permission);
+      permission.status = NotificationAccess.denied;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      await openDeletion(tester, world.person);
+
+      await submitDeletion(tester);
+      await tester.pumpAndSettle();
+      expect(receiptScreen, findsOneWidget);
+      expect(routerOf(tester).state.uri.path, AppRoutes.accountDeleted);
+      await closeApp(tester);
+    },
+  );
+
   group('Each change is announced once', () {
     testWidgets('from the sign-in step to the receipt', (tester) async {
       final semantics = tester.ensureSemantics();
@@ -1262,6 +1284,7 @@ Future<void> _expectLocked(WidgetTester tester, String status) async {
     AppRoutes.customerHome,
     AppRoutes.welcome,
     AppRoutes.accountDeleted,
+    AppRoutes.customerAlerts,
   ]) {
     await openLink(tester, location);
     expect(find.text(status), findsOneWidget, reason: location);

@@ -18,23 +18,20 @@ extension FakeBackendAccounts on FakeBackend {
     final own = _tickets.values
         .where((ticket) => ticket.customerUid == uid)
         .toList();
-    for (final ticket in own) {
-      final isCanceled = ticket.status.canBeCanceled;
-      _tickets[ticket.ticketId] = ticket.copyWith(
-        status: isCanceled ? TicketStatus.canceled : ticket.status,
-        finalizedAt: isCanceled ? _ticketTransitionTime(ticket.calledAt) : null,
-        customerUid: const FieldPatch.set(null),
-        displayLabel: const FieldPatch.set('Deleted User'),
-      );
+    for (var ticket in own) {
       final queue = _queueById(ticket.queueId);
       // A desk still lists the Tickets of its current session.
       if (ticket.sessionId == queue.sessionId) changedQueues.add(queue);
-      if (!isCanceled) continue;
-      canceled.add(ticket.ticketId);
-      queue.countedSessionTickets--;
-      queue.waitingTicketIds.remove(ticket.ticketId);
-      if (queue.activeTicketId == ticket.ticketId) queue.activeTicketId = null;
-      _closeIfDrained(queue);
+      if (ticket.status.canBeCanceled) {
+        final at = _ticketTransitionTime(ticket.calledAt);
+        ticket = _cancelInQueue(queue, ticket, at);
+        canceled.add(ticket.ticketId);
+      }
+      _tickets[ticket.ticketId] = ticket.copyWith(
+        status: ticket.status,
+        customerUid: const FieldPatch.set(null),
+        displayLabel: const FieldPatch.set('Deleted User'),
+      );
     }
     // Only now, so that no snapshot carries the name. Nothing is reported as
     // finalized: the person asked for this and needs no alert about it.

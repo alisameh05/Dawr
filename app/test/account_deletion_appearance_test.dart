@@ -242,9 +242,19 @@ void main() {
   eachScreenVariant('The receipt', (tester, look) async {
     await look.open(tester, withTickets: true);
     final m = look.messages;
-    // Every route in the app has the same transition, so only the page after it
-    // has to be still.
-    await look.submit(tester, settles: false);
+    await look.typeWord(tester);
+    final button = find.text(m.deleteAccountConfirmAction);
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    await tester.tap(button);
+    // With reduced motion the route arrives at once. Two more frames let the
+    // focus leave the form it replaced, and then nothing may move.
+    await tester.pump();
+    final route = ModalRoute.of(tester.element(receiptScreen))!;
+    expect(route.animation!.isCompleted, isTrue);
+    await tester.pump(const Duration(milliseconds: 40));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(tester.hasRunningAnimations, isFalse);
     await look.expectSound(
       tester,
       shows: [
@@ -335,10 +345,14 @@ extension on ScreenLook {
     await tester.pumpAndSettle();
   }
 
-  Future<void> submit(WidgetTester tester, {bool settles = true}) async {
+  Future<void> submit(WidgetTester tester) async {
+    await typeWord(tester);
+    await tap(tester, messages.deleteAccountConfirmAction, settles: true);
+  }
+
+  Future<void> typeWord(WidgetTester tester) async {
     await tester.ensureVisible(findField(confirmLabel));
     await tester.enterText(findField(confirmLabel), 'DELETE');
     await tester.pumpAndSettle();
-    await tap(tester, messages.deleteAccountConfirmAction, settles: settles);
   }
 }

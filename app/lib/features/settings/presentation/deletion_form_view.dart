@@ -65,7 +65,9 @@ class DeletionFormView extends ConsumerWidget {
         ..._changes(messages),
         DeletionPoint(
           icon: Icons.schedule_rounded,
-          text: messages.deleteAccountErasure(format.count(24)),
+          text: messages.deleteAccountErasure(
+            format.count(accountErasureWindow.inHours),
+          ),
         ),
         DawrTextField(
           controller: phrase,

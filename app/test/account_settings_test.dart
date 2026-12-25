@@ -1266,6 +1266,176 @@ void main() {
     });
   });
 
+  group('Name save announcements', () {
+    testWidgets('each status is read out once', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final auth = _repository();
+      await _pump(tester, auth);
+      await _openAccountTab(tester);
+      for (final (name, failure, result) in [
+        ('Nour Ali', null, 'Name saved'),
+        ('Nour Adel', _unavailable, _unavailableCopy),
+      ]) {
+        final gate = auth.updateGate = Completer<void>();
+        if (failure != null) auth.updateErrors.add(failure);
+        await _enterName(tester, name);
+        expect(await heard(tester, () => tester.tap(find.text('Save name'))), [
+          'Saving name…',
+        ]);
+        expect(await heard(tester, () async => gate.complete()), [result]);
+      }
+      semantics.dispose();
+      await _close(tester);
+    });
+
+    testWidgets('a second failure is read out again', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final auth = _repository()
+        ..updateErrors.addAll([_unavailable, _unavailable]);
+      await _pump(tester, auth);
+      await _openAccountTab(tester);
+      await _enterName(tester, 'Nour Ali');
+      await tapVisible(tester, find.text('Save name'));
+
+      final gate = auth.updateGate = Completer<void>();
+      expect(await heard(tester, () => tester.tap(find.text('Save name'))), [
+        'Saving name…',
+      ]);
+      expect(await heard(tester, () async => gate.complete()), [
+        _unavailableCopy,
+      ]);
+      semantics.dispose();
+      await _close(tester);
+    });
+
+    testWidgets('a failure that comes back at once is read out after a '
+        'language change', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final auth = _repository()..updateErrors.add(_unavailable);
+      await _pump(tester, auth);
+      await _openAccountTab(tester);
+      await _enterName(tester, 'Nour Ali');
+      await tapVisible(tester, find.text('Save name'));
+      await tapVisible(tester, find.text('العربية'));
+      expect(announced(tester), ['محفوظة في حسابك']);
+
+      // Too fast for "saving" to have been shown.
+      auth.updateErrors.add(_unavailable);
+      await tapVisible(tester, find.text('حفظ الاسم'));
+      expect(announced(tester), contains(_unavailableCopyAr));
+      semantics.dispose();
+      await _close(tester);
+    });
+
+    testWidgets('a saved name is no longer said in another language', (
+      tester,
+    ) async {
+      await _pump(tester, _repository());
+      await _openAccountTab(tester);
+      await _enterName(tester, 'Nour Ali');
+      await tapVisible(tester, find.text('Save name'));
+      expect(find.text('Name saved'), findsOneWidget);
+      await tapVisible(tester, find.text('العربية'));
+      expect(find.text('حُفظ الاسم'), findsNothing);
+      await _close(tester);
+    });
+
+    for (final (place, leave, comeBack) in [
+      (
+        'another tab',
+        (WidgetTester tester) =>
+            tapVisible(tester, find.byKey(const Key('dawr_nav_tab_0'))),
+        _openAccountTab,
+      ),
+      (
+        'Privacy',
+        (WidgetTester tester) =>
+            tapVisible(tester, find.text('Privacy policy')),
+        (WidgetTester tester) => tapVisible(tester, find.byType(BackButton)),
+      ),
+    ]) {
+      testWidgets('after $place a saved name is gone', (tester) async {
+        await _pump(tester, _repository());
+        await _openAccountTab(tester);
+        await _enterName(tester, 'Nour Ali');
+        await tapVisible(tester, find.text('Save name'));
+        await leave(tester);
+        await comeBack(tester);
+        expect(find.text('Name saved'), findsNothing);
+        await _close(tester);
+      });
+
+      testWidgets('after $place a failure stays, unannounced', (tester) async {
+        final semantics = tester.ensureSemantics();
+        final auth = _repository()..updateErrors.add(_unavailable);
+        await _pump(tester, auth);
+        await _openAccountTab(tester);
+        await _enterName(tester, 'Nour Ali');
+        await tapVisible(tester, find.text('Save name'));
+        await leave(tester);
+        await comeBack(tester);
+        expect(find.text(_unavailableCopy), findsOneWidget);
+        expect(announced(tester), isEmpty);
+        semantics.dispose();
+        await _close(tester);
+      });
+
+      testWidgets('after $place a pending save is not read out again, and its '
+          'end is', (tester) async {
+        final semantics = tester.ensureSemantics();
+        final auth = _repository()..updateGate = Completer<void>();
+        await _pump(tester, auth);
+        await _openAccountTab(tester);
+        await _enterName(tester, 'Nour Ali');
+        await tapVisible(tester, find.text('Save name'));
+        await leave(tester);
+        await comeBack(tester);
+        expect(announced(tester), isEmpty);
+        expect(await heard(tester, () async => auth.updateGate!.complete()), [
+          'Name saved',
+        ]);
+        semantics.dispose();
+        await _close(tester);
+      });
+
+      testWidgets('after $place a save that ended meanwhile is read out', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        final auth = _repository()..updateGate = Completer<void>();
+        await _pump(tester, auth);
+        await _openAccountTab(tester);
+        await _enterName(tester, 'Nour Ali');
+        await tapVisible(tester, find.text('Save name'));
+        await leave(tester);
+        auth.updateGate!.complete();
+        await tester.pumpAndSettle();
+        await comeBack(tester);
+        expect(announced(tester), ['Name saved']);
+        semantics.dispose();
+        await _close(tester);
+      });
+    }
+
+    testWidgets('a lost reply that a later snapshot settles is read out', (
+      tester,
+    ) async {
+      final semantics = tester.ensureSemantics();
+      final auth = _repository()..lostUpdateResponses.add(_unavailable);
+      await _pump(tester, auth);
+      await _openAccountTab(tester);
+      final gate = auth.profileGate = Completer<void>();
+      await _enterName(tester, 'Nour Ali');
+      await tapVisible(tester, find.text('Save name'));
+      expect(announced(tester), [_unavailableCopy]);
+
+      expect(await heard(tester, () async => gate.complete()), ['Name saved']);
+      expect(find.text(_unavailableCopy), findsNothing);
+      semantics.dispose();
+      await _close(tester);
+    });
+  });
+
   group('Privacy', () {
     testWidgets('opens from the Account tab and returns to it', (tester) async {
       await _pump(tester, _repository());

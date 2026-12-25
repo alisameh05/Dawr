@@ -264,27 +264,19 @@ final class FakeBackend {
     if (ticket.status == TicketStatus.serving) {
       throw const ApiFailure(errorCode: 'ticket_already_serving');
     }
-    if (ticket.status != TicketStatus.waiting &&
-        ticket.status != TicketStatus.called) {
+    if (!ticket.status.canBeCanceled) {
       throw const ApiFailure(errorCode: 'invalid_ticket_state');
     }
     final queue = _queueById(ticket.queueId);
     final now = _now;
     final cooldownUntil = now.add(queueRejoinCooldown);
     _cooldowns[(customerUid, ticket.queueId)] = cooldownUntil;
-    final canceled = ticket.copyWith(
-      status: TicketStatus.canceled,
-      finalizedAt: _ticketTransitionTime(ticket.calledAt),
+    final canceled = _cancelInQueue(
+      queue,
+      ticket,
+      _ticketTransitionTime(ticket.calledAt),
     );
-
-    queue.countedSessionTickets--;
-    if (ticket.status == TicketStatus.called) {
-      _finishSlot(queue, canceled);
-    } else {
-      queue.waitingTicketIds.remove(ticketId);
-      _closeIfDrained(queue);
-      _saveTicket(queue, canceled);
-    }
+    _saveTicket(queue, canceled);
     return (ticket: canceled, cooldownUntil: cooldownUntil);
   }
 
@@ -593,6 +585,21 @@ final class FakeBackend {
     _saveTicket(queue, ticket);
   }
 
+  /// Cancels a Waiting or Called Ticket and gives up its place. Publishes
+  /// nothing.
+  Ticket _cancelInQueue(_QueueState queue, Ticket ticket, DateTime at) {
+    final canceled = ticket.copyWith(
+      status: TicketStatus.canceled,
+      finalizedAt: at,
+    );
+    _tickets[ticket.ticketId] = canceled;
+    queue.countedSessionTickets--;
+    queue.waitingTicketIds.remove(ticket.ticketId);
+    if (queue.activeTicketId == ticket.ticketId) queue.activeTicketId = null;
+    _closeIfDrained(queue);
+    return canceled;
+  }
+
   void _closeIfDrained(_QueueState queue) {
     if (queue.status == QueueStatus.draining &&
         queue.activeTicketId == null &&
@@ -638,15 +645,9 @@ final class FakeBackend {
       for (final id in queue.waitingTicketIds) _tickets[id]!,
       ?slot,
     ];
-    queue.waitingTicketIds.clear();
-    queue.activeTicketId = null;
-    queue.countedSessionTickets -= remaining.length;
     for (final ticket in remaining) {
       _closedTicketIds.add(ticket.ticketId);
-      _tickets[ticket.ticketId] = ticket.copyWith(
-        status: TicketStatus.canceled,
-        finalizedAt: updatedAt,
-      );
+      _cancelInQueue(queue, ticket, updatedAt);
     }
     for (final uid in remaining.map((ticket) => ticket.customerUid).toSet()) {
       _publishActiveTickets(

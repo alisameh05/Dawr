@@ -122,6 +122,7 @@ final class DeletionWorld {
     ConnectivitySource? connectivity,
     CustomerTicketRepository? customerRepository,
     String? initialLocation,
+    NotificationPermission? notificationPermission,
   }) => pumpDawrApp(
     tester,
     clock: clock,
@@ -130,6 +131,7 @@ final class DeletionWorld {
     connectivity: connectivity,
     customerRepository: customerRepository,
     initialLocation: initialLocation,
+    notificationPermission: notificationPermission,
   );
 
   /// The Customer's Tickets as [first] says until a test sets another answer.
