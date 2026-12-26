@@ -394,6 +394,7 @@ void main() {
       AppRoutes.adminQueueDesk('queue 1/2'),
       '/admin/overview/queues',
       '/admin/overview/queues/',
+      '/admin/overview/queues/desk',
       '/admin/overview/queues//desk',
       '/admin/overview/queues/a/b/desk',
       '/admin/overview/queues/que_certificates',

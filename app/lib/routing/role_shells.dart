@@ -1,4 +1,5 @@
 import 'package:dawr/core/core.dart';
+import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/queue_ops.dart';
@@ -107,6 +108,46 @@ class StaffDeskScreen extends ConsumerStatefulWidget {
 
 class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
   bool _pickerOpen = false;
+  List<String>? _lastVisibleQueueIds;
+  String? _lastActiveQueueId;
+  String? _lastOrgId;
+
+  List<String> _computeVisibleQueueIds(
+    List<String> assignedIds,
+    List<QueueConfig>? queues,
+  ) => queues == null
+      ? assignedIds
+      : assignedIds
+            .where((id) => queues.any((q) => q.queueId == id && !q.archived))
+            .toList();
+
+  void _reconcileQueues(String? orgId, List<String> nextVisible) {
+    if (orgId != _lastOrgId) {
+      _lastOrgId = orgId;
+      _lastVisibleQueueIds = nextVisible;
+      _lastActiveQueueId = nextVisible.firstOrNull;
+      return;
+    }
+    final prevVisible = _lastVisibleQueueIds;
+    final prevActive = _lastActiveQueueId;
+    final selected = ref.read(staffSelectedQueueProvider);
+    final selectedLost = selected != null && !nextVisible.contains(selected);
+    final activeLost = prevActive != null && !nextVisible.contains(prevActive);
+    final pickerStale =
+        _pickerOpen &&
+        prevVisible != null &&
+        prevVisible.join('\u0000') != nextVisible.join('\u0000');
+    _lastVisibleQueueIds = nextVisible;
+    _lastActiveQueueId = nextVisible.contains(selected)
+        ? selected
+        : nextVisible.firstOrNull;
+    if (activeLost || pickerStale) {
+      if (mounted) dismissOpenOverlays(context);
+    }
+    if (activeLost || selectedLost) {
+      ref.read(staffSelectedQueueProvider.notifier).select(null);
+    }
+  }
 
   Future<void> _showQueuePicker(
     BuildContext context,
@@ -191,43 +232,58 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
     final queuesAsync = orgId == null
         ? null
         : ref.watch(organizationAndQueuesProvider(orgId));
-    final queues = queuesAsync?.value?.queues;
+    final queues = switch (queuesAsync) {
+      AsyncData(:final value) => value.queues,
+      _ => null,
+    };
 
-    List<String> visibleFor(List<String> ids) => queues == null
-        ? ids
-        : ids
-              .where((id) => queues.any((q) => q.queueId == id && !q.archived))
-              .toList();
-
-    // Close open sheets immediately if the active Queue is unassigned or if
-    // the Queue picker is showing a stale assignment list.
-    ref.listen<SessionState>(sessionStateProvider, (previous, next) {
-      if (previous is! SessionStaff || next is! SessionStaff) return;
-      final prevVisible = visibleFor(previous.profile.assignedQueueIds);
-      final nextVisible = visibleFor(next.profile.assignedQueueIds);
-      final selected = ref.read(staffSelectedQueueProvider);
-      final prevActive = prevVisible.contains(selected)
-          ? selected
-          : prevVisible.firstOrNull;
-      final activeLost =
-          prevActive != null && !nextVisible.contains(prevActive);
-      final pickerStale =
-          _pickerOpen &&
-          prevVisible.join('\u0000') != nextVisible.join('\u0000');
-      if (activeLost || pickerStale) {
-        if (mounted) dismissOpenOverlays(context);
-      }
-      if (activeLost) {
-        ref.read(staffSelectedQueueProvider.notifier).select(null);
-      }
+    // Reconcile when either API-22 (profile) or API-25 (Organization/Queues)
+    // removes or archives a Queue so an open picker closes and any removed
+    // selection clears regardless of which stream emits first.
+    ref.listen<SessionState>(sessionStateProvider, (_, next) {
+      final nextOrgId = switch (next) {
+        SessionStaff(:final profile) => profile.orgId,
+        _ => null,
+      };
+      if (next is! SessionStaff) return;
+      final currentQueues = nextOrgId == null
+          ? null
+          : switch (ref.read(organizationAndQueuesProvider(nextOrgId))) {
+              AsyncData(:final value) => value.queues,
+              _ => null,
+            };
+      _reconcileQueues(
+        nextOrgId,
+        _computeVisibleQueueIds(next.profile.assignedQueueIds, currentQueues),
+      );
     });
+    if (orgId != null) {
+      ref.listen<AsyncValue<OrganizationAndQueues>>(
+        organizationAndQueuesProvider(orgId),
+        (_, next) {
+          if (next case AsyncData(:final value)) {
+            _reconcileQueues(
+              orgId,
+              _computeVisibleQueueIds(assignedQueueIds, value.queues),
+            );
+          }
+        },
+      );
+    }
 
     // Once API-25 loads, exclude any Queue that is no longer active/assigned.
-    final queueIds = visibleFor(assignedQueueIds);
+    final queueIds = _computeVisibleQueueIds(assignedQueueIds, queues);
     final selectedQueueId = ref.watch(staffSelectedQueueProvider);
     final activeQueueId = queueIds.contains(selectedQueueId)
         ? selectedQueueId
         : queueIds.firstOrNull;
+    if (_lastOrgId != orgId || _lastVisibleQueueIds == null) {
+      _lastOrgId = orgId;
+      _lastVisibleQueueIds = queueIds;
+      _lastActiveQueueId = activeQueueId;
+    } else {
+      _lastActiveQueueId = activeQueueId;
+    }
     // The ID stands in until the Organization read delivers the names.
     String queueName(String queueId) {
       final queue = queues
@@ -434,12 +490,13 @@ class _AdminQueueDeskScreenState extends ConsumerState<AdminQueueDeskScreen> {
     final orgId = widget.orgId;
     final queue = _accessLost || orgId == null
         ? null
-        : ref
-              .watch(organizationAndQueuesProvider(orgId))
-              .value
-              ?.queues
-              .where((q) => q.queueId == widget.queueId && !q.archived)
-              .firstOrNull;
+        : switch (ref.watch(organizationAndQueuesProvider(orgId))) {
+            AsyncData(:final value) =>
+              value.queues
+                  .where((q) => q.queueId == widget.queueId && !q.archived)
+                  .firstOrNull,
+            _ => null,
+          };
     // Never name an unknown, archived or unauthorized Queue.
     final title = queue == null
         ? messages.adminQueueDeskTitle

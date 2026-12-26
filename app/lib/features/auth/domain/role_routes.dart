@@ -102,7 +102,9 @@ abstract final class AppRoutes {
     String prefix,
     String suffix,
   ) {
-    if (!location.startsWith(prefix) || !location.endsWith(suffix)) {
+    if (location.length <= prefix.length + suffix.length ||
+        !location.startsWith(prefix) ||
+        !location.endsWith(suffix)) {
       return false;
     }
     final segment = location.substring(

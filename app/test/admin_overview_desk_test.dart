@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
@@ -12,6 +14,7 @@ import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
 import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
@@ -585,6 +588,239 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'API-25 removing selected Queue before API-22 closes open Staff picker and clears selection',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final orgController =
+            StreamController<LiveSnapshot<OrganizationAndQueues>>.broadcast();
+        addTearDown(orgController.close);
+        final org = Organization(
+          orgId: FakeBackend.primaryOrgId,
+          nameAr: 'جامعة النيل',
+          nameEn: 'Nile University',
+          category: OrganizationCategory.universityOffice,
+          adminUid: FakeBackend.primaryAdminUid,
+          activeQueueCount: 2,
+          staffCount: 1,
+          createdAt: now,
+          updatedAt: now,
+        );
+        QueueConfig queue(String id, String en, String ar, String prefix) =>
+            QueueConfig(
+              queueId: id,
+              orgId: org.orgId,
+              nameAr: ar,
+              nameEn: en,
+              prefix: prefix,
+              fallbackCode: 'K7M4P9',
+              qrUrl: 'https://example.com/q/K7M4P9',
+              status: QueueStatus.open,
+              archived: false,
+              defaultServiceMinutes: 5,
+              alertThreshold: 2,
+              graceTimerMinutes: 3,
+              capacityCap: null,
+              effectiveAvgServiceMinutes: 5,
+              currentSessionId: 'ses_$id',
+              createdAt: now,
+              updatedAt: now,
+            );
+        final q1 = queue(
+          FakeBackend.primaryQueueId,
+          'Certificates Window',
+          'شباك الشهادات',
+          'A',
+        );
+        final q2 = queue(
+          FakeBackend.secondaryQueueId,
+          'Transcripts Window',
+          'شباك البيانات',
+          'T',
+        );
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.demoStaffUid),
+          initialProfile: makeStaffProfile(
+            assignedQueueIds: const [
+              FakeBackend.primaryQueueId,
+              FakeBackend.secondaryQueueId,
+            ],
+          ),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          organizationRepositoryFor: (_) => _StubOrganizationRepository(
+            Stream.multi((controller) {
+              controller.add(
+                LiveSnapshot.server(
+                  OrganizationAndQueues(organization: org, queues: [q1, q2]),
+                ),
+              );
+              final sub = orgController.stream.listen(controller.add);
+              controller.onCancel = sub.cancel;
+            }),
+          ),
+        );
+
+        // Select the second Queue and re-open the picker sheet.
+        await tapKey(tester, const Key('staff_queue_switcher'));
+        await tester.tap(find.text('Transcripts Window'));
+        await tester.pumpAndSettle();
+        final container = ProviderScope.containerOf(
+          tester.element(find.byKey(const Key('dawr_staff_shell'))),
+        );
+        expect(
+          container.read(staffSelectedQueueProvider),
+          FakeBackend.secondaryQueueId,
+        );
+
+        await tapKey(tester, const Key('staff_queue_switcher'));
+        expect(find.text('Certificates Window'), findsOneWidget);
+
+        // API-25 drops Q2 before API-22 (profile) updates.
+        orgController.add(
+          LiveSnapshot.server(
+            OrganizationAndQueues(organization: org, queues: [q1]),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ListTile), findsNothing);
+        expect(container.read(staffSelectedQueueProvider), isNull);
+        expect(
+          find.descendant(
+            of: find.byKey(const Key('staff_queue_switcher')),
+            matching: find.text('Certificates Window'),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'unrelated API-25 update after ticket access loss keeps Admin desk header generic',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final orgController =
+            StreamController<LiveSnapshot<OrganizationAndQueues>>.broadcast();
+        final ticketController =
+            StreamController<LiveSnapshot<List<Ticket>>>.broadcast();
+        addTearDown(orgController.close);
+        addTearDown(ticketController.close);
+        final org = Organization(
+          orgId: FakeBackend.primaryOrgId,
+          nameAr: 'شؤون الطلاب',
+          nameEn: 'Student Affairs',
+          category: OrganizationCategory.universityOffice,
+          adminUid: FakeBackend.primaryAdminUid,
+          activeQueueCount: 1,
+          staffCount: 0,
+          createdAt: now,
+          updatedAt: now,
+        );
+        final q1 = QueueConfig(
+          queueId: FakeBackend.primaryQueueId,
+          orgId: org.orgId,
+          nameAr: 'شباك الشهادات',
+          nameEn: 'Certificates Window',
+          prefix: 'A',
+          fallbackCode: FakeBackend.primaryCode,
+          qrUrl: 'https://example.com/q/${FakeBackend.primaryCode}',
+          status: QueueStatus.open,
+          archived: false,
+          defaultServiceMinutes: 5,
+          alertThreshold: 2,
+          graceTimerMinutes: 3,
+          capacityCap: null,
+          effectiveAvgServiceMinutes: 5,
+          currentSessionId: 'ses_1',
+          createdAt: now,
+          updatedAt: now,
+        );
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueDesk(FakeBackend.primaryQueueId),
+          organizationRepositoryFor: (_) => _StubOrganizationRepository(
+            Stream.multi((controller) {
+              controller.add(
+                LiveSnapshot.server(
+                  OrganizationAndQueues(organization: org, queues: [q1]),
+                ),
+              );
+              final sub = orgController.stream.listen(controller.add);
+              controller.onCancel = sub.cancel;
+            }),
+          ),
+          queueOpsRepositoryFor: (ref) => _CountingQueueOpsRepository(
+            FakeQueueOpsRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            ),
+            ticketsStreamOverride: Stream.multi((controller) {
+              controller.add(const LiveSnapshot.server(<Ticket>[]));
+              final sub = ticketController.stream.listen(
+                controller.add,
+                onError: controller.addError,
+              );
+              controller.onCancel = sub.cancel;
+            }),
+          ),
+        );
+
+        expect(find.text('Certificates Window'), findsOneWidget);
+
+        // Ticket stream loses access first.
+        ticketController.addError(
+          const ApiFailure(errorCode: 'forbidden_org_access'),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('queue_unavailable_state')),
+          findsOneWidget,
+        );
+        expect(find.text('Certificates Window'), findsNothing);
+        expect(find.text('Queue desk'), findsOneWidget);
+
+        // An unrelated Organization update still lists q1; header must stay generic.
+        orgController.add(
+          LiveSnapshot.server(
+            OrganizationAndQueues(
+              organization: Organization(
+                orgId: org.orgId,
+                nameAr: 'شؤون الطلاب المحدّثة',
+                nameEn: 'Student Affairs Updated',
+                category: org.category,
+                adminUid: org.adminUid,
+                activeQueueCount: 1,
+                staffCount: 0,
+                createdAt: now,
+                updatedAt: now,
+              ),
+              queues: [q1],
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('queue_unavailable_state')),
+          findsOneWidget,
+        );
+        expect(find.text('Certificates Window'), findsNothing);
+        expect(find.text('Queue desk'), findsOneWidget);
+      },
+    );
   });
 
   group('Overview empty, error, retry, and offline saved-data states', () {
@@ -772,11 +1008,13 @@ final class _CountingQueueOpsRepository implements QueueOpsRepository {
     this._inner, {
     this.onWatchProjection,
     this.failQueueId,
+    this.ticketsStreamOverride,
   });
 
   final QueueOpsRepository _inner;
   final void Function(String queueId)? onWatchProjection;
   final bool Function(String queueId)? failQueueId;
+  final Stream<LiveSnapshot<List<Ticket>>>? ticketsStreamOverride;
 
   @override
   Future<Ticket> addWalkInTicket({
@@ -823,12 +1061,14 @@ final class _CountingQueueOpsRepository implements QueueOpsRepository {
     required String queueId,
     required String sessionId,
     required Set<TicketStatus> statuses,
-  }) => _inner.watchActiveSessionTickets(
-    orgId: orgId,
-    queueId: queueId,
-    sessionId: sessionId,
-    statuses: statuses,
-  );
+  }) =>
+      ticketsStreamOverride ??
+      _inner.watchActiveSessionTickets(
+        orgId: orgId,
+        queueId: queueId,
+        sessionId: sessionId,
+        statuses: statuses,
+      );
 
   @override
   Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(

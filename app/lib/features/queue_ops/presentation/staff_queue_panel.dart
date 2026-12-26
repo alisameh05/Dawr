@@ -64,6 +64,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
   ({String requestId, String label})? _walkInRetry;
 
   bool _busy = false;
+  bool _ticketAccessLost = false;
+
+  @override
+  void didUpdateWidget(StaffQueuePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.orgId != widget.orgId ||
+        oldWidget.queueId != widget.queueId) {
+      _ticketAccessLost = false;
+    }
+  }
 
   /// Latest outcome, shown above the dock so nothing covers the dock itself.
   ({String text, bool isError})? _notice;
@@ -222,7 +232,10 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         if (lost && mounted) {
           dismissOpenOverlays(context);
           widget.onAccessChanged?.call(true);
-        } else if (!lost && next.hasValue && mounted) {
+        } else if (!lost &&
+            next is AsyncData &&
+            !_ticketAccessLost &&
+            mounted) {
           widget.onAccessChanged?.call(false);
         }
       },
@@ -270,10 +283,14 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         next,
       ) {
         if (next case AsyncError(:final error) when _isAccessLost(error)) {
+          _ticketAccessLost = true;
           if (mounted) {
             dismissOpenOverlays(context);
             widget.onAccessChanged?.call(true);
           }
+        } else if (next is AsyncData) {
+          _ticketAccessLost = false;
+          if (mounted) widget.onAccessChanged?.call(false);
         }
       });
     }
