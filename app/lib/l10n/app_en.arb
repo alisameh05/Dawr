@@ -1148,6 +1148,7 @@
   "createOrgSubmitAction": "Create organization",
   "createOrgCreatingStatus": "Creating…",
   "createOrgOfflineNote": "You’re offline. Connect to create your organization. Your entries are kept here.",
+  "createOrgMemberOfflineNote": "You’re offline. Connect to return to your workspace.",
   "createOrgUnconfirmedStatus": "Couldn’t confirm whether your organization was created. Try again safely without creating a duplicate.",
   "createOrgTryAgainAction": "Try again",
   "createOrgAlreadyMemberTitle": "Already a workspace member",

@@ -931,8 +931,9 @@ class _AlreadyMemberView extends StatelessWidget {
         ),
         if (isOffline)
           InfoNote(
+            key: const Key('create_org_member_offline_note'),
             icon: Icons.cloud_off_outlined,
-            text: messages.createOrgOfflineNote,
+            text: messages.createOrgMemberOfflineNote,
           ),
         if (statusBanner != null)
           InlineStatus(

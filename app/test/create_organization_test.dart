@@ -767,6 +767,11 @@ void main() {
           findsOneWidget,
         );
         expect(
+          find.text(enMessages.createOrgMemberOfflineNote),
+          findsOneWidget,
+        );
+        expect(find.text(enMessages.createOrgOfflineNote), findsNothing);
+        expect(
           tester
               .widget<FilledButton>(
                 find.descendant(

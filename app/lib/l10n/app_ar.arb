@@ -836,6 +836,7 @@
   "createOrgSubmitAction": "إنشاء منشأة",
   "createOrgCreatingStatus": "جارٍ الإنشاء…",
   "createOrgOfflineNote": "أنت غير متصل. اتصل بالإنترنت لإنشاء منشأتك. تم الاحتفاظ بما أدخلته.",
+  "createOrgMemberOfflineNote": "أنت غير متصل. اتصل بالإنترنت للعودة إلى مساحة عملك.",
   "createOrgUnconfirmedStatus": "تعذّر تأكيد إنشاء منشأتك. حاول مجددًا بأمان دون إنشاء منشأة مكررة.",
   "createOrgTryAgainAction": "حاول مجددًا",
   "createOrgAlreadyMemberTitle": "أنت عضو بالفعل في مساحة عمل",
