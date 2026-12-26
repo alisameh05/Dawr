@@ -21,6 +21,16 @@ final initialRouteProvider = Provider<String>((ref) => AppRoutes.launch);
 /// known whether alerts need explaining, so Home never shows first.
 final _routerSessionProvider = Provider<SessionState>((ref) {
   final session = ref.watch(sessionStateProvider);
+  final heldInviteSession = ref.watch(
+    inviteJoinProvider.select((invite) => invite.heldSession),
+  );
+  if (heldInviteSession != null &&
+      session is! SessionLoading &&
+      session is! SessionSignedOut &&
+      session is! SessionCheckFailed &&
+      session.profile?.uid == heldInviteSession.profile?.uid) {
+    return heldInviteSession;
+  }
   // Watched whoever is signed in, so both are read as the app starts.
   final accessRead = ref.watch(
     notificationAccessProvider.select((access) => access.hasValue),
@@ -47,6 +57,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
 
   bool hasChosenRole() => ref.read(registrationDraftProvider).role != null;
   bool hasReceipt() => ref.read(accountDeletionProvider) is DeletionReceipt;
+  bool hasInviteReceipt() => ref.read(inviteJoinProvider) is InviteJoinReceipt;
 
   /// Rebuilds the stack as [location] with Welcome beneath it.
   void openOverWelcome(String location) {
@@ -62,6 +73,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     if (next is SessionSignedOut && hasReceipt()) {
       router.go(AppRoutes.accountDeleted);
       return;
+    }
+    if (previous is! SessionStaff &&
+        next is SessionStaff &&
+        hasInviteReceipt()) {
+      rootNavigatorKey.currentState?.popUntil(
+        (route) => route.isFirst || route.settings is Page,
+      );
+      router.go(AppRoutes.staffInviteReceipt);
+      return;
+    }
+    if (previous is SessionStaff &&
+        next is! SessionStaff &&
+        hasInviteReceipt()) {
+      scheduleMicrotask(() {
+        ref.read(inviteJoinProvider.notifier).dismissReceipt();
+      });
     }
     // The one way to the explanation, so that a permission lost later never
     // pulls anyone off a screen.
@@ -202,7 +229,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.providerOnboarding,
         builder: (context, _) => ProviderOnboardingScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
+          onJoinWithInvite: () => context.push(AppRoutes.providerJoinInvite),
         ),
+        routes: [
+          GoRoute(
+            path: 'join',
+            parentNavigatorKey: rootNavigatorKey,
+            builder: (context, _) => JoinWithInviteScreen(
+              onBack: () => context.canPop()
+                  ? context.pop()
+                  : context.go(AppRoutes.providerOnboarding),
+            ),
+          ),
+        ],
       ),
       GoRoute(
         path: AppRoutes.emailVerification,
@@ -489,6 +528,17 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.staffDesk,
         builder: (context, _) => StaffDeskScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
+        ),
+      ),
+      GoRoute(
+        path: AppRoutes.staffInviteReceipt,
+        redirect: (_, _) => hasInviteReceipt() ? null : AppRoutes.staffDesk,
+        onExit: (_, _) {
+          ref.read(inviteJoinProvider.notifier).dismissReceipt();
+          return true;
+        },
+        builder: (context, _) => InviteJoinedScreen(
+          onContinue: () => context.go(AppRoutes.staffDesk),
         ),
       ),
       StatefulShellRoute.indexedStack(

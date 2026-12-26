@@ -22,6 +22,7 @@ class QueueCodeField extends StatelessWidget {
     required this.onChanged,
     required this.onSubmitted,
     this.showIncomplete = false,
+    this.suppressErrors = false,
     super.key,
   });
 
@@ -29,6 +30,10 @@ class QueueCodeField extends StatelessWidget {
   final VoidCallback onChanged;
   final VoidCallback onSubmitted;
   final bool showIncomplete;
+
+  /// True when an outer guard (such as the R-01 Staff invite message) owns the
+  /// feedback for the current value.
+  final bool suppressErrors;
 
   @override
   Widget build(BuildContext context) {
@@ -54,6 +59,7 @@ class QueueCodeField extends StatelessWidget {
               onFieldSubmitted: (_) => onSubmitted(),
               autovalidateMode: AutovalidateMode.always,
               validator: (value) {
+                if (suppressErrors) return null;
                 final typed = value ?? '';
                 if (disallowedQueueCodeCharacter(typed) case final character?) {
                   return m.joinCodeDisallowed(format.identifier(character));

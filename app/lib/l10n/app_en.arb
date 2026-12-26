@@ -187,9 +187,9 @@
   "errorOrgMustBeDeleted": "Delete your organization before deleting your account.",
   "errorAlreadyInOrganization": "You already belong to an organization.",
   "errorQueuesNotClosed": "Close the affected queues and clear all active tickets before continuing.",
-  "errorStaffCapReached": "Your organization has reached its staff limit.",
-  "errorInviteInvalidOrExpired": "This staff invite is invalid or has expired. Ask an admin for a new invite.",
-  "errorCustomerCannotRedeemInvite": "You need a service provider account to accept a staff invite.",
+  "errorStaffCapReached": "This organization has reached its staff limit of 10. Ask an admin to free a spot and try again.",
+  "errorInviteInvalidOrExpired": "This invite code is invalid, already used, revoked, or expired. Ask an admin for a new invite.",
+  "errorCustomerCannotRedeemInvite": "Staff invites require a Service Provider account. Sign out and register as a Service Provider to join an organization.",
   "errorQueueCapReached": "Your organization has reached its limit for active queues.",
   "errorPrefixAlreadyUsed": "Another queue uses this ticket prefix. Choose a different prefix.",
   "errorPrefixLockedWhileOpen": "Close the queue before changing its ticket prefix.",
@@ -744,6 +744,58 @@
   "createOrganizationBody": "Set up your venue, create queues, and manage your team as an admin.",
   "redeemInviteTitle": "Join with invite",
   "redeemInviteBody": "Use an invite from your admin to work on assigned queues.",
+  "inviteJoinTitle": "Join with invite code",
+  "inviteJoinHelp": "Enter the eight-character code from your admin.",
+  "inviteCodeLabel": "Invite code",
+  "inviteCodeHint": "Example: {code}",
+  "@inviteCodeHint": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteCodeDisallowed": "{character} can’t be used in invite codes. Use letters A–Z (except I and O) and digits 2–9.",
+  "@inviteCodeDisallowed": {
+    "placeholders": {
+      "character": {
+        "type": "String"
+      }
+    }
+  },
+  "inviteCodeQueueLength": "Queue codes don’t work here. Enter the eight-character staff invite code from your admin.",
+  "inviteCodeIncomplete": "Enter all eight characters of your staff invite code.",
+  "inviteJoinAction": "Join organization",
+  "inviteJoiningStatus": "Joining organization…",
+  "inviteJoinOffline": "Joining is unavailable offline. Reconnect and try again; nothing will be sent automatically.",
+  "inviteJoinBackToEntry": "Back to setup choices",
+  "inviteAlreadyInOrgAction": "Go to your organization",
+  "inviteAlreadyInOrgStillNone": "We couldn’t find an organization on your account yet. Check again shortly.",
+  "inviteUnconfirmedTitle": "We couldn’t confirm if you joined",
+  "inviteUnconfirmedBody": "Your code is kept below. Check your membership first; nothing is sent again automatically.",
+  "inviteCheckMembershipAction": "Check membership",
+  "inviteCheckingMembership": "Checking membership…",
+  "inviteCheckMembershipFailed": "We couldn’t check your membership right now. Try again when you’re online.",
+  "inviteNotMemberAfterCheck": "You haven’t joined an organization yet. Try again when you’re ready.",
+  "inviteJoinedTitle": "You joined the team",
+  "inviteJoinedBody": "Your account is ready to work at the desk.",
+  "inviteJoinedOrganizationLabel": "Organization",
+  "inviteJoinedRoleLabel": "Role",
+  "inviteJoinedRoleStaff": "Staff",
+  "inviteJoinedQueuesHeading": "Assigned queues",
+  "inviteJoinedQueuesLoading": "Loading assigned queues…",
+  "inviteJoinedQueuesEmpty": "No queues are assigned yet. Ask your admin to assign one.",
+  "inviteJoinedQueuesError": "Assigned queues couldn’t be loaded right now.",
+  "inviteJoinedGoToDesk": "Go to desk",
+  "inviteJoinRetryQueues": "Retry",
+  "inviteJoinedAnnounced": "Joined {organization} as staff.",
+  "@inviteJoinedAnnounced": {
+    "placeholders": {
+      "organization": {
+        "type": "String"
+      }
+    }
+  },
   "ticketEmptyTitle": "No active tickets",
   "ticketPlaceSaved": "Your place is saved",
   "ticketLeaveTitle": "Leave this queue?",
