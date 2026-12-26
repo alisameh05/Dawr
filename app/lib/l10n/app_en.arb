@@ -1120,5 +1120,56 @@
     "placeholders": {
       "countText": { "type": "String" }
     }
-  }
+  },
+  "orgCategoryUniversityOffice": "University office",
+  "orgCategoryClinic": "Clinic",
+  "orgCategoryBarbershop": "Barbershop",
+  "orgCategoryServiceCenter": "Customer service center",
+  "orgCategoryOther": "Other",
+  "createOrgTitle": "Create organization",
+  "createOrgHelp": "At least one name is required. Use 2–80 characters for each filled name.",
+  "createOrgNameArLabel": "Arabic name",
+  "createOrgNameEnLabel": "English name",
+  "createOrgCharCount": "{used}/{max}",
+  "@createOrgCharCount": {
+    "placeholders": {
+      "used": { "type": "String" },
+      "max": { "type": "String" }
+    }
+  },
+  "createOrgCategoryLabel": "Category",
+  "createOrgCategoryPlaceholder": "Select category",
+  "createOrgCategorySheetTitle": "Select category",
+  "createOrgCategoryDone": "Done",
+  "createOrgErrorBothNamesEmpty": "Enter an Arabic or English name.",
+  "createOrgErrorNameLength": "Enter 2–80 characters or clear this field.",
+  "createOrgErrorNameControlChars": "Remove line breaks or control characters.",
+  "createOrgErrorCategoryRequired": "Category is required.",
+  "createOrgSubmitAction": "Create organization",
+  "createOrgCreatingStatus": "Creating…",
+  "createOrgOfflineNote": "You’re offline. Connect to create your organization. Your entries are kept here.",
+  "createOrgUnconfirmedStatus": "Couldn’t confirm whether your organization was created. Try again safely without creating a duplicate.",
+  "createOrgTryAgainAction": "Try again",
+  "createOrgAlreadyMemberTitle": "Already a workspace member",
+  "createOrgAlreadyMemberBody": "Your account already belongs to an organization. Existing members cannot create another organization.",
+  "createOrgReturnToWorkspace": "Return to workspace",
+  "createOrgCheckingMembership": "Checking your membership…",
+  "createOrgCheckMembershipFailed": "Couldn’t check your membership right now. Try again.",
+  "createOrgNotMemberAfterCheck": "Your account doesn’t belong to an organization yet. You can create one now.",
+  "setupAdminBadge": "You are now admin",
+  "setupVenueHeading": "Finish setting up {venue}",
+  "@setupVenueHeading": {
+    "placeholders": {
+      "venue": { "type": "String" }
+    }
+  },
+  "setupStepDoneLabel": "Completed",
+  "setupStepUpcomingLabel": "Upcoming step",
+  "setupStepCreateVenue": "Create venue",
+  "setupStepFirstQueueTitle": "Create your first queue",
+  "setupStepFirstQueueBody": "Customers need at least one queue to join.",
+  "setupStepFirstQueueAction": "Create first queue",
+  "setupStepCodes": "QR and join code",
+  "setupStepPoster": "Bilingual poster",
+  "setupStepInviteStaff": "Invite staff"
 }

@@ -203,7 +203,14 @@ void main() {
       );
       await look.expectSound(
         tester,
-        shows: [m.adminNoQueuesTitle, m.adminNoQueuesBody],
+        shows: [
+          m.setupStepCreateVenue,
+          m.setupStepFirstQueueTitle,
+          m.setupStepFirstQueueAction,
+          m.setupStepCodes,
+          m.setupStepPoster,
+          m.setupStepInviteStaff,
+        ],
       );
 
       // Failed Organization read with Retry.

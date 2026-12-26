@@ -229,9 +229,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.providerOnboarding,
         builder: (context, _) => ProviderOnboardingScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
+          onCreateOrganization: () => context.push(AppRoutes.providerCreateOrg),
           onJoinWithInvite: () => context.push(AppRoutes.providerJoinInvite),
         ),
         routes: [
+          GoRoute(
+            path: 'create',
+            parentNavigatorKey: rootNavigatorKey,
+            builder: (context, _) => CreateOrganizationScreen(
+              onBack: () => context.canPop()
+                  ? context.pop()
+                  : context.go(AppRoutes.providerOnboarding),
+            ),
+          ),
           GoRoute(
             path: 'join',
             parentNavigatorKey: rootNavigatorKey,
