@@ -43,7 +43,7 @@ Use `test/support/app_harness.dart` to pump `DawrApp` with a test clock, prefere
 
 ### Dev Scenario Panel (debug builds)
 
-Run `flutter run` and tap the tab on the trailing edge of the screen. The panel signs in as each synthetic role, forces the app offline and back, sets how the next Google sign-in ends and whether that account has a name, toggles the maintenance gate, and runs Call next, Skip and Pause on the signed-in person's Queue. It drives the shared in-memory `FakeBackend` and `FakeConnectivity`, so it needs no backend. While offline only the Offline and Maintenance switches and the Google sign-in controls respond.
+Run `flutter run` and tap the tab on the trailing edge of the screen. The panel signs in as each synthetic role, forces the app offline and back, sets how the next Google sign-in ends and whether that account has a name, toggles the maintenance gate, runs Call next, Skip, Pause and Auto-close active visit on the signed-in person's Queue (following the Staff desk's Queue switcher), and offers Run daily reset to cancel Waiting/Called Tickets, auto-close Serving Tickets and close every non-archived demo Queue across all demo Organizations as Cairo midnight does. It drives the shared in-memory `FakeBackend` and `FakeConnectivity`, so it needs no backend. While offline only the Offline and Maintenance switches and the Google sign-in controls respond.
 
 `main.dart` adds the panel behind the compile-time constant `kDebugMode`. `test/release_build_test.dart` compiles the app the way `flutter build --release` does and checks that the panel is gone. The compile takes about a minute.
 

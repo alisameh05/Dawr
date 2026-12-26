@@ -147,7 +147,7 @@ extension FakeBackendQueueOps on FakeBackend {
       if (replay != null) return replay;
     }
     // A command may arrive after the Grace Timer but before the next tick.
-    tick();
+    _expireGraceTimers();
     final ticket = switch (action) {
       AdvanceAction.callNext => _callNext(queue),
       AdvanceAction.startServing => _startServing(queue, targetTicket!),

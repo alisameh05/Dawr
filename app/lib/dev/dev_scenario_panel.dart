@@ -5,6 +5,7 @@ import 'package:dawr/core/data/fake_startup_config_repository.dart';
 import 'package:dawr/core/data/platform_connectivity.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,8 +39,12 @@ final _currentQueueIdProvider = StreamProvider.autoDispose<String>((ref) {
                 tickets.active.firstOrNull?.queueId ?? last.queueId,
           );
     case SessionStaff(:final profile):
+      final selected = ref.watch(staffSelectedQueueProvider);
       return Stream.value(
-        profile.assignedQueueIds.firstOrNull ?? FakeBackend.primaryQueueId,
+        profile.assignedQueueIds.contains(selected)
+            ? selected!
+            : profile.assignedQueueIds.firstOrNull ??
+                  FakeBackend.primaryQueueId,
       );
     default:
       return Stream.value(FakeBackend.primaryQueueId);
@@ -312,6 +317,20 @@ class _ControlsState extends ConsumerState<_Controls> {
                               ),
                             ),
                           ),
+                          DawrSecondaryButton(
+                            label: messages.devAutoClose,
+                            onPressed: onQueue(
+                              (backend, id) => backend.autoCloseServing(id),
+                            ),
+                          ),
+                          DawrSecondaryButton(
+                            label: messages.devDailyReset,
+                            onPressed: !canMutate
+                                ? null
+                                : () => _runOnQueue(
+                                    (backend) => backend.runDailyReset(),
+                                  ),
+                          ),
                         ],
                       ),
                       if (_failure case final failure?)
@@ -471,7 +490,12 @@ enum _Persona {
                 admin => MemberRole.admin,
                 _ => null,
               },
-              assignedQueueIds: [if (this == staff) FakeBackend.primaryQueueId],
+              assignedQueueIds: [
+                if (this == staff) ...const [
+                  FakeBackend.primaryQueueId,
+                  FakeBackend.secondaryQueueId,
+                ],
+              ],
               hasFcmToken: false,
               createdAt: now,
               updatedAt: now,

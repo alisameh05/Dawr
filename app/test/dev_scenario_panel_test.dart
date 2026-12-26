@@ -10,6 +10,7 @@ import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:dawr/main.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
@@ -74,6 +75,8 @@ void main() {
               messages.staffActionCallNext,
               messages.devSkip,
               messages.staffActionPause,
+              messages.devAutoClose,
+              messages.devDailyReset,
             ]) {
               final control = _inPanel(label);
               await tester.ensureVisible(control);
@@ -384,6 +387,145 @@ void main() {
     await _tapInPanel(tester, messages.devRoleStaff);
     expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
     expect(_inPanel(messages.errorQueueEmpty), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  for (final language in ['en', 'ar']) {
+    testWidgets(
+      'Auto-close and daily reset controls drive the fakes and lock offline ($language)',
+      (tester) async {
+        final messages = lookupAppLocalizations(Locale(language));
+        await _pumpWithPanel(tester, messages);
+        await _joinAsCustomer(tester, messages);
+
+        // No Serving Ticket yet: auto-close reports invalid state.
+        await _tapInPanel(tester, messages.devAutoClose);
+        expect(_inPanel(messages.errorInvalidTicketState), findsOneWidget);
+
+        // Call and start serving, then auto-close through the panel.
+        await _tapInPanel(tester, messages.devRoleStaff);
+        await _tapInPanel(tester, messages.staffActionCallNext);
+        await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+        await tester.pumpAndSettle();
+        await tapVisible(tester, find.text(messages.staffActionStartServing));
+        await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+        await tester.pumpAndSettle();
+
+        await _tapInPanel(tester, messages.devOffline);
+        await _tapInPanel(tester, messages.devAutoClose);
+        await _tapInPanel(tester, messages.devDailyReset);
+        await _tapInPanel(tester, messages.devOffline);
+        expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+
+        await _tapInPanel(tester, messages.devAutoClose);
+        expect(find.byKey(const Key('staff_no_active')), findsOneWidget);
+        expect(find.text(messages.queueStatusOpen), findsOneWidget);
+
+        await _tapInPanel(tester, messages.devDailyReset);
+        expect(find.text(messages.queueStatusClosed), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
+
+  testWidgets(
+    'Panel follows the Staff desk Queue switcher and leaves other Queues alone',
+    (tester) async {
+      final messages = lookupAppLocalizations(const Locale('en'));
+      await _pumpWithPanel(tester, messages);
+      await _tapInPanel(tester, messages.devRoleStaff);
+      await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+      await tester.pumpAndSettle();
+
+      // Put a Serving Ticket on Certificates Window first.
+      await tapVisible(tester, find.byKey(const Key('staff_action_walkin')));
+      await tapVisible(tester, find.byKey(const Key('staff_walkin_submit')));
+      await tapVisible(tester, find.text(messages.staffActionCallNext));
+      await tapVisible(tester, find.text(messages.staffActionStartServing));
+      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+
+      // Switch the desk to Transcripts Window and start serving there too.
+      await tapVisible(tester, find.text('Certificates Window'));
+      await tapVisible(tester, find.text('Transcripts Window'));
+      expect(find.byKey(const Key('staff_no_active')), findsOneWidget);
+      await tapVisible(tester, find.byKey(const Key('staff_action_walkin')));
+      await tapVisible(tester, find.byKey(const Key('staff_walkin_submit')));
+      await tapVisible(tester, find.text(messages.staffActionCallNext));
+      await tapVisible(tester, find.text(messages.staffActionStartServing));
+      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+
+      // Open the panel: it targets Transcripts Window, not Certificates Window.
+      await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+      await tester.pumpAndSettle();
+      expect(_inPanel('Transcripts Window'), findsOneWidget);
+      await _tapInPanel(tester, messages.devAutoClose);
+      expect(find.byKey(const Key('staff_no_active')), findsOneWidget);
+
+      // Switch back to Certificates Window and verify its visit is still Serving.
+      await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('Transcripts Window'));
+      await tapVisible(tester, find.text('Certificates Window'));
+      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  testWidgets('Selected Queue resets when Staff signs out or changes account', (
+    tester,
+  ) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages);
+    await _tapInPanel(tester, messages.devRoleStaff);
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+    await tester.pumpAndSettle();
+
+    // Switch Staff A to Transcripts Window.
+    await tapVisible(tester, find.text('Certificates Window'));
+    await tapVisible(tester, find.text('Transcripts Window'));
+    expect(find.text('Transcripts Window'), findsOneWidget);
+
+    // Sign out, then sign in as another Staff member with the same Queues.
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+    await tester.pumpAndSettle();
+    await _tapInPanel(tester, messages.devRoleSignedOut);
+    await _tapInPanel(tester, messages.devRoleStaff);
+    expect(_inPanel('Certificates Window'), findsOneWidget);
+
+    // Verify a direct switch to a different Staff uid also resets selection.
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+    await tester.pumpAndSettle();
+    await tapVisible(tester, find.text('Certificates Window'));
+    await tapVisible(tester, find.text('Transcripts Window'));
+    final auth = ProviderScope.containerOf(
+      tester.element(find.byKey(const Key('dawr_staff_shell'))),
+    ).read(authRepositoryProvider) as FakeAuthRepository;
+    final now = DateTime.utc(2026, 12, 20, 12);
+    auth.setActiveSession(
+      user: AuthUser(
+        uid: 'other_staff',
+        email: 'other_staff@example.com',
+        emailVerified: true,
+        lastAuthAt: now,
+      ),
+      profile: UserAccount(
+        uid: 'other_staff',
+        role: AccountRole.serviceProvider,
+        displayName: 'Other staff',
+        language: 'en',
+        orgId: FakeBackend.primaryOrgId,
+        memberRole: MemberRole.staff,
+        assignedQueueIds: const [
+          FakeBackend.primaryQueueId,
+          FakeBackend.secondaryQueueId,
+        ],
+        hasFcmToken: false,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Certificates Window'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

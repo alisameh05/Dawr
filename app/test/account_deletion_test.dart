@@ -207,8 +207,8 @@ void main() {
         FakeBackend.primaryOrgId,
       );
       expect(
-        (await currentOf(tester, team)).staffMembers.single.uid,
-        world.uid,
+        (await currentOf(tester, team)).staffMembers.map((m) => m.uid).toSet(),
+        {FakeBackend.demoStaffUid, world.uid},
       );
 
       await submitDeletion(tester);
@@ -216,7 +216,9 @@ void main() {
       expect(receiptScreen, findsOneWidget);
       expect(find.textContaining('tickets'), findsNothing);
       expect(find.text(en.accountDeletedHistory), findsNothing);
-      expect((await currentOf(tester, team)).staffMembers, isEmpty);
+      expect((await currentOf(tester, team)).staffMembers.map((m) => m.uid), [
+        FakeBackend.demoStaffUid,
+      ]);
       final queue = await world.projection(tester, FakeBackend.primaryQueueId);
       expect(queue.status, QueueStatus.open);
       await closeApp(tester);

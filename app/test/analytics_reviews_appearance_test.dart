@@ -98,8 +98,9 @@ void main() {
             bar09Semantics.label,
             contains(language == 'ar' ? '٠٩:٠٠' : '09:00'),
           );
-          // Today's seeded totals: 5 completed + 1 auto-closed = 6 served, 1 missed.
-          expect(find.text(language == 'ar' ? '٦' : '6'), findsOneWidget);
+          // Today's seeded totals: 5 completed + 1 auto-closed on Certificates
+          // and 2 completed on Transcripts = 8 served, 1 missed.
+          expect(find.text(language == 'ar' ? '٨' : '8'), findsOneWidget);
           expect(tester.takeException(), isNull);
         });
 

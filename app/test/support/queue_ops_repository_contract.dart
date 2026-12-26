@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/cairo_time.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
@@ -875,6 +876,287 @@ void defineQueueOpsRepositoryContract({
           ticket.ticketId,
         );
         expect(again.ticket.status, TicketStatus.called);
+      });
+
+      test('a serving visit auto-closes 4 hours after starting without changing the average', () async {
+        final d = await desk();
+        // Establish a 2-minute rolling average from three valid visits.
+        for (var i = 0; i < 3; i++) {
+          final visit = await walkIn(d.staff, d.orgId, d.queueId);
+          await callNext(d.staff, d.orgId, d.queueId);
+          await advance(
+            d.staff,
+            d.orgId,
+            d.queueId,
+            AdvanceAction.startServing,
+            visit.ticketId,
+          );
+          await fixture.advanceClock(const Duration(minutes: 2));
+          await advance(
+            d.staff,
+            d.orgId,
+            d.queueId,
+            AdvanceAction.complete,
+            visit.ticketId,
+          );
+        }
+        final avgBefore =
+            (await d.staff.queueOps.watchPublicQueueProjection(d.queueId).first)
+                .data
+                .effectiveAvgServiceMinutes;
+        expect(avgBefore, 2.0);
+
+        final customer = await joined(d.code);
+        final ticket =
+            (await customer.watchCustomerActiveTickets().first).data.single;
+        await callNext(d.staff, d.orgId, d.queueId);
+        await fixture.advanceClock(const Duration(minutes: 1));
+        await advance(
+          d.staff,
+          d.orgId,
+          d.queueId,
+          AdvanceAction.startServing,
+          ticket.ticketId,
+        );
+
+        await fixture.advanceClock(const Duration(hours: 3, minutes: 59));
+        expect(
+          (await d.staff.queueOps.watchPublicQueueProjection(d.queueId).first)
+              .data
+              .activeTicketStatus,
+          ActiveTicketStatus.serving,
+        );
+        expect(
+          (await customer.watchCustomerActiveTickets().first).data,
+          hasLength(1),
+        );
+
+        await fixture.advanceClock(const Duration(minutes: 1));
+        final projection =
+            (await d.staff.queueOps.watchPublicQueueProjection(d.queueId).first)
+                .data;
+        expect(projection.activeTicketStatus, isNull);
+        expect(projection.effectiveAvgServiceMinutes, avgBefore);
+        expect(
+          (await customer.watchCustomerActiveTickets().first).data,
+          isEmpty,
+        );
+        final finalized =
+            (await customer.listCustomerTicketHistory()).items.single;
+        expect(finalized.status, TicketStatus.completedAutoClosed);
+        expect(finalized.waitDurationSeconds, 60);
+        expect(finalized.serviceDurationSeconds, isNull);
+        await expectApiFailure(
+          () => advance(
+            d.staff,
+            d.orgId,
+            d.queueId,
+            AdvanceAction.complete,
+            ticket.ticketId,
+          ),
+          'invalid_ticket_state',
+        );
+      });
+
+      test(
+        'auto-closing the last serving visit closes a draining Queue',
+        () async {
+          final d = await desk();
+          final ticket = await walkIn(d.staff, d.orgId, d.queueId);
+          await callNext(d.staff, d.orgId, d.queueId);
+          await advance(
+            d.staff,
+            d.orgId,
+            d.queueId,
+            AdvanceAction.startServing,
+            ticket.ticketId,
+          );
+          await d.staff.queueOps.transitionQueueStatus(
+            orgId: d.orgId,
+            queueId: d.queueId,
+            action: QueueTransitionAction.closeDrain,
+          );
+          await fixture.advanceClock(const Duration(hours: 4));
+          final projection =
+              (await d.staff.queueOps
+                      .watchPublicQueueProjection(d.queueId)
+                      .first)
+                  .data;
+          expect(projection.status, QueueStatus.closed);
+          expect(projection.activeTicketStatus, isNull);
+        },
+      );
+
+      test('Cairo midnight cancels waiting and called Tickets, auto-closes serving, closes Queues and restarts numbering', () async {
+        final d = await desk();
+        final queueB = await d.admin.organization.createQueue(
+          requestId: freshRequest(),
+          orgId: d.orgId,
+          nameEn: 'Second desk',
+          prefix: 'B',
+        );
+        await d.admin.queueOps.transitionQueueStatus(
+          orgId: d.orgId,
+          queueId: queueB.queueId,
+          action: QueueTransitionAction.open,
+        );
+        // Probe the fixture's current UTC clock from a Customer Ticket in Queue B.
+        final probeCustomer = await fixture.createCustomer();
+        var probe = await probeCustomer.joinQueue(queueB.fallbackCode);
+        var todayCairo = CairoTime.dateString(probe.joinedAt);
+        var midnightUtc = CairoTime.staffReadableUntil(todayCairo);
+        var toTwoMinutesBefore =
+            midnightUtc.difference(probe.joinedAt) - const Duration(minutes: 2);
+        if (toTwoMinutesBefore.isNegative) {
+          // If the fixture starts within 2 minutes of midnight, cross it once
+          // and target the following Cairo midnight.
+          await fixture.advanceClock(
+            midnightUtc.difference(probe.joinedAt) + const Duration(minutes: 1),
+          );
+          await d.staff.queueOps.transitionQueueStatus(
+            orgId: d.orgId,
+            queueId: d.queueId,
+            action: QueueTransitionAction.open,
+          );
+          await d.admin.queueOps.transitionQueueStatus(
+            orgId: d.orgId,
+            queueId: queueB.queueId,
+            action: QueueTransitionAction.open,
+          );
+          probe = await probeCustomer.joinQueue(queueB.fallbackCode);
+          todayCairo = CairoTime.dateString(probe.joinedAt);
+          midnightUtc = CairoTime.staffReadableUntil(todayCairo);
+          toTwoMinutesBefore =
+              midnightUtc.difference(probe.joinedAt) -
+              const Duration(minutes: 2);
+        }
+        await fixture.advanceClock(toTwoMinutesBefore);
+
+        // Queue A: one Serving Customer Ticket (started 2 min before midnight)
+        // and one Waiting Customer Ticket.
+        final servingCustomer = await joined(d.code);
+        final servingTicket =
+            (await servingCustomer.watchCustomerActiveTickets().first)
+                .data
+                .single;
+        final waitingCustomerA = await joined(d.code);
+        await callNext(d.staff, d.orgId, d.queueId);
+        await advance(
+          d.staff,
+          d.orgId,
+          d.queueId,
+          AdvanceAction.startServing,
+          servingTicket.ticketId,
+        );
+
+        // Clear Queue B's probe and leave one Called (1 min before midnight,
+        // so its Grace Timer has not expired) and one Waiting Ticket.
+        await fixture.advanceClock(const Duration(minutes: 1));
+        await probeCustomer.cancelTicket(probe.ticketId);
+        final calledCustomerB = await joined(queueB.fallbackCode);
+        final waitingCustomerB = await joined(queueB.fallbackCode);
+        await callNext(d.admin, d.orgId, queueB.queueId);
+
+        final sessionA =
+            (await d.admin.organization
+                    .watchOrganizationAndQueues(d.orgId)
+                    .map((s) => s.data)
+                    .first)
+                .queues
+                .firstWhere((q) => q.queueId == d.queueId)
+                .currentSessionId!;
+        final liveProjectionA = expectLater(
+          d.staff.queueOps
+              .watchPublicQueueProjection(d.queueId)
+              .map((s) => s.data.status)
+              .distinct(),
+          emitsInOrder([QueueStatus.open, QueueStatus.closed]),
+        );
+        final liveSessionA = expectLater(
+          d.staff.queueOps
+              .watchActiveSessionTickets(
+                orgId: d.orgId,
+                queueId: d.queueId,
+                sessionId: sessionA,
+                statuses: {
+                  TicketStatus.waiting,
+                  TicketStatus.called,
+                  TicketStatus.serving,
+                },
+              )
+              .map((s) => s.data.length)
+              .distinct(),
+          emitsInOrder([2, 0]),
+        );
+        final liveCustomerA = expectLater(
+          servingCustomer
+              .watchCustomerActiveTickets()
+              .map((s) => s.data.length)
+              .distinct(),
+          emitsInOrder([1, 0]),
+        );
+
+        // Cross Cairo midnight (00:00 Cairo).
+        await fixture.advanceClock(const Duration(minutes: 1));
+        await Future.wait([liveProjectionA, liveSessionA, liveCustomerA]);
+
+        final projA =
+            (await d.staff.queueOps.watchPublicQueueProjection(d.queueId).first)
+                .data;
+        final projB =
+            (await d.admin.queueOps
+                    .watchPublicQueueProjection(queueB.queueId)
+                    .first)
+                .data;
+        expect(projA.status, QueueStatus.closed);
+        expect(projA.waitingTicketIds, isEmpty);
+        expect(projA.activeTicketStatus, isNull);
+        expect(projB.status, QueueStatus.closed);
+        expect(projB.waitingTicketIds, isEmpty);
+        expect(projB.activeTicketStatus, isNull);
+
+        final autoClosed =
+            (await servingCustomer.listCustomerTicketHistory()).items.single;
+        expect(autoClosed.status, TicketStatus.completedAutoClosed);
+        expect(autoClosed.serviceDurationSeconds, isNull);
+        expect(
+          (await waitingCustomerA.listCustomerTicketHistory())
+              .items
+              .single
+              .status,
+          TicketStatus.canceled,
+        );
+        expect(
+          (await calledCustomerB.listCustomerTicketHistory())
+              .items
+              .single
+              .status,
+          TicketStatus.canceled,
+        );
+        expect(
+          (await waitingCustomerB.listCustomerTicketHistory())
+              .items
+              .single
+              .status,
+          TicketStatus.canceled,
+        );
+
+        // Reopening after midnight starts a fresh session at A-001 and is not reset again.
+        final reopened = await d.staff.queueOps.transitionQueueStatus(
+          orgId: d.orgId,
+          queueId: d.queueId,
+          action: QueueTransitionAction.open,
+        );
+        expect(reopened.sessionId, isNot(sessionA));
+        final nextDayTicket = await walkIn(d.staff, d.orgId, d.queueId);
+        expect(nextDayTicket.ticketNumber, 'A-001');
+        await fixture.advanceClock(const Duration(minutes: 1));
+        expect(
+          (await d.staff.queueOps.watchPublicQueueProjection(d.queueId).first)
+              .data
+              .status,
+          QueueStatus.open,
+        );
       });
 
       test('checks role, assignment and live membership', () async {

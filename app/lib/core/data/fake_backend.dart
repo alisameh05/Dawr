@@ -94,6 +94,7 @@ final class FakeBackend {
       code: englishOnlyCode,
     );
     if (seedHistory) {
+      _seedDemoVenue();
       _seedPrimaryHistory();
     }
   }
@@ -101,12 +102,20 @@ final class FakeBackend {
   static const primaryOrgId = 'org_university';
   static const primaryAdminUid = 'admin_org_university';
   static const demoCustomerUid = 'dev_customer';
+  static const demoStaffUid = 'dev_staff';
+  static const demoInviteId = 'inv_seed_0001';
+  static const demoInviteCode = 'L4M7P9Q2';
   static const primaryCode = 'K7M4P9';
   static const primaryQueueId = 'que_certificates';
+  static const secondaryQueueId = 'que_transcripts';
+  static const secondaryCode = 'R3W8Y5';
+  static const archivedQueueId = 'que_archive';
+  static const archivedCode = 'G6N2X7';
   static const longNameCode = 'N8R5T2';
   static const arabicOnlyCode = 'C4H7W2';
   static const englishOnlyCode = 'B8S5Y3';
   static const _hostingOrigin = AppIdentity.hostingOrigin;
+  static const _stuckServingThreshold = Duration(hours: 4);
 
   final Clock _clock;
   final _organizations = <String, Organization>{};
@@ -139,6 +148,8 @@ final class FakeBackend {
     required String prefix,
     required String code,
     int? capacityCap,
+    QueueStatus status = QueueStatus.open,
+    bool archived = false,
   }) {
     final now = _now;
     _queues[queueId] = _QueueState(
@@ -150,17 +161,71 @@ final class FakeBackend {
         prefix: prefix,
         fallbackCode: code,
         qrUrl: '$_hostingOrigin/q/$code',
-        status: QueueStatus.open,
-        archived: false,
+        status: status,
+        archived: archived,
         defaultServiceMinutes: 5,
         alertThreshold: 2,
         graceTimerMinutes: 3,
         capacityCap: capacityCap,
         effectiveAvgServiceMinutes: 5,
-        currentSessionId: 'ses_${queueId}_1',
+        currentSessionId: status == QueueStatus.closed
+            ? null
+            : 'ses_${queueId}_1',
         createdAt: now,
         updatedAt: now,
       ),
+    );
+  }
+
+  void _seedDemoVenue() {
+    final now = _now;
+    _seedQueue(
+      queueId: secondaryQueueId,
+      orgId: primaryOrgId,
+      nameAr: 'شباك البيانات',
+      nameEn: 'Transcripts Window',
+      prefix: 'T',
+      code: secondaryCode,
+      capacityCap: 80,
+    );
+    _seedQueue(
+      queueId: archivedQueueId,
+      orgId: primaryOrgId,
+      nameAr: 'شباك قديم',
+      nameEn: 'Legacy Desk',
+      prefix: 'H',
+      code: archivedCode,
+      status: QueueStatus.closed,
+      archived: true,
+    );
+    _directory.staff[demoStaffUid] = _StaffRecord(
+      uid: demoStaffUid,
+      displayName: 'Demo staff',
+      orgId: primaryOrgId,
+      assignedQueueIds: const [primaryQueueId, secondaryQueueId],
+      joinedAt: now,
+    );
+    _directory.invites[demoInviteId] = StaffInvite(
+      inviteId: demoInviteId,
+      orgId: primaryOrgId,
+      inviteCode: demoInviteCode,
+      email: null,
+      assignedQueueIds: const [primaryQueueId],
+      status: StaffInviteStatus.pending,
+      expiresAt: now.add(_inviteLifetime),
+      createdAt: now,
+    );
+    final org = _organizations[primaryOrgId]!;
+    _organizations[primaryOrgId] = Organization(
+      orgId: org.orgId,
+      nameAr: org.nameAr,
+      nameEn: org.nameEn,
+      category: org.category,
+      adminUid: org.adminUid,
+      activeQueueCount: 2,
+      staffCount: 1,
+      createdAt: org.createdAt,
+      updatedAt: org.updatedAt,
     );
   }
 
@@ -514,9 +579,30 @@ final class FakeBackend {
     throw const ApiFailure(errorCode: 'queue_code_invalid');
   }
 
-  /// Simulates the clock-driven Auto-Skip worker.
+  /// Simulates the clock-driven Auto-Skip and EV-02 maintenance workers.
   void tick() {
     final now = _now;
+    final todayCairo = CairoTime.dateString(now);
+    _expireGraceTimers(now);
+    for (final queue in _queues.values) {
+      if (queue.config.archived) continue;
+      final lastReset = queue.lastMidnightResetDateCairo;
+      if (lastReset != null && todayCairo.compareTo(lastReset) > 0) {
+        _resetQueueForDailyReset(queue, dateCairo: todayCairo);
+        continue;
+      }
+      // Auto-close Serving visits stuck for 4 hours or more (EV-02, R-13).
+      final ticket = _activeSlot(queue);
+      if (ticket?.status == TicketStatus.serving &&
+          !ticket!.servingStartedAt!.add(_stuckServingThreshold).isAfter(now)) {
+        _autoCloseSlot(queue, ticket, now);
+      }
+    }
+  }
+
+  /// Expires overdue Grace Timers without running EV-02 maintenance sweeps.
+  void _expireGraceTimers([DateTime? instant]) {
+    final now = instant ?? _now;
     for (final queue in _queues.values) {
       final ticket = _activeSlot(queue);
       if (ticket?.status == TicketStatus.called &&
@@ -529,9 +615,77 @@ final class FakeBackend {
     }
   }
 
+  /// Simulates the Cairo-midnight daily reset (EV-02, TR-05): cancels Waiting
+  /// and Called Tickets, auto-closes a Serving Ticket, closes each open,
+  /// paused or draining Queue and restarts numbering for the next session.
+  void runDailyReset() {
+    final todayCairo = CairoTime.dateString(_now);
+    for (final queue in _queues.values) {
+      if (queue.config.archived) continue;
+      _resetQueueForDailyReset(queue, dateCairo: todayCairo);
+    }
+  }
+
+  void _resetQueueForDailyReset(
+    _QueueState queue, {
+    required String dateCairo,
+  }) {
+    queue.lastMidnightResetDateCairo = dateCairo;
+    final slot = _activeSlot(queue);
+    if (queue.status == QueueStatus.closed &&
+        slot == null &&
+        queue.waitingTicketIds.isEmpty) {
+      return;
+    }
+    final updatedAt = _nextProjectionTime(queue);
+    final affectedByUid = <String, List<Ticket>>{};
+    void recordFinalized(Ticket ticket) {
+      final uid = ticket.customerUid;
+      if (uid != null) {
+        (affectedByUid[uid] ??= []).add(ticket);
+      }
+    }
+
+    if (slot != null) {
+      if (slot.status == TicketStatus.serving) {
+        final autoClosed = _buildAutoClosed(slot, updatedAt);
+        _tickets[autoClosed.ticketId] = autoClosed;
+        queue.activeTicketId = null;
+        recordFinalized(autoClosed);
+      } else {
+        _closedTicketIds.add(slot.ticketId);
+        recordFinalized(_cancelInQueue(queue, slot, updatedAt));
+      }
+    }
+    final waiting = [for (final id in queue.waitingTicketIds) _tickets[id]!];
+    for (final ticket in waiting) {
+      _closedTicketIds.add(ticket.ticketId);
+      recordFinalized(_cancelInQueue(queue, ticket, updatedAt));
+    }
+    queue.status = QueueStatus.closed;
+    queue.lastSequenceNumber = 0;
+    queue.countedSessionTickets = 0;
+    for (final entry in affectedByUid.entries) {
+      _publishActiveTickets(entry.key, finalized: entry.value);
+    }
+    _publishProjection(queue, updatedAt: updatedAt);
+  }
+
+  Ticket _buildAutoClosed(Ticket ticket, DateTime at) => ticket.copyWith(
+    status: TicketStatus.completedAutoClosed,
+    completedAt: at,
+    finalizedAt: at,
+  );
+
+  Ticket _autoCloseSlot(_QueueState queue, Ticket ticket, DateTime at) {
+    final autoClosed = _buildAutoClosed(ticket, at);
+    _finishSlot(queue, autoClosed);
+    return autoClosed;
+  }
+
   Ticket startServing(String queueId) {
     // A command can arrive after the deadline but before the periodic tick.
-    tick();
+    _expireGraceTimers();
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.called);
     final now = _ticketTransitionTime(ticket.calledAt);
@@ -620,6 +774,7 @@ final class FakeBackend {
         queue.sessionId = 'ses_${queueId}_${++_nextSessionNumber}';
         queue.lastSequenceNumber = 0;
         queue.countedSessionTickets = 0;
+        queue.lastMidnightResetDateCairo = CairoTime.dateString(_now);
       case (QueueStatus.open, QueueStatus.paused):
       case (QueueStatus.paused, QueueStatus.open):
       case (QueueStatus.open || QueueStatus.paused, QueueStatus.draining):
@@ -730,12 +885,14 @@ final class _QueueState {
   _QueueState(this.config)
     : status = config.status,
       sessionId = config.currentSessionId,
-      updatedAt = config.updatedAt;
+      updatedAt = config.updatedAt,
+      lastMidnightResetDateCairo = CairoTime.dateString(config.updatedAt);
 
   QueueConfig config;
   QueueStatus status;
   String? sessionId;
   DateTime updatedAt;
+  String? lastMidnightResetDateCairo;
   final waitingTicketIds = <String>[];
   final rollingValidServiceSeconds = <int>[];
   String? activeTicketId;

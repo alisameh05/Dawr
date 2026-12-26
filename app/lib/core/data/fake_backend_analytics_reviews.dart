@@ -5,7 +5,7 @@ part of 'fake_backend.dart';
 extension FakeBackendAnalyticsReviews on FakeBackend {
   /// Simulates manual Staff Skip (`called` -> `missed`, no auto-call next).
   Ticket skip(String queueId) {
-    tick();
+    _expireGraceTimers();
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.called);
     final missed = ticket.copyWith(
@@ -21,14 +21,11 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
   Ticket autoCloseServing(String queueId) {
     final queue = _queueById(queueId);
     final ticket = _requireSlot(queue, TicketStatus.serving);
-    final now = _now;
-    final autoClosed = ticket.copyWith(
-      status: TicketStatus.completedAutoClosed,
-      completedAt: now,
-      finalizedAt: now,
+    return _autoCloseSlot(
+      queue,
+      ticket,
+      _ticketTransitionTime(ticket.servingStartedAt),
     );
-    _finishSlot(queue, autoClosed);
-    return autoClosed;
   }
 
   void _recordValidServiceDuration(
@@ -77,6 +74,7 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
 
     var seedSeq = 0;
     Ticket addSeedTicket({
+      String queueId = FakeBackend.primaryQueueId,
       required String dateCairo,
       required int hour,
       required int minute,
@@ -85,22 +83,23 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
       int serviceMinutes = 4,
     }) {
       seedSeq++;
+      final queue = _queues[queueId]!;
+      final org = _organizations[queue.config.orgId]!;
       final id = 'tkt_seed_${seedSeq.toString().padLeft(4, '0')}';
-      final number = 'A-${(800 + seedSeq).toString().padLeft(3, '0')}';
+      final number =
+          '${queue.config.prefix}-${(800 + seedSeq).toString().padLeft(3, '0')}';
       final servingStart = cairoWall(dateCairo, hour, minute);
       final joinedAt = servingStart.subtract(Duration(minutes: waitMinutes));
       final completedAt = servingStart.add(Duration(minutes: serviceMinutes));
-      final queue = _queues[FakeBackend.primaryQueueId]!;
-      final org = _organizations[FakeBackend.primaryOrgId]!;
       final isServed =
           status == TicketStatus.completed ||
           status == TicketStatus.completedAutoClosed;
       final isManualComplete = status == TicketStatus.completed;
       final ticket = Ticket(
         ticketId: id,
-        queueId: FakeBackend.primaryQueueId,
-        orgId: FakeBackend.primaryOrgId,
-        sessionId: 'ses_${FakeBackend.primaryQueueId}_seed',
+        queueId: queue.config.queueId,
+        orgId: queue.config.orgId,
+        sessionId: 'ses_${queue.config.queueId}_seed',
         orgNameAr: org.nameAr,
         orgNameEn: org.nameEn,
         queueNameAr: queue.config.nameAr,
@@ -231,6 +230,71 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
       serviceMinutes: 5,
     );
 
+    // Secondary Queue activity (today and earlier days).
+    final threeDaysAgo = CairoTime.addDays(todayCairo, -3);
+    final fourDaysAgo = CairoTime.addDays(todayCairo, -4);
+    final fiveDaysAgo = CairoTime.addDays(todayCairo, -5);
+    final s1 = addSeedTicket(
+      queueId: FakeBackend.secondaryQueueId,
+      dateCairo: todayCairo,
+      hour: 10,
+      minute: 20,
+      status: TicketStatus.completed,
+      waitMinutes: 6,
+      serviceMinutes: 5,
+    );
+    final s2 = addSeedTicket(
+      queueId: FakeBackend.secondaryQueueId,
+      dateCairo: todayCairo,
+      hour: 11,
+      minute: 40,
+      status: TicketStatus.completed,
+      waitMinutes: 4,
+      serviceMinutes: 3,
+    );
+    final s3 = addSeedTicket(
+      queueId: FakeBackend.secondaryQueueId,
+      dateCairo: twoDaysAgo,
+      hour: 12,
+      minute: 15,
+      status: TicketStatus.completed,
+      waitMinutes: 8,
+      serviceMinutes: 6,
+    );
+    addSeedTicket(
+      queueId: FakeBackend.secondaryQueueId,
+      dateCairo: fourDaysAgo,
+      hour: 14,
+      minute: 10,
+      status: TicketStatus.missed,
+    );
+
+    // Archived Queue historical activity.
+    final a1 = addSeedTicket(
+      queueId: FakeBackend.archivedQueueId,
+      dateCairo: threeDaysAgo,
+      hour: 9,
+      minute: 30,
+      status: TicketStatus.completed,
+      waitMinutes: 5,
+      serviceMinutes: 4,
+    );
+    addSeedTicket(
+      queueId: FakeBackend.archivedQueueId,
+      dateCairo: fiveDaysAgo,
+      hour: 11,
+      minute: 0,
+      status: TicketStatus.completedAutoClosed,
+      waitMinutes: 7,
+    );
+    addSeedTicket(
+      queueId: FakeBackend.archivedQueueId,
+      dateCairo: fiveDaysAgo,
+      hour: 13,
+      minute: 0,
+      status: TicketStatus.canceled,
+    );
+
     void addSeedReview(
       Ticket ticket, {
       required int rating,
@@ -272,6 +336,30 @@ extension FakeBackendAnalyticsReviews on FakeBackend {
       rating: 3,
       comment: null,
       delayAfterCompletion: const Duration(minutes: 25),
+    );
+    addSeedReview(
+      s1,
+      rating: 2,
+      comment: 'الانتظار كان أطول من المتوقع اليوم.',
+      delayAfterCompletion: const Duration(minutes: 12),
+    );
+    addSeedReview(
+      s2,
+      rating: 5,
+      comment: 'Smooth transcript pickup with zero hassle.',
+      delayAfterCompletion: const Duration(minutes: 8),
+    );
+    addSeedReview(
+      s3,
+      rating: 1,
+      comment: 'الشباك توقف فترة طويلة دون تحديث واضح.',
+      delayAfterCompletion: const Duration(minutes: 20),
+    );
+    addSeedReview(
+      a1,
+      rating: 4,
+      comment: 'تجربة جيدة قبل إغلاق هذا الشباك.',
+      delayAfterCompletion: const Duration(minutes: 18),
     );
 
     _seedDemoCustomerHistory(

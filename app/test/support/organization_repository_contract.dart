@@ -285,7 +285,10 @@ void defineOrganizationRepositoryContract({
           expect(queue.alertThreshold, 2);
           expect(queue.graceTimerMinutes, 3);
           expect(queue.capacityCap, isNull);
-          expect(queue.fallbackCode, matches(RegExp(r'^[A-HJ-NP-Z2-9]{6}$')));
+          expect(
+            queue.fallbackCode,
+            matches(RegExp(r'^[A-HJ-KM-NP-Z2-9]{6}$')),
+          );
           expect(queue.qrUrl, endsWith('/q/${queue.fallbackCode}'));
 
           final retry = await admin.organization.createQueue(
@@ -454,6 +457,10 @@ void defineOrganizationRepositoryContract({
             queueId: queueId,
           );
           expect(regenerated.fallbackCode, isNot(original.fallbackCode));
+          expect(
+            regenerated.fallbackCode,
+            matches(RegExp(r'^[A-HJ-KM-NP-Z2-9]{6}$')),
+          );
           expect(regenerated.qrUrl, endsWith('/q/${regenerated.fallbackCode}'));
 
           await admin.queueOps.transitionQueueStatus(
@@ -496,6 +503,39 @@ void defineOrganizationRepositoryContract({
               alertThreshold: 3,
             ),
             'not_found',
+          );
+        },
+      );
+
+      test(
+        'Queue codes exclude 0, O, 1, I and L while invites allow L',
+        () async {
+          final (:admin, :orgId, :queueId) = await adminWithQueue();
+          final queueCodeFormat = RegExp(r'^[A-HJ-KM-NP-Z2-9]{6}$');
+          final inviteCodeFormat = RegExp(r'^[A-HJ-NP-Z2-9]{8}$');
+          for (var i = 0; i < 40; i++) {
+            final rotated = await admin.organization.regenerateQueueCode(
+              orgId: orgId,
+              queueId: queueId,
+            );
+            expect(
+              rotated.fallbackCode,
+              matches(queueCodeFormat),
+              reason:
+                  'Queue code ${rotated.fallbackCode} must exclude 0/O/1/I/L',
+            );
+          }
+          final invite = await admin.organization.createStaffInvite(
+            requestId: requestId(41),
+            orgId: orgId,
+            assignedQueueIds: [queueId],
+          );
+          expect(invite.invite.inviteCode, matches(inviteCodeFormat));
+          // Confirm an 8-character invite code containing L is accepted as valid syntax.
+          final candidate = await fixture.createProvider();
+          await expectApiFailure(
+            () => candidate.organization.redeemStaffInvite('LLLLLLLL'),
+            'invite_invalid_or_expired',
           );
         },
       );

@@ -348,6 +348,15 @@ void defineCustomerTicketRepositoryContract({
       final old = await fixture.customer.joinQueue('K7M4P9');
       await fixture.customer.cancelTicket(old.ticketId);
       await fixture.advanceClock(const Duration(days: 365));
+      // Crossing Cairo midnight closes every Queue; reopen them for the next day.
+      for (final queueId in [
+        'que_certificates',
+        'que_registrar',
+        'que_service',
+        'que_clinic',
+      ]) {
+        await fixture.setQueueStatus(queueId, QueueStatus.open);
+      }
       final earlier = await fixture.customer.joinQueue('N8R5T2');
       await fixture.customer.cancelTicket(earlier.ticketId);
       await fixture.advanceClock(const Duration(seconds: 1));
