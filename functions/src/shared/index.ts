@@ -65,11 +65,12 @@ export {
 
 export {
   buildQueueQrUrl,
-  CODE_ALPHABET,
   generateCallNonce,
   generateInviteCode,
   generateQueueFallbackCode,
+  INVITE_CODE_ALPHABET,
   INVITE_CODE_LENGTH,
+  QUEUE_CODE_ALPHABET,
   QUEUE_CODE_LENGTH,
 } from "./codes";
 

@@ -146,6 +146,16 @@ describe("API.md validation conventions", () => {
     );
   });
 
+  it("rejects L in Queue codes and QR URLs but accepts it in Staff invite codes", () => {
+    expectInvalidInput(
+      () => readRequiredQueueCode({ fallbackCode: "K7L4P9" }, "fallbackCode"),
+      "fallbackCode",
+    );
+    expect(parseQueueCodeOrUrl("k7l4p9")).toBeNull();
+    expect(parseQueueCodeOrUrl("https://dawr-prod.web.app/q/K7L4P9")).toBeNull();
+    expect(readRequiredInviteCode({ inviteCode: "w4l9r2np" }, "inviteCode")).toBe("W4L9R2NP");
+  });
+
   it("uppercases and validates Queue codes, QR URLs, invite codes, prefixes, bilingual names, and emails", () => {
     expect(readRequiredQueueCode({ fallbackCode: " k7m4p9 " }, "fallbackCode")).toBe("K7M4P9");
     expectInvalidInput(

@@ -350,6 +350,8 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
     queueId: string;
     sessionId: string;
     prefix?: string;
+    /** Pass the test's fixed clock so statsDateCairo doesn't follow the real date. */
+    now?: Date;
     items: Array<{
       seq: number;
       status: "waiting" | "called" | "serving" | "completed" | "missed" | "canceled";
@@ -371,7 +373,7 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
       const batch = db.batch();
       for (const item of chunk) {
         const ref = db.collection("tickets").doc();
-        const joinedDate = item.joinedAt ?? new Date();
+        const joinedDate = item.joinedAt ?? params.now ?? new Date();
         const joinedAt = Timestamp.fromDate(joinedDate);
         const ticketNumber = `${prefix}-${String(item.seq).padStart(3, "0")}`;
         const isWalkIn = item.isWalkIn ?? (item.customerUid == null);
@@ -940,6 +942,7 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
       orgId: servingQ.orgId,
       queueId: servingQ.queueId,
       sessionId: servingQ.sessionId!,
+      now: fixedNow,
       items: [
         { seq: 1, status: "serving" },
         { seq: 2, status: "waiting" },
@@ -965,6 +968,7 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
       orgId: q400.orgId,
       queueId: q400.queueId,
       sessionId: q400.sessionId!,
+      now: fixedNow,
       items: [
         { seq: 1, status: "called", isWalkIn: false, customerUid: appCust1.uid },
         { seq: 2, status: "waiting", isWalkIn: false, customerUid: appCust2.uid },
@@ -1023,6 +1027,7 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
       orgId: q.orgId,
       queueId: q.queueId,
       sessionId: q.sessionId!,
+      now: fixedNow,
       items: [
         { seq: 1, status: "waiting", isWalkIn: false, customerUid: appCustFirst.uid },
         ...Array.from({ length: 399 }, (_, i) => ({
@@ -1207,6 +1212,7 @@ describe("SPEC-2.3.3 Queue Sessions and Walk-in Tickets (API-19, API-20)", () =>
       orgId: q.orgId,
       queueId: q.queueId,
       sessionId: q.sessionId!,
+      now: fixedNow,
       items: [
         { seq: 1, status: "waiting", isWalkIn: true, statsDateCairo: "2026-12-20" },
         { seq: 2, status: "waiting", isWalkIn: true, statsDateCairo: "2026-12-20" },
