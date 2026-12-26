@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:dawr/core/core.dart';
 import 'package:flutter/widgets.dart';
@@ -165,5 +166,92 @@ final class FakeDeviceSettings implements DeviceSettingsOpener {
   Future<bool> openAppSettings() async {
     openings++;
     return opens;
+  }
+}
+
+/// Recorded call to [FakeFileExportAdapter.saveFile].
+typedef RecordedFileSave = ({
+  Uint8List bytes,
+  String fileName,
+  String mimeType,
+  String? dialogTitle,
+});
+
+/// Recorded call to [FakeFileExportAdapter.share].
+typedef RecordedShare = ({
+  String? text,
+  String? subject,
+  String? title,
+  Uint8List? bytes,
+  String? fileName,
+  String? mimeType,
+});
+
+/// Replaceable in-memory file save and share adapter for app-seam tests.
+final class FakeFileExportAdapter implements FileExportAdapter {
+  FakeFileExportAdapter({
+    this.saveOutcome = FileSaveOutcome.saved,
+    this.shareOutcome = ShareOutcome.shared,
+  });
+
+  FileSaveOutcome saveOutcome;
+  ShareOutcome shareOutcome;
+
+  /// Optional gate to hold [saveFile] in flight until completed.
+  Completer<void>? saveGate;
+
+  /// Optional gate to hold [share] in flight until completed.
+  Completer<void>? shareGate;
+
+  final List<RecordedFileSave> saves = [];
+  final List<RecordedShare> shares = [];
+  int deleteTemporaryFilesCalls = 0;
+  int temporaryFileCount = 0;
+
+  @override
+  Future<FileSaveOutcome> saveFile({
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+    String? dialogTitle,
+  }) async {
+    saves.add((
+      bytes: bytes,
+      fileName: fileName,
+      mimeType: mimeType,
+      dialogTitle: dialogTitle,
+    ));
+    await saveGate?.future;
+    return saveOutcome;
+  }
+
+  @override
+  Future<ShareOutcome> share({
+    String? text,
+    String? subject,
+    String? title,
+    Uint8List? bytes,
+    String? fileName,
+    String? mimeType,
+  }) async {
+    shares.add((
+      text: text,
+      subject: subject,
+      title: title,
+      bytes: bytes,
+      fileName: fileName,
+      mimeType: mimeType,
+    ));
+    if (bytes != null && bytes.isNotEmpty) {
+      temporaryFileCount++;
+    }
+    await shareGate?.future;
+    return shareOutcome;
+  }
+
+  @override
+  Future<void> deleteTemporaryFiles() async {
+    deleteTemporaryFilesCalls++;
+    temporaryFileCount = 0;
   }
 }

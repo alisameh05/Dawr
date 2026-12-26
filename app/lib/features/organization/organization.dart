@@ -10,5 +10,7 @@ export 'package:dawr/features/organization/presentation/invite_join.dart';
 export 'package:dawr/features/organization/presentation/invite_joined_screen.dart';
 export 'package:dawr/features/organization/presentation/join_with_invite_screen.dart';
 export 'package:dawr/features/organization/presentation/organization_providers.dart';
+export 'package:dawr/features/organization/presentation/queue_codes_screen.dart';
 export 'package:dawr/features/organization/presentation/queue_directory_screen.dart';
 export 'package:dawr/features/organization/presentation/queue_editor_screen.dart';
+export 'package:dawr/features/organization/presentation/queue_qr_renderer.dart';

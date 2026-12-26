@@ -10,13 +10,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Admin Queue directory showing active Queues with "N of 5 active", creation
 /// entry point (disabled at cap or offline with reason), and tap-to-edit rules.
 ///
-/// Archiving (#126) and QR/codes (#125) live in their own tickets.
+/// Archiving (#126) lives in its own ticket.
 class QueueDirectoryScreen extends ConsumerWidget {
   const QueueDirectoryScreen({
     required this.orgId,
     required this.onBack,
     required this.onAddQueue,
     required this.onEditQueue,
+    this.onOpenCodes,
     required this.queueStatusBuilder,
     super.key,
   });
@@ -25,6 +26,7 @@ class QueueDirectoryScreen extends ConsumerWidget {
   final VoidCallback onBack;
   final VoidCallback onAddQueue;
   final void Function(String queueId) onEditQueue;
+  final void Function(String queueId)? onOpenCodes;
 
   /// Builds the live status and waiting-count line for [queue] using the
   /// feature-composed API-24 projection stream (keeps AD-11 acyclic).
@@ -214,6 +216,17 @@ class QueueDirectoryScreen extends ConsumerWidget {
                                     .clear();
                                 onEditQueue(queue.queueId);
                               },
+                              onOpenCodes: onOpenCodes == null
+                                  ? null
+                                  : () {
+                                      ref
+                                          .read(
+                                            queueDirectoryNoticeProvider
+                                                .notifier,
+                                          )
+                                          .clear();
+                                      onOpenCodes!(queue.queueId);
+                                    },
                             ),
                         ],
                       ],
@@ -438,11 +451,13 @@ class _QueueDirectoryRow extends StatefulWidget {
     required this.queue,
     required this.statusLine,
     required this.onTap,
+    this.onOpenCodes,
   });
 
   final QueueConfig queue;
   final Widget statusLine;
   final VoidCallback onTap;
+  final VoidCallback? onOpenCodes;
 
   @override
   State<_QueueDirectoryRow> createState() => _QueueDirectoryRowState();
@@ -464,11 +479,15 @@ class _QueueDirectoryRowState extends State<_QueueDirectoryRow> {
       english: queue.nameEn,
     ).resolveLocalized(messages);
 
-    final card = Material(
+    final mainCard = Material(
       key: Key('directory_queue_row_${queue.queueId}'),
       color: scheme.surface,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+        borderRadius: widget.onOpenCodes == null
+            ? BorderRadius.circular(PaperPassMetrics.largeRadius)
+            : const BorderRadius.vertical(
+                top: Radius.circular(PaperPassMetrics.largeRadius),
+              ),
         side: BorderSide(color: scheme.outline),
       ),
       clipBehavior: Clip.antiAlias,
@@ -542,6 +561,61 @@ class _QueueDirectoryRowState extends State<_QueueDirectoryRow> {
       ),
     );
 
-    return PaperPassTheme.focusRing(scheme.surface, card, focused: _focused);
+    final framedMain = PaperPassTheme.focusRing(
+      scheme.surface,
+      mainCard,
+      focused: _focused,
+    );
+
+    if (widget.onOpenCodes == null) return framedMain;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        framedMain,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainer,
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(PaperPassMetrics.largeRadius),
+            ),
+            border: Border(
+              left: BorderSide(color: scheme.outline),
+              right: BorderSide(color: scheme.outline),
+              bottom: BorderSide(color: scheme.outline),
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: const BorderRadius.vertical(
+              bottom: Radius.circular(PaperPassMetrics.largeRadius),
+            ),
+            child: TextButton.icon(
+              key: Key('directory_queue_codes_${queue.queueId}'),
+              onPressed: widget.onOpenCodes,
+              icon: const Icon(Icons.qr_code_2_rounded, size: 20),
+              label: Text(messages.queueDirectoryCodesAction),
+              style: TextButton.styleFrom(
+                foregroundColor: scheme.onSurface,
+                minimumSize: const Size(
+                  PaperPassMetrics.minimumTarget,
+                  PaperPassMetrics.minimumTarget,
+                ),
+                alignment: AlignmentDirectional.centerStart,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PaperPassMetrics.md,
+                  vertical: PaperPassMetrics.xs,
+                ),
+                shape: const RoundedRectangleBorder(
+                  borderRadius: BorderRadius.vertical(
+                    bottom: Radius.circular(PaperPassMetrics.largeRadius),
+                  ),
+                ),
+                textStyle: theme.textTheme.labelLarge,
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
 }

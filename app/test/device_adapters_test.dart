@@ -1,7 +1,12 @@
+import 'dart:io';
+import 'dart:typed_data';
+
 import 'package:dawr/core/data/device_adapters.dart';
+import 'package:dawr/core/data/file_export_adapter.dart';
 import 'package:dawr/core/domain/device_services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:share_plus/share_plus.dart';
 
 void main() {
   group('PackageInfoBuildInformationReader', () {
@@ -199,5 +204,186 @@ void main() {
       expect(await permission.readStatus(), CameraAccess.unavailable);
       expect(await permission.request(), CameraAccess.unavailable);
     });
+  });
+
+  group('PlatformFileExportAdapter', () {
+    final sampleBytes = Uint8List.fromList([137, 80, 78, 71, 13, 10, 26, 10]);
+
+    test('saveFile maps saved, canceled, and failed outcomes', () async {
+      String? capturedName;
+      String? capturedMime;
+      final saved = PlatformFileExportAdapter(
+        saveWithPlatform:
+            ({
+              required fileName,
+              required bytes,
+              required mimeType,
+              dialogTitle,
+            }) async {
+              capturedName = fileName;
+              capturedMime = mimeType;
+              return Uri.parse('content://downloads/dawr-A-qr.png');
+            },
+      );
+      expect(
+        await saved.saveFile(
+          bytes: sampleBytes,
+          fileName: 'dawr-A-qr.png',
+          mimeType: 'image/png',
+          dialogTitle: 'Save QR',
+        ),
+        FileSaveOutcome.saved,
+      );
+      expect(capturedName, 'dawr-A-qr.png');
+      expect(capturedMime, 'image/png');
+
+      final canceled = PlatformFileExportAdapter(
+        saveWithPlatform: ({
+          required fileName,
+          required bytes,
+          required mimeType,
+          dialogTitle,
+        }) async => null,
+      );
+      expect(
+        await canceled.saveFile(
+          bytes: sampleBytes,
+          fileName: 'dawr-A-qr.png',
+          mimeType: 'image/png',
+        ),
+        FileSaveOutcome.canceled,
+      );
+
+      final throwing = PlatformFileExportAdapter(
+        saveWithPlatform: ({
+          required fileName,
+          required bytes,
+          required mimeType,
+          dialogTitle,
+        }) async => throw Exception('SAF error'),
+      );
+      expect(
+        await throwing.saveFile(
+          bytes: sampleBytes,
+          fileName: 'dawr-A-qr.png',
+          mimeType: 'image/png',
+        ),
+        FileSaveOutcome.failed,
+      );
+    });
+
+    test('saveFile rejects empty bytes or unsafe file names without calling platform', () async {
+      var called = false;
+      final adapter = PlatformFileExportAdapter(
+        saveWithPlatform:
+            ({
+              required fileName,
+              required bytes,
+              required mimeType,
+              dialogTitle,
+            }) async {
+              called = true;
+              return Uri.parse('content://test');
+            },
+      );
+      expect(
+        await adapter.saveFile(
+          bytes: Uint8List(0),
+          fileName: 'ok.png',
+          mimeType: 'image/png',
+        ),
+        FileSaveOutcome.failed,
+      );
+      for (final bad in ['', '   ', '.', '..', '../evil.png', r'a\b.png']) {
+        expect(
+          await adapter.saveFile(
+            bytes: sampleBytes,
+            fileName: bad,
+            mimeType: 'image/png',
+          ),
+          FileSaveOutcome.failed,
+          reason: 'Should reject "$bad"',
+        );
+      }
+      expect(called, isFalse);
+    });
+
+    test(
+      'share maps success, dismissed, unavailable, and throws to outcomes',
+      () async {
+        for (final (status, expected) in [
+          (ShareResultStatus.success, ShareOutcome.shared),
+          (ShareResultStatus.dismissed, ShareOutcome.dismissed),
+          (ShareResultStatus.unavailable, ShareOutcome.unknown),
+        ]) {
+          final adapter = PlatformFileExportAdapter(
+            shareWithPlatform: (_) async => ShareResult('raw', status),
+          );
+          expect(await adapter.share(text: 'Invite code'), expected);
+        }
+
+        final failing = PlatformFileExportAdapter(
+          shareWithPlatform: (_) async => throw Exception('share failed'),
+        );
+        expect(await failing.share(text: 'Invite code'), ShareOutcome.failed);
+        expect(await failing.share(), ShareOutcome.failed);
+      },
+    );
+
+    test(
+      'share writes temporary file and deletes it on deleteTemporaryFiles',
+      () async {
+        late Directory created;
+        String? sharedPath;
+        List<String>? overrides;
+        final adapter = PlatformFileExportAdapter(
+          createTempDirectory: () async {
+            created = await Directory.systemTemp.createTemp('dawr_test_share_');
+            return created;
+          },
+          shareWithPlatform: (params) async {
+            sharedPath = params.files!.single.path;
+            overrides = params.fileNameOverrides;
+            expect(File(sharedPath!).existsSync(), isTrue);
+            return const ShareResult('app', ShareResultStatus.success);
+          },
+        );
+
+        final outcome = await adapter.share(
+          bytes: sampleBytes,
+          fileName: 'poster.pdf',
+          mimeType: 'application/pdf',
+          title: 'Poster',
+        );
+        expect(outcome, ShareOutcome.shared);
+        expect(overrides, ['poster.pdf']);
+        expect(File(sharedPath!).existsSync(), isTrue);
+
+        await adapter.deleteTemporaryFiles();
+        expect(created.existsSync(), isFalse);
+      },
+    );
+
+    test(
+      'share cleans up temporary file immediately if platform throws',
+      () async {
+        late Directory created;
+        final adapter = PlatformFileExportAdapter(
+          createTempDirectory: () async {
+            created = await Directory.systemTemp.createTemp('dawr_test_share_');
+            return created;
+          },
+          shareWithPlatform: (_) async => throw Exception('boom'),
+        );
+
+        final outcome = await adapter.share(
+          bytes: sampleBytes,
+          fileName: 'qr.png',
+          mimeType: 'image/png',
+        );
+        expect(outcome, ShareOutcome.failed);
+        expect(created.existsSync(), isFalse);
+      },
+    );
   });
 }

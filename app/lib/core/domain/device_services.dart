@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// Source of local time for behavior that depends on the clock.
 abstract interface class Clock {
   DateTime now();
@@ -91,4 +93,41 @@ enum QrScannerState {
   permissionDenied,
   unavailable,
   error,
+}
+
+/// Outcome of saving bytes through the platform's system save dialog.
+enum FileSaveOutcome { saved, canceled, failed }
+
+/// Outcome of sharing text or a file through the platform share sheet.
+enum ShareOutcome { shared, dismissed, unknown, failed }
+
+/// Generic platform adapter for saving user-chosen files and sharing text or
+/// files without requesting storage permissions (reused by R-04, R-06, R-07).
+abstract interface class FileExportAdapter {
+  /// Opens the platform save dialog for [bytes] using [fileName] and [mimeType].
+  /// Never throws; reports [FileSaveOutcome.saved], [FileSaveOutcome.canceled],
+  /// or [FileSaveOutcome.failed].
+  Future<FileSaveOutcome> saveFile({
+    required Uint8List bytes,
+    required String fileName,
+    required String mimeType,
+    String? dialogTitle,
+  });
+
+  /// Opens the platform share sheet for [text] and/or [bytes].
+  ///
+  /// When [bytes] are provided, [fileName] must be non-empty; the adapter
+  /// writes them to a temporary file that is removed when
+  /// [deleteTemporaryFiles] is called. Never throws.
+  Future<ShareOutcome> share({
+    String? text,
+    String? subject,
+    String? title,
+    Uint8List? bytes,
+    String? fileName,
+    String? mimeType,
+  });
+
+  /// Deletes temporary files created by prior [share] calls on this adapter.
+  Future<void> deleteTemporaryFiles();
 }

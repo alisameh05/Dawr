@@ -29,6 +29,7 @@ class QueueEditorScreen extends ConsumerStatefulWidget {
     this.queueId,
     required this.onBack,
     required this.onSaved,
+    this.onFirstQueueCreated,
     required this.onLimitRace,
     required this.unavailableFallback,
     this.countedTicketsBuilder,
@@ -39,6 +40,10 @@ class QueueEditorScreen extends ConsumerStatefulWidget {
   final String? queueId;
   final VoidCallback onBack;
   final VoidCallback onSaved;
+
+  /// Called instead of [onSaved] when creating the Organization's first active
+  /// Queue so the Admin lands directly on its QR and join code screen (R-06).
+  final void Function(String queueId)? onFirstQueueCreated;
   final VoidCallback onLimitRace;
   final Widget unavailableFallback;
 
@@ -437,6 +442,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
       _statusIsAlert = false;
     });
 
+    final wasFirstQueue = activeQueues.isEmpty;
     try {
       final created = await repo.createQueue(
         requestId: requestId,
@@ -450,6 +456,11 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
         capacityCap: rules.capacityCap,
       );
       if (!mounted) return;
+      if (wasFirstQueue && widget.onFirstQueueCreated != null) {
+        ref.read(queueCodesCreatedNoticeProvider.notifier).set(created.queueId);
+        widget.onFirstQueueCreated!(created.queueId);
+        return;
+      }
       final name = BilingualName(
         arabic: created.nameAr,
         english: created.nameEn,

@@ -93,6 +93,7 @@ abstract final class AppRoutes {
   static const String adminQueueNewPattern = 'new';
   static const String adminQueueNew = '$adminQueues/$adminQueueNewPattern';
   static const String adminQueueEditPattern = ':queueId/edit';
+  static const String adminQueueCodesPattern = ':queueId/codes';
   static const String adminQueueDeskPattern = 'queues/:queueId/desk';
   static const String _adminQueuesPrefix = '$adminOverview/queues/';
 
@@ -100,12 +101,19 @@ abstract final class AppRoutes {
   static String adminQueueEdit(String queueId) =>
       '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/edit';
 
+  /// The QR and Fallback Queue Code screen for one Queue.
+  static String adminQueueCodes(String queueId) =>
+      '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/codes';
+
   /// The shared live desk for one Queue, opened from Admin Overview.
   static String adminQueueDesk(String queueId) =>
       '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/desk';
 
   static bool _isAdminQueueEdit(String location) =>
       _isQueueDetailRoute(location, _adminQueuesPrefix, '/edit');
+
+  static bool _isAdminQueueCodes(String location) =>
+      _isQueueDetailRoute(location, _adminQueuesPrefix, '/codes');
 
   static bool _isAdminQueueDesk(String location) =>
       _isQueueDetailRoute(location, _adminQueuesPrefix, '/desk');
@@ -218,6 +226,7 @@ String? resolveRoleRedirect({
     SessionAdmin()
         when AppRoutes._adminRoutes.contains(location) ||
             AppRoutes._isAdminQueueEdit(location) ||
+            AppRoutes._isAdminQueueCodes(location) ||
             AppRoutes._isAdminQueueDesk(location) =>
       null,
     _ => home,
