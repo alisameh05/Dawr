@@ -536,6 +536,38 @@ void main() {
     expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
   });
 
+  testWidgets('AIR-144-001 going Back after unconfirmed keeps code on reopen', (
+    tester,
+  ) async {
+    final app = await _pumpProvider(tester);
+    app.orgRepo.onRedeem = (_) async =>
+        throw const ApiFailure(errorCode: 'service_unavailable');
+    await _enterInvite(tester, 'W4L9R2NP');
+    await tapText(tester, 'Join organization');
+    expect(find.byKey(const Key('invite_unconfirmed_status')), findsOneWidget);
+    expect(find.textContaining('kept above'), findsOneWidget);
+
+    await tester.tap(find.byType(BackButton));
+    await tester.pumpAndSettle();
+    await tapText(tester, 'Join with invite code');
+
+    final reopenedField = tester.widget<TextField>(
+      find.descendant(of: _inviteField, matching: find.byType(TextField)),
+    );
+    expect(reopenedField.controller!.text, 'W4L9R2NP');
+    expect(reopenedField.enabled, isFalse);
+
+    await tapText(tester, 'Check membership');
+    expect(
+      find.text(
+        'You haven’t joined an organization yet. Try again when you’re ready.',
+      ),
+      findsOneWidget,
+    );
+    expect(reopenedField.controller!.text, 'W4L9R2NP');
+    expect(app.orgRepo.redeemedCodes, ['W4L9R2NP']);
+  });
+
   testWidgets('offline disables joining, keeps code and never replays', (
     tester,
   ) async {

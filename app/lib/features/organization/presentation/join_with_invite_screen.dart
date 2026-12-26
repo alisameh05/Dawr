@@ -26,7 +26,7 @@ class JoinWithInviteScreen extends ConsumerStatefulWidget {
 }
 
 class _JoinWithInviteScreenState extends ConsumerState<JoinWithInviteScreen> {
-  final _code = TextEditingController();
+  late final TextEditingController _code;
   bool _incomplete = false;
 
   /// A rate-limit deadline that had already elapsed before this screen opened,
@@ -36,7 +36,9 @@ class _JoinWithInviteScreenState extends ConsumerState<JoinWithInviteScreen> {
   @override
   void initState() {
     super.initState();
-    final deadline = ref.read(inviteJoinProvider).rateLimitDeadline;
+    final invite = ref.read(inviteJoinProvider);
+    _code = TextEditingController(text: invite.keptCode ?? '');
+    final deadline = invite.rateLimitDeadline;
     if (inviteTimeLeft(deadline, ref.read(clockProvider)) == Duration.zero) {
       _expiredRateLimit = deadline;
     }

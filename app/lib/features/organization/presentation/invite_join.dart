@@ -27,6 +27,10 @@ sealed class InviteJoinState {
   /// The pre-Organization session held by the router until the outcome is
   /// handled, so the screen never flashes the desk before showing its result.
   SessionState? get heldSession => null;
+
+  /// The last submitted code kept across Back/reopen while its outcome is
+  /// checked or after a check found no membership.
+  String? get keptCode => null;
 }
 
 /// Ready to enter or submit a code. Carries a non-rate-limit refusal or the
@@ -36,10 +40,15 @@ final class InviteJoinIdle extends InviteJoinState {
     super.rateLimitDeadline,
     this.failure,
     this.notMemberAfterCheck = false,
+    this.preservedCode,
   });
 
   final ApiFailure? failure;
   final bool notMemberAfterCheck;
+  final String? preservedCode;
+
+  @override
+  String? get keptCode => preservedCode;
 }
 
 /// `redeemStaffInvite` is in flight.
@@ -55,13 +64,18 @@ final class InviteJoinPending extends InviteJoinState {
 final class InviteJoinUnconfirmed extends InviteJoinState {
   const InviteJoinUnconfirmed(
     this.heldSession, {
+    required this.submittedCode,
     super.rateLimitDeadline,
     this.check = InviteMembershipCheck.none,
   });
 
   @override
   final SessionState heldSession;
+  final String submittedCode;
   final InviteMembershipCheck check;
+
+  @override
+  String? get keptCode => submittedCode;
 }
 
 /// The server reported `already_in_organization`. Keeps the message visible
@@ -69,6 +83,7 @@ final class InviteJoinUnconfirmed extends InviteJoinState {
 final class InviteJoinAlreadyInOrg extends InviteJoinState {
   const InviteJoinAlreadyInOrg(
     this.heldSession, {
+    required this.submittedCode,
     super.rateLimitDeadline,
     this.check = InviteMembershipCheck.none,
     this.stillNoOrg = false,
@@ -76,8 +91,12 @@ final class InviteJoinAlreadyInOrg extends InviteJoinState {
 
   @override
   final SessionState heldSession;
+  final String submittedCode;
   final InviteMembershipCheck check;
   final bool stillNoOrg;
+
+  @override
+  String? get keptCode => submittedCode;
 }
 
 /// Redemption succeeded. Survives the session change to [SessionStaff] until
@@ -165,17 +184,17 @@ final class InviteJoinController extends Notifier<InviteJoinState> {
         return;
       }
       if (failure.errorCode == 'already_in_organization') {
-        state = InviteJoinAlreadyInOrg(session);
+        state = InviteJoinAlreadyInOrg(session, submittedCode: code);
         return;
       }
       if (isUnconfirmed(failure)) {
-        state = InviteJoinUnconfirmed(session);
+        state = InviteJoinUnconfirmed(session, submittedCode: code);
         return;
       }
       state = InviteJoinIdle(failure: failure);
     } catch (_) {
       if (!_holds(session)) return;
-      state = InviteJoinUnconfirmed(session);
+      state = InviteJoinUnconfirmed(session, submittedCode: code);
     }
   }
 
@@ -193,17 +212,20 @@ final class InviteJoinController extends Notifier<InviteJoinState> {
       deadline: current.rateLimitDeadline,
       setRunning: () => state = InviteJoinUnconfirmed(
         current.heldSession,
+        submittedCode: current.submittedCode,
         rateLimitDeadline: current.rateLimitDeadline,
         check: InviteMembershipCheck.running,
       ),
       setFailed: () => state = InviteJoinUnconfirmed(
         current.heldSession,
+        submittedCode: current.submittedCode,
         rateLimitDeadline: current.rateLimitDeadline,
         check: InviteMembershipCheck.failed,
       ),
       setNoOrg: () => state = InviteJoinIdle(
         rateLimitDeadline: current.rateLimitDeadline,
         notMemberAfterCheck: true,
+        preservedCode: current.submittedCode,
       ),
     );
   }
@@ -228,16 +250,19 @@ final class InviteJoinController extends Notifier<InviteJoinState> {
       deadline: current.rateLimitDeadline,
       setRunning: () => state = InviteJoinAlreadyInOrg(
         current.heldSession,
+        submittedCode: current.submittedCode,
         rateLimitDeadline: current.rateLimitDeadline,
         check: InviteMembershipCheck.running,
       ),
       setFailed: () => state = InviteJoinAlreadyInOrg(
         current.heldSession,
+        submittedCode: current.submittedCode,
         rateLimitDeadline: current.rateLimitDeadline,
         check: InviteMembershipCheck.failed,
       ),
       setNoOrg: () => state = InviteJoinAlreadyInOrg(
         current.heldSession,
+        submittedCode: current.submittedCode,
         rateLimitDeadline: current.rateLimitDeadline,
         stillNoOrg: true,
       ),
@@ -249,7 +274,9 @@ final class InviteJoinController extends Notifier<InviteJoinState> {
   void clearFeedback() {
     final current = state;
     if (current is InviteJoinIdle &&
-        (current.failure != null || current.notMemberAfterCheck)) {
+        (current.failure != null ||
+            current.notMemberAfterCheck ||
+            current.preservedCode != null)) {
       state = InviteJoinIdle(rateLimitDeadline: current.rateLimitDeadline);
     }
   }
