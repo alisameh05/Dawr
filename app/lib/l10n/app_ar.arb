@@ -637,5 +637,148 @@
       "date": { "type": "String" },
       "time": { "type": "String" }
     }
+  },
+  "adminAddQueueAction": "إضافة طابور",
+  "adminManageQueuesAction": "إدارة الطوابير",
+  "adminAddQueueOfflineReason": "اتصل بالإنترنت لإضافة الطوابير أو تعديلها.",
+  "queueDirectoryTitle": "الطوابير",
+  "queueDirectoryLoading": "جارٍ تحميل الطوابير…",
+  "queueDirectoryActiveCount": "{countText} من {maxText} نشطة",
+  "@queueDirectoryActiveCount": {
+    "placeholders": {
+      "countText": { "type": "String" },
+      "maxText": { "type": "String" }
+    }
+  },
+  "queueDirectoryEmptyTitle": "لا توجد طوابير بعد",
+  "queueDirectoryEmptyBody": "أنشئ أول طابور لبدء خدمة الزوار. يبدأ مغلقًا لتراجع قواعده أولًا.",
+  "queueDirectoryCreateFirstAction": "إنشاء أول طابور",
+  "queueDirectoryLimitTitle": "اكتمل حد الطوابير",
+  "queueDirectoryLimitBody": "لديك بالفعل ٥ طوابير نشطة. لا يزال بإمكانك تعديل قواعد أي طابور.",
+  "queueDirectoryLimitRaceTitle": "لم يُنشأ الطابور",
+  "queueDirectoryLimitRaceBody": "لم يتغيّر شيء. استُخدم آخر مكان متاح من جهاز آخر. إليك القائمة الحالية للطوابير.",
+  "queueDirectoryRefreshAction": "تحديث الطوابير",
+  "queueDirectoryCreatedBanner": "تم إنشاء {name} ويبدأ مغلقًا.",
+  "@queueDirectoryCreatedBanner": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueDirectorySavedBanner": "تم حفظ قواعد {name}.",
+  "@queueDirectorySavedBanner": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueDirectoryEditHint": "تعديل القواعد",
+  "queueDirectoryPrefixLabel": "البادئة {prefix}",
+  "@queueDirectoryPrefixLabel": {
+    "placeholders": {
+      "prefix": { "type": "String" }
+    }
+  },
+  "queueNewTitle": "طابور جديد",
+  "queueEditTitle": "تعديل الطابور",
+  "queueEditorLoading": "جارٍ تحميل قواعد الطابور…",
+  "queueEditorOfflineBanner": "غير متصل · للقراءة فقط. اتصل لتعديل قواعد الطابور أو حفظها.",
+  "queueEditorNamesHeading": "أسماء الطابور",
+  "queueEditorNamesHint": "أدخل لغة واحدة على الأقل (٢–٦٠ حرفًا لكل لغة).",
+  "queueEditorNameEnLabel": "الاسم بالإنجليزية",
+  "queueEditorNameArLabel": "الاسم بالعربية",
+  "queueEditorCharCount": "{usedText}/{maxText}",
+  "@queueEditorCharCount": {
+    "placeholders": {
+      "usedText": { "type": "String" },
+      "maxText": { "type": "String" }
+    }
+  },
+  "queueEditorPrefixLabel": "بادئة التذكرة",
+  "queueEditorPrefixHint": "١–٣ أحرف إنجليزية كبيرة (A–Z)، وفريدة بين الطوابير النشطة.",
+  "queueEditorPrefixLockedLabel": "البادئة مقفلة",
+  "queueEditorPrefixLockedReason": "لا يمكن تغيير البادئة إلا عندما يكون الطابور مغلقًا. يمكن تعديل الأسماء وبقية القواعد في أي وقت.",
+  "queueEditorPreviewLabel": "معاينة رقم التذكرة",
+  "queueEditorPreviewPlaceholder": "—",
+  "queueEditorRulesHeading": "قواعد الطابور",
+  "queueEditorServiceLabel": "مدة الخدمة الافتراضية (دقائق)",
+  "queueEditorServiceHint": "رقم صحيح من ١ إلى ١٢٠ (الافتراضي ٥).",
+  "queueEditorAlertLabel": "تنبيه اقتراب الدور (أشخاص أمامك)",
+  "queueEditorAlertHint": "رقم صحيح من ١ إلى ١٠ (الافتراضي ٢).",
+  "queueEditorGraceLabel": "مهلة التخطي التلقائي (دقائق)",
+  "queueEditorGraceHint": "رقم صحيح من ١ إلى ١٠ (الافتراضي ٣).",
+  "queueEditorCapacityHeading": "الحد الأقصى لسعة الجلسة",
+  "queueEditorCapacityUnlimitedLabel": "غير محدودة",
+  "queueEditorCapacityLimitLabel": "الحد الأقصى للتذاكر في الجلسة",
+  "queueEditorCapacityHint": "رقم صحيح من ١٠ إلى ٥٠٠.",
+  "queueEditorCapacityCountNote": "{count, plural, =0{لا توجد تذاكر غير ملغاة محسوبة في هذه الجلسة بعد.} =1{تذكرة واحدة غير ملغاة محسوبة في هذه الجلسة.} =2{تذكرتان غير ملغاتين محسوبتان في هذه الجلسة.} few{{countText} تذاكر غير ملغاة محسوبة في هذه الجلسة.} other{{countText} تذكرة غير ملغاة محسوبة في هذه الجلسة.}}",
+  "@queueEditorCapacityCountNote": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "queueEditorCapacityBelowWarning": "هذا الحد أقل من العدد الحالي في الجلسة ({countText}). تتوقف طلبات الانضمام والزوار المباشرين، وتحتفظ التذاكر الحالية بدورها.",
+  "@queueEditorCapacityBelowWarning": {
+    "placeholders": {
+      "countText": { "type": "String" }
+    }
+  },
+  "queueEditorReviewCreateAction": "مراجعة الطابور",
+  "queueEditorReviewChangesAction": "مراجعة التغييرات",
+  "queueEditorBackToEditAction": "العودة للتعديل",
+  "queueEditorConfirmCreateAction": "إنشاء الطابور",
+  "queueEditorConfirmSaveAction": "حفظ التغييرات",
+  "queueEditorSavingCreate": "جارٍ إنشاء الطابور…",
+  "queueEditorSavingEdit": "جارٍ حفظ التغييرات…",
+  "queueEditorNoChangesHint": "غيّر اسمًا أو قاعدة لمراجعة التحديثات.",
+  "queueReviewCreateTitle": "مراجعة الطابور الجديد",
+  "queueReviewEditTitle": "مراجعة التغييرات",
+  "queueReviewStartsClosedNote": "يبدأ هذا الطابور مغلقًا حتى لا ينضم أحد قبل أن تفتح جلسة.",
+  "queueReviewLiveImpactNote": "تُطبّق التغييرات فورًا ولا يفقد أحد دوره.",
+  "queueReviewNoValue": "غير محدد",
+  "queueReviewSummaryChange": "{before} ← {after}",
+  "@queueReviewSummaryChange": {
+    "placeholders": {
+      "before": { "type": "String" },
+      "after": { "type": "String" }
+    }
+  },
+  "queueErrorBothNamesEmpty": "أدخل اسمًا بالعربية أو الإنجليزية أو كليهما.",
+  "queueErrorNameLength": "استخدم من ٢ إلى ٦٠ حرفًا.",
+  "queueErrorNameControlChars": "أزل أحرف التحكم غير المرئية.",
+  "queueErrorPrefixFormat": "استخدم من ١ إلى ٣ أحرف إنجليزية كبيرة (A–Z).",
+  "queueErrorPrefixDuplicate": "البادئة {prefix} مستخدمة بالفعل في {queue}.",
+  "@queueErrorPrefixDuplicate": {
+    "placeholders": {
+      "prefix": { "type": "String" },
+      "queue": { "type": "String" }
+    }
+  },
+  "queueErrorPrefixLocked": "أغلق الطابور قبل تغيير البادئة.",
+  "queueErrorServiceRange": "أدخل رقمًا صحيحًا من ١ إلى ١٢٠.",
+  "queueErrorAlertRange": "أدخل رقمًا صحيحًا من ١ إلى ١٠.",
+  "queueErrorGraceRange": "أدخل رقمًا صحيحًا من ١ إلى ١٠.",
+  "queueErrorCapacityRange": "أدخل رقمًا صحيحًا من ١٠ إلى ٥٠٠.",
+  "queueCreateUncertainTitle": "لم يُؤكَّد الإنشاء",
+  "queueCreateUncertainBody": "انقطع الرد. أعد المحاولة بالطلب نفسه حتى لا يُنشأ طابور مكرر.",
+  "queueTryAgainAction": "حاول مجددًا",
+  "queueEditUncertainTitle": "لم يُؤكَّد الحفظ",
+  "queueEditUncertainBody": "انقطع الرد. تحقّق من القواعد المحفوظة أولًا قبل الحفظ مجددًا — لا تتم إعادة الإرسال تلقائيًا.",
+  "queueCheckSavedRulesAction": "التحقق من القواعد المحفوظة",
+  "queueCheckingSavedRules": "جارٍ التحقق من القواعد المحفوظة…",
+  "queueCheckSavedRulesFailed": "تعذّر التحقق من القواعد المحفوظة. لا تزال تعديلاتك هنا.",
+  "queueCheckSavedRulesUnchanged": "لم تُحفظ هذه التغييرات بعد. راجعها قبل الحفظ مجددًا.",
+  "queueCheckSavedRulesMatched": "تم حفظ تغييراتك بالفعل.",
+  "queuePrefixLockedNowNote": "لم يعد هذا الطابور مغلقًا، لذا قُفلت البادئة. لم يتغيّر شيء.",
+  "queueValueMinutes": "{countText} د",
+  "@queueValueMinutes": {
+    "placeholders": {
+      "countText": { "type": "String" }
+    }
+  },
+  "queueValueAhead": "{countText} أمامك",
+  "@queueValueAhead": {
+    "placeholders": {
+      "countText": { "type": "String" }
+    }
   }
 }

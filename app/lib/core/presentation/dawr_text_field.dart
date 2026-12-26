@@ -19,6 +19,7 @@ class DawrTextField extends StatelessWidget {
     this.hint,
     this.error,
     this.enabled = true,
+    this.readOnly = false,
     this.obscureText = false,
     this.keyboardType,
     this.textCapitalization = TextCapitalization.none,
@@ -38,6 +39,7 @@ class DawrTextField extends StatelessWidget {
   final String? hint;
   final String? error;
   final bool enabled;
+  final bool readOnly;
   final bool obscureText;
   final TextInputType? keyboardType;
   final TextCapitalization textCapitalization;
@@ -82,6 +84,7 @@ class DawrTextField extends StatelessWidget {
                       controller: controller,
                       focusNode: focusNode,
                       enabled: enabled,
+                      readOnly: readOnly,
                       obscureText: obscureText,
                       keyboardType: keyboardType,
                       textCapitalization: textCapitalization,
