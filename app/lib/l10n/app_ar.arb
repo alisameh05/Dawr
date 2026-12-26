@@ -860,5 +860,77 @@
   "setupStepFirstQueueAction": "إنشاء أول طابور",
   "setupStepCodes": "رمز QR وكود الانضمام",
   "setupStepPoster": "ملصق المكان ثنائي اللغة",
-  "setupStepInviteStaff": "دعوة فريق العمل"
+  "setupStepInviteStaff": "دعوة فريق العمل",
+  "queueDirectoryCodesAction": "رمز QR والكود",
+  "queueCodesTitle": "رمز QR وكود الانضمام",
+  "queueCodesLoading": "جارٍ تحميل رموز الطابور…",
+  "queueCodesCreatedNotice": "تم إنشاء الطابور ويبدأ مغلقًا. احفظ هذه الرموز أو شاركها قبل فتحه.",
+  "queueCodesActiveBadge": "الرموز نشطة",
+  "queueCodesQrSemanticLabel": "رمز QR لطابور {queue}",
+  "@queueCodesQrSemanticLabel": {
+    "placeholders": {
+      "queue": { "type": "String" }
+    }
+  },
+  "queueCodesFallbackLabel": "كود الانضمام البديل",
+  "queueCodesReadAloudSemantic": "كود الانضمام البديل، للنطق حرفًا بحرف: {letters}",
+  "@queueCodesReadAloudSemantic": {
+    "placeholders": {
+      "letters": { "type": "String" }
+    }
+  },
+  "queueCodesReadAloudPrefix": "للنطق:",
+  "queueCodesNeverUseHint": "لا تحتوي الأكواد أبدًا على 0 أو O أو 1 أو I أو L.",
+  "queueCodesCopyAction": "نسخ الكود",
+  "queueCodesCopiedStatus": "تم نسخ الكود.",
+  "queueCodesSaveQrAction": "حفظ صورة QR",
+  "queueCodesSavingQrStatus": "جارٍ فتح نافذة الحفظ…",
+  "queueCodesSaveDialogTitle": "حفظ صورة QR",
+  "queueCodesSavedStatus": "تم حفظ صورة QR.",
+  "queueCodesSaveCanceledStatus": "تم إلغاء الحفظ. لم يُحفظ شيء.",
+  "queueCodesSaveFailedStatus": "تعذّر حفظ صورة QR. لم تتغير رموزك.",
+  "queueCodesSaveDisabledUnconfirmed": "الحفظ معطّل حتى يتم تأكيد الرمز الحالي.",
+  "queueCodesReplaceHeading": "استبدال الرموز",
+  "queueCodesReplaceBody": "ينشئ رمز QR وكود انضمام جديدَين. تتوقف جميع اللافتات المطبوعة عن العمل فورًا، وتبقى تذاكر المنتظرين صالحة.",
+  "queueCodesReplaceAction": "استبدال الرموز…",
+  "queueCodesReplacingStatus": "جارٍ استبدال الرموز…",
+  "queueCodesReplaceConfirmTitle": "هل تريد استبدال رموز {queue}؟",
+  "@queueCodesReplaceConfirmTitle": {
+    "placeholders": {
+      "queue": { "type": "String" }
+    }
+  },
+  "queueCodesReplaceStopWorking": "اللافتات المطبوعة التي تحمل {code} ستتوقف عن العمل فورًا.",
+  "@queueCodesReplaceStopWorking": {
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
+  "queueCodesReplaceKeepTickets": "الأشخاص المنتظرون بالفعل يحتفظون بتذاكرهم.",
+  "queueCodesReplacePrintReminder": "استبدل أي لافتات مطبوعة برمز QR والكود الجديدَين بعد ذلك.",
+  "queueCodesReplaceConfirmAction": "استبدال الرموز",
+  "queueCodesReplaceCancelAction": "الإبقاء على الرموز الحالية",
+  "queueCodesReplacedStatus": "الرموز الجديدة نشطة. الكود {oldCode} لم يعد يعمل.",
+  "@queueCodesReplacedStatus": {
+    "placeholders": {
+      "oldCode": { "type": "String" }
+    }
+  },
+  "queueCodesReplacedReminder": "استبدل أي لافتات مطبوعة برمز QR والكود الجديدَين.",
+  "queueCodesUncertainTitle": "لم يتم تأكيد الاستبدال",
+  "queueCodesUncertainBody": "انقطع الاتصال. ربما تغيرت الرموز أو لم تتغير. يبقى الرمزان مخفيَين حتى تتحقق من الرمز الحالي.",
+  "queueCodesHiddenPlaceholder": "الرموز مخفية حتى يتم التأكيد",
+  "queueCodesCheckCurrentAction": "التحقق من الرموز الحالية",
+  "queueCodesCheckingCurrentStatus": "جارٍ التحقق من الرموز الحالية…",
+  "queueCodesCheckUnchangedStatus": "الكود الحالي ما زال {code}. لم يتغير شيء.",
+  "@queueCodesCheckUnchangedStatus": {
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
+  "queueCodesCheckFailedStatus": "تعذّر التحقق من الرموز الحالية. تبقى مخفية حتى يتم التأكيد.",
+  "queueCodesOfflineNote": "غير متصل · استبدال الرموز معطّل حتى تعاود الاتصال. لا يزال بإمكانك عرض الكود الحالي ونسخه وحفظ صورة QR.",
+  "queueCodesOfflineUnconfirmedNote": "غير متصل · اتصل بالإنترنت للتحقق من الرموز الحالية. يبقى الرمزان مخفيَين والحفظ معطّلًا حتى التأكيد.",
+  "queueCodesNeverAutoRepeat": "لا يكرر دور عملية الاستبدال تلقائيًا أبدًا.",
+  "queueCodesRoleNote": "يمكن لمسؤولي المكان فقط حفظ صورة QR الأصلية أو استبدال الرموز."
 }

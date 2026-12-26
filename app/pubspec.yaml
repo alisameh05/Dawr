@@ -30,6 +30,7 @@ environment:
 dependencies:
   audioplayers: ^6.8.1
   connectivity_plus: ^7.3.2
+  file_picker: ^13.6.3
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -41,6 +42,8 @@ dependencies:
   mobile_scanner: 7.0.0
   package_info_plus: ^10.2.2
   permission_handler: ^13.1.1
+  qr_flutter: ^4.1.0
+  share_plus: ^13.3.1
   shared_preferences: ^2.5.0
   url_launcher: ^6.3.3
 

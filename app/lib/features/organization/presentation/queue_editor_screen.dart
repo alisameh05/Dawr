@@ -29,6 +29,7 @@ class QueueEditorScreen extends ConsumerStatefulWidget {
     this.queueId,
     required this.onBack,
     required this.onSaved,
+    this.onFirstQueueCreated,
     required this.onLimitRace,
     required this.unavailableFallback,
     this.countedTicketsBuilder,
@@ -39,6 +40,10 @@ class QueueEditorScreen extends ConsumerStatefulWidget {
   final String? queueId;
   final VoidCallback onBack;
   final VoidCallback onSaved;
+
+  /// Called instead of [onSaved] when creating the Organization's first active
+  /// Queue so the Admin lands directly on its QR and join code screen (R-06).
+  final void Function(String queueId)? onFirstQueueCreated;
   final VoidCallback onLimitRace;
   final Widget unavailableFallback;
 
@@ -80,6 +85,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
   String? _statusBanner;
   bool _statusIsAlert = false;
   String? _pendingRequestId;
+  bool? _creatingFirstQueue;
   Map<QueueField, String> _fieldErrors = const {};
   ValidatedQueueRules? _reviewRules;
   QueueEditChanges? _reviewChanges;
@@ -96,6 +102,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
       _checkingSaved = false;
       _unconfirmed = false;
       _pendingRequestId = null;
+      _creatingFirstQueue = null;
       _fieldErrors = const {};
       _statusBanner = null;
       _statusIsAlert = false;
@@ -165,6 +172,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
   void _onInputChanged(QueueField field) {
     setState(() {
       _pendingRequestId = null;
+      _creatingFirstQueue = null;
       _unconfirmed = false;
       _statusBanner = null;
       if (_fieldErrors.isNotEmpty) {
@@ -428,9 +436,12 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
     final rules = _reviewRules;
     if (repo == null || rules == null) return;
 
-    final requestId = _pendingRequestId ??= ref
-        .read(requestIdGeneratorProvider)
-        .next();
+    if (_pendingRequestId == null) {
+      _pendingRequestId = ref.read(requestIdGeneratorProvider).next();
+      _creatingFirstQueue = activeQueues.isEmpty;
+    }
+    final requestId = _pendingRequestId!;
+    final wasFirstQueue = _creatingFirstQueue ?? activeQueues.isEmpty;
     setState(() {
       _saving = true;
       _statusBanner = null;
@@ -450,6 +461,11 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
         capacityCap: rules.capacityCap,
       );
       if (!mounted) return;
+      if (wasFirstQueue && widget.onFirstQueueCreated != null) {
+        ref.read(queueCodesCreatedNoticeProvider.notifier).set(created.queueId);
+        widget.onFirstQueueCreated!(created.queueId);
+        return;
+      }
       final name = BilingualName(
         arabic: created.nameAr,
         english: created.nameEn,
@@ -517,6 +533,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
     setState(() {
       _saving = false;
       _pendingRequestId = null;
+      _creatingFirstQueue = null;
       _statusBanner = failureCopy(messages, error);
       _statusIsAlert = true;
     });
@@ -641,6 +658,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
     setState(() {
       _saving = false;
       _pendingRequestId = null;
+      _creatingFirstQueue = null;
       _step = _EditorStep.form;
       _fieldErrors = {..._fieldErrors, field: message};
       _statusBanner = null;
@@ -1094,6 +1112,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
                                     setState(() {
                                       _capacityUnlimited = checked;
                                       _pendingRequestId = null;
+                                      _creatingFirstQueue = null;
                                       _unconfirmed = false;
                                       if (checked) {
                                         _fieldErrors = Map.of(_fieldErrors)

@@ -25,4 +25,9 @@ void main() {
     expect(disallowedQueueCodeCharacter('k7m4p9'), isNull);
     expect(disallowedQueueCodeCharacter('K-'), isNull);
   });
+
+  test('formats code into LTR pairs and individual characters', () {
+    expect(formatQueueCodePairs('k7dm3a'), 'K7 DM 3A');
+    expect(queueCodeCharacters('k7dm3a'), ['K', '7', 'D', 'M', '3', 'A']);
+  });
 }

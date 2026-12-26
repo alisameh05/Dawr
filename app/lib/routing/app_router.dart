@@ -613,6 +613,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                           onAddQueue: () => context.go(AppRoutes.adminQueueNew),
                           onEditQueue: (queueId) =>
                               context.go(AppRoutes.adminQueueEdit(queueId)),
+                          onOpenCodes: (queueId) =>
+                              context.go(AppRoutes.adminQueueCodes(queueId)),
                           queueStatusBuilder: (ctx, queue) => Consumer(
                             builder: (ctx, rowRef, _) {
                               final messages = AppLocalizations.of(ctx)!;
@@ -679,6 +681,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                                 onBack: () => context.go(backRoute),
                                 onSaved: () =>
                                     context.go(AppRoutes.adminQueues),
+                                onFirstQueueCreated: (queueId) => context.go(
+                                  AppRoutes.adminQueueCodes(queueId),
+                                ),
                                 onLimitRace: () =>
                                     context.go(AppRoutes.adminQueues),
                                 unavailableFallback: QueueUnavailableView(
@@ -689,6 +694,34 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                             },
                           );
                         },
+                      ),
+                      GoRoute(
+                        path: AppRoutes.adminQueueCodesPattern,
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (context, state) => Consumer(
+                          builder: (context, widgetRef, _) {
+                            final session = widgetRef.watch(
+                              sessionStateProvider,
+                            );
+                            final orgId = switch (session) {
+                              SessionAdmin(:final profile) => profile.orgId,
+                              _ => null,
+                            };
+                            if (orgId == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return QueueCodesScreen(
+                              orgId: orgId,
+                              queueId: state.pathParameters['queueId']!,
+                              onBack: () => context.canPop()
+                                  ? context.pop()
+                                  : context.go(AppRoutes.adminQueues),
+                              unavailableFallback: QueueUnavailableView(
+                                onBack: () => context.go(AppRoutes.adminQueues),
+                              ),
+                            );
+                          },
+                        ),
                       ),
                       GoRoute(
                         path: AppRoutes.adminQueueEditPattern,

@@ -75,6 +75,7 @@ Future<void> pumpDawrApp(
   DeviceSettingsOpener? deviceSettings,
   CameraPermission? cameraPermission,
   QrScannerAdapter Function()? qrScannerFactory,
+  FileExportAdapter? fileExportAdapter,
   AuthRepository? authRepository,
   FakeBackend? backend,
   CustomerTicketRepository? customerRepository,
@@ -134,6 +135,9 @@ Future<void> pumpDawrApp(
         ),
         qrScannerFactoryProvider.overrideWithValue(
           qrScannerFactory ?? FakeQrScanner.new,
+        ),
+        fileExportAdapterProvider.overrideWithValue(
+          fileExportAdapter ?? FakeFileExportAdapter(),
         ),
         if (startupConfig != null)
           startupConfigRepositoryProvider.overrideWithValue(startupConfig),

@@ -342,7 +342,13 @@ void main() {
         await tester.tap(confirmButton);
         await tester.pumpAndSettle();
 
-        // Return to Overview -> normal Queue list is shown instead of checklist.
+        // First Queue creation opens its QR and join code screen (#125).
+        expect(find.byKey(const Key('queue_codes_screen')), findsOneWidget);
+
+        // Return through the directory to Overview -> normal Queue list is shown.
+        await tester.tap(find.byType(BackButton));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('queue_directory_screen')), findsOneWidget);
         await tester.tap(find.byType(BackButton));
         await tester.pumpAndSettle();
         expect(find.byKey(const Key('admin_overview_empty')), findsNothing);

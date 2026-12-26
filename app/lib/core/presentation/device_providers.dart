@@ -1,5 +1,6 @@
 import 'package:dawr/core/data/asset_chime_player.dart';
 import 'package:dawr/core/data/device_adapters.dart';
+import 'package:dawr/core/data/file_export_adapter.dart';
 import 'package:dawr/core/data/mobile_scanner_adapter.dart';
 import 'package:dawr/core/data/platform_connectivity.dart';
 import 'package:dawr/core/domain/device_services.dart';
@@ -51,3 +52,12 @@ final cameraPermissionProvider = Provider<CameraPermission>(
 final qrScannerFactoryProvider = Provider<QrScannerAdapter Function()>(
   (ref) => MobileQrScannerAdapter.new,
 );
+
+/// Generic file save and share adapter (no storage permissions).
+final fileExportAdapterProvider = Provider<FileExportAdapter>((ref) {
+  final adapter = PlatformFileExportAdapter();
+  ref.onDispose(() {
+    adapter.deleteTemporaryFiles();
+  });
+  return adapter;
+});

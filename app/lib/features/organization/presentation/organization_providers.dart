@@ -141,3 +141,19 @@ final class QueueDirectoryNoticeController
 
   void clear() => state = null;
 }
+
+/// Queue ID whose codes screen should show the one-time "created and starts
+/// Closed" banner right after creating the Organization's first Queue.
+final queueCodesCreatedNoticeProvider =
+    NotifierProvider<QueueCodesCreatedNoticeController, String?>(
+      QueueCodesCreatedNoticeController.new,
+    );
+
+final class QueueCodesCreatedNoticeController extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void set(String? queueId) => state = queueId;
+
+  void clear() => state = null;
+}

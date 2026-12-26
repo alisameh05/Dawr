@@ -1172,5 +1172,77 @@
   "setupStepFirstQueueAction": "Create first queue",
   "setupStepCodes": "QR and join code",
   "setupStepPoster": "Bilingual poster",
-  "setupStepInviteStaff": "Invite staff"
+  "setupStepInviteStaff": "Invite staff",
+  "queueDirectoryCodesAction": "QR and code",
+  "queueCodesTitle": "QR and join code",
+  "queueCodesLoading": "Loading queue codes…",
+  "queueCodesCreatedNotice": "Queue created and starts Closed. Save or share these codes before opening.",
+  "queueCodesActiveBadge": "Codes active",
+  "queueCodesQrSemanticLabel": "QR code for {queue}",
+  "@queueCodesQrSemanticLabel": {
+    "placeholders": {
+      "queue": { "type": "String" }
+    }
+  },
+  "queueCodesFallbackLabel": "Fallback join code",
+  "queueCodesReadAloudSemantic": "Fallback join code, read aloud: {letters}",
+  "@queueCodesReadAloudSemantic": {
+    "placeholders": {
+      "letters": { "type": "String" }
+    }
+  },
+  "queueCodesReadAloudPrefix": "Read aloud:",
+  "queueCodesNeverUseHint": "Codes never use 0, O, 1, I or L.",
+  "queueCodesCopyAction": "Copy code",
+  "queueCodesCopiedStatus": "Code copied.",
+  "queueCodesSaveQrAction": "Save QR image",
+  "queueCodesSavingQrStatus": "Opening save dialog…",
+  "queueCodesSaveDialogTitle": "Save QR image",
+  "queueCodesSavedStatus": "QR image saved.",
+  "queueCodesSaveCanceledStatus": "Save canceled. Nothing was saved.",
+  "queueCodesSaveFailedStatus": "Couldn’t save the QR image. Your codes haven’t changed.",
+  "queueCodesSaveDisabledUnconfirmed": "Saving is disabled until the live code is confirmed.",
+  "queueCodesReplaceHeading": "Replace codes",
+  "queueCodesReplaceBody": "Creates a new QR and join code. Every printed sign stops working immediately. People already in line keep their tickets.",
+  "queueCodesReplaceAction": "Replace codes…",
+  "queueCodesReplacingStatus": "Replacing codes…",
+  "queueCodesReplaceConfirmTitle": "Replace {queue} codes?",
+  "@queueCodesReplaceConfirmTitle": {
+    "placeholders": {
+      "queue": { "type": "String" }
+    }
+  },
+  "queueCodesReplaceStopWorking": "Printed signs showing {code} stop working immediately.",
+  "@queueCodesReplaceStopWorking": {
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
+  "queueCodesReplaceKeepTickets": "People already in line keep their tickets.",
+  "queueCodesReplacePrintReminder": "Replace any printed signs with the new QR and code afterwards.",
+  "queueCodesReplaceConfirmAction": "Replace codes",
+  "queueCodesReplaceCancelAction": "Keep current codes",
+  "queueCodesReplacedStatus": "New codes are active. {oldCode} no longer works.",
+  "@queueCodesReplacedStatus": {
+    "placeholders": {
+      "oldCode": { "type": "String" }
+    }
+  },
+  "queueCodesReplacedReminder": "Replace any printed signs with the new QR and code.",
+  "queueCodesUncertainTitle": "Replacement not confirmed",
+  "queueCodesUncertainBody": "The connection was interrupted. The codes may or may not have changed. Both codes stay hidden until you check the live code.",
+  "queueCodesHiddenPlaceholder": "Codes hidden until confirmed",
+  "queueCodesCheckCurrentAction": "Check current codes",
+  "queueCodesCheckingCurrentStatus": "Checking current codes…",
+  "queueCodesCheckUnchangedStatus": "The current code is still {code}. Nothing changed.",
+  "@queueCodesCheckUnchangedStatus": {
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
+  "queueCodesCheckFailedStatus": "Couldn’t check the current codes. They stay hidden until confirmed.",
+  "queueCodesOfflineNote": "Offline · Replacing codes is disabled until you reconnect. You can still view, copy, and save the current QR image.",
+  "queueCodesOfflineUnconfirmedNote": "Offline · Connect to check the current codes. Both codes stay hidden and saving stays disabled until confirmed.",
+  "queueCodesNeverAutoRepeat": "Dawr never repeats a replacement automatically.",
+  "queueCodesRoleNote": "Only admins can save the raw QR image or replace codes."
 }
