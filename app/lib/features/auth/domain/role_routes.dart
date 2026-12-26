@@ -87,9 +87,9 @@ abstract final class AppRoutes {
   static const String adminOverview = '/admin/overview';
   static const String adminQueuesPattern = 'queues';
   static const String adminQueues = '$adminOverview/$adminQueuesPattern';
-  static const String adminQueueNewPattern = 'queues/new';
-  static const String adminQueueNew = '$adminOverview/$adminQueueNewPattern';
-  static const String adminQueueEditPattern = 'queues/:queueId/edit';
+  static const String adminQueueNewPattern = 'new';
+  static const String adminQueueNew = '$adminQueues/$adminQueueNewPattern';
+  static const String adminQueueEditPattern = ':queueId/edit';
   static const String adminQueueDeskPattern = 'queues/:queueId/desk';
   static const String _adminQueuesPrefix = '$adminOverview/queues/';
 

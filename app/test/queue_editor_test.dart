@@ -991,6 +991,335 @@ void main() {
       });
     }
   });
+
+  group('AI PR Review regression tests (Round 1)', () {
+    testWidgets(
+      'AIR-143-001: Queue opening while editing prefix reverts prefix and lets other edits save',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.closed);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueEdit(FakeBackend.primaryQueueId),
+        );
+
+        await enterInField(tester, const Key('queue_field_prefix'), 'Z');
+        await enterInField(
+          tester,
+          const Key('queue_field_name_en'),
+          'Renamed Before Open',
+        );
+
+        // Queue opens on another device before Review is tapped.
+        backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.open);
+        await tester.pumpAndSettle();
+
+        expect(readFieldText(tester, const Key('queue_field_prefix')), 'A');
+        expect(find.byKey(const Key('queue_editor_status')), findsOneWidget);
+        await tapKey(tester, const Key('queue_editor_review_button'));
+        expect(find.byKey(const Key('queue_review_view')), findsOneWidget);
+        expect(
+          find.byKey(const Key('queue_review_change_prefix')),
+          findsNothing,
+        );
+        await tapKey(tester, const Key('queue_confirm_submit'));
+        expect(find.byKey(const Key('queue_directory_screen')), findsOneWidget);
+        expect(find.text('Renamed Before Open'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'AIR-143-002: concurrent edit to untouched rule is preserved when saving unrelated edit',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueEdit(FakeBackend.primaryQueueId),
+        );
+
+        // Another device changes graceTimerMinutes from 3 to 6.
+        backend.updateQueueConfig(
+          makeAdminCaller(FakeBackend.primaryAdminUid, now),
+          orgId: FakeBackend.primaryOrgId,
+          queueId: FakeBackend.primaryQueueId,
+          graceTimerMinutes: 6,
+        );
+        await tester.pumpAndSettle();
+
+        // Admin edits only the English name.
+        await enterInField(
+          tester,
+          const Key('queue_field_name_en'),
+          'Certificates Desk',
+        );
+        await tapKey(tester, const Key('queue_editor_review_button'));
+        expect(find.byKey(const Key('queue_review_view')), findsOneWidget);
+        expect(
+          find.byKey(const Key('queue_review_change_graceTimerMinutes')),
+          findsNothing,
+        );
+        expect(
+          find.byKey(const Key('queue_review_change_nameEn')),
+          findsOneWidget,
+        );
+
+        await tapKey(tester, const Key('queue_confirm_submit'));
+        final updated =
+            (await backend
+                    .watchOrganizationAndQueues(
+                      makeAdminCaller(FakeBackend.primaryAdminUid, now),
+                      FakeBackend.primaryOrgId,
+                    )
+                    .first)
+                .queues
+                .firstWhere((q) => q.queueId == FakeBackend.primaryQueueId);
+        expect(updated.nameEn, 'Certificates Desk');
+        expect(updated.graceTimerMinutes, 6);
+      },
+    );
+
+    testWidgets(
+      'AIR-143-003: system Back on review returns to form and is blocked while saving',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final createGate = Completer<void>();
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueNew,
+          organizationRepositoryFor: (ref) =>
+              _InterceptingOrganizationRepository(
+                FakeOrganizationRepository(
+                  backend: ref.watch(fakeBackendProvider),
+                  caller: ref.watch(providerCallerProvider)!,
+                ),
+                onCreateQueue: (_) async {
+                  await createGate.future;
+                  return null;
+                },
+              ),
+        );
+
+        await enterInField(tester, const Key('queue_field_name_en'), 'Optics');
+        await tapKey(tester, const Key('queue_editor_review_button'));
+        expect(find.byKey(const Key('queue_review_view')), findsOneWidget);
+
+        // System Back from review returns to form keeping typed text.
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('queue_editor_form')), findsOneWidget);
+        expect(
+          readFieldText(tester, const Key('queue_field_name_en')),
+          'Optics',
+        );
+
+        // System Back while saving is blocked until the request completes.
+        await tapKey(tester, const Key('queue_editor_review_button'));
+        await tester.ensureVisible(
+          find.byKey(const Key('queue_confirm_submit')),
+        );
+        await tester.tap(find.byKey(const Key('queue_confirm_submit')));
+        await tester.pump();
+        await tester.binding.handlePopRoute();
+        await tester.pump();
+        expect(find.byKey(const Key('queue_review_view')), findsOneWidget);
+
+        createGate.complete();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('queue_directory_screen')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'AIR-143-004: Back and system Back from edit return to Queue directory',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+
+        await tapKey(tester, const Key('admin_overview_manage_queues'));
+        expect(find.byKey(const Key('queue_directory_screen')), findsOneWidget);
+
+        await tapKey(
+          tester,
+          const Key('directory_queue_row_${FakeBackend.primaryQueueId}'),
+        );
+        expect(find.byKey(const Key('queue_edit_screen')), findsOneWidget);
+
+        await tapKey(tester, const Key('queue_editor_back'));
+        expect(find.byKey(const Key('queue_directory_screen')), findsOneWidget);
+
+        await tapKey(
+          tester,
+          const Key('directory_queue_row_${FakeBackend.primaryQueueId}'),
+        );
+        expect(find.byKey(const Key('queue_edit_screen')), findsOneWidget);
+
+        await tester.binding.handlePopRoute();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('queue_directory_screen')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'AIR-143-005: cross-script name changes isolate before and after names with FSI/PDI',
+      (tester) async {
+        for (final (locale, fieldKey, oldName, newName, arrow) in [
+          (
+            'en',
+            const Key('queue_field_name_ar'),
+            'شباك الشهادات',
+            'مكتب الشهادات',
+            '→',
+          ),
+          (
+            'ar',
+            const Key('queue_field_name_en'),
+            'Certificates Window',
+            'Certificates Desk',
+            '←',
+          ),
+        ]) {
+          final backend = FakeBackend(clock: FixedClock(now));
+          final auth = FakeAuthRepository(
+            clock: FixedClock(now),
+            initialUser: makeUser(FakeBackend.primaryAdminUid),
+            initialProfile: makeAdminProfile(language: locale),
+          );
+          await pumpDawrApp(
+            tester,
+            locales: [Locale(locale)],
+            backend: backend,
+            authRepository: auth,
+            initialLocation: AppRoutes.adminQueueEdit(
+              FakeBackend.primaryQueueId,
+            ),
+          );
+
+          await enterInField(tester, fieldKey, newName);
+          await tapKey(tester, const Key('queue_editor_review_button'));
+          expect(
+            find.text('\u2068$oldName\u2069 $arrow \u2068$newName\u2069'),
+            findsOneWidget,
+          );
+        }
+      },
+    );
+
+    testWidgets(
+      'AIR-143-006: failed Check saved rules keeps review and failure message visible',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        var failWatchAfterFirst = false;
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueEdit(FakeBackend.primaryQueueId),
+          organizationRepositoryFor: (ref) {
+            final inner = FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            );
+            return _InterceptingOrganizationRepository(
+              inner,
+              onUpdateQueue: (_) async =>
+                  throw const ApiFailure(errorCode: 'service_unavailable'),
+              onWatch: (orgId, includeArchived) {
+                if (failWatchAfterFirst) {
+                  return Stream.error(
+                    const ApiFailure(errorCode: 'service_unavailable'),
+                  );
+                }
+                return inner.watchOrganizationAndQueues(
+                  orgId,
+                  includeArchived: includeArchived,
+                );
+              },
+            );
+          },
+        );
+
+        await enterInField(tester, const Key('queue_field_grace'), '6');
+        await tapKey(tester, const Key('queue_editor_review_button'));
+        await tapKey(tester, const Key('queue_confirm_submit'));
+        expect(find.byKey(const Key('queue_edit_uncertain')), findsOneWidget);
+
+        failWatchAfterFirst = true;
+        await tapKey(tester, const Key('queue_check_saved_rules'));
+
+        expect(find.byKey(const Key('queue_review_view')), findsOneWidget);
+        expect(find.byKey(const Key('queue_editor_error')), findsNothing);
+        expect(
+          find.text(
+            lookupAppLocalizations(const Locale('en'))
+                .queueCheckSavedRulesFailed,
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'AIR-143-007: prefix_locked_while_open exposes exactly one live region',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.closed);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueEdit(FakeBackend.primaryQueueId),
+        );
+
+        await enterInField(tester, const Key('queue_field_prefix'), 'Z');
+        await tapKey(tester, const Key('queue_editor_review_button'));
+
+        backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.open);
+        await tapKey(tester, const Key('queue_confirm_submit'));
+
+        final liveRegions = find.semantics
+            .byPredicate((node) => node.flagsCollection.isLiveRegion)
+            .evaluate()
+            .toList();
+        expect(liveRegions.length, 1);
+      },
+    );
+  });
 }
 
 CallerIdentity makeAdminCaller(String uid, DateTime now) => CallerIdentity(
@@ -1041,11 +1370,17 @@ final class _InterceptingOrganizationRepository
     this._inner, {
     this.onCreateQueue,
     this.onUpdateQueue,
+    this.onWatch,
   });
 
   final OrganizationRepository _inner;
   final Future<QueueConfig?> Function(_CreateArgs args)? onCreateQueue;
   final Future<QueueConfig?> Function(_UpdateArgs args)? onUpdateQueue;
+  final Stream<LiveSnapshot<OrganizationAndQueues>> Function(
+    String orgId,
+    bool includeArchived,
+  )?
+  onWatch;
 
   @override
   Future<QueueConfig> createQueue({
@@ -1209,10 +1544,12 @@ final class _InterceptingOrganizationRepository
   Stream<LiveSnapshot<OrganizationAndQueues>> watchOrganizationAndQueues(
     String orgId, {
     bool includeArchived = false,
-  }) => _inner.watchOrganizationAndQueues(
-    orgId,
-    includeArchived: includeArchived,
-  );
+  }) =>
+      onWatch?.call(orgId, includeArchived) ??
+      _inner.watchOrganizationAndQueues(
+        orgId,
+        includeArchived: includeArchived,
+      );
 
   @override
   Stream<LiveSnapshot<OrganizationTeam>> watchOrganizationTeam(String orgId) =>

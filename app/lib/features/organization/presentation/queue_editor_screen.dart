@@ -222,18 +222,129 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
     CapacityCapRangeError() => messages.queueErrorCapacityRange,
   };
 
+  void _leaveReview() {
+    setState(() {
+      _step = _EditorStep.form;
+      _unconfirmed = false;
+      _statusBanner = null;
+    });
+  }
+
+  /// Syncs untouched form fields to [liveQueue] so concurrent edits made on
+  /// another device are never reverted when this Admin saves. If the Queue
+  /// leaves Closed while the Admin holds an unsaved prefix change, reverts the
+  /// prefix with a single alert announcement so other edits can still be saved.
+  void _syncLiveQueueUpdate(QueueConfig liveQueue, AppLocalizations messages) {
+    final prev = _editBaseline;
+    if (!_initialized || widget.isCreate || prev == null) return;
+
+    final prevDraft = QueueDraft.fromQueue(prev);
+    final liveDraft = QueueDraft.fromQueue(liveQueue);
+
+    var prefixReverted = false;
+    var capChanged = false;
+
+    if (_nameEnController.text == prevDraft.nameEn &&
+        _nameEnController.text != liveDraft.nameEn) {
+      _nameEnController.text = liveDraft.nameEn;
+    }
+    if (_nameArController.text == prevDraft.nameAr &&
+        _nameArController.text != liveDraft.nameAr) {
+      _nameArController.text = liveDraft.nameAr;
+    }
+    if (_serviceController.text == prevDraft.defaultServiceMinutes &&
+        _serviceController.text != liveDraft.defaultServiceMinutes) {
+      _serviceController.text = liveDraft.defaultServiceMinutes;
+    }
+    if (_alertController.text == prevDraft.alertThreshold &&
+        _alertController.text != liveDraft.alertThreshold) {
+      _alertController.text = liveDraft.alertThreshold;
+    }
+    if (_graceController.text == prevDraft.graceTimerMinutes &&
+        _graceController.text != liveDraft.graceTimerMinutes) {
+      _graceController.text = liveDraft.graceTimerMinutes;
+    }
+    if (_capacityUnlimited == prevDraft.capacityUnlimited &&
+        _capacityController.text == prevDraft.capacityCap &&
+        (_capacityUnlimited != liveDraft.capacityUnlimited ||
+            _capacityController.text != liveDraft.capacityCap)) {
+      _capacityUnlimited = liveDraft.capacityUnlimited;
+      _capacityController.text = liveDraft.capacityCap;
+      capChanged = true;
+    }
+
+    final livePrefixNorm = normalizeQueuePrefix(liveQueue.prefix);
+    final typedPrefixNorm = normalizeQueuePrefix(_prefixController.text);
+    if (liveQueue.status != QueueStatus.closed &&
+        typedPrefixNorm != livePrefixNorm) {
+      _prefixController.text = liveQueue.prefix;
+      prefixReverted = true;
+    } else if (_prefixController.text == prevDraft.prefix &&
+        _prefixController.text != liveDraft.prefix) {
+      _prefixController.text = liveDraft.prefix;
+    }
+
+    _editBaseline = liveQueue;
+
+    if (!mounted) return;
+    if (prefixReverted) {
+      setState(() {
+        _step = _EditorStep.form;
+        _unconfirmed = false;
+        _fieldErrors = {
+          ..._fieldErrors,
+          QueueField.prefix: messages.queueErrorPrefixLocked,
+        };
+        _statusBanner = messages.queuePrefixLockedNowNote;
+        _statusIsAlert = true;
+      });
+      return;
+    }
+
+    if (capChanged || (_step == _EditorStep.review && _reviewChanges != null)) {
+      setState(() {
+        if (_step == _EditorStep.review &&
+            _reviewChanges != null &&
+            !_saving &&
+            !_checkingSaved &&
+            !_unconfirmed) {
+          final merged = _reviewChanges!.applyOnto(liveQueue);
+          _reviewRules = merged;
+          _reviewChanges = QueueEditChanges.between(liveQueue, merged);
+        }
+      });
+    }
+  }
+
   void _openReview(
     AppLocalizations messages,
     PaperPassFormat format,
     List<QueueConfig> activeQueues,
-    QueueConfig? editing,
+    QueueConfig? liveQueue,
   ) {
     if (!ref.read(offlineGuardProvider).canMutate) return;
+    final baseline = _editBaseline ?? liveQueue;
+    if (liveQueue != null &&
+        liveQueue.status != QueueStatus.closed &&
+        normalizeQueuePrefix(_prefixController.text) !=
+            normalizeQueuePrefix(liveQueue.prefix)) {
+      _prefixController.text = liveQueue.prefix;
+      setState(() {
+        _fieldErrors = {
+          ..._fieldErrors,
+          QueueField.prefix: messages.queueErrorPrefixLocked,
+        };
+        _statusBanner = messages.queuePrefixLockedNowNote;
+        _statusIsAlert = true;
+      });
+      return;
+    }
+
     final draft = _currentDraft();
     final result = validateQueueDraft(
       draft,
       activeQueues: activeQueues,
-      editing: editing,
+      editing: liveQueue ?? baseline,
       primaryNameField: _primaryNameField(messages),
     );
     if (!result.isValid) {
@@ -260,8 +371,17 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
     }
 
     final rules = result.values!;
-    if (editing != null) {
-      final changes = QueueEditChanges.between(editing, rules);
+    if (baseline != null && liveQueue != null) {
+      final userChanges = QueueEditChanges.between(baseline, rules);
+      if (userChanges.isEmpty) {
+        setState(() {
+          _statusBanner = messages.queueEditorNoChangesHint;
+          _statusIsAlert = false;
+        });
+        return;
+      }
+      final mergedRules = userChanges.applyOnto(liveQueue);
+      final changes = QueueEditChanges.between(liveQueue, mergedRules);
       if (changes.isEmpty) {
         setState(() {
           _statusBanner = messages.queueEditorNoChangesHint;
@@ -273,7 +393,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
         _fieldErrors = const {};
         _statusBanner = null;
         _unconfirmed = false;
-        _reviewRules = rules;
+        _reviewRules = mergedRules;
         _reviewChanges = changes;
         _step = _EditorStep.review;
       });
@@ -459,6 +579,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
       if (error.errorCode == 'prefix_locked_while_open') {
         // Revert the prefix to the live locked value so the Admin can still
         // review and save their other name/rule edits without leaving.
+        // Do not focus the locked field so only the banner announces once.
         _prefixController.text = current.prefix;
         setState(() {
           _saving = false;
@@ -470,7 +591,6 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
           _statusBanner = messages.queuePrefixLockedNowNote;
           _statusIsAlert = true;
         });
-        _focusNodes[QueueField.prefix]?.requestFocus();
         return;
       }
       if (error.errorCode == 'prefix_already_used') {
@@ -528,10 +648,12 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
       _statusBanner = null;
     });
     try {
-      ref.invalidate(organizationAndQueuesProvider(widget.orgId));
-      final fresh = await ref.read(
-        organizationAndQueuesProvider(widget.orgId).future,
-      );
+      final repo = ref.read(organizationRepositoryProvider);
+      if (repo == null) {
+        throw const ApiFailure(errorCode: 'unauthenticated');
+      }
+      final fresh =
+          (await repo.watchOrganizationAndQueues(widget.orgId).first).data;
       if (!mounted) return;
       final liveQueue = fresh.queues
           .where((q) => q.queueId == widget.queueId && !q.archived)
@@ -559,10 +681,10 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
         widget.onSaved();
         return;
       }
+      _syncLiveQueueUpdate(liveQueue, messages);
       setState(() {
         _checkingSaved = false;
         _unconfirmed = false;
-        _editBaseline = liveQueue;
         if (pendingChanges != null) {
           final mergedTarget = pendingChanges.applyOnto(liveQueue);
           _reviewRules = mergedTarget;
@@ -588,458 +710,475 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
     final messages = AppLocalizations.of(context)!;
     _bothNamesEmptyText = messages.queueErrorBothNamesEmpty;
     final format = PaperPassFormat(messages.localeName);
+    ref.listen<AsyncValue<OrganizationAndQueues>>(
+      organizationAndQueuesProvider(widget.orgId),
+      (_, next) {
+        if (widget.isCreate) return;
+        if (next case AsyncData(:final value)) {
+          final liveQueue = value.queues
+              .where((q) => q.queueId == widget.queueId && !q.archived)
+              .firstOrNull;
+          if (liveQueue != null) {
+            _syncLiveQueueUpdate(liveQueue, messages);
+          }
+        }
+      },
+    );
     final orgAsync = ref.watch(organizationAndQueuesProvider(widget.orgId));
     final guard = ref.watch(offlineGuardProvider);
     final isReadOnly = guard.isOffline || _saving || _checkingSaved;
+    final isBusy = _saving || _checkingSaved;
 
-    return Scaffold(
-      key: Key(widget.isCreate ? 'queue_new_screen' : 'queue_edit_screen'),
-      body: SafeArea(
-        child: orgAsync.when(
-          loading: () => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _EditorHeader(
-                title: widget.isCreate
-                    ? messages.queueNewTitle
-                    : messages.queueEditTitle,
-                venueName: null,
-                status: null,
-                onBack: widget.onBack,
-              ),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-                  child: TicketSkeleton(label: messages.queueEditorLoading),
+    return PopScope(
+      canPop: _step == _EditorStep.form && !isBusy,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop || isBusy) return;
+        if (_step == _EditorStep.review) {
+          _leaveReview();
+        }
+      },
+      child: Scaffold(
+        key: Key(widget.isCreate ? 'queue_new_screen' : 'queue_edit_screen'),
+        body: SafeArea(
+          child: orgAsync.when(
+            loading: () => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _EditorHeader(
+                  title: widget.isCreate
+                      ? messages.queueNewTitle
+                      : messages.queueEditTitle,
+                  venueName: null,
+                  status: null,
+                  onBack: widget.onBack,
                 ),
-              ),
-            ],
-          ),
-          error: (error, _) => Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _EditorHeader(
-                title: widget.isCreate
-                    ? messages.queueNewTitle
-                    : messages.queueEditTitle,
-                venueName: null,
-                status: null,
-                onBack: widget.onBack,
-              ),
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-                  child: TicketRetry(
-                    key: const Key('queue_editor_error'),
-                    message: failureCopy(messages, error),
-                    retry: () => ref.invalidate(
-                      organizationAndQueuesProvider(widget.orgId),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+                    child: TicketSkeleton(label: messages.queueEditorLoading),
+                  ),
+                ),
+              ],
+            ),
+            error: (error, _) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _EditorHeader(
+                  title: widget.isCreate
+                      ? messages.queueNewTitle
+                      : messages.queueEditTitle,
+                  venueName: null,
+                  status: null,
+                  onBack: widget.onBack,
+                ),
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+                    child: TicketRetry(
+                      key: const Key('queue_editor_error'),
+                      message: failureCopy(messages, error),
+                      retry: () => ref.invalidate(
+                        organizationAndQueuesProvider(widget.orgId),
+                      ),
                     ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          data: (data) {
-            _initializeFromData(data);
-            final activeQueues = data.queues
-                .where((queue) => !queue.archived)
-                .toList();
-            final liveQueue = widget.isCreate
-                ? null
-                : activeQueues
-                      .where((queue) => queue.queueId == widget.queueId)
-                      .firstOrNull;
-            if (!widget.isCreate && liveQueue == null) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _EditorHeader(
-                    title: messages.queueEditTitle,
-                    venueName: null,
-                    status: null,
-                    onBack: widget.onBack,
-                  ),
-                  Expanded(child: widget.unavailableFallback),
-                ],
-              );
-            }
-
-            final venueName = BilingualName(
-              arabic: data.organization.nameAr,
-              english: data.organization.nameEn,
-            ).resolveLocalized(messages);
-
-            final effectiveBaseline = liveQueue ?? _editBaseline;
-            final prefixLocked =
-                effectiveBaseline != null &&
-                effectiveBaseline.status != QueueStatus.closed;
-            final headerTitle = _step == _EditorStep.review
-                ? (widget.isCreate
-                      ? messages.queueReviewCreateTitle
-                      : messages.queueReviewEditTitle)
-                : (widget.isCreate
-                      ? messages.queueNewTitle
-                      : messages.queueEditTitle);
-
-            Widget buildContent(BuildContext ctx, int? countedSessionTickets) {
-              if (_step == _EditorStep.review && _reviewRules != null) {
-                return _ReviewBody(
-                  isCreate: widget.isCreate,
-                  rules: _reviewRules!,
-                  changes: _reviewChanges,
-                  baseline: effectiveBaseline,
-                  countedSessionTickets: countedSessionTickets,
-                  isOffline: guard.isOffline,
-                  canMutate: guard.canMutate,
-                  saving: _saving,
-                  checkingSaved: _checkingSaved,
-                  unconfirmed: _unconfirmed,
-                  statusBanner: _statusBanner,
-                  statusIsAlert: _statusIsAlert,
-                  onBackToEdit: () => setState(() {
-                    _step = _EditorStep.form;
-                    _unconfirmed = false;
-                    _statusBanner = null;
-                  }),
-                  onConfirmCreate: () =>
-                      _submitCreate(messages, format, activeQueues),
-                  onConfirmEdit: () => _submitEdit(
-                    messages,
-                    format,
-                    activeQueues,
-                    effectiveBaseline!,
-                  ),
-                  onCheckSaved: () => _checkSavedRules(messages),
+              ],
+            ),
+            data: (data) {
+              _initializeFromData(data);
+              final activeQueues = data.queues
+                  .where((queue) => !queue.archived)
+                  .toList();
+              final liveQueue = widget.isCreate
+                  ? null
+                  : activeQueues
+                        .where((queue) => queue.queueId == widget.queueId)
+                        .firstOrNull;
+              if (!widget.isCreate && liveQueue == null) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _EditorHeader(
+                      title: messages.queueEditTitle,
+                      venueName: null,
+                      status: null,
+                      onBack: widget.onBack,
+                    ),
+                    Expanded(child: widget.unavailableFallback),
+                  ],
                 );
               }
 
-              final draft = _currentDraft();
-              final draftRules = effectiveBaseline == null
-                  ? null
-                  : validateQueueDraft(
-                      draft,
-                      activeQueues: activeQueues,
-                      editing: effectiveBaseline,
-                      primaryNameField: _primaryNameField(messages),
-                    ).values;
-              final unchanged =
-                  effectiveBaseline != null &&
-                  draftRules != null &&
-                  QueueEditChanges.between(
-                    effectiveBaseline,
-                    draftRules,
-                  ).isEmpty;
+              final venueName = BilingualName(
+                arabic: data.organization.nameAr,
+                english: data.organization.nameEn,
+              ).resolveLocalized(messages);
 
-              final parsedCap = _capacityUnlimited
-                  ? null
-                  : parseQueueInteger(_capacityController.text);
-              final capacityBelowCount =
-                  countedSessionTickets != null &&
-                  parsedCap != null &&
-                  parsedCap >= QueueRuleLimits.minCapacityCap &&
-                  parsedCap <= QueueRuleLimits.maxCapacityCap &&
-                  parsedCap < countedSessionTickets;
+              final diffBaseline = _editBaseline ?? liveQueue;
+              final prefixLocked =
+                  liveQueue != null && liveQueue.status != QueueStatus.closed;
+              final headerTitle = _step == _EditorStep.review
+                  ? (widget.isCreate
+                        ? messages.queueReviewCreateTitle
+                        : messages.queueReviewEditTitle)
+                  : (widget.isCreate
+                        ? messages.queueNewTitle
+                        : messages.queueEditTitle);
 
-              final primaryFirstArabic =
-                  DawrLanguage.fromTag(messages.localeName) ==
-                  DawrLanguage.arabic;
+              Widget buildContent(
+                BuildContext ctx,
+                int? countedSessionTickets,
+              ) {
+                if (_step == _EditorStep.review && _reviewRules != null) {
+                  return _ReviewBody(
+                    isCreate: widget.isCreate,
+                    rules: _reviewRules!,
+                    changes: _reviewChanges,
+                    baseline: liveQueue,
+                    countedSessionTickets: countedSessionTickets,
+                    isOffline: guard.isOffline,
+                    canMutate: guard.canMutate,
+                    saving: _saving,
+                    checkingSaved: _checkingSaved,
+                    unconfirmed: _unconfirmed,
+                    statusBanner: _statusBanner,
+                    statusIsAlert: _statusIsAlert,
+                    onBackToEdit: _leaveReview,
+                    onConfirmCreate: () =>
+                        _submitCreate(messages, format, activeQueues),
+                    onConfirmEdit: () =>
+                        _submitEdit(messages, format, activeQueues, liveQueue!),
+                    onCheckSaved: () => _checkSavedRules(messages),
+                  );
+                }
 
-              final preview = previewTicketNumber(_prefixController.text);
+                final draft = _currentDraft();
+                final draftRules = diffBaseline == null
+                    ? null
+                    : validateQueueDraft(
+                        draft,
+                        activeQueues: activeQueues,
+                        editing: liveQueue ?? diffBaseline,
+                        primaryNameField: _primaryNameField(messages),
+                      ).values;
+                final unchanged =
+                    diffBaseline != null &&
+                    draftRules != null &&
+                    QueueEditChanges.between(diffBaseline, draftRules).isEmpty;
 
-              return SingleChildScrollView(
-                key: const Key('queue_editor_form'),
-                padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: PaperPassMetrics.md,
-                  children: [
-                    if (guard.isOffline)
-                      InfoNote(
-                        key: const Key('queue_editor_offline_banner'),
-                        icon: Icons.cloud_off_outlined,
-                        text: messages.queueEditorOfflineBanner,
-                        warning: true,
-                      ),
-                    if (_statusBanner != null)
-                      InlineStatus(
-                        key: const Key('queue_editor_status'),
-                        text: _statusBanner!,
-                        isAlert: _statusIsAlert,
-                      ),
-                    if (widget.isCreate)
-                      InfoNote(
-                        icon: Icons.info_outline_rounded,
-                        text: messages.queueReviewStartsClosedNote,
-                      ),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        messages.queueEditorNamesHeading,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    Text(
-                      messages.queueEditorNamesHint,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                    if (primaryFirstArabic) ...[
-                      _buildNameField(
-                        field: QueueField.nameAr,
-                        keyName: 'queue_field_name_ar',
-                        controller: _nameArController,
-                        label: messages.queueEditorNameArLabel,
-                        isReadOnly: isReadOnly,
-                        messages: messages,
-                        format: format,
-                        textDirection: TextDirection.rtl,
-                      ),
-                      _buildNameField(
-                        field: QueueField.nameEn,
-                        keyName: 'queue_field_name_en',
-                        controller: _nameEnController,
-                        label: messages.queueEditorNameEnLabel,
-                        isReadOnly: isReadOnly,
-                        messages: messages,
-                        format: format,
-                        textDirection: TextDirection.ltr,
-                      ),
-                    ] else ...[
-                      _buildNameField(
-                        field: QueueField.nameEn,
-                        keyName: 'queue_field_name_en',
-                        controller: _nameEnController,
-                        label: messages.queueEditorNameEnLabel,
-                        isReadOnly: isReadOnly,
-                        messages: messages,
-                        format: format,
-                        textDirection: TextDirection.ltr,
-                      ),
-                      _buildNameField(
-                        field: QueueField.nameAr,
-                        keyName: 'queue_field_name_ar',
-                        controller: _nameArController,
-                        label: messages.queueEditorNameArLabel,
-                        isReadOnly: isReadOnly,
-                        messages: messages,
-                        format: format,
-                        textDirection: TextDirection.rtl,
-                      ),
-                    ],
-                    const Divider(),
-                    _TicketPreviewCard(preview: preview, venueName: venueName),
-                    DawrTextField(
-                      key: const Key('queue_field_prefix'),
-                      controller: _prefixController,
-                      focusNode: _focusNodes[QueueField.prefix],
-                      label: prefixLocked
-                          ? messages.queueEditorPrefixLockedLabel
-                          : messages.queueEditorPrefixLabel,
-                      hint: prefixLocked
-                          ? null
-                          : messages.queueEditorPrefixHint,
-                      error: _fieldErrors[QueueField.prefix],
-                      readOnly: isReadOnly || prefixLocked,
-                      textDirection: TextDirection.ltr,
-                      textCapitalization: TextCapitalization.characters,
-                      textInputAction: TextInputAction.next,
-                      onChanged: (_) => _onInputChanged(QueueField.prefix),
-                    ),
-                    if (prefixLocked)
-                      InfoNote(
-                        key: const Key('queue_prefix_locked_note'),
-                        icon: Icons.lock_outline_rounded,
-                        text: messages.queueEditorPrefixLockedReason,
-                      ),
-                    const Divider(),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        messages.queueEditorRulesHeading,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    DawrTextField(
-                      key: const Key('queue_field_service'),
-                      controller: _serviceController,
-                      focusNode: _focusNodes[QueueField.defaultServiceMinutes],
-                      label: messages.queueEditorServiceLabel,
-                      hint: messages.queueEditorServiceHint,
-                      error: _fieldErrors[QueueField.defaultServiceMinutes],
-                      readOnly: isReadOnly,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.next,
-                      onChanged: (_) =>
-                          _onInputChanged(QueueField.defaultServiceMinutes),
-                    ),
-                    DawrTextField(
-                      key: const Key('queue_field_alert'),
-                      controller: _alertController,
-                      focusNode: _focusNodes[QueueField.alertThreshold],
-                      label: messages.queueEditorAlertLabel,
-                      hint: messages.queueEditorAlertHint,
-                      error: _fieldErrors[QueueField.alertThreshold],
-                      readOnly: isReadOnly,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.next,
-                      onChanged: (_) =>
-                          _onInputChanged(QueueField.alertThreshold),
-                    ),
-                    DawrTextField(
-                      key: const Key('queue_field_grace'),
-                      controller: _graceController,
-                      focusNode: _focusNodes[QueueField.graceTimerMinutes],
-                      label: messages.queueEditorGraceLabel,
-                      hint: messages.queueEditorGraceHint,
-                      error: _fieldErrors[QueueField.graceTimerMinutes],
-                      readOnly: isReadOnly,
-                      keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.next,
-                      onChanged: (_) =>
-                          _onInputChanged(QueueField.graceTimerMinutes),
-                    ),
-                    const Divider(),
-                    Semantics(
-                      header: true,
-                      child: Text(
-                        messages.queueEditorCapacityHeading,
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    if (countedSessionTickets != null)
-                      InfoNote(
-                        key: const Key('queue_capacity_session_count'),
-                        icon: Icons.groups_outlined,
-                        text: messages.queueEditorCapacityCountNote(
-                          countedSessionTickets,
-                          format.count(countedSessionTickets),
+                final parsedCap = _capacityUnlimited
+                    ? null
+                    : parseQueueInteger(_capacityController.text);
+                final capacityBelowCount =
+                    countedSessionTickets != null &&
+                    parsedCap != null &&
+                    parsedCap >= QueueRuleLimits.minCapacityCap &&
+                    parsedCap <= QueueRuleLimits.maxCapacityCap &&
+                    parsedCap < countedSessionTickets;
+
+                final primaryFirstArabic =
+                    DawrLanguage.fromTag(messages.localeName) ==
+                    DawrLanguage.arabic;
+
+                final preview = previewTicketNumber(_prefixController.text);
+
+                return SingleChildScrollView(
+                  key: const Key('queue_editor_form'),
+                  padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: PaperPassMetrics.md,
+                    children: [
+                      if (guard.isOffline)
+                        InfoNote(
+                          key: const Key('queue_editor_offline_banner'),
+                          icon: Icons.cloud_off_outlined,
+                          text: messages.queueEditorOfflineBanner,
+                          warning: true,
+                        ),
+                      if (_statusBanner != null)
+                        InlineStatus(
+                          key: const Key('queue_editor_status'),
+                          text: _statusBanner!,
+                          isAlert: _statusIsAlert,
+                        ),
+                      if (widget.isCreate)
+                        InfoNote(
+                          icon: Icons.info_outline_rounded,
+                          text: messages.queueReviewStartsClosedNote,
+                        ),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          messages.queueEditorNamesHeading,
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
                       ),
-                    PaperPassTheme.focusRing(
-                      Theme.of(context).colorScheme.surface,
-                      Focus(
-                        canRequestFocus: false,
-                        onFocusChange: (focused) {
-                          if (_unlimitedFocused != focused) {
-                            setState(() => _unlimitedFocused = focused);
-                          }
-                        },
-                        child: CheckboxListTile(
-                          key: const Key('queue_capacity_unlimited'),
-                          contentPadding: EdgeInsets.zero,
-                          controlAffinity: ListTileControlAffinity.leading,
-                          title: Text(
-                            messages.queueEditorCapacityUnlimitedLabel,
-                            style: Theme.of(context).textTheme.labelLarge,
-                          ),
-                          value: _capacityUnlimited,
-                          onChanged: isReadOnly
-                              ? null
-                              : (checked) {
-                                  if (checked == null) return;
-                                  setState(() {
-                                    _capacityUnlimited = checked;
-                                    _pendingRequestId = null;
-                                    _unconfirmed = false;
-                                    if (checked) {
-                                      _fieldErrors = Map.of(_fieldErrors)
-                                        ..remove(QueueField.capacityCap);
-                                    }
-                                  });
-                                },
-                        ),
-                      ),
-                      focused: _unlimitedFocused,
-                    ),
-                    if (!_capacityUnlimited)
-                      DawrTextField(
-                        key: const Key('queue_field_capacity'),
-                        controller: _capacityController,
-                        focusNode: _focusNodes[QueueField.capacityCap],
-                        label: messages.queueEditorCapacityLimitLabel,
-                        hint: messages.queueEditorCapacityHint,
-                        error: _fieldErrors[QueueField.capacityCap],
-                        readOnly: isReadOnly,
-                        keyboardType: TextInputType.number,
-                        textInputAction: TextInputAction.done,
-                        onChanged: (_) =>
-                            _onInputChanged(QueueField.capacityCap),
-                      ),
-                    if (capacityBelowCount)
-                      InfoNote(
-                        key: const Key('queue_capacity_below_warning'),
-                        icon: Icons.warning_amber_rounded,
-                        warning: true,
-                        text: messages.queueEditorCapacityBelowWarning(
-                          format.count(countedSessionTickets),
-                        ),
-                      ),
-                    const SizedBox(height: PaperPassMetrics.sm),
-                    DawrPrimaryButton(
-                      key: const Key('queue_editor_review_button'),
-                      label: widget.isCreate
-                          ? messages.queueEditorReviewCreateAction
-                          : messages.queueEditorReviewChangesAction,
-                      onPressed:
-                          guard.canMutate &&
-                              !_saving &&
-                              !_checkingSaved &&
-                              !(effectiveBaseline != null && unchanged)
-                          ? () => _openReview(
-                              messages,
-                              format,
-                              activeQueues,
-                              effectiveBaseline,
-                            )
-                          : null,
-                    ),
-                    if (effectiveBaseline != null &&
-                        unchanged &&
-                        guard.canMutate)
                       Text(
-                        messages.queueEditorNoChangesHint,
-                        textAlign: TextAlign.center,
+                        messages.queueEditorNamesHint,
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: Theme.of(context).colorScheme.onSurfaceVariant,
                         ),
                       ),
-                  ],
-                ),
-              );
-            }
+                      if (primaryFirstArabic) ...[
+                        _buildNameField(
+                          field: QueueField.nameAr,
+                          keyName: 'queue_field_name_ar',
+                          controller: _nameArController,
+                          label: messages.queueEditorNameArLabel,
+                          isReadOnly: isReadOnly,
+                          messages: messages,
+                          format: format,
+                          textDirection: TextDirection.rtl,
+                        ),
+                        _buildNameField(
+                          field: QueueField.nameEn,
+                          keyName: 'queue_field_name_en',
+                          controller: _nameEnController,
+                          label: messages.queueEditorNameEnLabel,
+                          isReadOnly: isReadOnly,
+                          messages: messages,
+                          format: format,
+                          textDirection: TextDirection.ltr,
+                        ),
+                      ] else ...[
+                        _buildNameField(
+                          field: QueueField.nameEn,
+                          keyName: 'queue_field_name_en',
+                          controller: _nameEnController,
+                          label: messages.queueEditorNameEnLabel,
+                          isReadOnly: isReadOnly,
+                          messages: messages,
+                          format: format,
+                          textDirection: TextDirection.ltr,
+                        ),
+                        _buildNameField(
+                          field: QueueField.nameAr,
+                          keyName: 'queue_field_name_ar',
+                          controller: _nameArController,
+                          label: messages.queueEditorNameArLabel,
+                          isReadOnly: isReadOnly,
+                          messages: messages,
+                          format: format,
+                          textDirection: TextDirection.rtl,
+                        ),
+                      ],
+                      const Divider(),
+                      _TicketPreviewCard(
+                        preview: preview,
+                        venueName: venueName,
+                      ),
+                      DawrTextField(
+                        key: const Key('queue_field_prefix'),
+                        controller: _prefixController,
+                        focusNode: _focusNodes[QueueField.prefix],
+                        label: prefixLocked
+                            ? messages.queueEditorPrefixLockedLabel
+                            : messages.queueEditorPrefixLabel,
+                        hint: prefixLocked
+                            ? null
+                            : messages.queueEditorPrefixHint,
+                        error: _fieldErrors[QueueField.prefix],
+                        readOnly: isReadOnly || prefixLocked,
+                        textDirection: TextDirection.ltr,
+                        textCapitalization: TextCapitalization.characters,
+                        textInputAction: TextInputAction.next,
+                        onChanged: (_) => _onInputChanged(QueueField.prefix),
+                      ),
+                      if (prefixLocked)
+                        InfoNote(
+                          key: const Key('queue_prefix_locked_note'),
+                          icon: Icons.lock_outline_rounded,
+                          text: messages.queueEditorPrefixLockedReason,
+                        ),
+                      const Divider(),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          messages.queueEditorRulesHeading,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      DawrTextField(
+                        key: const Key('queue_field_service'),
+                        controller: _serviceController,
+                        focusNode:
+                            _focusNodes[QueueField.defaultServiceMinutes],
+                        label: messages.queueEditorServiceLabel,
+                        hint: messages.queueEditorServiceHint,
+                        error: _fieldErrors[QueueField.defaultServiceMinutes],
+                        readOnly: isReadOnly,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        onChanged: (_) =>
+                            _onInputChanged(QueueField.defaultServiceMinutes),
+                      ),
+                      DawrTextField(
+                        key: const Key('queue_field_alert'),
+                        controller: _alertController,
+                        focusNode: _focusNodes[QueueField.alertThreshold],
+                        label: messages.queueEditorAlertLabel,
+                        hint: messages.queueEditorAlertHint,
+                        error: _fieldErrors[QueueField.alertThreshold],
+                        readOnly: isReadOnly,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        onChanged: (_) =>
+                            _onInputChanged(QueueField.alertThreshold),
+                      ),
+                      DawrTextField(
+                        key: const Key('queue_field_grace'),
+                        controller: _graceController,
+                        focusNode: _focusNodes[QueueField.graceTimerMinutes],
+                        label: messages.queueEditorGraceLabel,
+                        hint: messages.queueEditorGraceHint,
+                        error: _fieldErrors[QueueField.graceTimerMinutes],
+                        readOnly: isReadOnly,
+                        keyboardType: TextInputType.number,
+                        textInputAction: TextInputAction.next,
+                        onChanged: (_) =>
+                            _onInputChanged(QueueField.graceTimerMinutes),
+                      ),
+                      const Divider(),
+                      Semantics(
+                        header: true,
+                        child: Text(
+                          messages.queueEditorCapacityHeading,
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                      ),
+                      if (countedSessionTickets != null)
+                        InfoNote(
+                          key: const Key('queue_capacity_session_count'),
+                          icon: Icons.groups_outlined,
+                          text: messages.queueEditorCapacityCountNote(
+                            countedSessionTickets,
+                            format.count(countedSessionTickets),
+                          ),
+                        ),
+                      PaperPassTheme.focusRing(
+                        Theme.of(context).colorScheme.surface,
+                        Focus(
+                          canRequestFocus: false,
+                          onFocusChange: (focused) {
+                            if (_unlimitedFocused != focused) {
+                              setState(() => _unlimitedFocused = focused);
+                            }
+                          },
+                          child: CheckboxListTile(
+                            key: const Key('queue_capacity_unlimited'),
+                            contentPadding: EdgeInsets.zero,
+                            controlAffinity: ListTileControlAffinity.leading,
+                            title: Text(
+                              messages.queueEditorCapacityUnlimitedLabel,
+                              style: Theme.of(context).textTheme.labelLarge,
+                            ),
+                            value: _capacityUnlimited,
+                            onChanged: isReadOnly
+                                ? null
+                                : (checked) {
+                                    if (checked == null) return;
+                                    setState(() {
+                                      _capacityUnlimited = checked;
+                                      _pendingRequestId = null;
+                                      _unconfirmed = false;
+                                      if (checked) {
+                                        _fieldErrors = Map.of(_fieldErrors)
+                                          ..remove(QueueField.capacityCap);
+                                      }
+                                    });
+                                  },
+                          ),
+                        ),
+                        focused: _unlimitedFocused,
+                      ),
+                      if (!_capacityUnlimited)
+                        DawrTextField(
+                          key: const Key('queue_field_capacity'),
+                          controller: _capacityController,
+                          focusNode: _focusNodes[QueueField.capacityCap],
+                          label: messages.queueEditorCapacityLimitLabel,
+                          hint: messages.queueEditorCapacityHint,
+                          error: _fieldErrors[QueueField.capacityCap],
+                          readOnly: isReadOnly,
+                          keyboardType: TextInputType.number,
+                          textInputAction: TextInputAction.done,
+                          onChanged: (_) =>
+                              _onInputChanged(QueueField.capacityCap),
+                        ),
+                      if (capacityBelowCount)
+                        InfoNote(
+                          key: const Key('queue_capacity_below_warning'),
+                          icon: Icons.warning_amber_rounded,
+                          warning: true,
+                          text: messages.queueEditorCapacityBelowWarning(
+                            format.count(countedSessionTickets),
+                          ),
+                        ),
+                      const SizedBox(height: PaperPassMetrics.sm),
+                      DawrPrimaryButton(
+                        key: const Key('queue_editor_review_button'),
+                        label: widget.isCreate
+                            ? messages.queueEditorReviewCreateAction
+                            : messages.queueEditorReviewChangesAction,
+                        onPressed:
+                            guard.canMutate &&
+                                !isBusy &&
+                                !(liveQueue != null && unchanged)
+                            ? () => _openReview(
+                                messages,
+                                format,
+                                activeQueues,
+                                liveQueue,
+                              )
+                            : null,
+                      ),
+                      if (liveQueue != null && unchanged && guard.canMutate)
+                        Text(
+                          messages.queueEditorNoChangesHint,
+                          textAlign: TextAlign.center,
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
+                        ),
+                    ],
+                  ),
+                );
+              }
 
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _EditorHeader(
-                  title: headerTitle,
-                  venueName: venueName,
-                  status: effectiveBaseline?.status,
-                  onBack: _step == _EditorStep.review && !_saving
-                      ? () => setState(() {
-                          _step = _EditorStep.form;
-                          _unconfirmed = false;
-                          _statusBanner = null;
-                        })
-                      : widget.onBack,
-                ),
-                Expanded(
-                  child:
-                      !widget.isCreate &&
-                          widget.countedTicketsBuilder != null &&
-                          effectiveBaseline != null
-                      ? widget.countedTicketsBuilder!(
-                          context,
-                          effectiveBaseline.queueId,
-                          buildContent,
-                        )
-                      : buildContent(context, null),
-                ),
-              ],
-            );
-          },
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _EditorHeader(
+                    title: headerTitle,
+                    venueName: venueName,
+                    status: liveQueue?.status,
+                    onBack: isBusy
+                        ? null
+                        : _step == _EditorStep.review
+                        ? _leaveReview
+                        : widget.onBack,
+                  ),
+                  Expanded(
+                    child:
+                        !widget.isCreate &&
+                            widget.countedTicketsBuilder != null &&
+                            liveQueue != null
+                        ? widget.countedTicketsBuilder!(
+                            context,
+                            liveQueue.queueId,
+                            buildContent,
+                          )
+                        : buildContent(context, null),
+                  ),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
@@ -1085,7 +1224,7 @@ class _EditorHeader extends StatelessWidget {
   final String title;
   final String? venueName;
   final QueueStatus? status;
-  final VoidCallback onBack;
+  final VoidCallback? onBack;
 
   @override
   Widget build(BuildContext context) {
@@ -1246,7 +1385,7 @@ class _ReviewBody extends StatelessWidget {
                 changes!.changedFields.contains(QueueField.capacityCap)));
 
     String formatOptionalName(String? value) =>
-        value ?? messages.queueReviewNoValue;
+        value == null ? messages.queueReviewNoValue : '\u2068$value\u2069';
 
     String formatCapacity(int? value) => value == null
         ? messages.queueEditorCapacityUnlimitedLabel

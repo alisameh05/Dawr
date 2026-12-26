@@ -515,7 +515,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       // `go`, so a double tap cannot stack two screens.
                       onOpenQueueDesk: (queueId) =>
                           context.go(AppRoutes.adminQueueDesk(queueId)),
-                      onAddQueue: () => context.go(AppRoutes.adminQueueNew),
+                      onAddQueue: () => context.go(
+                        '${AppRoutes.adminQueueNew}?from=overview',
+                      ),
                       onManageQueues: () => context.go(AppRoutes.adminQueues),
                       queueRowBuilder: (_, queue, onTap) => QueueOverviewRow(
                         key: ValueKey('overview_queue_${queue.queueId}'),
@@ -544,7 +546,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                           onBack: () => context.canPop()
                               ? context.pop()
                               : context.go(AppRoutes.adminOverview),
-                          onAddQueue: () => context.go(AppRoutes.adminQueueNew),
+                          onAddQueue: () => context.go(
+                            '${AppRoutes.adminQueueNew}?from=overview',
+                          ),
                           onEditQueue: (queueId) =>
                               context.go(AppRoutes.adminQueueEdit(queueId)),
                           queueStatusBuilder: (ctx, queue) => Consumer(
@@ -586,73 +590,86 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         );
                       },
                     ),
-                  ),
-                  GoRoute(
-                    path: AppRoutes.adminQueueNewPattern,
-                    parentNavigatorKey: rootNavigatorKey,
-                    builder: (context, _) => Consumer(
-                      builder: (context, widgetRef, _) {
-                        final session = widgetRef.watch(sessionStateProvider);
-                        final orgId = switch (session) {
-                          SessionAdmin(:final profile) => profile.orgId,
-                          _ => null,
-                        };
-                        if (orgId == null) {
-                          return const SizedBox.shrink();
-                        }
-                        return QueueEditorScreen(
-                          orgId: orgId,
-                          onBack: () => context.canPop()
-                              ? context.pop()
-                              : context.go(AppRoutes.adminQueues),
-                          onSaved: () => context.go(AppRoutes.adminQueues),
-                          onLimitRace: () => context.go(AppRoutes.adminQueues),
-                          unavailableFallback: QueueUnavailableView(
-                            onBack: () => context.go(AppRoutes.adminQueues),
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-                  GoRoute(
-                    path: AppRoutes.adminQueueEditPattern,
-                    parentNavigatorKey: rootNavigatorKey,
-                    builder: (context, state) => Consumer(
-                      builder: (context, widgetRef, _) {
-                        final session = widgetRef.watch(sessionStateProvider);
-                        final orgId = switch (session) {
-                          SessionAdmin(:final profile) => profile.orgId,
-                          _ => null,
-                        };
-                        if (orgId == null) {
-                          return const SizedBox.shrink();
-                        }
-                        return QueueEditorScreen(
-                          orgId: orgId,
-                          queueId: state.pathParameters['queueId']!,
-                          onBack: () => context.canPop()
-                              ? context.pop()
-                              : context.go(AppRoutes.adminQueues),
-                          onSaved: () => context.go(AppRoutes.adminQueues),
-                          onLimitRace: () => context.go(AppRoutes.adminQueues),
-                          unavailableFallback: QueueUnavailableView(
-                            onBack: () => context.go(AppRoutes.adminQueues),
-                          ),
-                          countedTicketsBuilder: (ctx, queueId, builder) =>
-                              Consumer(
-                                builder: (ctx, countRef, _) {
-                                  final projection = countRef.watch(
-                                    publicQueueProjectionProvider(queueId),
-                                  );
-                                  return builder(
-                                    ctx,
-                                    projection.value?.countedSessionTickets,
-                                  );
-                                },
+                    routes: [
+                      GoRoute(
+                        path: AppRoutes.adminQueueNewPattern,
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (context, state) {
+                          final fromOverview =
+                              state.uri.queryParameters['from'] == 'overview';
+                          final backRoute = fromOverview
+                              ? AppRoutes.adminOverview
+                              : AppRoutes.adminQueues;
+                          return Consumer(
+                            builder: (context, widgetRef, _) {
+                              final session = widgetRef.watch(
+                                sessionStateProvider,
+                              );
+                              final orgId = switch (session) {
+                                SessionAdmin(:final profile) => profile.orgId,
+                                _ => null,
+                              };
+                              if (orgId == null) {
+                                return const SizedBox.shrink();
+                              }
+                              return QueueEditorScreen(
+                                orgId: orgId,
+                                onBack: () => context.go(backRoute),
+                                onSaved: () =>
+                                    context.go(AppRoutes.adminQueues),
+                                onLimitRace: () =>
+                                    context.go(AppRoutes.adminQueues),
+                                unavailableFallback: QueueUnavailableView(
+                                  onBack: () =>
+                                      context.go(AppRoutes.adminQueues),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      GoRoute(
+                        path: AppRoutes.adminQueueEditPattern,
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (context, state) => Consumer(
+                          builder: (context, widgetRef, _) {
+                            final session = widgetRef.watch(
+                              sessionStateProvider,
+                            );
+                            final orgId = switch (session) {
+                              SessionAdmin(:final profile) => profile.orgId,
+                              _ => null,
+                            };
+                            if (orgId == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return QueueEditorScreen(
+                              orgId: orgId,
+                              queueId: state.pathParameters['queueId']!,
+                              onBack: () => context.go(AppRoutes.adminQueues),
+                              onSaved: () => context.go(AppRoutes.adminQueues),
+                              onLimitRace: () =>
+                                  context.go(AppRoutes.adminQueues),
+                              unavailableFallback: QueueUnavailableView(
+                                onBack: () => context.go(AppRoutes.adminQueues),
                               ),
-                        );
-                      },
-                    ),
+                              countedTicketsBuilder: (ctx, queueId, builder) =>
+                                  Consumer(
+                                    builder: (ctx, countRef, _) {
+                                      final projection = countRef.watch(
+                                        publicQueueProjectionProvider(queueId),
+                                      );
+                                      return builder(
+                                        ctx,
+                                        projection.value?.countedSessionTickets,
+                                      );
+                                    },
+                                  ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
                   ),
                   GoRoute(
                     path: AppRoutes.adminQueueDeskPattern,
