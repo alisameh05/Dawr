@@ -23,7 +23,6 @@ part 'fake_backend_queue_ops.dart';
 final class FakeBackend {
   FakeBackend({required this._clock, bool seedHistory = true}) {
     final now = _now;
-    _lastCairoDate = CairoTime.dateString(now);
     for (final (orgId, nameAr, nameEn, category, queueCount) in const [
       (
         'org_university',
@@ -119,7 +118,6 @@ final class FakeBackend {
   static const _stuckServingThreshold = Duration(hours: 4);
 
   final Clock _clock;
-  late String _lastCairoDate;
   final _organizations = <String, Organization>{};
   final _queues = <String, _QueueState>{};
   final _tickets = <String, Ticket>{};
@@ -586,16 +584,19 @@ final class FakeBackend {
     final now = _now;
     final todayCairo = CairoTime.dateString(now);
     _expireGraceTimers(now);
-    // Auto-close Serving visits stuck for 4 hours or more (EV-02, R-13).
     for (final queue in _queues.values) {
+      if (queue.config.archived) continue;
+      final lastReset = queue.lastMidnightResetDateCairo;
+      if (lastReset != null && todayCairo.compareTo(lastReset) > 0) {
+        _resetQueueForDailyReset(queue, dateCairo: todayCairo);
+        continue;
+      }
+      // Auto-close Serving visits stuck for 4 hours or more (EV-02, R-13).
       final ticket = _activeSlot(queue);
       if (ticket?.status == TicketStatus.serving &&
           !ticket!.servingStartedAt!.add(_stuckServingThreshold).isAfter(now)) {
         _autoCloseSlot(queue, ticket, now);
       }
-    }
-    if (todayCairo.compareTo(_lastCairoDate) > 0) {
-      _runDailyReset(dateCairo: todayCairo);
     }
   }
 
@@ -617,51 +618,57 @@ final class FakeBackend {
   /// Simulates the Cairo-midnight daily reset (EV-02, TR-05): cancels Waiting
   /// and Called Tickets, auto-closes a Serving Ticket, closes each open,
   /// paused or draining Queue and restarts numbering for the next session.
-  void runDailyReset() => _runDailyReset(dateCairo: CairoTime.dateString(_now));
-
-  void _runDailyReset({required String dateCairo}) {
-    _lastCairoDate = dateCairo;
+  void runDailyReset() {
+    final todayCairo = CairoTime.dateString(_now);
     for (final queue in _queues.values) {
       if (queue.config.archived) continue;
-      final slot = _activeSlot(queue);
-      if (queue.status == QueueStatus.closed &&
-          slot == null &&
-          queue.waitingTicketIds.isEmpty) {
-        continue;
-      }
-      final updatedAt = _nextProjectionTime(queue);
-      final affectedByUid = <String, List<Ticket>>{};
-      void recordFinalized(Ticket ticket) {
-        final uid = ticket.customerUid;
-        if (uid != null) {
-          (affectedByUid[uid] ??= []).add(ticket);
-        }
-      }
-
-      if (slot != null) {
-        if (slot.status == TicketStatus.serving) {
-          final autoClosed = _buildAutoClosed(slot, updatedAt);
-          _tickets[autoClosed.ticketId] = autoClosed;
-          queue.activeTicketId = null;
-          recordFinalized(autoClosed);
-        } else {
-          _closedTicketIds.add(slot.ticketId);
-          recordFinalized(_cancelInQueue(queue, slot, updatedAt));
-        }
-      }
-      final waiting = [for (final id in queue.waitingTicketIds) _tickets[id]!];
-      for (final ticket in waiting) {
-        _closedTicketIds.add(ticket.ticketId);
-        recordFinalized(_cancelInQueue(queue, ticket, updatedAt));
-      }
-      queue.status = QueueStatus.closed;
-      queue.lastSequenceNumber = 0;
-      queue.countedSessionTickets = 0;
-      for (final entry in affectedByUid.entries) {
-        _publishActiveTickets(entry.key, finalized: entry.value);
-      }
-      _publishProjection(queue, updatedAt: updatedAt);
+      _resetQueueForDailyReset(queue, dateCairo: todayCairo);
     }
+  }
+
+  void _resetQueueForDailyReset(
+    _QueueState queue, {
+    required String dateCairo,
+  }) {
+    queue.lastMidnightResetDateCairo = dateCairo;
+    final slot = _activeSlot(queue);
+    if (queue.status == QueueStatus.closed &&
+        slot == null &&
+        queue.waitingTicketIds.isEmpty) {
+      return;
+    }
+    final updatedAt = _nextProjectionTime(queue);
+    final affectedByUid = <String, List<Ticket>>{};
+    void recordFinalized(Ticket ticket) {
+      final uid = ticket.customerUid;
+      if (uid != null) {
+        (affectedByUid[uid] ??= []).add(ticket);
+      }
+    }
+
+    if (slot != null) {
+      if (slot.status == TicketStatus.serving) {
+        final autoClosed = _buildAutoClosed(slot, updatedAt);
+        _tickets[autoClosed.ticketId] = autoClosed;
+        queue.activeTicketId = null;
+        recordFinalized(autoClosed);
+      } else {
+        _closedTicketIds.add(slot.ticketId);
+        recordFinalized(_cancelInQueue(queue, slot, updatedAt));
+      }
+    }
+    final waiting = [for (final id in queue.waitingTicketIds) _tickets[id]!];
+    for (final ticket in waiting) {
+      _closedTicketIds.add(ticket.ticketId);
+      recordFinalized(_cancelInQueue(queue, ticket, updatedAt));
+    }
+    queue.status = QueueStatus.closed;
+    queue.lastSequenceNumber = 0;
+    queue.countedSessionTickets = 0;
+    for (final entry in affectedByUid.entries) {
+      _publishActiveTickets(entry.key, finalized: entry.value);
+    }
+    _publishProjection(queue, updatedAt: updatedAt);
   }
 
   Ticket _buildAutoClosed(Ticket ticket, DateTime at) => ticket.copyWith(
@@ -767,6 +774,7 @@ final class FakeBackend {
         queue.sessionId = 'ses_${queueId}_${++_nextSessionNumber}';
         queue.lastSequenceNumber = 0;
         queue.countedSessionTickets = 0;
+        queue.lastMidnightResetDateCairo = CairoTime.dateString(_now);
       case (QueueStatus.open, QueueStatus.paused):
       case (QueueStatus.paused, QueueStatus.open):
       case (QueueStatus.open || QueueStatus.paused, QueueStatus.draining):
@@ -877,12 +885,14 @@ final class _QueueState {
   _QueueState(this.config)
     : status = config.status,
       sessionId = config.currentSessionId,
-      updatedAt = config.updatedAt;
+      updatedAt = config.updatedAt,
+      lastMidnightResetDateCairo = CairoTime.dateString(config.updatedAt);
 
   QueueConfig config;
   QueueStatus status;
   String? sessionId;
   DateTime updatedAt;
+  String? lastMidnightResetDateCairo;
   final waitingTicketIds = <String>[];
   final rollingValidServiceSeconds = <int>[];
   String? activeTicketId;

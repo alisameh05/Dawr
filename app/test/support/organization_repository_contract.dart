@@ -531,6 +531,12 @@ void defineOrganizationRepositoryContract({
             assignedQueueIds: [queueId],
           );
           expect(invite.invite.inviteCode, matches(inviteCodeFormat));
+          // Confirm an 8-character invite code containing L is accepted as valid syntax.
+          final candidate = await fixture.createProvider();
+          await expectApiFailure(
+            () => candidate.organization.redeemStaffInvite('LLLLLLLL'),
+            'invite_invalid_or_expired',
+          );
         },
       );
 

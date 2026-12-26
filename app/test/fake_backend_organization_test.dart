@@ -340,5 +340,29 @@ void main() {
       );
       expect(FakeBackend.demoInviteCode, contains('L'));
     });
+
+    test('opening a Queue after midnight without an earlier tick protects that session', () async {
+      final admin = provider(FakeBackend.primaryAdminUid);
+      final fresh = backend.createQueue(
+        admin,
+        requestId: requestId(900),
+        orgId: FakeBackend.primaryOrgId,
+        nameEn: 'Night Desk',
+        prefix: 'N',
+      );
+      // Jump past Cairo midnight without running tick(), then open the Queue.
+      clock.time = DateTime.utc(2026, 12, 20, 22, 5); // 00:05 Cairo Dec 21
+      backend.setQueueStatus(fresh.queueId, QueueStatus.open);
+      backend.tick();
+      final projections = await backend
+          .watchPublicQueueProjection(fresh.queueId)
+          .first;
+      expect(projections.status, QueueStatus.open);
+      // Meanwhile the primary Queue from Dec 20 was reset and closed.
+      final primary = await backend
+          .watchPublicQueueProjection(FakeBackend.primaryQueueId)
+          .first;
+      expect(primary.status, QueueStatus.closed);
+    });
   });
 }

@@ -1002,11 +1002,34 @@ void defineQueueOpsRepositoryContract({
         );
         // Probe the fixture's current UTC clock from a Customer Ticket in Queue B.
         final probeCustomer = await fixture.createCustomer();
-        final probe = await probeCustomer.joinQueue(queueB.fallbackCode);
-        final todayCairo = CairoTime.dateString(probe.joinedAt);
-        final midnightUtc = CairoTime.staffReadableUntil(todayCairo);
-        final toTwoMinutesBefore =
+        var probe = await probeCustomer.joinQueue(queueB.fallbackCode);
+        var todayCairo = CairoTime.dateString(probe.joinedAt);
+        var midnightUtc = CairoTime.staffReadableUntil(todayCairo);
+        var toTwoMinutesBefore =
             midnightUtc.difference(probe.joinedAt) - const Duration(minutes: 2);
+        if (toTwoMinutesBefore.isNegative) {
+          // If the fixture starts within 2 minutes of midnight, cross it once
+          // and target the following Cairo midnight.
+          await fixture.advanceClock(
+            midnightUtc.difference(probe.joinedAt) + const Duration(minutes: 1),
+          );
+          await d.staff.queueOps.transitionQueueStatus(
+            orgId: d.orgId,
+            queueId: d.queueId,
+            action: QueueTransitionAction.open,
+          );
+          await d.admin.queueOps.transitionQueueStatus(
+            orgId: d.orgId,
+            queueId: queueB.queueId,
+            action: QueueTransitionAction.open,
+          );
+          probe = await probeCustomer.joinQueue(queueB.fallbackCode);
+          todayCairo = CairoTime.dateString(probe.joinedAt);
+          midnightUtc = CairoTime.staffReadableUntil(todayCairo);
+          toTwoMinutesBefore =
+              midnightUtc.difference(probe.joinedAt) -
+              const Duration(minutes: 2);
+        }
         await fixture.advanceClock(toTwoMinutesBefore);
 
         // Queue A: one Serving Customer Ticket (started 2 min before midnight)

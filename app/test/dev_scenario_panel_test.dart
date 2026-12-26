@@ -389,41 +389,43 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets(
-    'Auto-close and daily reset controls drive the fakes and lock offline',
-    (tester) async {
-      final messages = lookupAppLocalizations(const Locale('en'));
-      await _pumpWithPanel(tester, messages);
-      await _joinAsCustomer(tester, messages);
+  for (final language in ['en', 'ar']) {
+    testWidgets(
+      'Auto-close and daily reset controls drive the fakes and lock offline ($language)',
+      (tester) async {
+        final messages = lookupAppLocalizations(Locale(language));
+        await _pumpWithPanel(tester, messages);
+        await _joinAsCustomer(tester, messages);
 
-      // No Serving Ticket yet: auto-close reports invalid state.
-      await _tapInPanel(tester, messages.devAutoClose);
-      expect(_inPanel(messages.errorInvalidTicketState), findsOneWidget);
+        // No Serving Ticket yet: auto-close reports invalid state.
+        await _tapInPanel(tester, messages.devAutoClose);
+        expect(_inPanel(messages.errorInvalidTicketState), findsOneWidget);
 
-      // Call and start serving, then auto-close through the panel.
-      await _tapInPanel(tester, messages.devRoleStaff);
-      await _tapInPanel(tester, messages.staffActionCallNext);
-      await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
-      await tester.pumpAndSettle();
-      await tapVisible(tester, find.text(messages.staffActionStartServing));
-      await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
-      await tester.pumpAndSettle();
+        // Call and start serving, then auto-close through the panel.
+        await _tapInPanel(tester, messages.devRoleStaff);
+        await _tapInPanel(tester, messages.staffActionCallNext);
+        await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+        await tester.pumpAndSettle();
+        await tapVisible(tester, find.text(messages.staffActionStartServing));
+        await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+        await tester.pumpAndSettle();
 
-      await _tapInPanel(tester, messages.devOffline);
-      await _tapInPanel(tester, messages.devAutoClose);
-      await _tapInPanel(tester, messages.devDailyReset);
-      await _tapInPanel(tester, messages.devOffline);
-      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+        await _tapInPanel(tester, messages.devOffline);
+        await _tapInPanel(tester, messages.devAutoClose);
+        await _tapInPanel(tester, messages.devDailyReset);
+        await _tapInPanel(tester, messages.devOffline);
+        expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
 
-      await _tapInPanel(tester, messages.devAutoClose);
-      expect(find.byKey(const Key('staff_no_active')), findsOneWidget);
-      expect(find.text(messages.queueStatusOpen), findsOneWidget);
+        await _tapInPanel(tester, messages.devAutoClose);
+        expect(find.byKey(const Key('staff_no_active')), findsOneWidget);
+        expect(find.text(messages.queueStatusOpen), findsOneWidget);
 
-      await _tapInPanel(tester, messages.devDailyReset);
-      expect(find.text(messages.queueStatusClosed), findsOneWidget);
-      await tester.pumpWidget(const SizedBox.shrink());
-    },
-  );
+        await _tapInPanel(tester, messages.devDailyReset);
+        expect(find.text(messages.queueStatusClosed), findsOneWidget);
+        await tester.pumpWidget(const SizedBox.shrink());
+      },
+    );
+  }
 }
 
 final class _DeviceNetwork implements ConnectivitySource {
