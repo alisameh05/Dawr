@@ -12,6 +12,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum _EditorStep { form, review }
 
+/// Matches `serverReadWait` so an unanswered rules check never leaves the
+/// review screen stuck.
+const _rulesCheckTimeout = Duration(seconds: 3);
+
 /// Admin screen for creating a new Queue (`queueId == null`) or editing an
 /// existing Queue's rules (`queueId != null`).
 ///
@@ -288,6 +292,9 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
 
     if (!mounted) return;
     if (prefixReverted) {
+      // Remove focus from the now-locked prefix field so only the banner
+      // announces once (avoiding a second live region from DawrTextField).
+      _focusNodes[QueueField.prefix]?.unfocus();
       setState(() {
         _step = _EditorStep.form;
         _unconfirmed = false;
@@ -653,7 +660,12 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
         throw const ApiFailure(errorCode: 'unauthenticated');
       }
       final fresh =
-          (await repo.watchOrganizationAndQueues(widget.orgId).first).data;
+          (await repo
+                  .watchOrganizationAndQueues(widget.orgId)
+                  .where((snapshot) => !snapshot.isFromCache)
+                  .first
+                  .timeout(_rulesCheckTimeout))
+              .data;
       if (!mounted) return;
       final liveQueue = fresh.queues
           .where((q) => q.queueId == widget.queueId && !q.archived)

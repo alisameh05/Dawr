@@ -1319,6 +1319,213 @@ void main() {
         expect(liveRegions.length, 1);
       },
     );
+
+    testWidgets(
+      'AIR-143-004: header Back from Add queue respects directory vs Overview origin',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+
+        // From directory -> Back returns to directory.
+        await tapKey(tester, const Key('admin_overview_manage_queues'));
+        await tapKey(tester, const Key('queue_directory_add'));
+        expect(find.byKey(const Key('queue_new_screen')), findsOneWidget);
+        await tapKey(tester, const Key('queue_editor_back'));
+        expect(find.byKey(const Key('queue_directory_screen')), findsOneWidget);
+
+        // From Overview -> Back returns to Overview.
+        await tapKey(tester, const Key('queue_directory_back'));
+        await tapKey(tester, const Key('admin_overview_add_queue'));
+        expect(find.byKey(const Key('queue_new_screen')), findsOneWidget);
+        await tapKey(tester, const Key('queue_editor_back'));
+        expect(find.byKey(const Key('admin_overview_screen')), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'AIR-143-007: live prefix lock while prefix field has focus announces exactly once',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.closed);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueEdit(FakeBackend.primaryQueueId),
+        );
+
+        final prefixInput = find.descendant(
+          of: find.byKey(const Key('queue_field_prefix')),
+          matching: find.byType(TextField),
+        );
+        await tester.ensureVisible(prefixInput);
+        await tester.tap(prefixInput);
+        await tester.enterText(prefixInput, 'Z');
+        await tester.pumpAndSettle();
+
+        // Queue opens while the prefix field still holds focus.
+        backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.open);
+        await tester.pumpAndSettle();
+
+        expect(readFieldText(tester, const Key('queue_field_prefix')), 'A');
+        final liveRegions = find.semantics
+            .byPredicate((node) => node.flagsCollection.isLiveRegion)
+            .evaluate()
+            .toList();
+        expect(liveRegions.length, 1);
+      },
+    );
+
+    testWidgets(
+      'AIR-143-008: Check saved rules ignores cached snapshots and times out cleanly',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        var mode = 'normal';
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueEdit(FakeBackend.primaryQueueId),
+          organizationRepositoryFor: (ref) {
+            final inner = FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            );
+            return _InterceptingOrganizationRepository(
+              inner,
+              onUpdateQueue: (args) async {
+                if (mode == 'cached_then_server') {
+                  // Commit server-side, then drop reply.
+                  await inner.updateQueueConfig(
+                    orgId: args.orgId,
+                    queueId: args.queueId,
+                    graceTimerMinutes: args.graceTimerMinutes,
+                  );
+                }
+                throw const ApiFailure(errorCode: 'service_unavailable');
+              },
+              onWatch: (orgId, includeArchived) {
+                if (mode == 'cached_then_server') {
+                  return Stream.multi((controller) {
+                    // Emit stale cached snapshot with grace = 3 first.
+                    final staleOrg = backend
+                        .watchOrganizationAndQueues(
+                          makeAdminCaller(FakeBackend.primaryAdminUid, now),
+                          orgId,
+                        )
+                        .first;
+                    unawaited(
+                      staleOrg.then((serverData) {
+                        final staleQueues = [
+                          for (final q in serverData.queues)
+                            if (q.queueId == FakeBackend.primaryQueueId)
+                              QueueConfig(
+                                queueId: q.queueId,
+                                orgId: q.orgId,
+                                nameAr: q.nameAr,
+                                nameEn: q.nameEn,
+                                prefix: q.prefix,
+                                fallbackCode: q.fallbackCode,
+                                qrUrl: q.qrUrl,
+                                status: q.status,
+                                archived: q.archived,
+                                defaultServiceMinutes: q.defaultServiceMinutes,
+                                alertThreshold: q.alertThreshold,
+                                graceTimerMinutes: 3, // stale cached value
+                                capacityCap: q.capacityCap,
+                                effectiveAvgServiceMinutes:
+                                    q.effectiveAvgServiceMinutes,
+                                currentSessionId: q.currentSessionId,
+                                createdAt: q.createdAt,
+                                updatedAt: q.updatedAt,
+                              )
+                            else
+                              q,
+                        ];
+                        controller.add(
+                          LiveSnapshot(
+                            OrganizationAndQueues(
+                              organization: serverData.organization,
+                              queues: staleQueues,
+                            ),
+                            isFromCache: true,
+                            serverAttempted: false,
+                          ),
+                        );
+                        controller.add(LiveSnapshot.server(serverData));
+                        unawaited(controller.close());
+                      }),
+                    );
+                  });
+                }
+                if (mode == 'stall') {
+                  return StreamController<LiveSnapshot<OrganizationAndQueues>>()
+                      .stream;
+                }
+                return inner.watchOrganizationAndQueues(
+                  orgId,
+                  includeArchived: includeArchived,
+                );
+              },
+            );
+          },
+        );
+
+        // Case 1: stalled check times out cleanly and keeps review visible.
+        await enterInField(tester, const Key('queue_field_grace'), '6');
+        await tapKey(tester, const Key('queue_editor_review_button'));
+        await tapKey(tester, const Key('queue_confirm_submit'));
+        expect(find.byKey(const Key('queue_edit_uncertain')), findsOneWidget);
+
+        mode = 'stall';
+        await tester.ensureVisible(
+          find.byKey(const Key('queue_check_saved_rules')),
+        );
+        await tester.tap(find.byKey(const Key('queue_check_saved_rules')));
+        await tester.pump();
+        await tester.pump(const Duration(seconds: 4));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('queue_review_view')), findsOneWidget);
+        expect(
+          find.text(
+            lookupAppLocalizations(const Locale('en'))
+                .queueCheckSavedRulesFailed,
+          ),
+          findsOneWidget,
+        );
+
+        // Case 2: cached stale snapshot is skipped in favor of server snapshot.
+        mode = 'cached_then_server';
+        backend.updateQueueConfig(
+          makeAdminCaller(FakeBackend.primaryAdminUid, now),
+          orgId: FakeBackend.primaryOrgId,
+          queueId: FakeBackend.primaryQueueId,
+          graceTimerMinutes: 6,
+        );
+        await tapKey(tester, const Key('queue_check_saved_rules'));
+        expect(find.byKey(const Key('queue_directory_screen')), findsOneWidget);
+        expect(
+          find.byKey(const Key('queue_directory_saved_banner')),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
 

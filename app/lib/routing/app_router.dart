@@ -546,9 +546,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                           onBack: () => context.canPop()
                               ? context.pop()
                               : context.go(AppRoutes.adminOverview),
-                          onAddQueue: () => context.go(
-                            '${AppRoutes.adminQueueNew}?from=overview',
-                          ),
+                          onAddQueue: () => context.go(AppRoutes.adminQueueNew),
                           onEditQueue: (queueId) =>
                               context.go(AppRoutes.adminQueueEdit(queueId)),
                           queueStatusBuilder: (ctx, queue) => Consumer(
