@@ -225,6 +225,12 @@ class QueueDirectoryScreen extends ConsumerWidget {
                                                 .notifier,
                                           )
                                           .clear();
+                                      ref
+                                          .read(
+                                            queueCodesCreatedNoticeProvider
+                                                .notifier,
+                                          )
+                                          .clear();
                                       onOpenCodes!(queue.queueId);
                                     },
                             ),

@@ -779,6 +779,279 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'system back clears the first-Queue created notice so reopening codes hides it (AIR-146-001)',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final caller = CallerIdentity(
+          uid: 'fresh_admin_back',
+          role: CallerRole.serviceProvider,
+          displayName: 'Admin',
+          emailVerified: true,
+          lastAuthAt: now,
+        );
+        final org = backend.createOrganization(
+          caller,
+          requestId: '00000000-0000-4000-8000-000000000001',
+          nameEn: 'Back Test Clinic',
+          category: OrganizationCategory.clinic,
+        );
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser('fresh_admin_back'),
+          initialProfile: makeAdminProfile(
+            uid: 'fresh_admin_back',
+            orgId: org.orgId,
+          ),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminOverview,
+        );
+
+        await tapKey(tester, const Key('admin_overview_add_queue'));
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const Key('queue_field_name_en')),
+            matching: find.byType(TextField),
+          ),
+          'Reception',
+        );
+        await tester.pumpAndSettle();
+        await tapKey(tester, const Key('queue_editor_review_button'));
+        await tapKey(tester, const Key('queue_confirm_submit'));
+
+        expect(find.byKey(const Key('queue_codes_screen')), findsOneWidget);
+        expect(
+          find.byKey(const Key('queue_codes_created_notice')),
+          findsOneWidget,
+        );
+
+        // Leave via Android system back rather than the app-bar button.
+        final navigator = tester.state<NavigatorState>(
+          find.byType(Navigator).first,
+        );
+        await navigator.maybePop();
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('queue_directory_screen')), findsOneWidget);
+
+        // Reopen the same Queue's codes from the directory: notice must stay gone.
+        final codesButton = find.byWidgetPredicate(
+          (w) =>
+              w.key is ValueKey<String> &&
+              (w.key! as ValueKey<String>).value.startsWith(
+                'directory_queue_codes_',
+              ),
+        );
+        await tapKey(tester, codesButton.evaluate().single.widget.key!);
+        expect(find.byKey(const Key('queue_codes_screen')), findsOneWidget);
+        expect(
+          find.byKey(const Key('queue_codes_created_notice')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'rapid double tap on Replace codes opens only one confirmation sheet (AIR-146-002)',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueCodes(
+            FakeBackend.primaryQueueId,
+          ),
+        );
+
+        final button = find.byKey(const Key('queue_codes_replace'));
+        await tester.ensureVisible(button);
+        await tester.pump();
+        final onPressed = tester
+            .widget<DawrDestructiveButton>(button)
+            .onPressed!;
+        // Invoke twice synchronously before the modal barrier mounts.
+        onPressed();
+        onPressed();
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('queue_codes_replace_sheet')),
+          findsOneWidget,
+        );
+
+        // Closing the single sheet must keep the live-change guard intact.
+        await tapKey(tester, const Key('queue_codes_replace_cancel'));
+        expect(
+          find.byKey(const Key('queue_codes_replace_sheet')),
+          findsNothing,
+        );
+      },
+    );
+
+    testWidgets(
+      'idempotent retry of first Queue creation still opens QueueCodesScreen (AIR-146-003)',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final caller = CallerIdentity(
+          uid: 'fresh_admin_retry',
+          role: CallerRole.serviceProvider,
+          displayName: 'Admin',
+          emailVerified: true,
+          lastAuthAt: now,
+        );
+        final org = backend.createOrganization(
+          caller,
+          requestId: '00000000-0000-4000-8000-000000000001',
+          nameEn: 'Retry Clinic',
+          category: OrganizationCategory.clinic,
+        );
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser('fresh_admin_retry'),
+          initialProfile: makeAdminProfile(
+            uid: 'fresh_admin_retry',
+            orgId: org.orgId,
+          ),
+        );
+        var commitAndDrop = true;
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminOverview,
+          organizationRepositoryFor: (ref) {
+            final inner = FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            );
+            return _InterceptingRegenerateRepository(
+              inner,
+              onRegenerate: (orgId, queueId) =>
+                  inner.regenerateQueueCode(orgId: orgId, queueId: queueId),
+              onCreateQueue:
+                  ({
+                    required requestId,
+                    required orgId,
+                    nameAr,
+                    nameEn,
+                    prefix,
+                    defaultServiceMinutes,
+                    alertThreshold,
+                    graceTimerMinutes,
+                    capacityCap,
+                  }) async {
+                    final created = await inner.createQueue(
+                      requestId: requestId,
+                      orgId: orgId,
+                      nameAr: nameAr,
+                      nameEn: nameEn,
+                      prefix: prefix,
+                      defaultServiceMinutes: defaultServiceMinutes,
+                      alertThreshold: alertThreshold,
+                      graceTimerMinutes: graceTimerMinutes,
+                      capacityCap: capacityCap,
+                    );
+                    if (commitAndDrop) {
+                      commitAndDrop = false;
+                      throw const ApiFailure(errorCode: 'service_unavailable');
+                    }
+                    return created;
+                  },
+            );
+          },
+        );
+
+        await tapKey(tester, const Key('admin_overview_add_queue'));
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const Key('queue_field_name_en')),
+            matching: find.byType(TextField),
+          ),
+          'Reception',
+        );
+        await tester.pumpAndSettle();
+        await tapKey(tester, const Key('queue_editor_review_button'));
+        await tapKey(tester, const Key('queue_confirm_submit'));
+
+        expect(find.byKey(const Key('queue_create_uncertain')), findsOneWidget);
+
+        // Retry replays the committed requestId after the Queue is already live.
+        await tapKey(tester, const Key('queue_try_again'));
+        expect(find.byKey(const Key('queue_codes_screen')), findsOneWidget);
+        expect(
+          find.byKey(const Key('queue_codes_created_notice')),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'offline banner during unconfirmed replacement does not claim view/copy/save are available (AIR-146-004)',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final connectivity = SwitchableConnectivity();
+        addTearDown(connectivity.close);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          connectivity: connectivity,
+          initialLocation: AppRoutes.adminQueueCodes(
+            FakeBackend.primaryQueueId,
+          ),
+          organizationRepositoryFor: (ref) {
+            final inner = FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            );
+            return _InterceptingRegenerateRepository(
+              inner,
+              onRegenerate: (_, _) async =>
+                  throw const ApiFailure(errorCode: 'service_unavailable'),
+            );
+          },
+        );
+
+        await tapKey(tester, const Key('queue_codes_replace'));
+        await tapKey(tester, const Key('queue_codes_replace_confirm'));
+        expect(find.byKey(const Key('queue_codes_uncertain')), findsOneWidget);
+
+        connectivity.online = false;
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('queue_codes_offline_note')),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('You can still view, copy, and save'),
+          findsNothing,
+        );
+        expect(
+          find.textContaining('Connect to check the current codes'),
+          findsOneWidget,
+        );
+      },
+    );
   });
 }
 
@@ -788,6 +1061,7 @@ final class _InterceptingRegenerateRepository
     this.inner, {
     required this.onRegenerate,
     this.onWatchOrg,
+    this.onCreateQueue,
   });
 
   final OrganizationRepository inner;
@@ -798,6 +1072,18 @@ final class _InterceptingRegenerateRepository
     bool includeArchived,
   })?
   onWatchOrg;
+  final Future<QueueConfig> Function({
+    required String requestId,
+    required String orgId,
+    String? nameAr,
+    String? nameEn,
+    String? prefix,
+    int? defaultServiceMinutes,
+    int? alertThreshold,
+    int? graceTimerMinutes,
+    int? capacityCap,
+  })?
+  onCreateQueue;
 
   @override
   Future<RegenerateQueueCodeResult> regenerateQueueCode({
@@ -846,17 +1132,29 @@ final class _InterceptingRegenerateRepository
     int? alertThreshold,
     int? graceTimerMinutes,
     int? capacityCap,
-  }) => inner.createQueue(
-    requestId: requestId,
-    orgId: orgId,
-    nameAr: nameAr,
-    nameEn: nameEn,
-    prefix: prefix,
-    defaultServiceMinutes: defaultServiceMinutes,
-    alertThreshold: alertThreshold,
-    graceTimerMinutes: graceTimerMinutes,
-    capacityCap: capacityCap,
-  );
+  }) =>
+      onCreateQueue?.call(
+        requestId: requestId,
+        orgId: orgId,
+        nameAr: nameAr,
+        nameEn: nameEn,
+        prefix: prefix,
+        defaultServiceMinutes: defaultServiceMinutes,
+        alertThreshold: alertThreshold,
+        graceTimerMinutes: graceTimerMinutes,
+        capacityCap: capacityCap,
+      ) ??
+      inner.createQueue(
+        requestId: requestId,
+        orgId: orgId,
+        nameAr: nameAr,
+        nameEn: nameEn,
+        prefix: prefix,
+        defaultServiceMinutes: defaultServiceMinutes,
+        alertThreshold: alertThreshold,
+        graceTimerMinutes: graceTimerMinutes,
+        capacityCap: capacityCap,
+      );
 
   @override
   Future<CreateStaffInviteResult> createStaffInvite({

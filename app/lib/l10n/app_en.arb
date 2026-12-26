@@ -1242,6 +1242,7 @@
   },
   "queueCodesCheckFailedStatus": "Couldn’t check the current codes. They stay hidden until confirmed.",
   "queueCodesOfflineNote": "Offline · Replacing codes is disabled until you reconnect. You can still view, copy, and save the current QR image.",
+  "queueCodesOfflineUnconfirmedNote": "Offline · Connect to check the current codes. Both codes stay hidden and saving stays disabled until confirmed.",
   "queueCodesNeverAutoRepeat": "Dawr never repeats a replacement automatically.",
   "queueCodesRoleNote": "Only admins can save the raw QR image or replace codes."
 }

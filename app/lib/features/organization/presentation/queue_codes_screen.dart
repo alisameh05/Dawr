@@ -106,6 +106,11 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
     }
   }
 
+  void _handleBack() {
+    _clearCreatedNoticeIfNeeded();
+    widget.onBack();
+  }
+
   Future<void> _copyCode(String fallbackCode, AppLocalizations messages) async {
     _clearCreatedNoticeIfNeeded();
     // Copy the plain six-character code without spaces or bidi isolate marks.
@@ -161,7 +166,8 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
     QueueConfig queue,
     String queueName,
   ) async {
-    if (_replacing ||
+    if (_confirmSheetOpen ||
+        _replacing ||
         _saving ||
         _checkingCurrent ||
         _unconfirmedReplacement ||
@@ -170,7 +176,7 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
     }
     _clearCreatedNoticeIfNeeded();
     final capturedCode = queue.fallbackCode;
-    _confirmSheetOpen = true;
+    setState(() => _confirmSheetOpen = true);
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -178,8 +184,24 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
       builder: (sheetContext) =>
           _ReplaceConfirmSheet(queueName: queueName, currentCode: capturedCode),
     );
-    _confirmSheetOpen = false;
+    if (mounted) {
+      setState(() => _confirmSheetOpen = false);
+    } else {
+      _confirmSheetOpen = false;
+    }
     if (confirmed == true && mounted) {
+      final liveQueue = switch (ref.read(
+        organizationAndQueuesProvider(widget.orgId),
+      )) {
+        AsyncData(:final value) =>
+          value.queues
+              .where((q) => q.queueId == widget.queueId && !q.archived)
+              .firstOrNull,
+        _ => null,
+      };
+      if (liveQueue == null || liveQueue.fallbackCode != capturedCode) {
+        return;
+      }
       final messages = AppLocalizations.of(this.context)!;
       final format = PaperPassFormat(messages.localeName);
       await _replaceCodes(capturedCode, messages, format);
@@ -338,10 +360,16 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
       },
     );
 
-    final isBusy = _saving || _replacing || _checkingCurrent;
+    final isBusy =
+        _saving || _replacing || _checkingCurrent || _confirmSheetOpen;
 
     return PopScope(
       canPop: !(_replacing || _checkingCurrent),
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && mounted) {
+          _clearCreatedNoticeIfNeeded();
+        }
+      },
       child: Scaffold(
         key: const Key('queue_codes_screen'),
         body: SafeArea(
@@ -354,7 +382,7 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
                   venueName: null,
                   queueName: null,
                   status: null,
-                  onBack: widget.onBack,
+                  onBack: _handleBack,
                 ),
                 Expanded(
                   child: Padding(
@@ -372,7 +400,7 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
                   venueName: null,
                   queueName: null,
                   status: null,
-                  onBack: widget.onBack,
+                  onBack: _handleBack,
                 ),
                 Expanded(
                   child: SingleChildScrollView(
@@ -401,7 +429,7 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
                       venueName: null,
                       queueName: null,
                       status: null,
-                      onBack: widget.onBack,
+                      onBack: _handleBack,
                     ),
                     Expanded(child: widget.unavailableFallback),
                   ],
@@ -427,10 +455,7 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
                     status: _unconfirmedReplacement ? null : queue.status,
                     onBack: (_replacing || _checkingCurrent)
                         ? null
-                        : () {
-                            _clearCreatedNoticeIfNeeded();
-                            widget.onBack();
-                          },
+                        : _handleBack,
                   ),
                   Expanded(
                     child: SingleChildScrollView(
@@ -446,7 +471,9 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
                             InfoNote(
                               key: const Key('queue_codes_offline_note'),
                               icon: Icons.cloud_off_outlined,
-                              text: messages.queueCodesOfflineNote,
+                              text: _unconfirmedReplacement
+                                  ? messages.queueCodesOfflineUnconfirmedNote
+                                  : messages.queueCodesOfflineNote,
                               warning: true,
                             ),
                           if (showCreatedNotice && _statusText == null)
