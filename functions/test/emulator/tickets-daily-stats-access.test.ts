@@ -404,7 +404,7 @@ async function seedTicketsAndStatsFixtures(
         queueId: QUEUE_A_NO_UNDERSCORE_ID,
         orgId: ORG_A_ID,
         prefix: "N",
-        fallbackCode: "TD5V3L",
+        fallbackCode: "TD5V3J",
         status: "open",
         archived: false,
         currentSessionId: SESSION_A_CURRENT,
