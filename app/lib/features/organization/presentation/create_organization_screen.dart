@@ -273,7 +273,12 @@ class _CreateOrganizationScreenState
                 field: _serverFieldErrorMessage(messages, field, error),
               };
             });
-            _focusFirstInvalid([field], _primaryNameField(messages));
+            // The field takes focus again once it is rebuilt as enabled.
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) {
+                _focusFirstInvalid([field], _primaryNameField(messages));
+              }
+            });
             return;
           }
         }

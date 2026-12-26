@@ -15,13 +15,16 @@ import 'support/app_harness.dart';
 import 'support/flaky_auth_repository.dart' show SwitchableConnectivity;
 import 'support/flaky_organization_repository.dart';
 
-/// Auth wrapper that lets a test pause membership updates so a lost-reply
-/// scenario can be driven end-to-end on the Create Organization screen.
+/// Auth wrapper that lets a test pause membership updates or override
+/// subsequent server reads so lost-reply and stale-profile recovery scenarios
+/// can be driven end-to-end on the Create Organization screen.
 final class _PausedMembershipAuth implements AuthRepository {
   _PausedMembershipAuth(this._inner);
 
   final FakeAuthRepository _inner;
   bool holdProfile = false;
+  int profileReadCalls = 0;
+  Stream<LiveSnapshot<UserAccount?>> Function(String uid)? onNextRead;
   StreamController<LiveSnapshot<UserAccount?>>? _held;
   UserAccount? _latestProfile;
 
@@ -49,17 +52,23 @@ final class _PausedMembershipAuth implements AuthRepository {
   }
 
   @override
-  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) =>
-      Stream.multi((controller) {
-        _held = controller;
-        final sub = _inner.watchUserProfile(uid).listen((snapshot) {
-          _latestProfile = snapshot.data;
-          if (!holdProfile || snapshot.data?.orgId == null) {
-            controller.add(snapshot);
-          }
-        }, onError: controller.addError);
-        controller.onCancel = sub.cancel;
-      });
+  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) {
+    profileReadCalls++;
+    final override = onNextRead;
+    if (override != null && profileReadCalls > 1) {
+      return override(uid);
+    }
+    return Stream.multi((controller) {
+      _held = controller;
+      final sub = _inner.watchUserProfile(uid).listen((snapshot) {
+        _latestProfile = snapshot.data;
+        if (!holdProfile || snapshot.data?.orgId == null) {
+          controller.add(snapshot);
+        }
+      }, onError: controller.addError);
+      controller.onCancel = sub.cancel;
+    });
+  }
 
   @override
   AuthUser? get currentUser => _inner.currentUser;
@@ -576,7 +585,7 @@ void main() {
     });
 
     testWidgets(
-      'already_in_organization shows member screen and returns to workspace via live profile',
+      'already_in_organization: Return to workspace checks server while live profile is stale',
       (tester) async {
         final backend = FakeBackend(clock: FixedClock(now));
         final innerAuth = FakeAuthRepository(
@@ -621,22 +630,183 @@ void main() {
         );
         expect(find.text('Already a workspace member'), findsOneWidget);
 
-        // Live profile now carries membership -> Return to workspace moves Admin.
-        auth.pushProfile(
-          providerProfile(
-            uid: FakeBackend.primaryAdminUid,
-            orgId: FakeBackend.primaryOrgId,
-            memberRole: MemberRole.admin,
-          ),
+        // Live profile stays stale (no orgId) while fresh server reads confirm
+        // Admin membership — only tapping "Return to workspace" can navigate.
+        final adminProfile = providerProfile(
+          uid: FakeBackend.primaryAdminUid,
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
         );
+        auth.onNextRead = (_) =>
+            Stream.value(LiveSnapshot.server(adminProfile));
+
+        final readsBeforeTap = auth.profileReadCalls;
+        expect(
+          find.byKey(const Key('create_org_already_member')),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('dawr_admin_shell')), findsNothing);
+
         await tester.tap(find.byKey(const Key('create_org_return_workspace')));
         await tester.pumpAndSettle();
+
+        expect(auth.profileReadCalls, greaterThan(readsBeforeTap));
         expect(find.byKey(const Key('dawr_admin_shell')), findsOneWidget);
       },
     );
 
     testWidgets(
-      'maps server invalid_input field error back to its field and handles non-string field safely',
+      'already_in_organization: non-member, read failure, timeout, and mid-check offline recovery',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final connectivity = SwitchableConnectivity();
+        addTearDown(connectivity.close);
+        final innerAuth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: providerUser(),
+          initialProfile: providerProfile(),
+        );
+        final auth = _PausedMembershipAuth(innerAuth);
+        final hooks = FlakyOrganizationHooks();
+        final enMessages = lookupAppLocalizations(const Locale('en'));
+        hooks.onCreateOrganization =
+            ({required requestId, nameAr, nameEn, required category}) async {
+              throw const ApiFailure(errorCode: 'already_in_organization');
+            };
+
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          connectivity: connectivity,
+          authRepository: auth,
+          organizationRepositoryFor: (ref) => FlakyOrganizationRepository(
+            FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            ),
+            hooks,
+          ),
+        );
+
+        await tester.tap(find.byKey(const Key('provider_create_org_action')));
+        await tester.pumpAndSettle();
+        await enterName(
+          tester,
+          const Key('create_org_name_en'),
+          'Kept Venue Name',
+        );
+        await selectCategory(tester, OrganizationCategory.clinic);
+        await tapSubmit(tester);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('create_org_already_member')),
+          findsOneWidget,
+        );
+
+        // 1. Read failure keeps member screen and re-enables Return button.
+        auth.onNextRead = (_) =>
+            Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
+        await tester.tap(find.byKey(const Key('create_org_return_workspace')));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(enMessages.createOrgCheckMembershipFailed),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.descendant(
+                  of: find.byKey(const Key('create_org_return_workspace')),
+                  matching: find.byType(FilledButton),
+                ),
+              )
+              .onPressed,
+          isNotNull,
+        );
+
+        // 2. Unanswered read times out after 3 seconds and re-enables button.
+        final hanging =
+            StreamController<LiveSnapshot<UserAccount?>>.broadcast();
+        addTearDown(hanging.close);
+        auth.onNextRead = (_) => hanging.stream;
+        await tester.tap(find.byKey(const Key('create_org_return_workspace')));
+        await tester.pump();
+        expect(
+          find.text(enMessages.createOrgCheckingMembership),
+          findsOneWidget,
+        );
+        await tester.pump(const Duration(seconds: 3));
+        await tester.pumpAndSettle();
+        expect(
+          find.text(enMessages.createOrgCheckMembershipFailed),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.descendant(
+                  of: find.byKey(const Key('create_org_return_workspace')),
+                  matching: find.byType(FilledButton),
+                ),
+              )
+              .onPressed,
+          isNotNull,
+        );
+
+        // 3. Going offline mid-check cancels immediately (before 3s timeout).
+        final hangingOffline =
+            StreamController<LiveSnapshot<UserAccount?>>.broadcast();
+        addTearDown(hangingOffline.close);
+        auth.onNextRead = (_) => hangingOffline.stream;
+        await tester.tap(find.byKey(const Key('create_org_return_workspace')));
+        await tester.pump();
+        connectivity.online = false;
+        await tester.pumpAndSettle();
+        expect(
+          find.text(enMessages.createOrgCheckMembershipFailed),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<FilledButton>(
+                find.descendant(
+                  of: find.byKey(const Key('create_org_return_workspace')),
+                  matching: find.byType(FilledButton),
+                ),
+              )
+              .onPressed,
+          isNull,
+        );
+        auth.onNextRead = (_) => Stream.multi(
+          (controller) =>
+              controller.add(LiveSnapshot.server(providerProfile())),
+        );
+        connectivity.online = true;
+        await tester.pumpAndSettle();
+
+        // 4. Confirmed non-member restores form with entries and status note.
+        final returnButton = find.byKey(
+          const Key('create_org_return_workspace'),
+        );
+        await tester.ensureVisible(returnButton);
+        await tester.pumpAndSettle();
+        await tester.tap(returnButton);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('create_org_already_member')),
+          findsNothing,
+        );
+        expect(find.text('Kept Venue Name'), findsOneWidget);
+        expect(find.text('Clinic'), findsOneWidget);
+        expect(
+          find.text(enMessages.createOrgNotMemberAfterCheck),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'maps server invalid_input field error back to its field, focuses and announces it, and handles non-string field safely',
       (tester) async {
         final backend = FakeBackend(clock: FixedClock(now));
         final hooks = FlakyOrganizationHooks();
@@ -648,6 +818,12 @@ void main() {
                 throw const ApiFailure(
                   errorCode: 'invalid_input',
                   params: {'field': 'nameEn'},
+                );
+              }
+              if (calls == 2) {
+                throw const ApiFailure(
+                  errorCode: 'invalid_input',
+                  params: {'field': 'category'},
                 );
               }
               throw const ApiFailure(
@@ -673,24 +849,53 @@ void main() {
           ),
         );
 
+        List<String> liveRegionLabels() => [
+          for (final node
+              in find.semantics
+                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                  .evaluate())
+            node.label,
+        ];
+
+        final enMessages = lookupAppLocalizations(const Locale('en'));
         await tester.tap(find.byKey(const Key('provider_create_org_action')));
         await tester.pumpAndSettle();
         await enterName(tester, const Key('create_org_name_en'), 'Valid Name');
         await selectCategory(tester, OrganizationCategory.clinic);
+
+        // 1. Server rejects nameEn -> focuses English field and announces once.
         await tapSubmit(tester);
         await tester.pumpAndSettle();
-
-        final enMessages = lookupAppLocalizations(const Locale('en'));
-        expect(
-          find.text(
-            enMessages.errorInvalidInputField(
-              PaperPassFormat('en').identifier('nameEn'),
-            ),
+        final expectedNameError = enMessages.errorInvalidInputField(
+          const PaperPassFormat('en').identifier('nameEn'),
+        );
+        expect(find.text(expectedNameError), findsOneWidget);
+        final nameField = tester.widget<TextField>(
+          find.descendant(
+            of: find.byKey(const Key('create_org_name_en')),
+            matching: find.byType(TextField),
           ),
+        );
+        expect(nameField.focusNode!.hasFocus, isTrue);
+        expect(liveRegionLabels(), [expectedNameError]);
+
+        // 2. Server rejects category -> focuses category field and announces once.
+        await tapSubmit(tester);
+        await tester.pumpAndSettle();
+        expect(
+          find.text(enMessages.createOrgErrorCategoryRequired),
           findsOneWidget,
         );
+        final categoryInkWell = tester.widget<InkWell>(
+          find.descendant(
+            of: find.byKey(const Key('create_org_category')),
+            matching: find.byType(InkWell),
+          ),
+        );
+        expect(categoryInkWell.focusNode!.hasFocus, isTrue);
+        expect(liveRegionLabels(), [enMessages.createOrgErrorCategoryRequired]);
 
-        // Non-string params['field'] falls back cleanly without throwing.
+        // 3. Non-string params['field'] falls back cleanly without throwing.
         await tapSubmit(tester);
         await tester.pumpAndSettle();
         expect(
