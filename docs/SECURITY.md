@@ -99,7 +99,7 @@ flowchart TB
 1. **Authentication credentials & claims (`DB-16`):** User email addresses, password hashes, OAuth identities, refresh tokens, and immutable `role` Custom Claims.
 2. **Customer PII & private feedback (`DB-01`, `DB-02`, `DB-10`, `DB-13`, `Backup CLI` archives):** Display names, Android `fcmToken`s, historical ticket records, private Admin-only review comments, and off-cloud encrypted backups.
 3. **Queue & ticket operational integrity (`DB-03`, `DB-04`, `DB-07`, `DB-09`, `DB-10`, `DB-12`):** Sequential ticket numbering, single-active-slot exclusivity, capacity caps, Adaptive ETA rolling windows, and `Africa/Cairo` analytics aggregates.
-4. **Access & discovery codes (`DB-05`, `DB-06`, `DB-08`):** Active 6-character `fallbackCode`s (`32^6`) and 8-character single-use `inviteCode`s (`32^8`).
+4. **Access & discovery codes (`DB-05`, `DB-06`, `DB-08`):** Active 6-character `fallbackCode`s (`31^6`) and 8-character single-use `inviteCode`s (`32^8`).
 5. **Infrastructure credentials & signing material:** `Secret Manager` `gmail-smtp-config` App Password (`AD-15`), GCP service account permissions (`SC-07`), and Android release `.jks` keystores (`AD-14`, `SC-14`).
 6. **Zero-cost Blaze quota budget (`TR-20`):** Daily Firestore reads/writes/deletes, Cloud Run free compute credits, and shared ~500/day Gmail SMTP quota.
 
@@ -291,7 +291,7 @@ All rate limits execute inside atomic Firestore transactions on `DB-14` (`rateLi
 
 ### Cryptographic randomness, input validation, and template escaping (`SC-11`, `SC-12`)
 
-- **CSPRNG code generation:** `fallbackCode` (`6` chars from `A-HJ-NP-Z2-9`, `32^6 ≈ 1.07 × 10^9` keyspace) and `inviteCode` (`8` chars from `A-HJ-NP-Z2-9`, `32^8 ≈ 1.10 × 10^12` keyspace) must be generated using Node.js `crypto.randomInt(0, 32)` (never `Math.random()`). `callNonce` uses `crypto.randomUUID()`.
+- **CSPRNG code generation:** `fallbackCode` (`6` chars from `A-HJKMNP-Z2-9`, which excludes `0`, `O`, `1`, `I` and `L` per `R-06`; `31^6 ≈ 8.88 × 10^8` keyspace) and `inviteCode` (`8` chars from `A-HJ-NP-Z2-9`, `32^8 ≈ 1.10 × 10^12` keyspace) must be generated using Node.js `crypto.randomInt(0, alphabet.length)` (never `Math.random()`). `callNonce` uses `crypto.randomUUID()`.
 - **Strict input validation:** Every `Command API` Callable trims strings, uppercases `fallbackCode`/`inviteCode`/`prefix`, enforces exact schema types, enum allowlists, and character-length caps (`R-01`, `R-03`, `R-05`, `R-11`, `R-21`), and rejects unknown/malformed inputs with `invalid_input` (`invalid-argument`) before touching Firestore.
 - **Email template injection prevention (`API-07`, `TH-08`):** `Email Dispatcher` (`EXT-03`) strictly HTML-escapes (`&`, `<`, `>`, `"`, `'`) all dynamic Organization and Queue names in the HTML body, strips `\r` and `\n` characters from subject lines and headers (preventing SMTP header injection), and validates recipient email syntax (max 254 chars) before calling `nodemailer`.
 - **Anti-abuse & concurrency controls (`SC-12`):**
