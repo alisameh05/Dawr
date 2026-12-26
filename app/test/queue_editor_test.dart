@@ -152,15 +152,22 @@ void main() {
             expect(find.text('٢ من ٥ نشطة'), findsOneWidget);
           }
 
-          // Archived Queue is excluded, and #125/#126 actions are absent.
+          // Archived Queue is excluded from active rows and listed in the
+          // separate archived section (#126).
           expect(
             find.byKey(
               const Key('directory_queue_row_${FakeBackend.archivedQueueId}'),
             ),
             findsNothing,
           );
-          expect(find.textContaining('Archive'), findsNothing);
-          expect(find.textContaining('أرشفة'), findsNothing);
+          expect(
+            find.byKey(
+              const Key(
+                'directory_archived_queue_row_${FakeBackend.archivedQueueId}',
+              ),
+            ),
+            findsOneWidget,
+          );
 
           // Fill to 5 active Queues and verify Add is disabled with reason.
           final container = ProviderScope.containerOf(

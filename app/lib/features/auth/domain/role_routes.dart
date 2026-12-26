@@ -94,6 +94,8 @@ abstract final class AppRoutes {
   static const String adminQueueNew = '$adminQueues/$adminQueueNewPattern';
   static const String adminQueueEditPattern = ':queueId/edit';
   static const String adminQueueCodesPattern = ':queueId/codes';
+  static const String adminQueueArchivePattern = ':queueId/archive';
+  static const String adminQueueArchivedPattern = ':queueId/archived';
   static const String adminQueueDeskPattern = 'queues/:queueId/desk';
   static const String _adminQueuesPrefix = '$adminOverview/queues/';
 
@@ -105,6 +107,14 @@ abstract final class AppRoutes {
   static String adminQueueCodes(String queueId) =>
       '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/codes';
 
+  /// The archive confirmation screen for one active Queue.
+  static String adminQueueArchive(String queueId) =>
+      '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/archive';
+
+  /// The read-only summary screen for one archived Queue.
+  static String adminQueueArchived(String queueId) =>
+      '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/archived';
+
   /// The shared live desk for one Queue, opened from Admin Overview.
   static String adminQueueDesk(String queueId) =>
       '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/desk';
@@ -114,6 +124,12 @@ abstract final class AppRoutes {
 
   static bool _isAdminQueueCodes(String location) =>
       _isQueueDetailRoute(location, _adminQueuesPrefix, '/codes');
+
+  static bool _isAdminQueueArchive(String location) =>
+      _isQueueDetailRoute(location, _adminQueuesPrefix, '/archive');
+
+  static bool _isAdminQueueArchived(String location) =>
+      _isQueueDetailRoute(location, _adminQueuesPrefix, '/archived');
 
   static bool _isAdminQueueDesk(String location) =>
       _isQueueDetailRoute(location, _adminQueuesPrefix, '/desk');
@@ -227,6 +243,8 @@ String? resolveRoleRedirect({
         when AppRoutes._adminRoutes.contains(location) ||
             AppRoutes._isAdminQueueEdit(location) ||
             AppRoutes._isAdminQueueCodes(location) ||
+            AppRoutes._isAdminQueueArchive(location) ||
+            AppRoutes._isAdminQueueArchived(location) ||
             AppRoutes._isAdminQueueDesk(location) =>
       null,
     _ => home,

@@ -932,5 +932,127 @@
   "queueCodesOfflineNote": "غير متصل · استبدال الرموز معطّل حتى تعاود الاتصال. لا يزال بإمكانك عرض الكود الحالي ونسخه وحفظ صورة QR.",
   "queueCodesOfflineUnconfirmedNote": "غير متصل · اتصل بالإنترنت للتحقق من الرموز الحالية. يبقى الرمزان مخفيَين والحفظ معطّلًا حتى التأكيد.",
   "queueCodesNeverAutoRepeat": "لا يكرر دور عملية الاستبدال تلقائيًا أبدًا.",
-  "queueCodesRoleNote": "يمكن لمسؤولي المكان فقط حفظ صورة QR الأصلية أو استبدال الرموز."
+  "queueCodesRoleNote": "يمكن لمسؤولي المكان فقط حفظ صورة QR الأصلية أو استبدال الرموز.",
+  "queueDirectoryLimitClosedSingle": "لديك بالفعل ٥ طوابير نشطة. {name} مغلق. راجعه لأرشفته وإتاحة خانة.",
+  "@queueDirectoryLimitClosedSingle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueDirectoryLimitClosedMultiple": "لديك بالفعل ٥ طوابير نشطة. الطوابير المغلقة التي يمكنك أرشفتها لإتاحة خانة: {names}.",
+  "@queueDirectoryLimitClosedMultiple": {
+    "placeholders": {
+      "names": { "type": "String" }
+    }
+  },
+  "queueDirectoryLimitNoneClosed": "لديك بالفعل ٥ طوابير نشطة. أغلق طابورًا قبل أرشفته لإتاحة خانة.",
+  "queueDirectoryReviewArchiveAction": "مراجعة {name} للأرشفة",
+  "@queueDirectoryReviewArchiveAction": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueDirectoryArchivedBanner": "تمت أرشفة {name}. أصبحت خانة واحدة متاحة.",
+  "@queueDirectoryArchivedBanner": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueDirectoryArchivedHeading": "الطوابير المؤرشفة",
+  "queueDirectoryArchivedCount": "{countText} مؤرشف",
+  "@queueDirectoryArchivedCount": {
+    "placeholders": {
+      "countText": { "type": "String" }
+    }
+  },
+  "queueDirectoryArchivedEmpty": "لا توجد طوابير مؤرشفة بعد.",
+  "queueDirectoryArchivedBadge": "مؤرشف",
+  "queueDirectoryArchivedReadOnlyHint": "ملخص للقراءة فقط",
+  "queueDirectoryArchivedLoading": "جارٍ تحميل الطوابير المؤرشفة…",
+  "queueEditorArchiveHeading": "أرشفة الطابور",
+  "queueEditorArchiveBody": "يتيح خانة طابور نشط. يتوقف رمز QR وكود الانضمام عن العمل للزوار الجدد. تبقى التحليلات وسجل التذاكر محفوظة.",
+  "queueEditorArchiveAction": "أرشفة الطابور…",
+  "queueEditorArchiveNotClosedReason": "أغلق هذا الطابور وأنهِ جميع التذاكر النشطة قبل الأرشفة.",
+  "queueEditorArchiveOfflineReason": "اتصل بالإنترنت لأرشفة هذا الطابور.",
+  "queueArchiveTitle": "تأكيد الأرشفة",
+  "queueArchiveBlockedTitle": "تم إيقاف الأرشفة",
+  "queueArchiveLoading": "جارٍ تحميل الطابور…",
+  "queueArchiveHeading": "أرشفة {name}؟",
+  "@queueArchiveHeading": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveZeroActive": "٠ تذاكر نشطة",
+  "queueArchiveSlotsLabel": "الطوابير النشطة",
+  "queueArchiveSlotsChange": "{before} من {max} ← {after} من {max}",
+  "@queueArchiveSlotsChange": {
+    "placeholders": {
+      "before": { "type": "String" },
+      "after": { "type": "String" },
+      "max": { "type": "String" }
+    }
+  },
+  "queueArchiveFreedSlot": "يتيح خانة طابور نشط فورًا.",
+  "queueArchiveDeadCodes": "يتوقف رمز QR وكود الانضمام عن العمل للزوار الجدد.",
+  "queueArchiveKeptHistory": "تبقى التحليلات السابقة وسجل التذاكر محفوظة.",
+  "queueArchiveConfirmAction": "أرشفة {name}",
+  "@queueArchiveConfirmAction": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveKeepAction": "إبقاء {name}",
+  "@queueArchiveKeepAction": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveInProgress": "جارٍ أرشفة الطابور…",
+  "queueArchiveOfflineNote": "غير متصل · الأرشفة معطّلة حتى تعاود الاتصال.",
+  "queueArchiveOfflineUnconfirmedNote": "غير متصل · اتصل بالإنترنت للتحقق مما إذا تمت أرشفة هذا الطابور.",
+  "queueArchiveReopenedTitle": "تمت إعادة فتح {name}",
+  "@queueArchiveReopenedTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveReopenedBody": "لم يتغير شيء. لم يعد هذا الطابور مغلقًا، لذلك أُوقفت الأرشفة حتى لا تتعطل أي تذاكر.",
+  "queueArchiveNotClosedTitle": "يجب أن يكون الطابور مغلقًا للأرشفة",
+  "queueArchiveNotClosedBody": "لم يتغير شيء. أغلق {name} وأنهِ أي تذاكر نشطة قبل الأرشفة.",
+  "@queueArchiveNotClosedBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveCurrentCapacity": "السعة الحالية",
+  "queueArchiveRefreshAction": "تحديث الطوابير",
+  "queueArchiveBackToQueues": "العودة إلى الطوابير",
+  "queueArchiveUncertainTitle": "لم يتم تأكيد الأرشفة",
+  "queueArchiveUncertainBody": "انقطع الاتصال. ربما تمت أرشفة {name} أو لم تتم. تحقق من الحالة الحالية أولًا.",
+  "@queueArchiveUncertainBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveNeverAutoRepeat": "لا يكرر دور عملية الأرشفة تلقائيًا أبدًا.",
+  "queueArchiveCheckLiveAction": "التحقق من الحالة الحالية",
+  "queueArchiveCheckingLive": "جارٍ التحقق من الحالة الحالية…",
+  "queueArchiveCheckStillClosed": "ما زال نشطًا ومغلقًا. لم يتغير شيء.",
+  "queueArchiveCheckFailed": "تعذّر التحقق من الحالة الحالية. حاول مرة أخرى عند الاتصال.",
+  "queueArchivedTitle": "طابور مؤرشف",
+  "queueArchivedLoading": "جارٍ تحميل الطابور المؤرشف…",
+  "queueArchivedReadOnlyBadge": "ملخص للقراءة فقط",
+  "queueArchivedLockedLabel": "مغلق للتعديل",
+  "queueArchivedCodesHeading": "رموز غير نشطة",
+  "queueArchivedCodesInactiveBadge": "غير نشط · غير قابل للمسح",
+  "queueArchivedOldCodeLabel": "كود الانضمام السابق",
+  "queueArchivedOldCodeReadAloud": "كود انضمام غير نشط، يُقرأ حرفًا بحرف: {letters}",
+  "@queueArchivedOldCodeReadAloud": {
+    "placeholders": {
+      "letters": { "type": "String" }
+    }
+  },
+  "queueArchivedCodesBody": "لم تعد هذه الرموز تعمل للزوار الجدد. أزل أي لافتات قديمة.",
+  "queueArchivedHistoryNote": "تبقى التحليلات السابقة وسجل التذاكر محفوظة."
 }
