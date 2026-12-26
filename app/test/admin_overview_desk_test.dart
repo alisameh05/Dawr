@@ -243,9 +243,11 @@ void main() {
         backend: backend,
         authRepository: auth,
         organizationRepositoryFor: (_) => _StubOrganizationRepository(
-          Stream.value(
-            LiveSnapshot.server(
-              OrganizationAndQueues(organization: org, queues: sixQueues),
+          Stream.multi(
+            (controller) => controller.add(
+              LiveSnapshot.server(
+                OrganizationAndQueues(organization: org, queues: sixQueues),
+              ),
             ),
           ),
         ),
@@ -611,9 +613,11 @@ void main() {
         backend: backend,
         authRepository: auth,
         organizationRepositoryFor: (_) => _StubOrganizationRepository(
-          Stream.value(
-            LiveSnapshot.server(
-              OrganizationAndQueues(organization: emptyOrg, queues: const []),
+          Stream.multi(
+            (controller) => controller.add(
+              LiveSnapshot.server(
+                OrganizationAndQueues(organization: emptyOrg, queues: const []),
+              ),
             ),
           ),
         ),

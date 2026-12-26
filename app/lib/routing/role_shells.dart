@@ -106,6 +106,8 @@ class StaffDeskScreen extends ConsumerStatefulWidget {
 }
 
 class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
+  bool _pickerOpen = false;
+
   Future<void> _showQueuePicker(
     BuildContext context,
     List<String> queueIds,
@@ -115,6 +117,7 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
 
+    _pickerOpen = true;
     final chosen = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -162,6 +165,7 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
         ),
       ),
     );
+    _pickerOpen = false;
     if (chosen != null && mounted) {
       ref.read(staffSelectedQueueProvider.notifier).select(chosen);
     }
@@ -174,20 +178,6 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
     final scheme = theme.colorScheme;
     final localeTag = Localizations.localeOf(context).toLanguageTag();
     final format = PaperPassFormat(localeTag);
-
-    // Close open sheets immediately if the active Queue is unassigned.
-    ref.listen<SessionState>(sessionStateProvider, (previous, next) {
-      if (previous is! SessionStaff || next is! SessionStaff) return;
-      final selected = ref.read(staffSelectedQueueProvider);
-      final prevActive = previous.profile.assignedQueueIds.contains(selected)
-          ? selected
-          : previous.profile.assignedQueueIds.firstOrNull;
-      if (prevActive != null &&
-          !next.profile.assignedQueueIds.contains(prevActive)) {
-        if (mounted) dismissOpenOverlays(context);
-        ref.read(staffSelectedQueueProvider.notifier).select(null);
-      }
-    });
 
     final session = ref.watch(sessionStateProvider);
     final assignedQueueIds = switch (session) {
@@ -202,12 +192,38 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
         ? null
         : ref.watch(organizationAndQueuesProvider(orgId));
     final queues = queuesAsync?.value?.queues;
-    // Once API-25 loads, exclude any Queue that is no longer active/assigned.
-    final queueIds = queues == null
-        ? assignedQueueIds
-        : assignedQueueIds
+
+    List<String> visibleFor(List<String> ids) => queues == null
+        ? ids
+        : ids
               .where((id) => queues.any((q) => q.queueId == id && !q.archived))
               .toList();
+
+    // Close open sheets immediately if the active Queue is unassigned or if
+    // the Queue picker is showing a stale assignment list.
+    ref.listen<SessionState>(sessionStateProvider, (previous, next) {
+      if (previous is! SessionStaff || next is! SessionStaff) return;
+      final prevVisible = visibleFor(previous.profile.assignedQueueIds);
+      final nextVisible = visibleFor(next.profile.assignedQueueIds);
+      final selected = ref.read(staffSelectedQueueProvider);
+      final prevActive = prevVisible.contains(selected)
+          ? selected
+          : prevVisible.firstOrNull;
+      final activeLost =
+          prevActive != null && !nextVisible.contains(prevActive);
+      final pickerStale =
+          _pickerOpen &&
+          prevVisible.join('\u0000') != nextVisible.join('\u0000');
+      if (activeLost || pickerStale) {
+        if (mounted) dismissOpenOverlays(context);
+      }
+      if (activeLost) {
+        ref.read(staffSelectedQueueProvider.notifier).select(null);
+      }
+    });
+
+    // Once API-25 loads, exclude any Queue that is no longer active/assigned.
+    final queueIds = visibleFor(assignedQueueIds);
     final selectedQueueId = ref.watch(staffSelectedQueueProvider);
     final activeQueueId = queueIds.contains(selectedQueueId)
         ? selectedQueueId
@@ -381,7 +397,7 @@ class _StaffNoQueuesState extends StatelessWidget {
 /// Admin detail screen wrapping the shared [StaffQueuePanel] so Admins can
 /// operate any non-archived Queue without duplicating the desk. Mounted on the
 /// root navigator so the Admin bottom tab bar stays hidden.
-class AdminQueueDeskScreen extends ConsumerWidget {
+class AdminQueueDeskScreen extends ConsumerStatefulWidget {
   const AdminQueueDeskScreen({
     required this.orgId,
     required this.queueId,
@@ -394,16 +410,35 @@ class AdminQueueDeskScreen extends ConsumerWidget {
   final VoidCallback onBack;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<AdminQueueDeskScreen> createState() =>
+      _AdminQueueDeskScreenState();
+}
+
+class _AdminQueueDeskScreenState extends ConsumerState<AdminQueueDeskScreen> {
+  bool _accessLost = false;
+
+  @override
+  void didUpdateWidget(AdminQueueDeskScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.orgId != widget.orgId ||
+        oldWidget.queueId != widget.queueId) {
+      _accessLost = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    final orgId = this.orgId;
-    final queue = orgId == null
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final orgId = widget.orgId;
+    final queue = _accessLost || orgId == null
         ? null
         : ref
               .watch(organizationAndQueuesProvider(orgId))
               .value
               ?.queues
-              .where((q) => q.queueId == queueId && !q.archived)
+              .where((q) => q.queueId == widget.queueId && !q.archived)
               .firstOrNull;
     // Never name an unknown, archived or unauthorized Queue.
     final title = queue == null
@@ -415,23 +450,61 @@ class AdminQueueDeskScreen extends ConsumerWidget {
 
     return Scaffold(
       key: const Key('admin_queue_desk_screen'),
-      appBar: AppBar(
-        leading: BackButton(
-          key: const Key('admin_queue_desk_back'),
-          onPressed: onBack,
-        ),
-        title: Text(title, maxLines: 2),
-      ),
       body: SafeArea(
-        top: false,
-        child: orgId == null
-            ? QueueUnavailableView(onBack: onBack)
-            : StaffQueuePanel(
-                key: ValueKey('$orgId/$queueId'),
-                orgId: orgId,
-                queueId: queueId,
-                notConnected: QueueUnavailableView(onBack: onBack),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: PaperPassMetrics.xs,
+                vertical: PaperPassMetrics.xs,
               ),
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                border: Border(
+                  bottom: BorderSide(color: scheme.outlineVariant),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  BackButton(
+                    key: const Key('admin_queue_desk_back'),
+                    onPressed: widget.onBack,
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        end: PaperPassMetrics.pageMargin,
+                        top: PaperPassMetrics.xs,
+                        bottom: PaperPassMetrics.xs,
+                      ),
+                      child: Semantics(
+                        header: true,
+                        child: Text(title, style: theme.textTheme.titleMedium),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: orgId == null
+                  ? QueueUnavailableView(onBack: widget.onBack)
+                  : StaffQueuePanel(
+                      key: ValueKey('$orgId/${widget.queueId}'),
+                      orgId: orgId,
+                      queueId: widget.queueId,
+                      notConnected: QueueUnavailableView(onBack: widget.onBack),
+                      onAccessChanged: (lost) {
+                        if (_accessLost != lost && mounted) {
+                          setState(() => _accessLost = lost);
+                        }
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }

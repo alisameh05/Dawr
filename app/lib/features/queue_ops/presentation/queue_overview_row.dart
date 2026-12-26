@@ -6,18 +6,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// One non-archived Queue row on Admin Overview, driven by its live API-24
 /// public projection (status and waiting count).
-class QueueOverviewRow extends ConsumerWidget {
+class QueueOverviewRow extends ConsumerStatefulWidget {
   const QueueOverviewRow({required this.queue, required this.onTap, super.key});
 
   final QueueConfig queue;
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<QueueOverviewRow> createState() => _QueueOverviewRowState();
+}
+
+class _QueueOverviewRowState extends ConsumerState<QueueOverviewRow> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final format = PaperPassFormat(messages.localeName);
+    final queue = widget.queue;
     final projection = ref.watch(publicQueueProjectionProvider(queue.queueId));
     final isRtl = Directionality.of(context) == TextDirection.rtl;
     final queueName = BilingualName(
@@ -27,10 +35,10 @@ class QueueOverviewRow extends ConsumerWidget {
 
     final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
-      side: BorderSide(color: scheme.outlineVariant),
+      side: BorderSide(color: scheme.outline),
     );
 
-    return Material(
+    final card = Material(
       key: Key('overview_queue_row_${queue.queueId}'),
       color: scheme.surface,
       shape: shape,
@@ -39,7 +47,10 @@ class QueueOverviewRow extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
-            onTap: onTap,
+            onTap: widget.onTap,
+            onFocusChange: (focused) {
+              if (_focused != focused) setState(() => _focused = focused);
+            },
             child: ConstrainedBox(
               constraints: const BoxConstraints(
                 minHeight: PaperPassMetrics.minimumTarget,
@@ -63,10 +74,14 @@ class QueueOverviewRow extends ConsumerWidget {
                                 color: scheme.onSurfaceVariant,
                               ),
                             ),
-                            error: (_, _) => Text(
-                              messages.adminQueueStatusUnavailable,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: scheme.error,
+                            error: (_, _) => Semantics(
+                              liveRegion: true,
+                              container: true,
+                              child: Text(
+                                messages.adminQueueStatusUnavailable,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: scheme.error,
+                                ),
                               ),
                             ),
                             data: (live) {
@@ -140,5 +155,7 @@ class QueueOverviewRow extends ConsumerWidget {
         ],
       ),
     );
+
+    return PaperPassTheme.focusRing(scheme.surface, card, focused: _focused);
   }
 }

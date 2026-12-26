@@ -29,6 +29,7 @@ class StaffQueuePanel extends ConsumerStatefulWidget {
     required this.queueId,
     required this.notConnected,
     this.footer,
+    this.onAccessChanged,
     super.key,
   });
 
@@ -41,6 +42,11 @@ class StaffQueuePanel extends ConsumerStatefulWidget {
 
   /// Optional content scrolled after the waiting rows.
   final Widget? footer;
+
+  /// Notifies the host screen when live Queue access is lost (`true`) or
+  /// confirmed (`false`) on either the Organization or Ticket stream, so a
+  /// detail header can hide the Queue name immediately.
+  final ValueChanged<bool>? onAccessChanged;
 
   @override
   ConsumerState<StaffQueuePanel> createState() => _StaffQueuePanelState();
@@ -207,12 +213,18 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
       (_, next) {
         final lost = switch (next) {
           AsyncData(:final value) => !value.queues.any(
-            (candidate) => candidate.queueId == widget.queueId,
+            (candidate) =>
+                candidate.queueId == widget.queueId && !candidate.archived,
           ),
           AsyncError(:final error) => _isAccessLost(error),
           _ => false,
         };
-        if (lost && mounted) dismissOpenOverlays(context);
+        if (lost && mounted) {
+          dismissOpenOverlays(context);
+          widget.onAccessChanged?.call(true);
+        } else if (!lost && next.hasValue && mounted) {
+          widget.onAccessChanged?.call(false);
+        }
       },
     );
     final queues = ref.watch(organizationAndQueuesProvider(widget.orgId));
@@ -232,7 +244,10 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
             ),
       data: (data) {
         final queue = data.queues
-            .where((candidate) => candidate.queueId == widget.queueId)
+            .where(
+              (candidate) =>
+                  candidate.queueId == widget.queueId && !candidate.archived,
+            )
             .firstOrNull;
         if (queue == null) return widget.notConnected;
         return _buildDesk(context, data.organization, queue);
@@ -255,7 +270,10 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         next,
       ) {
         if (next case AsyncError(:final error) when _isAccessLost(error)) {
-          if (mounted) dismissOpenOverlays(context);
+          if (mounted) {
+            dismissOpenOverlays(context);
+            widget.onAccessChanged?.call(true);
+          }
         }
       });
     }
