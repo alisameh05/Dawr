@@ -77,6 +77,14 @@ class AdminOverviewScreen extends ConsumerWidget {
                         .take(maxOverviewQueues)
                         .toList();
                     final atLimit = activeQueues.length >= maxOverviewQueues;
+                    void startAddQueue() {
+                      if (!ref.read(offlineGuardProvider).canMutate) {
+                        return;
+                      }
+                      ref.read(queueDirectoryNoticeProvider.notifier).clear();
+                      onAddQueue();
+                    }
+
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -88,63 +96,56 @@ class AdminOverviewScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: PaperPassMetrics.md),
                         ],
-                        Wrap(
-                          spacing: PaperPassMetrics.sm,
-                          runSpacing: PaperPassMetrics.sm,
-                          children: [
-                            DawrPrimaryButton(
-                              key: const Key('admin_overview_add_queue'),
-                              label: messages.adminAddQueueAction,
-                              onPressed: guard.canMutate && !atLimit
-                                  ? () {
-                                      if (!ref
-                                          .read(offlineGuardProvider)
-                                          .canMutate) {
-                                        return;
-                                      }
-                                      ref
-                                          .read(
-                                            queueDirectoryNoticeProvider
-                                                .notifier,
-                                          )
-                                          .clear();
-                                      onAddQueue();
-                                    }
-                                  : null,
-                            ),
-                            DawrSecondaryButton(
-                              key: const Key('admin_overview_manage_queues'),
-                              label: messages.adminManageQueuesAction,
-                              onPressed: () {
-                                ref
-                                    .read(queueDirectoryNoticeProvider.notifier)
-                                    .clear();
-                                onManageQueues();
-                              },
+                        if (activeQueues.isEmpty)
+                          _FirstQueueSetupCard(
+                            venueName: venueName,
+                            canMutate: guard.canMutate,
+                            onCreateFirstQueue: startAddQueue,
+                          )
+                        else ...[
+                          Wrap(
+                            spacing: PaperPassMetrics.sm,
+                            runSpacing: PaperPassMetrics.sm,
+                            children: [
+                              DawrPrimaryButton(
+                                key: const Key('admin_overview_add_queue'),
+                                label: messages.adminAddQueueAction,
+                                onPressed: guard.canMutate && !atLimit
+                                    ? startAddQueue
+                                    : null,
+                              ),
+                              DawrSecondaryButton(
+                                key: const Key('admin_overview_manage_queues'),
+                                label: messages.adminManageQueuesAction,
+                                onPressed: () {
+                                  ref
+                                      .read(
+                                        queueDirectoryNoticeProvider.notifier,
+                                      )
+                                      .clear();
+                                  onManageQueues();
+                                },
+                              ),
+                            ],
+                          ),
+                          if (atLimit) ...[
+                            const SizedBox(height: PaperPassMetrics.sm),
+                            InfoNote(
+                              key: const Key('admin_overview_full_note'),
+                              icon: Icons.info_outline_rounded,
+                              text: messages.queueDirectoryLimitBody,
+                              warning: true,
                             ),
                           ],
-                        ),
-                        if (atLimit) ...[
+                          const SizedBox(height: PaperPassMetrics.md),
+                          Semantics(
+                            header: true,
+                            child: Text(
+                              messages.adminQueuesHeading,
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ),
                           const SizedBox(height: PaperPassMetrics.sm),
-                          InfoNote(
-                            key: const Key('admin_overview_full_note'),
-                            icon: Icons.info_outline_rounded,
-                            text: messages.queueDirectoryLimitBody,
-                            warning: true,
-                          ),
-                        ],
-                        const SizedBox(height: PaperPassMetrics.md),
-                        Semantics(
-                          header: true,
-                          child: Text(
-                            messages.adminQueuesHeading,
-                            style: theme.textTheme.titleMedium,
-                          ),
-                        ),
-                        const SizedBox(height: PaperPassMetrics.sm),
-                        if (activeQueues.isEmpty)
-                          const _EmptyVenueCard()
-                        else
                           for (final (index, queue)
                               in activeQueues.indexed) ...[
                             if (index > 0)
@@ -155,6 +156,7 @@ class AdminOverviewScreen extends ConsumerWidget {
                               () => onOpenQueueDesk(queue.queueId),
                             ),
                           ],
+                        ],
                       ],
                     );
                   },
@@ -255,50 +257,282 @@ class _OverviewHeader extends StatelessWidget {
   }
 }
 
-class _EmptyVenueCard extends StatelessWidget {
-  const _EmptyVenueCard();
+class _FirstQueueSetupCard extends StatelessWidget {
+  const _FirstQueueSetupCard({
+    required this.venueName,
+    required this.canMutate,
+    required this.onCreateFirstQueue,
+  });
+
+  final String venueName;
+  final bool canMutate;
+  final VoidCallback onCreateFirstQueue;
 
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    return DecoratedBox(
+    final colors = theme.extension<PaperPassColors>()!;
+    final format = PaperPassFormat(messages.localeName);
+    return Column(
       key: const Key('admin_overview_empty'),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainer,
-        borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
-        border: Border.all(color: scheme.outlineVariant),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(PaperPassMetrics.lg),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: PaperPassMetrics.sm,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: PaperPassMetrics.md,
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: PaperPassMetrics.xs,
           children: [
-            Center(
-              child: IconBadge(
-                Icons.queue_outlined,
-                fill: scheme.surface,
-                foreground: scheme.onSurfaceVariant,
+            Material(
+              color: colors.success,
+              borderRadius: const BorderRadius.all(
+                Radius.circular(PaperPassMetrics.fullRadius),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: PaperPassMetrics.sm,
+                  vertical: PaperPassMetrics.xs,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: PaperPassMetrics.xs,
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 16,
+                      color: colors.onSuccess,
+                    ),
+                    Flexible(
+                      child: Text(
+                        messages.setupAdminBadge,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: colors.onSuccess,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
             Semantics(
               header: true,
               child: Text(
-                messages.adminNoQueuesTitle,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.titleMedium,
-              ),
-            ),
-            Text(
-              messages.adminNoQueuesBody,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
+                messages.setupVenueHeading(venueName),
+                style: theme.textTheme.headlineSmall,
               ),
             ),
           ],
+        ),
+        DecoratedBox(
+          key: const Key('setup_checklist'),
+          decoration: BoxDecoration(
+            color: scheme.surface,
+            borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+            border: Border.all(color: scheme.outlineVariant),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              _SetupDoneStep(
+                key: const Key('setup_step_venue'),
+                label: messages.setupStepCreateVenue,
+                doneLabel: messages.setupStepDoneLabel,
+              ),
+              Divider(height: 1, color: scheme.outlineVariant),
+              Padding(
+                key: const Key('setup_step_first_queue'),
+                padding: const EdgeInsets.all(PaperPassMetrics.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: PaperPassMetrics.sm,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: PaperPassMetrics.sm,
+                      children: [
+                        ExcludeSemantics(
+                          child: _StepNumberBadge(
+                            numberText: format.count(2),
+                            active: true,
+                          ),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            spacing: PaperPassMetrics.xs,
+                            children: [
+                              Text(
+                                messages.setupStepFirstQueueTitle,
+                                style: theme.textTheme.titleMedium,
+                              ),
+                              Text(
+                                messages.setupStepFirstQueueBody,
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: scheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: PaperPassMetrics.xs),
+                    DawrPrimaryButton(
+                      key: const Key('admin_overview_add_queue'),
+                      label: messages.setupStepFirstQueueAction,
+                      onPressed: canMutate ? onCreateFirstQueue : null,
+                    ),
+                  ],
+                ),
+              ),
+              Divider(height: 1, color: scheme.outlineVariant),
+              _SetupUpcomingStep(
+                key: const Key('setup_step_codes'),
+                numberText: format.count(3),
+                label: messages.setupStepCodes,
+                upcomingLabel: messages.setupStepUpcomingLabel,
+              ),
+              Divider(height: 1, color: scheme.outlineVariant),
+              _SetupUpcomingStep(
+                key: const Key('setup_step_poster'),
+                numberText: format.count(4),
+                label: messages.setupStepPoster,
+                upcomingLabel: messages.setupStepUpcomingLabel,
+              ),
+              Divider(height: 1, color: scheme.outlineVariant),
+              _SetupUpcomingStep(
+                key: const Key('setup_step_staff'),
+                numberText: format.count(5),
+                label: messages.setupStepInviteStaff,
+                upcomingLabel: messages.setupStepUpcomingLabel,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SetupDoneStep extends StatelessWidget {
+  const _SetupDoneStep({
+    required this.label,
+    required this.doneLabel,
+    super.key,
+  });
+
+  final String label;
+  final String doneLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = theme.extension<PaperPassColors>()!;
+    return Semantics(
+      label: '$label, $doneLabel',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.all(PaperPassMetrics.md),
+        child: Row(
+          spacing: PaperPassMetrics.sm,
+          children: [
+            Container(
+              width: 28,
+              height: 28,
+              decoration: BoxDecoration(
+                color: colors.success,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.check_rounded,
+                size: 16,
+                color: colors.onSuccess,
+              ),
+            ),
+            Expanded(
+              child: Text(
+                label,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SetupUpcomingStep extends StatelessWidget {
+  const _SetupUpcomingStep({
+    required this.numberText,
+    required this.label,
+    required this.upcomingLabel,
+    super.key,
+  });
+
+  final String numberText;
+  final String label;
+  final String upcomingLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Semantics(
+      label: '$numberText, $label, $upcomingLabel',
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.all(PaperPassMetrics.md),
+        child: Row(
+          spacing: PaperPassMetrics.sm,
+          children: [
+            _StepNumberBadge(numberText: numberText, active: false),
+            Expanded(
+              child: Text(
+                label,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StepNumberBadge extends StatelessWidget {
+  const _StepNumberBadge({required this.numberText, required this.active});
+
+  final String numberText;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Material(
+      color: active ? scheme.primary : scheme.surfaceContainer,
+      shape: CircleBorder(
+        side: active
+            ? BorderSide.none
+            : BorderSide(color: scheme.outlineVariant),
+      ),
+      child: SizedBox(
+        width: 28,
+        height: 28,
+        child: Center(
+          child: Text(
+            numberText,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: active ? scheme.onPrimary : scheme.onSurfaceVariant,
+            ),
+          ),
         ),
       ),
     );

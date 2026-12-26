@@ -7,7 +7,15 @@ import 'package:dawr/features/organization/organization.dart';
 /// `SessionProviderNeedsOrg` transitions to `SessionStaff` after joining).
 final class FlakyOrganizationHooks {
   final List<String> redeemedCodes = [];
+  final List<String> createRequestIds = [];
   Future<RedeemStaffInviteResult> Function(String code)? onRedeem;
+  Future<Organization> Function({
+    required String requestId,
+    String? nameAr,
+    String? nameEn,
+    required OrganizationCategory category,
+  })?
+  onCreateOrganization;
   bool failNextQueuesStream = false;
 }
 
@@ -49,12 +57,24 @@ final class FlakyOrganizationRepository implements OrganizationRepository {
     String? nameAr,
     String? nameEn,
     required OrganizationCategory category,
-  }) => inner.createOrganization(
-    requestId: requestId,
-    nameAr: nameAr,
-    nameEn: nameEn,
-    category: category,
-  );
+  }) {
+    hooks.createRequestIds.add(requestId);
+    final hook = hooks.onCreateOrganization;
+    if (hook != null) {
+      return hook(
+        requestId: requestId,
+        nameAr: nameAr,
+        nameEn: nameEn,
+        category: category,
+      );
+    }
+    return inner.createOrganization(
+      requestId: requestId,
+      nameAr: nameAr,
+      nameEn: nameEn,
+      category: category,
+    );
+  }
 
   @override
   Future<Organization> updateOrganization({

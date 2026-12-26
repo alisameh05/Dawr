@@ -903,7 +903,12 @@ void main() {
       );
 
       expect(find.byKey(const Key('admin_overview_empty')), findsOneWidget);
-      expect(find.text('No queues yet'), findsOneWidget);
+      expect(find.text('Create your first queue'), findsOneWidget);
+      expect(find.text('Create venue'), findsOneWidget);
+      expect(
+        find.byKey(const Key('admin_overview_manage_queues')),
+        findsNothing,
+      );
     });
 
     testWidgets('failed Organization read shows Retry and recovers', (

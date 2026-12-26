@@ -6,16 +6,17 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Entry screen shown to Service Providers who have not joined or created an
-/// Organization yet. "Create organization" remains a placeholder until its
-/// ticket lands.
+/// Organization yet.
 class ProviderOnboardingScreen extends ConsumerWidget {
   const ProviderOnboardingScreen({
     required this.onOpenSettings,
+    this.onCreateOrganization,
     this.onJoinWithInvite,
     super.key,
   });
 
   final VoidCallback onOpenSettings;
+  final VoidCallback? onCreateOrganization;
   final VoidCallback? onJoinWithInvite;
 
   @override
@@ -33,12 +34,14 @@ class ProviderOnboardingScreen extends ConsumerWidget {
           title: messages.createOrganizationTitle,
           body: messages.createOrganizationBody,
           action: DawrPrimaryButton(
+            key: const Key('provider_create_org_action'),
             label: messages.createOrganizationAction,
             onPressed: !canMutate
                 ? null
-                : () => ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text(messages.authPlaceholderAction)),
-                  ),
+                : onCreateOrganization ??
+                      () => ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text(messages.authPlaceholderAction)),
+                      ),
           ),
         ),
         const SizedBox(height: PaperPassMetrics.md),

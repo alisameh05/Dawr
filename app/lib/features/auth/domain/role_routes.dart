@@ -16,6 +16,7 @@ abstract final class AppRoutes {
   static const String passwordReset = '/reset-password';
   static const String sessionError = '/session-error';
   static const String providerOnboarding = '/provider/onboarding';
+  static const String providerCreateOrg = '/provider/onboarding/create';
   static const String providerJoinInvite = '/provider/onboarding/join';
   static const String emailVerification = '/provider/verify-email';
 
@@ -208,6 +209,7 @@ String? resolveRoleRedirect({
       null,
     SessionProviderNeedsOrg()
         when location == AppRoutes.providerOnboarding ||
+            location == AppRoutes.providerCreateOrg ||
             location == AppRoutes.providerJoinInvite =>
       null,
     SessionProviderUnverified() when location == AppRoutes.emailVerification =>

@@ -808,5 +808,57 @@
     "placeholders": {
       "countText": { "type": "String" }
     }
-  }
+  },
+  "orgCategoryUniversityOffice": "مكتب جامعي",
+  "orgCategoryClinic": "عيادة",
+  "orgCategoryBarbershop": "صالون حلاقة",
+  "orgCategoryServiceCenter": "مركز خدمة عملاء",
+  "orgCategoryOther": "أخرى",
+  "createOrgTitle": "إنشاء منشأة",
+  "createOrgHelp": "مطلوب اسم واحد على الأقل، من ٢ إلى ٨٠ حرفًا لكل اسم مُدخل.",
+  "createOrgNameArLabel": "الاسم بالعربية",
+  "createOrgNameEnLabel": "الاسم بالإنجليزية",
+  "createOrgCharCount": "{used}/{max}",
+  "@createOrgCharCount": {
+    "placeholders": {
+      "used": { "type": "String" },
+      "max": { "type": "String" }
+    }
+  },
+  "createOrgCategoryLabel": "الفئة",
+  "createOrgCategoryPlaceholder": "اختر الفئة",
+  "createOrgCategorySheetTitle": "اختر الفئة",
+  "createOrgCategoryDone": "تم",
+  "createOrgErrorBothNamesEmpty": "أدخل اسمًا بالعربية أو بالإنجليزية.",
+  "createOrgErrorNameLength": "أدخل من ٢ إلى ٨٠ حرفًا أو امسح هذا الحقل.",
+  "createOrgErrorNameControlChars": "أزل فواصل الأسطر أو أحرف التحكم.",
+  "createOrgErrorCategoryRequired": "الفئة مطلوبة.",
+  "createOrgSubmitAction": "إنشاء منشأة",
+  "createOrgCreatingStatus": "جارٍ الإنشاء…",
+  "createOrgOfflineNote": "أنت غير متصل. اتصل بالإنترنت لإنشاء منشأتك. تم الاحتفاظ بما أدخلته.",
+  "createOrgMemberOfflineNote": "أنت غير متصل. اتصل بالإنترنت للعودة إلى مساحة عملك.",
+  "createOrgUnconfirmedStatus": "تعذّر تأكيد إنشاء منشأتك. حاول مجددًا بأمان دون إنشاء منشأة مكررة.",
+  "createOrgTryAgainAction": "حاول مجددًا",
+  "createOrgAlreadyMemberTitle": "أنت عضو بالفعل في مساحة عمل",
+  "createOrgAlreadyMemberBody": "حسابك مرتبط بمنشأة بالفعل. لا يمكن للأعضاء الحاليين إنشاء منشأة أخرى.",
+  "createOrgReturnToWorkspace": "العودة إلى مساحة العمل",
+  "createOrgCheckingMembership": "جارٍ التحقق من عضويتك…",
+  "createOrgCheckMembershipFailed": "تعذّر التحقق من عضويتك الآن. حاول مجددًا.",
+  "createOrgNotMemberAfterCheck": "حسابك غير مرتبط بمنشأة بعد. يمكنك إنشاؤها الآن.",
+  "setupAdminBadge": "أنت الآن مسؤول المكان",
+  "setupVenueHeading": "أكمل إعداد {venue}",
+  "@setupVenueHeading": {
+    "placeholders": {
+      "venue": { "type": "String" }
+    }
+  },
+  "setupStepDoneLabel": "مكتمل",
+  "setupStepUpcomingLabel": "خطوة قادمة",
+  "setupStepCreateVenue": "إنشاء المكان",
+  "setupStepFirstQueueTitle": "أنشئ أول طابور",
+  "setupStepFirstQueueBody": "يحتاج العملاء إلى طابور واحد على الأقل للانضمام.",
+  "setupStepFirstQueueAction": "إنشاء أول طابور",
+  "setupStepCodes": "رمز QR وكود الانضمام",
+  "setupStepPoster": "ملصق المكان ثنائي اللغة",
+  "setupStepInviteStaff": "دعوة فريق العمل"
 }
