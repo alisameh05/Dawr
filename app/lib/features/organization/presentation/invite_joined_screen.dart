@@ -78,7 +78,7 @@ class _InviteJoinedScreenState extends ConsumerState<InviteJoinedScreen> {
                 ),
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    color: theme.colorScheme.surfaceContainerLow,
+                    color: theme.colorScheme.surfaceContainer,
                     borderRadius: BorderRadius.circular(
                       PaperPassMetrics.largeRadius,
                     ),

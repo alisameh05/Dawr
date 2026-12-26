@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
-import 'package:dawr/core/domain/field_patch.dart';
 import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -17,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'support/app_harness.dart';
 import 'support/flaky_auth_repository.dart' show SwitchableConnectivity;
 import 'support/flaky_customer_ticket_repository.dart';
+import 'support/flaky_organization_repository.dart';
 import 'support/join_harness.dart';
 
 final _now = DateTime.utc(2026, 12, 20, 12);
@@ -31,181 +31,10 @@ final _adminCaller = CallerIdentity(
 
 final _inviteField = find.byKey(const Key('invite_code_field'));
 
-/// Shared hooks across provider rebuilds (e.g. when `SessionProviderNeedsOrg`
-/// becomes `SessionStaff` after joining).
-final class _FlakyOrgHooks {
-  final List<String> redeemedCodes = [];
-  Future<RedeemStaffInviteResult> Function(String code)? onRedeem;
-  bool failNextQueuesStream = false;
-}
-
-/// Wraps [FakeOrganizationRepository] so tests can inject delays, refusals,
-/// and unconfirmed outcomes on `redeemStaffInvite` and stream errors on
-/// `watchOrganizationAndQueues`.
-final class _FlakyOrgRepository implements OrganizationRepository {
-  _FlakyOrgRepository(this.inner, this.hooks);
-
-  final OrganizationRepository inner;
-  final _FlakyOrgHooks hooks;
-
-  @override
-  Future<RedeemStaffInviteResult> redeemStaffInvite(String inviteCode) {
-    hooks.redeemedCodes.add(inviteCode);
-    final hook = hooks.onRedeem;
-    if (hook != null) return hook(inviteCode);
-    return inner.redeemStaffInvite(inviteCode);
-  }
-
-  @override
-  Stream<LiveSnapshot<OrganizationAndQueues>> watchOrganizationAndQueues(
-    String orgId, {
-    bool includeArchived = false,
-  }) {
-    if (hooks.failNextQueuesStream) {
-      hooks.failNextQueuesStream = false;
-      return Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
-    }
-    return inner.watchOrganizationAndQueues(
-      orgId,
-      includeArchived: includeArchived,
-    );
-  }
-
-  @override
-  Future<Organization> createOrganization({
-    required String requestId,
-    String? nameAr,
-    String? nameEn,
-    required OrganizationCategory category,
-  }) => inner.createOrganization(
-    requestId: requestId,
-    nameAr: nameAr,
-    nameEn: nameEn,
-    category: category,
-  );
-
-  @override
-  Future<Organization> updateOrganization({
-    required String orgId,
-    FieldPatch<String?> nameAr = const FieldPatch.keep(),
-    FieldPatch<String?> nameEn = const FieldPatch.keep(),
-    OrganizationCategory? category,
-  }) => inner.updateOrganization(
-    orgId: orgId,
-    nameAr: nameAr,
-    nameEn: nameEn,
-    category: category,
-  );
-
-  @override
-  Future<DeleteOrganizationResult> deleteOrganization({
-    required String orgId,
-    required String confirmPhrase,
-  }) => inner.deleteOrganization(orgId: orgId, confirmPhrase: confirmPhrase);
-
-  @override
-  Future<CreateStaffInviteResult> createStaffInvite({
-    required String requestId,
-    required String orgId,
-    required List<String> assignedQueueIds,
-    String? email,
-  }) => inner.createStaffInvite(
-    requestId: requestId,
-    orgId: orgId,
-    assignedQueueIds: assignedQueueIds,
-    email: email,
-  );
-
-  @override
-  Future<void> revokeStaffInvite({
-    required String orgId,
-    required String inviteId,
-  }) => inner.revokeStaffInvite(orgId: orgId, inviteId: inviteId);
-
-  @override
-  Future<StaffMember> assignStaffQueues({
-    required String orgId,
-    required String staffUid,
-    required List<String> assignedQueueIds,
-  }) => inner.assignStaffQueues(
-    orgId: orgId,
-    staffUid: staffUid,
-    assignedQueueIds: assignedQueueIds,
-  );
-
-  @override
-  Future<void> removeStaffMember({
-    required String orgId,
-    required String staffUid,
-  }) => inner.removeStaffMember(orgId: orgId, staffUid: staffUid);
-
-  @override
-  Future<QueueConfig> createQueue({
-    required String requestId,
-    required String orgId,
-    String? nameAr,
-    String? nameEn,
-    String? prefix,
-    int? defaultServiceMinutes,
-    int? alertThreshold,
-    int? graceTimerMinutes,
-    int? capacityCap,
-  }) => inner.createQueue(
-    requestId: requestId,
-    orgId: orgId,
-    nameAr: nameAr,
-    nameEn: nameEn,
-    prefix: prefix,
-    defaultServiceMinutes: defaultServiceMinutes,
-    alertThreshold: alertThreshold,
-    graceTimerMinutes: graceTimerMinutes,
-    capacityCap: capacityCap,
-  );
-
-  @override
-  Future<QueueConfig> updateQueueConfig({
-    required String orgId,
-    required String queueId,
-    FieldPatch<String?> nameAr = const FieldPatch.keep(),
-    FieldPatch<String?> nameEn = const FieldPatch.keep(),
-    String? prefix,
-    int? defaultServiceMinutes,
-    int? alertThreshold,
-    int? graceTimerMinutes,
-    FieldPatch<int?> capacityCap = const FieldPatch.keep(),
-  }) => inner.updateQueueConfig(
-    orgId: orgId,
-    queueId: queueId,
-    nameAr: nameAr,
-    nameEn: nameEn,
-    prefix: prefix,
-    defaultServiceMinutes: defaultServiceMinutes,
-    alertThreshold: alertThreshold,
-    graceTimerMinutes: graceTimerMinutes,
-    capacityCap: capacityCap,
-  );
-
-  @override
-  Future<RegenerateQueueCodeResult> regenerateQueueCode({
-    required String orgId,
-    required String queueId,
-  }) => inner.regenerateQueueCode(orgId: orgId, queueId: queueId);
-
-  @override
-  Future<ArchiveQueueResult> archiveQueue({
-    required String orgId,
-    required String queueId,
-  }) => inner.archiveQueue(orgId: orgId, queueId: queueId);
-
-  @override
-  Stream<LiveSnapshot<OrganizationTeam>> watchOrganizationTeam(String orgId) =>
-      inner.watchOrganizationTeam(orgId);
-}
-
 typedef _ProviderApp = ({
   FakeBackend backend,
   FakeAuthRepository auth,
-  _FlakyOrgHooks orgRepo,
+  FlakyOrganizationHooks orgRepo,
   FixedClock clock,
   SwitchableConnectivity connectivity,
 });
@@ -220,7 +49,7 @@ Future<_ProviderApp> _pumpProvider(
   String? initialLocation,
   bool openJoin = true,
 }) async {
-  final clock = FixedClock(DateTime.utc(2026, 12, 20, 12));
+  final clock = FixedClock(_now);
   final connectivity = SwitchableConnectivity();
   addTearDown(connectivity.close);
   final backend = FakeBackend(clock: clock);
@@ -248,7 +77,7 @@ Future<_ProviderApp> _pumpProvider(
   );
   addTearDown(auth.dispose);
 
-  final orgHooks = _FlakyOrgHooks();
+  final orgHooks = FlakyOrganizationHooks();
   await pumpDawrApp(
     tester,
     clock: clock,
@@ -260,7 +89,7 @@ Future<_ProviderApp> _pumpProvider(
     organizationRepositoryFor: (ref) {
       final caller = ref.watch(providerCallerProvider);
       if (caller == null) return null;
-      return _FlakyOrgRepository(
+      return FlakyOrganizationRepository(
         FakeOrganizationRepository(
           backend: ref.watch(fakeBackendProvider),
           caller: caller,
@@ -316,6 +145,16 @@ void main() {
       );
     }
 
+    // Internal space shows a readable message instead of a blank character.
+    await _enterInvite(tester, 'W4L9 R2NP');
+    expect(
+      find.text(
+        'Spaces aren’t allowed in invite codes. Use letters A–Z (except I '
+        'and O) and digits 2–9.',
+      ),
+      findsOneWidget,
+    );
+
     // L is valid in invite codes.
     await _enterInvite(tester, 'w4l9r2np');
     expect(find.textContaining('can’t be used in invite codes'), findsNothing);
@@ -359,15 +198,21 @@ void main() {
     await tapText(tester, 'Join organization');
     expect(app.orgRepo.redeemedCodes, isEmpty);
 
-    // Incomplete code explains only after submit.
+    // Too-short and too-long codes explain only after submit.
     await _enterInvite(tester, 'W4L9R');
     expect(
-      find.text('Enter all eight characters of your staff invite code.'),
+      find.text('Enter exactly eight characters for your staff invite code.'),
       findsNothing,
     );
     await tapText(tester, 'Join organization');
     expect(
-      find.text('Enter all eight characters of your staff invite code.'),
+      find.text('Enter exactly eight characters for your staff invite code.'),
+      findsOneWidget,
+    );
+    await _enterInvite(tester, 'W4L9R2NPX');
+    await tapText(tester, 'Join organization');
+    expect(
+      find.text('Enter exactly eight characters for your staff invite code.'),
       findsOneWidget,
     );
     expect(app.orgRepo.redeemedCodes, isEmpty);
@@ -501,7 +346,6 @@ void main() {
       orgId: FakeBackend.primaryOrgId,
       assignedQueueIds: const [FakeBackend.primaryQueueId],
     );
-    // Advance past 7 days so the invite is expired, and keep clock safe.
     final createdAfter = expired.invite.inviteCode;
 
     const expected =
@@ -522,6 +366,7 @@ void main() {
   testWidgets(
     'rate_limited shows countdown, persists across back and unlocks',
     (tester) async {
+      final semantics = tester.ensureSemantics();
       final app = await _pumpProvider(tester);
       app.orgRepo.onRedeem = (_) async => throw const ApiFailure(
         errorCode: 'rate_limited',
@@ -554,11 +399,21 @@ void main() {
         isNull,
       );
 
-      // Advance past countdown and let the periodic tick fire.
+      // Advance past countdown and verify expiry announces once.
       app.clock.time = app.clock.now().add(const Duration(seconds: 4));
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.text('You can try again now.'), findsOneWidget);
+      expect(
+        [
+          for (final node
+              in find.semantics
+                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                  .evaluate())
+            node.label,
+        ],
+        ['You can try again now.'],
+      );
       expect(
         tester
             .widget<FilledButton>(
@@ -567,8 +422,23 @@ void main() {
             .onPressed,
         isNotNull,
       );
+      semantics.dispose();
     },
   );
+
+  testWidgets('rate_limited without retryAfterSeconds shows fallback message', (
+    tester,
+  ) async {
+    final app = await _pumpProvider(tester);
+    app.orgRepo.onRedeem = (_) async =>
+        throw const ApiFailure(errorCode: 'rate_limited');
+    await _enterInvite(tester, 'W4L9R2NP');
+    await tapText(tester, 'Join organization');
+    expect(
+      find.text('Too many attempts. Wait a moment and try again.'),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('staff_cap_reached and already_in_organization have own steps', (
     tester,
@@ -580,8 +450,8 @@ void main() {
     await tapText(tester, 'Join organization');
     expect(
       find.text(
-        'This organization has reached its staff limit of 10. Ask an admin to '
-        'free a spot and try again.',
+        'This organization has reached its limit of 10 staff members. Ask an '
+        'admin to free a spot and try again.',
       ),
       findsOneWidget,
     );
@@ -604,6 +474,15 @@ void main() {
     await _enterInvite(tester, 'W4L9R2NP');
     await tapText(tester, 'Join organization');
     expect(find.text('You already belong to an organization.'), findsOneWidget);
+    // Code field is locked while waiting to return to the existing Organization.
+    expect(
+      tester
+          .widget<TextField>(
+            find.descendant(of: _inviteField, matching: find.byType(TextField)),
+          )
+          .enabled,
+      isFalse,
+    );
     await tapText(tester, 'Go to your organization');
     expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
   });
@@ -619,13 +498,12 @@ void main() {
     expect(find.byKey(const Key('invite_unconfirmed_status')), findsOneWidget);
     expect(app.orgRepo.redeemedCodes, ['W4L9R2NP']);
 
-    // Typed code is kept.
-    final controller = tester
-        .widget<TextField>(
-          find.descendant(of: _inviteField, matching: find.byType(TextField)),
-        )
-        .controller!;
-    expect(controller.text, 'W4L9R2NP');
+    // Typed code is kept and locked until checked.
+    final field = tester.widget<TextField>(
+      find.descendant(of: _inviteField, matching: find.byType(TextField)),
+    );
+    expect(field.enabled, isFalse);
+    expect(field.controller!.text, 'W4L9R2NP');
 
     // First live check sees no membership yet; nothing is sent again.
     await tapText(tester, 'Check membership');
@@ -636,7 +514,7 @@ void main() {
       findsOneWidget,
     );
     expect(app.orgRepo.redeemedCodes, ['W4L9R2NP']);
-    expect(controller.text, 'W4L9R2NP');
+    expect(field.controller!.text, 'W4L9R2NP');
 
     // Second unconfirmed call actually committed on the server before throwing.
     app.orgRepo.onRedeem = (code) async {
@@ -694,7 +572,7 @@ void main() {
   testWidgets(
     'Customer join field catches 8-char invite code (with L) without lookup',
     (tester) async {
-      final clock = FixedClock(DateTime.utc(2026, 12, 20, 12));
+      final clock = FixedClock(_now);
       final backend = FakeBackend(clock: clock);
       addTearDown(backend.close);
       final customerRepo = FlakyCustomerTicketRepository(

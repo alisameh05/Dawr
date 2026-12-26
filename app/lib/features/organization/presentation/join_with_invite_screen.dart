@@ -31,14 +31,14 @@ class _JoinWithInviteScreenState extends ConsumerState<JoinWithInviteScreen> {
 
   /// A rate-limit deadline that had already elapsed before this screen opened,
   /// so reopening the screen does not announce an old expiry.
-  DateTime? _over;
+  DateTime? _expiredRateLimit;
 
   @override
   void initState() {
     super.initState();
     final deadline = ref.read(inviteJoinProvider).rateLimitDeadline;
     if (inviteTimeLeft(deadline, ref.read(clockProvider)) == Duration.zero) {
-      _over = deadline;
+      _expiredRateLimit = deadline;
     }
   }
 
@@ -98,13 +98,14 @@ class _JoinWithInviteScreenState extends ConsumerState<JoinWithInviteScreen> {
       offlineGuardProvider.select((status) => status.canMutate),
     );
     final invite = ref.watch(inviteJoinProvider);
-    final deadline = invite.rateLimitDeadline == _over
+    final deadline = invite.rateLimitDeadline == _expiredRateLimit
         ? null
         : invite.rateLimitDeadline;
     final wait = inviteTimeLeft(deadline, ref.read(clockProvider));
     if (wait > Duration.zero) ref.watch(inviteCountdownClockProvider);
 
     final isPending = invite is InviteJoinPending;
+    final isCompleting = isPending || invite is InviteJoinReceipt;
     final isUnconfirmed = invite is InviteJoinUnconfirmed;
     final isAlreadyInOrg = invite is InviteJoinAlreadyInOrg;
     final isChecking =
@@ -112,7 +113,8 @@ class _JoinWithInviteScreenState extends ConsumerState<JoinWithInviteScreen> {
             invite.check == InviteMembershipCheck.running) ||
         (invite is InviteJoinAlreadyInOrg &&
             invite.check == InviteMembershipCheck.running);
-    final fieldEnabled = !isPending && !isChecking;
+    final fieldEnabled =
+        !isCompleting && !isChecking && !isUnconfirmed && !isAlreadyInOrg;
     final canSubmit =
         invite is InviteJoinIdle &&
         canMutate &&
@@ -120,11 +122,11 @@ class _JoinWithInviteScreenState extends ConsumerState<JoinWithInviteScreen> {
         wait == Duration.zero;
 
     return PopScope(
-      canPop: !isPending,
+      canPop: !isCompleting,
       child: Scaffold(
         key: const Key('join_with_invite_screen'),
         appBar: AppBar(
-          leading: BackButton(onPressed: isPending ? null : widget.onBack),
+          leading: BackButton(onPressed: isCompleting ? null : widget.onBack),
           title: Text(messages.inviteJoinTitle),
         ),
         body: SafeArea(
@@ -165,7 +167,9 @@ class _JoinWithInviteScreenState extends ConsumerState<JoinWithInviteScreen> {
                 if (invite is InviteJoinIdle && invite.failure != null) ...[
                   InlineStatus(
                     key: Key('invite_error_${invite.failure!.errorCode}'),
-                    text: errorPresenterFor(messages).present(invite.failure!),
+                    text: invite.failure!.errorCode == 'staff_cap_reached'
+                        ? messages.inviteStaffCapReached
+                        : errorPresenterFor(messages).present(invite.failure!),
                     isAlert: true,
                     isAnnounced: !offline,
                   ),
@@ -194,7 +198,7 @@ class _JoinWithInviteScreenState extends ConsumerState<JoinWithInviteScreen> {
                       InviteMembershipCheck.failed =>
                         messages.inviteCheckMembershipFailed,
                       InviteMembershipCheck.none =>
-                        '${messages.inviteUnconfirmedTitle} ${messages.inviteUnconfirmedBody}',
+                        messages.inviteUnconfirmedStatus,
                     },
                     isAlert: true,
                     isAnnounced: !offline,
@@ -241,7 +245,7 @@ class _JoinWithInviteScreenState extends ConsumerState<JoinWithInviteScreen> {
                 ],
                 if (!isUnconfirmed && !isAlreadyInOrg)
                   DawrPrimaryButton(
-                    label: isPending
+                    label: isCompleting
                         ? messages.inviteJoiningStatus
                         : messages.inviteJoinAction,
                     onPressed: canSubmit ? _submit : null,
@@ -301,7 +305,9 @@ class _InviteCodeField extends StatelessWidget {
                 final typed = value ?? '';
                 if (disallowedInviteCodeCharacter(typed)
                     case final character?) {
-                  return m.inviteCodeDisallowed(format.identifier(character));
+                  return character.trim().isEmpty
+                      ? m.inviteCodeDisallowedSpace
+                      : m.inviteCodeDisallowed(format.identifier(character));
                 }
                 if (isQueueLengthCode(typed)) {
                   return m.inviteCodeQueueLength;

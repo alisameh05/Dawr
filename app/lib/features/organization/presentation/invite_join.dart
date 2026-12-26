@@ -84,12 +84,10 @@ final class InviteJoinAlreadyInOrg extends InviteJoinState {
 /// the person leaves the receipt screen for the desk (or loses membership).
 final class InviteJoinReceipt extends InviteJoinState {
   const InviteJoinReceipt({
-    required this.uid,
     required this.organization,
     required this.assignedQueueIds,
   });
 
-  final String uid;
   final Organization organization;
   final List<String> assignedQueueIds;
 }
@@ -147,50 +145,37 @@ final class InviteJoinController extends Notifier<InviteJoinState> {
 
     final uid = profile.uid;
     _ownerUid = uid;
-    // Keep the deadline cleared only after it has passed so an active cooldown
-    // is never dropped mid-flight.
-    final activeDeadline =
-        inviteTimeLeft(current.rateLimitDeadline, clock) > Duration.zero
-        ? current.rateLimitDeadline
-        : null;
-    state = InviteJoinPending(session, rateLimitDeadline: activeDeadline);
+    // The guard above guarantees any prior rate-limit deadline has elapsed.
+    state = InviteJoinPending(session);
 
     try {
       final result = await repo.redeemStaffInvite(code);
       if (!_holds(session)) return;
       state = InviteJoinReceipt(
-        uid: uid,
         organization: result.organization,
         assignedQueueIds: List.unmodifiable(result.assignedQueueIds),
       );
     } on ApiFailure catch (failure) {
       if (!_holds(session)) return;
       if (failure.errorCode == 'rate_limited') {
-        final deadline = _deadlineFrom(failure, clock) ?? activeDeadline;
-        state = InviteJoinIdle(rateLimitDeadline: deadline);
+        final deadline = _deadlineFrom(failure, clock);
+        state = deadline != null
+            ? InviteJoinIdle(rateLimitDeadline: deadline)
+            : InviteJoinIdle(failure: failure);
         return;
       }
       if (failure.errorCode == 'already_in_organization') {
-        state = InviteJoinAlreadyInOrg(
-          session,
-          rateLimitDeadline: activeDeadline,
-        );
+        state = InviteJoinAlreadyInOrg(session);
         return;
       }
       if (isUnconfirmed(failure)) {
-        state = InviteJoinUnconfirmed(
-          session,
-          rateLimitDeadline: activeDeadline,
-        );
+        state = InviteJoinUnconfirmed(session);
         return;
       }
-      state = InviteJoinIdle(
-        rateLimitDeadline: activeDeadline,
-        failure: failure,
-      );
+      state = InviteJoinIdle(failure: failure);
     } catch (_) {
       if (!_holds(session)) return;
-      state = InviteJoinUnconfirmed(session, rateLimitDeadline: activeDeadline);
+      state = InviteJoinUnconfirmed(session);
     }
   }
 
@@ -301,8 +286,9 @@ final class InviteJoinController extends Notifier<InviteJoinState> {
       final live = ref.read(accountSessionProvider);
       if (live.profile?.orgId != profile.orgId) {
         ref.invalidate(userProfileProvider);
+        final SessionState settled;
         try {
-          await _untilCutOff(
+          settled = await _untilCutOff(
             (cutOff) => Future.any([
               accountSessionAfter(
                 ref,
@@ -315,6 +301,10 @@ final class InviteJoinController extends Notifier<InviteJoinState> {
             ]),
           );
         } catch (_) {
+          if (_holds(session)) setFailed();
+          return;
+        }
+        if (settled is SessionCheckFailed) {
           if (_holds(session)) setFailed();
           return;
         }
