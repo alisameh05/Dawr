@@ -13,6 +13,27 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Matches `serverReadWait` so an unanswered codes check never hangs forever.
 const _codesCheckTimeout = Duration(seconds: 3);
 
+/// Confirmed code returned directly by API-13 (or a fresh server check) held
+/// until the independent API-25 stream catches up or advances past it.
+final class _ConfirmedCodeOverride {
+  const _ConfirmedCodeOverride({
+    required this.fallbackCode,
+    required this.qrUrl,
+    required this.replacedCode,
+    required this.updatedAt,
+  });
+
+  final String fallbackCode;
+  final String qrUrl;
+  final String? replacedCode;
+  final DateTime updatedAt;
+
+  bool supersedes(QueueConfig streamQueue) =>
+      streamQueue.fallbackCode != fallbackCode &&
+      (streamQueue.fallbackCode == replacedCode ||
+          streamQueue.updatedAt.isBefore(updatedAt));
+}
+
 /// Admin screen showing a Queue's live scannable QR code and Fallback Queue
 /// Code, with copy, system save dialog export, and confirmed replacement.
 ///
@@ -52,6 +73,7 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
   bool _confirmSheetOpen = false;
   bool _showReplacedReminder = false;
   String? _codeBeforeReplacement;
+  _ConfirmedCodeOverride? _confirmedCode;
   String? _statusText;
   bool _statusIsAlert = false;
   bool _statusAnnounced = true;
@@ -75,6 +97,7 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
       _confirmSheetOpen = false;
       _showReplacedReminder = false;
       _codeBeforeReplacement = null;
+      _confirmedCode = null;
       _statusText = null;
       _statusIsAlert = false;
       _statusAnnounced = true;
@@ -86,6 +109,32 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
   void dispose() {
     unawaited(_exportAdapter?.deleteTemporaryFiles());
     super.dispose();
+  }
+
+  QueueConfig _effectiveQueue(QueueConfig streamQueue) {
+    final override = _confirmedCode;
+    if (override == null || !override.supersedes(streamQueue)) {
+      return streamQueue;
+    }
+    return QueueConfig(
+      queueId: streamQueue.queueId,
+      orgId: streamQueue.orgId,
+      nameAr: streamQueue.nameAr,
+      nameEn: streamQueue.nameEn,
+      prefix: streamQueue.prefix,
+      fallbackCode: override.fallbackCode,
+      qrUrl: override.qrUrl,
+      status: streamQueue.status,
+      archived: streamQueue.archived,
+      defaultServiceMinutes: streamQueue.defaultServiceMinutes,
+      alertThreshold: streamQueue.alertThreshold,
+      graceTimerMinutes: streamQueue.graceTimerMinutes,
+      capacityCap: streamQueue.capacityCap,
+      effectiveAvgServiceMinutes: streamQueue.effectiveAvgServiceMinutes,
+      currentSessionId: streamQueue.currentSessionId,
+      createdAt: streamQueue.createdAt,
+      updatedAt: override.updatedAt,
+    );
   }
 
   void _setStatus(String text, {bool isAlert = false, bool announced = true}) {
@@ -199,7 +248,8 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
               .firstOrNull,
         _ => null,
       };
-      if (liveQueue == null || liveQueue.fallbackCode != capturedCode) {
+      if (liveQueue == null ||
+          _effectiveQueue(liveQueue).fallbackCode != capturedCode) {
         return;
       }
       final messages = AppLocalizations.of(this.context)!;
@@ -224,7 +274,7 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
       _codeBeforeReplacement = oldCode;
     });
     try {
-      await repo.regenerateQueueCode(
+      final result = await repo.regenerateQueueCode(
         orgId: widget.orgId,
         queueId: widget.queueId,
       );
@@ -233,6 +283,12 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
         _replacing = false;
         _unconfirmedReplacement = false;
         _showReplacedReminder = true;
+        _confirmedCode = _ConfirmedCodeOverride(
+          fallbackCode: result.fallbackCode,
+          qrUrl: result.qrUrl,
+          replacedCode: oldCode,
+          updatedAt: result.updatedAt,
+        );
         _statusText = messages.queueCodesReplacedStatus(
           format.identifier(oldCode),
         );
@@ -296,6 +352,12 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
         _checkingCurrent = false;
         _unconfirmedReplacement = false;
         _showReplacedReminder = changed;
+        _confirmedCode = _ConfirmedCodeOverride(
+          fallbackCode: liveQueue.fallbackCode,
+          qrUrl: liveQueue.qrUrl,
+          replacedCode: changed ? before : null,
+          updatedAt: liveQueue.updatedAt,
+        );
         _statusText = changed
             ? messages.queueCodesReplacedStatus(format.identifier(before))
             : messages.queueCodesCheckUnchangedStatus(
@@ -328,11 +390,11 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
         !_consumedCreatedNotice && createdNoticeQueueId == widget.queueId;
 
     // Close an open replace confirmation sheet if the Queue disappears, is
-    // archived, or its code changes on another device.
+    // archived, or its code changes on another device. Also drop any local
+    // API-13 override once the live stream catches up or advances past it.
     ref.listen<AsyncValue<OrganizationAndQueues>>(
       organizationAndQueuesProvider(widget.orgId),
       (previous, next) {
-        if (!_confirmSheetOpen) return;
         final prevQueue = switch (previous) {
           AsyncData(:final value) =>
             value.queues
@@ -347,9 +409,21 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
                 .firstOrNull,
           _ => null,
         };
-        if (nextQueue == null ||
-            (prevQueue != null &&
-                prevQueue.fallbackCode != nextQueue.fallbackCode)) {
+        final prevEffective = prevQueue == null
+            ? null
+            : _effectiveQueue(prevQueue);
+        final override = _confirmedCode;
+        if (override != null &&
+            (nextQueue == null || !override.supersedes(nextQueue))) {
+          _confirmedCode = null;
+        }
+        if (!_confirmSheetOpen) return;
+        final nextEffective = nextQueue == null
+            ? null
+            : _effectiveQueue(nextQueue);
+        if (nextEffective == null ||
+            (prevEffective != null &&
+                prevEffective.fallbackCode != nextEffective.fallbackCode)) {
           final navigator = Navigator.maybeOf(context);
           if (mounted && navigator != null && navigator.mounted) {
             navigator.popUntil(
@@ -417,10 +491,10 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
               ],
             ),
             data: (data) {
-              final queue = data.queues
+              final streamQueue = data.queues
                   .where((q) => q.queueId == widget.queueId && !q.archived)
                   .firstOrNull;
-              if (queue == null) {
+              if (streamQueue == null) {
                 return Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -435,6 +509,7 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
                   ],
                 );
               }
+              final queue = _effectiveQueue(streamQueue);
 
               final venueName = BilingualName(
                 arabic: data.organization.nameAr,

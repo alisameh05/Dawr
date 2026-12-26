@@ -1052,6 +1052,112 @@ void main() {
         );
       },
     );
+
+    testWidgets(
+      'replacement immediately displays, copies, and uses returned code even when stream lags (AIR-146-005)',
+      (tester) async {
+        final copiedTexts = <String>[];
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+              if (call.method == 'Clipboard.setData') {
+                final args = call.arguments as Map<dynamic, dynamic>;
+                copiedTexts.add(args['text'] as String);
+              }
+              return null;
+            });
+        addTearDown(
+          () => TestDefaultBinaryMessengerBinding
+              .instance
+              .defaultBinaryMessenger
+              .setMockMethodCallHandler(SystemChannels.platform, null),
+        );
+
+        final clock = FixedClock(now);
+        final backend = FakeBackend(clock: clock);
+        addTearDown(backend.close);
+        final exporter = FakeFileExportAdapter();
+        final auth = FakeAuthRepository(
+          clock: clock,
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        final oldCode = FakeBackend.primaryCode;
+        const returnedCode = 'N8T3Q6';
+        const returnedUrl = 'https://dawr-staging.web.app/q/$returnedCode';
+
+        await pumpDawrApp(
+          tester,
+          clock: clock,
+          backend: backend,
+          authRepository: auth,
+          fileExportAdapter: exporter,
+          initialLocation: AppRoutes.adminQueueCodes(
+            FakeBackend.primaryQueueId,
+          ),
+          organizationRepositoryFor: (ref) {
+            final inner = FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            );
+            return _InterceptingRegenerateRepository(
+              inner,
+              onRegenerate: (_, queueId) async => RegenerateQueueCodeResult(
+                queueId: queueId,
+                fallbackCode: returnedCode,
+                qrUrl: returnedUrl,
+                updatedAt: now.add(const Duration(seconds: 1)),
+              ),
+            );
+          },
+        );
+
+        expect(find.text(formatQueueCodePairs(oldCode)), findsOneWidget);
+
+        // API-13 returns N8T3Q6 while watchOrganizationAndQueues still holds oldCode.
+        await tapKey(tester, const Key('queue_codes_replace'));
+        await tapKey(tester, const Key('queue_codes_replace_confirm'));
+
+        expect(find.text(formatQueueCodePairs(returnedCode)), findsOneWidget);
+        expect(find.text(formatQueueCodePairs(oldCode)), findsNothing);
+        expect(
+          tester
+              .widget<QueueQrView>(find.byKey(const Key('queue_codes_qr')))
+              .qrUrl,
+          returnedUrl,
+        );
+
+        // Copy uses the newly returned code, not the stale stream code.
+        await tapKey(tester, const Key('queue_codes_copy'));
+        expect(copiedTexts, [returnedCode]);
+
+        // Once the stream advances to a newer rotation, the screen yields to it.
+        clock.time = now.add(const Duration(seconds: 5));
+        final rotated = backend.regenerateQueueCode(
+          CallerIdentity(
+            uid: FakeBackend.primaryAdminUid,
+            role: CallerRole.serviceProvider,
+            displayName: 'Tariq Admin',
+            emailVerified: true,
+            lastAuthAt: now,
+          ),
+          orgId: FakeBackend.primaryOrgId,
+          queueId: FakeBackend.primaryQueueId,
+        );
+        await tester.pumpAndSettle();
+
+        expect(
+          find.text(formatQueueCodePairs(rotated.fallbackCode)),
+          findsOneWidget,
+        );
+        expect(find.text(formatQueueCodePairs(returnedCode)), findsNothing);
+        expect(
+          tester
+              .widget<QueueQrView>(find.byKey(const Key('queue_codes_qr')))
+              .qrUrl,
+          rotated.qrUrl,
+        );
+      },
+    );
   });
 }
 
