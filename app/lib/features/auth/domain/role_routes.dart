@@ -16,6 +16,7 @@ abstract final class AppRoutes {
   static const String passwordReset = '/reset-password';
   static const String sessionError = '/session-error';
   static const String providerOnboarding = '/provider/onboarding';
+  static const String providerJoinInvite = '/provider/onboarding/join';
   static const String emailVerification = '/provider/verify-email';
 
   static const String customerHome = '/customer/home';
@@ -83,6 +84,7 @@ abstract final class AppRoutes {
   static const String customerAlerts = '/customer/alerts';
 
   static const String staffDesk = '/staff/desk';
+  static const String staffInviteReceipt = '/staff/joined';
 
   static const String adminOverview = '/admin/overview';
   static const String adminQueueDeskPattern = 'queues/:queueId/desk';
@@ -133,7 +135,7 @@ abstract final class AppRoutes {
     customerAccount,
     customerAlerts,
   };
-  static const Set<String> _staffRoutes = {staffDesk};
+  static const Set<String> _staffRoutes = {staffDesk, staffInviteReceipt};
   static const Set<String> _adminRoutes = {
     adminOverview,
     adminTeam,
@@ -190,7 +192,9 @@ String? resolveRoleRedirect({
             AppRoutes._isCustomerHistoryVisit(location) ||
             AppRoutes._isCustomerReview(location) =>
       null,
-    SessionProviderNeedsOrg() when location == AppRoutes.providerOnboarding =>
+    SessionProviderNeedsOrg()
+        when location == AppRoutes.providerOnboarding ||
+            location == AppRoutes.providerJoinInvite =>
       null,
     SessionProviderUnverified() when location == AppRoutes.emailVerification =>
       null,

@@ -1,4 +1,5 @@
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/presentation/join_rate_limits.dart';
 import 'package:dawr/features/customer_ticket/presentation/rate_limit_notice.dart';
 import 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
@@ -56,6 +57,7 @@ class _JoinCodeScreenState extends ConsumerState<JoinCodeScreen> {
             Duration.zero) {
       return;
     }
+    if (isInviteCode(_code.text)) return;
     if (!isQueueCode(_code.text)) {
       setState(() => _incomplete = true);
       return;
@@ -77,6 +79,7 @@ class _JoinCodeScreenState extends ConsumerState<JoinCodeScreen> {
     final deadline = limit == _over ? null : limit;
     final wait = timeLeft(deadline, ref.read(clockProvider));
     if (wait > Duration.zero) ref.watch(ticketClockProvider);
+    final looksLikeInvite = isInviteCode(_code.text);
     return Scaffold(
       key: const Key('join_code_screen'),
       appBar: AppBar(
@@ -94,16 +97,28 @@ class _JoinCodeScreenState extends ConsumerState<JoinCodeScreen> {
               QueueCodeField(
                 controller: _code,
                 showIncomplete: _incomplete,
+                suppressErrors: looksLikeInvite,
                 onChanged: () => setState(() => _incomplete = false),
                 onSubmitted: _submit,
               ),
+              if (looksLikeInvite) ...[
+                InlineStatus(
+                  key: const Key('customer_invite_guard'),
+                  text: messages.errorCustomerCannotRedeemInvite,
+                  isAlert: true,
+                  isAnnounced: !offline,
+                ),
+                const SignOutButton(),
+              ],
               // The offline banner announces the outage itself.
               if (offline) Text(messages.joinCodeOffline),
-              if (deadline != null)
+              if (deadline != null && !looksLikeInvite)
                 RateLimitNotice(wait: wait, announce: !offline),
               DawrPrimaryButton(
                 label: messages.joinPreviewAction,
-                onPressed: offline || wait > Duration.zero ? null : _submit,
+                onPressed: offline || looksLikeInvite || wait > Duration.zero
+                    ? null
+                    : _submit,
               ),
             ],
           ),

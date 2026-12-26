@@ -9,6 +9,7 @@ export 'package:dawr/core/domain/cairo_time.dart';
 export 'package:dawr/core/domain/command_outcome.dart';
 export 'package:dawr/core/domain/device_services.dart';
 export 'package:dawr/core/domain/error_presenter.dart';
+export 'package:dawr/core/domain/invite_code.dart';
 export 'package:dawr/core/domain/live_snapshot.dart';
 export 'package:dawr/core/domain/paper_pass_format.dart';
 export 'package:dawr/core/domain/qr_payload.dart';
