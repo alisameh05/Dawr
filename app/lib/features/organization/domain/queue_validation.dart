@@ -261,15 +261,57 @@ final class QueueEditChanges {
 
   bool get isEmpty => changedFields.isEmpty;
 
-  /// Whether [queue] already holds every target value of this edit.
-  bool matchesQueue(QueueConfig queue) =>
-      queue.nameAr == target.nameAr &&
-      queue.nameEn == target.nameEn &&
-      queue.prefix == target.prefix &&
-      queue.defaultServiceMinutes == target.defaultServiceMinutes &&
-      queue.alertThreshold == target.alertThreshold &&
-      queue.graceTimerMinutes == target.graceTimerMinutes &&
-      queue.capacityCap == target.capacityCap;
+  /// Whether [queue] already holds every changed value of this edit.
+  ///
+  /// Only [changedFields] are checked so a concurrent change to an untouched
+  /// field on another device cannot make an already-applied edit look unsaved.
+  bool matchesQueue(QueueConfig queue) {
+    for (final field in changedFields) {
+      final matches = switch (field) {
+        QueueField.nameAr => queue.nameAr == target.nameAr,
+        QueueField.nameEn => queue.nameEn == target.nameEn,
+        QueueField.prefix => queue.prefix == target.prefix,
+        QueueField.defaultServiceMinutes =>
+          queue.defaultServiceMinutes == target.defaultServiceMinutes,
+        QueueField.alertThreshold =>
+          queue.alertThreshold == target.alertThreshold,
+        QueueField.graceTimerMinutes =>
+          queue.graceTimerMinutes == target.graceTimerMinutes,
+        QueueField.capacityCap => queue.capacityCap == target.capacityCap,
+      };
+      if (!matches) return false;
+    }
+    return true;
+  }
+
+  /// Re-applies only [changedFields] onto [latest] so a manual retry never
+  /// silently overwrites untouched fields changed on another device.
+  ValidatedQueueRules applyOnto(QueueConfig latest) {
+    final changed = changedFields.toSet();
+    return ValidatedQueueRules(
+      nameAr: changed.contains(QueueField.nameAr)
+          ? target.nameAr
+          : latest.nameAr,
+      nameEn: changed.contains(QueueField.nameEn)
+          ? target.nameEn
+          : latest.nameEn,
+      prefix: changed.contains(QueueField.prefix)
+          ? target.prefix
+          : latest.prefix,
+      defaultServiceMinutes: changed.contains(QueueField.defaultServiceMinutes)
+          ? target.defaultServiceMinutes
+          : latest.defaultServiceMinutes,
+      alertThreshold: changed.contains(QueueField.alertThreshold)
+          ? target.alertThreshold
+          : latest.alertThreshold,
+      graceTimerMinutes: changed.contains(QueueField.graceTimerMinutes)
+          ? target.graceTimerMinutes
+          : latest.graceTimerMinutes,
+      capacityCap: changed.contains(QueueField.capacityCap)
+          ? target.capacityCap
+          : latest.capacityCap,
+    );
+  }
 }
 
 /// Normalizes a prefix the same way API-11/API-12 do.

@@ -110,11 +110,26 @@ void main() {
         tester,
         shows: [m.queueEditTitle, m.queueEditorPrefixLockedReason],
       );
+
+      // Edit a rule on the Open Queue and check the Edit Review screen.
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('queue_field_grace')),
+          matching: find.byType(TextField),
+        ),
+        '4',
+      );
+      await tester.pumpAndSettle();
+      await look.tap(tester, m.queueEditorReviewChangesAction, settles: true);
+      await look.expectSound(
+        tester,
+        shows: [m.queueReviewEditTitle, m.queueReviewLiveImpactNote],
+      );
     },
   );
 
   testWidgets(
-    'long and single-language venue names on tablet width do not overflow',
+    'long and single-language venue names on tablet width meet accessibility checks',
     (tester) async {
       final backend = FakeBackend(clock: FixedClock(now));
       final caller = CallerIdentity(
@@ -163,6 +178,9 @@ void main() {
         ),
         findsOneWidget,
       );
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
       expect(tester.takeException(), isNull);
     },
   );

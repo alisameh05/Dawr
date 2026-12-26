@@ -124,6 +124,15 @@ class AdminOverviewScreen extends ConsumerWidget {
                             ),
                           ],
                         ),
+                        if (atLimit) ...[
+                          const SizedBox(height: PaperPassMetrics.sm),
+                          InfoNote(
+                            key: const Key('admin_overview_full_note'),
+                            icon: Icons.info_outline_rounded,
+                            text: messages.queueDirectoryLimitBody,
+                            warning: true,
+                          ),
+                        ],
                         const SizedBox(height: PaperPassMetrics.md),
                         Semantics(
                           header: true,

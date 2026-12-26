@@ -944,7 +944,6 @@
   "queueDirectoryEmptyTitle": "No queues yet",
   "queueDirectoryEmptyBody": "Create your first queue to start serving visitors. It starts closed so you can review its rules first.",
   "queueDirectoryCreateFirstAction": "Create first queue",
-  "queueDirectoryLimitTitle": "Queue limit reached",
   "queueDirectoryLimitBody": "You already have 5 active queues. You can still edit any queue’s rules.",
   "queueDirectoryLimitRaceTitle": "Queue not created",
   "queueDirectoryLimitRaceBody": "Nothing changed. The last available slot was taken on another device. Here is the current list of queues.",
@@ -1058,7 +1057,6 @@
   "queueCheckingSavedRules": "Checking saved rules…",
   "queueCheckSavedRulesFailed": "Couldn’t check the saved rules. Your changes are still here.",
   "queueCheckSavedRulesUnchanged": "Those changes haven’t been saved yet. Review them before saving again.",
-  "queueCheckSavedRulesMatched": "Your changes are already saved.",
   "queuePrefixLockedNowNote": "This queue is no longer Closed, so its prefix was locked. Nothing was changed.",
   "queueValueMinutes": "{countText} min",
   "@queueValueMinutes": {

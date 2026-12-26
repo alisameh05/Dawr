@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/domain/dawr_language.dart';
 import 'package:dawr/core/domain/organization_models.dart';
@@ -66,6 +68,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
 
   bool _initialized = false;
   bool _capacityUnlimited = true;
+  bool _unlimitedFocused = false;
   _EditorStep _step = _EditorStep.form;
   bool _saving = false;
   bool _checkingSaved = false;
@@ -85,10 +88,13 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
         oldWidget.queueId != widget.queueId) {
       _initialized = false;
       _step = _EditorStep.form;
+      _saving = false;
+      _checkingSaved = false;
       _unconfirmed = false;
       _pendingRequestId = null;
       _fieldErrors = const {};
       _statusBanner = null;
+      _statusIsAlert = false;
       _reviewRules = null;
       _reviewChanges = null;
       _editBaseline = null;
@@ -157,16 +163,34 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
       _pendingRequestId = null;
       _unconfirmed = false;
       _statusBanner = null;
-      if (_fieldErrors.containsKey(field)) {
-        _fieldErrors = Map.of(_fieldErrors)..remove(field);
-      }
-      if (field == QueueField.nameAr || field == QueueField.nameEn) {
-        _fieldErrors = Map.of(_fieldErrors)
-          ..remove(QueueField.nameAr)
-          ..remove(QueueField.nameEn);
+      if (_fieldErrors.isNotEmpty) {
+        final next = Map.of(_fieldErrors)..remove(field);
+        if (field == QueueField.nameAr || field == QueueField.nameEn) {
+          final other = field == QueueField.nameAr
+              ? QueueField.nameEn
+              : QueueField.nameAr;
+          if (next[other] == _bothNamesEmptyText) {
+            next.remove(other);
+          }
+        }
+        _fieldErrors = next;
       }
     });
   }
+
+  String? _bothNamesEmptyText;
+
+  String _serverFieldErrorMessage(
+    AppLocalizations messages,
+    QueueField field,
+  ) => switch (field) {
+    QueueField.nameAr || QueueField.nameEn => messages.queueErrorNameLength,
+    QueueField.prefix => messages.queueErrorPrefixFormat,
+    QueueField.defaultServiceMinutes => messages.queueErrorServiceRange,
+    QueueField.alertThreshold => messages.queueErrorAlertRange,
+    QueueField.graceTimerMinutes => messages.queueErrorGraceRange,
+    QueueField.capacityCap => messages.queueErrorCapacityRange,
+  };
 
   QueueField _primaryNameField(AppLocalizations messages) =>
       DawrLanguage.fromTag(messages.localeName) == DawrLanguage.arabic
@@ -355,7 +379,10 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
       if (error.errorCode == 'invalid_input') {
         final field = queueFieldFromWireName(error.params['field'] as String?);
         if (field != null) {
-          _returnToFormWithFieldError(field, failureCopy(messages, error));
+          _returnToFormWithFieldError(
+            field,
+            _serverFieldErrorMessage(messages, field),
+          );
           return;
         }
       }
@@ -430,6 +457,9 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
   ) {
     if (error is ApiFailure) {
       if (error.errorCode == 'prefix_locked_while_open') {
+        // Revert the prefix to the live locked value so the Admin can still
+        // review and save their other name/rule edits without leaving.
+        _prefixController.text = current.prefix;
         setState(() {
           _saving = false;
           _step = _EditorStep.form;
@@ -465,7 +495,10 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
       if (error.errorCode == 'invalid_input') {
         final field = queueFieldFromWireName(error.params['field'] as String?);
         if (field != null) {
-          _returnToFormWithFieldError(field, failureCopy(messages, error));
+          _returnToFormWithFieldError(
+            field,
+            _serverFieldErrorMessage(messages, field),
+          );
           return;
         }
       }
@@ -530,9 +563,13 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
         _checkingSaved = false;
         _unconfirmed = false;
         _editBaseline = liveQueue;
-        _reviewChanges = _reviewRules == null
-            ? null
-            : QueueEditChanges.between(liveQueue, _reviewRules!);
+        if (pendingChanges != null) {
+          final mergedTarget = pendingChanges.applyOnto(liveQueue);
+          _reviewRules = mergedTarget;
+          _reviewChanges = QueueEditChanges.between(liveQueue, mergedTarget);
+        } else {
+          _reviewChanges = null;
+        }
         _statusBanner = messages.queueCheckSavedRulesUnchanged;
         _statusIsAlert = false;
       });
@@ -549,6 +586,7 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
+    _bothNamesEmptyText = messages.queueErrorBothNamesEmpty;
     final format = PaperPassFormat(messages.localeName);
     final orgAsync = ref.watch(organizationAndQueuesProvider(widget.orgId));
     final guard = ref.watch(offlineGuardProvider);
@@ -879,29 +917,41 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
                           format.count(countedSessionTickets),
                         ),
                       ),
-                    CheckboxListTile(
-                      key: const Key('queue_capacity_unlimited'),
-                      contentPadding: EdgeInsets.zero,
-                      controlAffinity: ListTileControlAffinity.leading,
-                      title: Text(
-                        messages.queueEditorCapacityUnlimitedLabel,
-                        style: Theme.of(context).textTheme.labelLarge,
+                    PaperPassTheme.focusRing(
+                      Theme.of(context).colorScheme.surface,
+                      Focus(
+                        canRequestFocus: false,
+                        onFocusChange: (focused) {
+                          if (_unlimitedFocused != focused) {
+                            setState(() => _unlimitedFocused = focused);
+                          }
+                        },
+                        child: CheckboxListTile(
+                          key: const Key('queue_capacity_unlimited'),
+                          contentPadding: EdgeInsets.zero,
+                          controlAffinity: ListTileControlAffinity.leading,
+                          title: Text(
+                            messages.queueEditorCapacityUnlimitedLabel,
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                          value: _capacityUnlimited,
+                          onChanged: isReadOnly
+                              ? null
+                              : (checked) {
+                                  if (checked == null) return;
+                                  setState(() {
+                                    _capacityUnlimited = checked;
+                                    _pendingRequestId = null;
+                                    _unconfirmed = false;
+                                    if (checked) {
+                                      _fieldErrors = Map.of(_fieldErrors)
+                                        ..remove(QueueField.capacityCap);
+                                    }
+                                  });
+                                },
+                        ),
                       ),
-                      value: _capacityUnlimited,
-                      onChanged: isReadOnly
-                          ? null
-                          : (checked) {
-                              if (checked == null) return;
-                              setState(() {
-                                _capacityUnlimited = checked;
-                                _pendingRequestId = null;
-                                _unconfirmed = false;
-                                if (checked) {
-                                  _fieldErrors = Map.of(_fieldErrors)
-                                    ..remove(QueueField.capacityCap);
-                                }
-                              });
-                            },
+                      focused: _unlimitedFocused,
                     ),
                     if (!_capacityUnlimited)
                       DawrTextField(
@@ -1230,29 +1280,37 @@ class _ReviewBody extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.all(PaperPassMetrics.md),
                 child: Semantics(
-                  liveRegion: true,
+                  role: SemanticsRole.alert,
                   container: true,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: PaperPassMetrics.xs,
-                    children: [
-                      Text(
-                        isCreate
-                            ? messages.queueCreateUncertainTitle
-                            : messages.queueEditUncertainTitle,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.extension<PaperPassColors>()!.onWarning,
+                  explicitChildNodes: true,
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: PaperPassMetrics.xs,
+                      children: [
+                        Text(
+                          isCreate
+                              ? messages.queueCreateUncertainTitle
+                              : messages.queueEditUncertainTitle,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme
+                                .extension<PaperPassColors>()!
+                                .onWarning,
+                          ),
                         ),
-                      ),
-                      Text(
-                        isCreate
-                            ? messages.queueCreateUncertainBody
-                            : messages.queueEditUncertainBody,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.extension<PaperPassColors>()!.onWarning,
+                        Text(
+                          isCreate
+                              ? messages.queueCreateUncertainBody
+                              : messages.queueEditUncertainBody,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme
+                                .extension<PaperPassColors>()!
+                                .onWarning,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

@@ -355,10 +355,11 @@ void main() {
       expect(
         find.descendant(
           of: find.byKey(const Key('queue_field_grace')),
-          matching: find.textContaining('graceTimerMinutes'),
+          matching: find.text('Enter a whole number from 1 to 10.'),
         ),
         findsOneWidget,
       );
+      expect(find.textContaining('graceTimerMinutes'), findsNothing);
     });
 
     testWidgets(
@@ -686,6 +687,11 @@ void main() {
           );
 
           await enterInField(tester, const Key('queue_field_prefix'), 'Z');
+          await enterInField(
+            tester,
+            const Key('queue_field_name_en'),
+            'Updated Name',
+          );
           await tapKey(tester, const Key('queue_editor_review_button'));
 
           // Another device opens the Queue right before save.
@@ -704,6 +710,16 @@ void main() {
             ),
             findsOneWidget,
           );
+          // Prefix reverted to live locked value so Admin can still save name.
+          expect(readFieldText(tester, const Key('queue_field_prefix')), 'A');
+          await tapKey(tester, const Key('queue_editor_review_button'));
+          expect(find.byKey(const Key('queue_review_view')), findsOneWidget);
+          await tapKey(tester, const Key('queue_confirm_submit'));
+          expect(
+            find.byKey(const Key('queue_directory_screen')),
+            findsOneWidget,
+          );
+          expect(find.text('Updated Name'), findsOneWidget);
         },
       );
 

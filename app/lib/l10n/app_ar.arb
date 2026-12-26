@@ -653,7 +653,6 @@
   "queueDirectoryEmptyTitle": "لا توجد طوابير بعد",
   "queueDirectoryEmptyBody": "أنشئ أول طابور لبدء خدمة الزوار. يبدأ مغلقًا لتراجع قواعده أولًا.",
   "queueDirectoryCreateFirstAction": "إنشاء أول طابور",
-  "queueDirectoryLimitTitle": "اكتمل حد الطوابير",
   "queueDirectoryLimitBody": "لديك بالفعل ٥ طوابير نشطة. لا يزال بإمكانك تعديل قواعد أي طابور.",
   "queueDirectoryLimitRaceTitle": "لم يُنشأ الطابور",
   "queueDirectoryLimitRaceBody": "لم يتغيّر شيء. استُخدم آخر مكان متاح من جهاز آخر. إليك القائمة الحالية للطوابير.",
@@ -767,7 +766,6 @@
   "queueCheckingSavedRules": "جارٍ التحقق من القواعد المحفوظة…",
   "queueCheckSavedRulesFailed": "تعذّر التحقق من القواعد المحفوظة. لا تزال تعديلاتك هنا.",
   "queueCheckSavedRulesUnchanged": "لم تُحفظ هذه التغييرات بعد. راجعها قبل الحفظ مجددًا.",
-  "queueCheckSavedRulesMatched": "تم حفظ تغييراتك بالفعل.",
   "queuePrefixLockedNowNote": "لم يعد هذا الطابور مغلقًا، لذا قُفلت البادئة. لم يتغيّر شيء.",
   "queueValueMinutes": "{countText} د",
   "@queueValueMinutes": {

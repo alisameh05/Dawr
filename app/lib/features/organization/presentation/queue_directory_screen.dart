@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/organization/domain/queue_validation.dart';
 import 'package:dawr/features/organization/presentation/organization_providers.dart';
@@ -176,7 +178,6 @@ class QueueDirectoryScreen extends ConsumerWidget {
                         if (activeQueues.isEmpty)
                           _EmptyDirectoryCard(
                             canAdd: canAdd,
-                            isOffline: guard.isOffline,
                             onCreate: handleAddQueue,
                           )
                         else ...[
@@ -333,25 +334,29 @@ class _DirectoryNoticeBanner extends StatelessWidget {
                   Icon(Icons.error_outline_rounded, color: colors.onWarning),
                   Expanded(
                     child: Semantics(
-                      liveRegion: true,
+                      role: SemanticsRole.alert,
                       container: true,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: PaperPassMetrics.xs,
-                        children: [
-                          Text(
-                            messages.queueDirectoryLimitRaceTitle,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: colors.onWarning,
+                      explicitChildNodes: true,
+                      child: Semantics(
+                        liveRegion: true,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: PaperPassMetrics.xs,
+                          children: [
+                            Text(
+                              messages.queueDirectoryLimitRaceTitle,
+                              style: theme.textTheme.labelLarge?.copyWith(
+                                color: colors.onWarning,
+                              ),
                             ),
-                          ),
-                          Text(
-                            messages.queueDirectoryLimitRaceBody,
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: colors.onWarning,
+                            Text(
+                              messages.queueDirectoryLimitRaceBody,
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onWarning,
+                              ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -371,14 +376,9 @@ class _DirectoryNoticeBanner extends StatelessWidget {
 }
 
 class _EmptyDirectoryCard extends StatelessWidget {
-  const _EmptyDirectoryCard({
-    required this.canAdd,
-    required this.isOffline,
-    required this.onCreate,
-  });
+  const _EmptyDirectoryCard({required this.canAdd, required this.onCreate});
 
   final bool canAdd;
-  final bool isOffline;
   final VoidCallback onCreate;
 
   @override
@@ -426,14 +426,6 @@ class _EmptyDirectoryCard extends StatelessWidget {
               label: messages.queueDirectoryCreateFirstAction,
               onPressed: canAdd ? onCreate : null,
             ),
-            if (isOffline)
-              Text(
-                messages.adminAddQueueOfflineReason,
-                textAlign: TextAlign.center,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
-              ),
           ],
         ),
       ),

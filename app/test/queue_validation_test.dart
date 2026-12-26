@@ -488,6 +488,35 @@ void main() {
         );
         expect(cleared.matchesQueue(original), isFalse);
         expect(cleared.matchesQueue(updated), isTrue);
+
+        // Concurrent edit to an untouched field must not make an applied edit
+        // look unsaved, and applyOnto must preserve the untouched field.
+        final concurrentlyRenamed = makeQueue(
+          nameAr: 'الاستقبال الرئيسي',
+          nameEn: null,
+          prefix: 'A',
+          defaultServiceMinutes: 5,
+          alertThreshold: 4,
+          graceTimerMinutes: 3,
+          capacityCap: null,
+        );
+        expect(cleared.matchesQueue(concurrentlyRenamed), isTrue);
+
+        final unappliedWithOtherChange = makeQueue(
+          nameAr: 'الاستقبال الرئيسي',
+          nameEn: 'Reception',
+          prefix: 'A',
+          defaultServiceMinutes: 5,
+          alertThreshold: 2,
+          graceTimerMinutes: 3,
+          capacityCap: 40,
+        );
+        expect(cleared.matchesQueue(unappliedWithOtherChange), isFalse);
+        final merged = cleared.applyOnto(unappliedWithOtherChange);
+        expect(merged.nameAr, 'الاستقبال الرئيسي');
+        expect(merged.nameEn, isNull);
+        expect(merged.alertThreshold, 4);
+        expect(merged.capacityCap, isNull);
       },
     );
   });
