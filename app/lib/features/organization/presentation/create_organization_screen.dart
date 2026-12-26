@@ -124,11 +124,30 @@ class _CreateOrganizationScreenState
   String _serverFieldErrorMessage(
     AppLocalizations messages,
     OrganizationField field,
-  ) => switch (field) {
-    OrganizationField.nameAr ||
-    OrganizationField.nameEn => messages.createOrgErrorNameLength,
-    OrganizationField.category => messages.createOrgErrorCategoryRequired,
-  };
+    ApiFailure failure,
+  ) {
+    final trimmedAr = _nameArController.text.trim();
+    final trimmedEn = _nameEnController.text.trim();
+    switch (field) {
+      case OrganizationField.category:
+        return messages.createOrgErrorCategoryRequired;
+      case OrganizationField.nameAr || OrganizationField.nameEn:
+        final value = field == OrganizationField.nameAr ? trimmedAr : trimmedEn;
+        if (trimmedAr.isEmpty && trimmedEn.isEmpty) {
+          return messages.createOrgErrorBothNamesEmpty;
+        }
+        if (value.isNotEmpty &&
+            RegExp(r'[\u0000-\u001f\u007f]').hasMatch(value)) {
+          return messages.createOrgErrorNameControlChars;
+        }
+        if (value.isNotEmpty &&
+            (value.length < OrganizationRuleLimits.minNameLength ||
+                value.length > OrganizationRuleLimits.maxNameLength)) {
+          return messages.createOrgErrorNameLength;
+        }
+        return errorPresenterFor(messages).present(failure);
+    }
+  }
 
   Future<void> _pickCategory(AppLocalizations messages) async {
     if (_saving) return;
@@ -164,7 +183,7 @@ class _CreateOrganizationScreenState
         _serverFieldErrors = const {};
         _fieldErrors = result.errors;
       });
-      _focusFirstInvalid(result.errors, primaryField);
+      _focusFirstInvalid(result.errors.keys, primaryField);
       return;
     }
 
@@ -209,15 +228,16 @@ class _CreateOrganizationScreenState
   }
 
   void _focusFirstInvalid(
-    Map<OrganizationField, OrganizationFieldError> errors,
+    Iterable<OrganizationField> fields,
     OrganizationField primaryField,
   ) {
+    final invalid = fields.toSet();
     final secondaryField = primaryField == OrganizationField.nameAr
         ? OrganizationField.nameEn
         : OrganizationField.nameAr;
     final order = [primaryField, secondaryField, OrganizationField.category];
     for (final field in order) {
-      if (!errors.containsKey(field)) continue;
+      if (!invalid.contains(field)) continue;
       final node = switch (field) {
         OrganizationField.nameAr => _nameArFocus,
         OrganizationField.nameEn => _nameEnFocus,
@@ -242,22 +262,20 @@ class _CreateOrganizationScreenState
         return;
       }
       if (error.errorCode == 'invalid_input') {
-        final field = organizationFieldFromWireName(
-          error.params['field'] as String?,
-        );
-        if (field != null) {
-          setState(() {
-            _saving = false;
-            _unconfirmed = false;
-            _pendingRequestId = null;
-            _serverFieldErrors = {
-              field: _serverFieldErrorMessage(messages, field),
-            };
-          });
-          _focusFirstInvalid({
-            field: const OrgNameLengthError(),
-          }, _primaryNameField(messages));
-          return;
+        if (error.params['field'] case final String rawField) {
+          final field = organizationFieldFromWireName(rawField);
+          if (field != null) {
+            setState(() {
+              _saving = false;
+              _unconfirmed = false;
+              _pendingRequestId = null;
+              _serverFieldErrors = {
+                field: _serverFieldErrorMessage(messages, field, error),
+              };
+            });
+            _focusFirstInvalid([field], _primaryNameField(messages));
+            return;
+          }
         }
       }
     }
@@ -350,6 +368,14 @@ class _CreateOrganizationScreenState
       if (!answer.isCompleted) answer.completeError(error);
     }
 
+    final offlineSub = ref.listenManual<OfflineState>(offlineGuardProvider, (
+      _,
+      next,
+    ) {
+      if (next.isOffline) {
+        fail(const ApiFailure(errorCode: 'service_unavailable'));
+      }
+    });
     final subscription = read.listen(
       (snapshot) {
         if (answer.isCompleted) return;
@@ -364,6 +390,7 @@ class _CreateOrganizationScreenState
     try {
       return await answer.future.timeout(_membershipCheckTimeout);
     } finally {
+      offlineSub.close();
       unawaited(subscription.cancel());
     }
   }
@@ -381,6 +408,27 @@ class _CreateOrganizationScreenState
     final canMutate = guard.canMutate;
     final primaryFirstArabic =
         DawrLanguage.fromTag(messages.localeName) == DawrLanguage.arabic;
+
+    final arField = _buildNameField(
+      keyName: 'create_org_name_ar',
+      field: OrganizationField.nameAr,
+      controller: _nameArController,
+      focusNode: _nameArFocus,
+      label: messages.createOrgNameArLabel,
+      textDirection: TextDirection.rtl,
+      messages: messages,
+      format: format,
+    );
+    final enField = _buildNameField(
+      keyName: 'create_org_name_en',
+      field: OrganizationField.nameEn,
+      controller: _nameEnController,
+      focusNode: _nameEnFocus,
+      label: messages.createOrgNameEnLabel,
+      textDirection: TextDirection.ltr,
+      messages: messages,
+      format: format,
+    );
 
     return PopScope(
       canPop: !_saving && !_checkingMembership,
@@ -427,47 +475,11 @@ class _CreateOrganizationScreenState
                           text: messages.createOrgOfflineNote,
                         ),
                       if (primaryFirstArabic) ...[
-                        _buildNameField(
-                          keyName: 'create_org_name_ar',
-                          field: OrganizationField.nameAr,
-                          controller: _nameArController,
-                          focusNode: _nameArFocus,
-                          label: messages.createOrgNameArLabel,
-                          textDirection: TextDirection.rtl,
-                          messages: messages,
-                          format: format,
-                        ),
-                        _buildNameField(
-                          keyName: 'create_org_name_en',
-                          field: OrganizationField.nameEn,
-                          controller: _nameEnController,
-                          focusNode: _nameEnFocus,
-                          label: messages.createOrgNameEnLabel,
-                          textDirection: TextDirection.ltr,
-                          messages: messages,
-                          format: format,
-                        ),
+                        arField,
+                        enField,
                       ] else ...[
-                        _buildNameField(
-                          keyName: 'create_org_name_en',
-                          field: OrganizationField.nameEn,
-                          controller: _nameEnController,
-                          focusNode: _nameEnFocus,
-                          label: messages.createOrgNameEnLabel,
-                          textDirection: TextDirection.ltr,
-                          messages: messages,
-                          format: format,
-                        ),
-                        _buildNameField(
-                          keyName: 'create_org_name_ar',
-                          field: OrganizationField.nameAr,
-                          controller: _nameArController,
-                          focusNode: _nameArFocus,
-                          label: messages.createOrgNameArLabel,
-                          textDirection: TextDirection.rtl,
-                          messages: messages,
-                          format: format,
-                        ),
+                        enField,
+                        arField,
                       ],
                       _CategoryField(
                         key: const Key('create_org_category'),
@@ -696,7 +708,7 @@ class _CategoryField extends StatelessWidget {
         : focused
         ? scheme.primary
         : scheme.outline;
-    final borderWidth = (error != null && focused) || focused ? 2.0 : 1.0;
+    final borderWidth = focused ? 2.0 : 1.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -731,7 +743,7 @@ class _CategoryField extends StatelessWidget {
                       child: Padding(
                         padding: const EdgeInsets.symmetric(
                           horizontal: PaperPassMetrics.md,
-                          vertical: PaperPassMetrics.sm + 4,
+                          vertical: PaperPassMetrics.sm + PaperPassMetrics.xs,
                         ),
                         child: Row(
                           spacing: PaperPassMetrics.sm,
@@ -922,13 +934,6 @@ class _AlreadyMemberView extends StatelessWidget {
             key: const Key('create_org_member_status'),
             text: statusBanner!,
             isAlert: statusIsAlert,
-            isAnnounced: !isOffline,
-          )
-        else if (checking)
-          InlineStatus(
-            key: const Key('create_org_member_checking'),
-            text: messages.createOrgCheckingMembership,
-            isAlert: false,
             isAnnounced: !isOffline,
           ),
         DawrPrimaryButton(

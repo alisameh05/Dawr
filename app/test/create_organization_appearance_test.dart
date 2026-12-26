@@ -118,7 +118,6 @@ void main() {
           m.orgCategoryOther,
           m.createOrgCategoryDone,
         ],
-        announces: null,
       );
 
       await tester.tap(find.byKey(const Key('org_category_option_clinic')));
@@ -178,6 +177,7 @@ void main() {
         locales: [Locale(look.language)],
         brightness: look.brightness,
         textScale: look.textScale,
+        connectivity: look.connectivity,
         backend: FakeBackend(clock: FixedClock(now)),
         authRepository: providerAuth(language: look.language),
         organizationRepositoryFor: (ref) => FlakyOrganizationRepository(

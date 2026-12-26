@@ -635,48 +635,70 @@ void main() {
       },
     );
 
-    testWidgets('maps server invalid_input field error back to its field', (
-      tester,
-    ) async {
-      final backend = FakeBackend(clock: FixedClock(now));
-      final hooks = FlakyOrganizationHooks();
-      hooks.onCreateOrganization =
-          ({required requestId, nameAr, nameEn, required category}) async {
-            throw const ApiFailure(
-              errorCode: 'invalid_input',
-              params: {'field': 'nameEn'},
-            );
-          };
-      final auth = FakeAuthRepository(
-        clock: FixedClock(now),
-        initialUser: providerUser(),
-        initialProfile: providerProfile(),
-      );
-      await pumpDawrApp(
-        tester,
-        backend: backend,
-        authRepository: auth,
-        organizationRepositoryFor: (ref) => FlakyOrganizationRepository(
-          FakeOrganizationRepository(
-            backend: ref.watch(fakeBackendProvider),
-            caller: ref.watch(providerCallerProvider)!,
+    testWidgets(
+      'maps server invalid_input field error back to its field and handles non-string field safely',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final hooks = FlakyOrganizationHooks();
+        var calls = 0;
+        hooks.onCreateOrganization =
+            ({required requestId, nameAr, nameEn, required category}) async {
+              calls++;
+              if (calls == 1) {
+                throw const ApiFailure(
+                  errorCode: 'invalid_input',
+                  params: {'field': 'nameEn'},
+                );
+              }
+              throw const ApiFailure(
+                errorCode: 'invalid_input',
+                params: {'field': 123},
+              );
+            };
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: providerUser(),
+          initialProfile: providerProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          organizationRepositoryFor: (ref) => FlakyOrganizationRepository(
+            FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            ),
+            hooks,
           ),
-          hooks,
-        ),
-      );
+        );
 
-      await tester.tap(find.byKey(const Key('provider_create_org_action')));
-      await tester.pumpAndSettle();
-      await enterName(tester, const Key('create_org_name_en'), 'Valid Name');
-      await selectCategory(tester, OrganizationCategory.clinic);
-      await tapSubmit(tester);
-      await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('provider_create_org_action')));
+        await tester.pumpAndSettle();
+        await enterName(tester, const Key('create_org_name_en'), 'Valid Name');
+        await selectCategory(tester, OrganizationCategory.clinic);
+        await tapSubmit(tester);
+        await tester.pumpAndSettle();
 
-      expect(
-        find.text('Enter 2–80 characters or clear this field.'),
-        findsOneWidget,
-      );
-    });
+        final enMessages = lookupAppLocalizations(const Locale('en'));
+        expect(
+          find.text(
+            enMessages.errorInvalidInputField(
+              PaperPassFormat('en').identifier('nameEn'),
+            ),
+          ),
+          findsOneWidget,
+        );
+
+        // Non-string params['field'] falls back cleanly without throwing.
+        await tapSubmit(tester);
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('create_org_status_banner')),
+          findsOneWidget,
+        );
+      },
+    );
 
     testWidgets(
       'offline disables Create and preserves typed text across reconnect',

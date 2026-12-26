@@ -77,6 +77,14 @@ class AdminOverviewScreen extends ConsumerWidget {
                         .take(maxOverviewQueues)
                         .toList();
                     final atLimit = activeQueues.length >= maxOverviewQueues;
+                    void startAddQueue() {
+                      if (!ref.read(offlineGuardProvider).canMutate) {
+                        return;
+                      }
+                      ref.read(queueDirectoryNoticeProvider.notifier).clear();
+                      onAddQueue();
+                    }
+
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -92,15 +100,7 @@ class AdminOverviewScreen extends ConsumerWidget {
                           _FirstQueueSetupCard(
                             venueName: venueName,
                             canMutate: guard.canMutate,
-                            onCreateFirstQueue: () {
-                              if (!ref.read(offlineGuardProvider).canMutate) {
-                                return;
-                              }
-                              ref
-                                  .read(queueDirectoryNoticeProvider.notifier)
-                                  .clear();
-                              onAddQueue();
-                            },
+                            onCreateFirstQueue: startAddQueue,
                           )
                         else ...[
                           Wrap(
@@ -111,20 +111,7 @@ class AdminOverviewScreen extends ConsumerWidget {
                                 key: const Key('admin_overview_add_queue'),
                                 label: messages.adminAddQueueAction,
                                 onPressed: guard.canMutate && !atLimit
-                                    ? () {
-                                        if (!ref
-                                            .read(offlineGuardProvider)
-                                            .canMutate) {
-                                          return;
-                                        }
-                                        ref
-                                            .read(
-                                              queueDirectoryNoticeProvider
-                                                  .notifier,
-                                            )
-                                            .clear();
-                                        onAddQueue();
-                                      }
+                                    ? startAddQueue
                                     : null,
                               ),
                               DawrSecondaryButton(
