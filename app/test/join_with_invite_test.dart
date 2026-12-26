@@ -568,6 +568,110 @@ void main() {
     expect(app.orgRepo.redeemedCodes, ['W4L9R2NP']);
   });
 
+  for (final errorCode in ['internal_error', 'already_in_organization']) {
+    testWidgets('AIR-144-001 Back after committed $errorCode routes to desk', (
+      tester,
+    ) async {
+      final uid = 'back_member_$errorCode';
+      final app = await _pumpProvider(tester, uid: uid);
+      app.orgRepo.onRedeem = (_) async {
+        app.backend.redeemStaffInvite(
+          CallerIdentity(
+            uid: uid,
+            role: CallerRole.serviceProvider,
+            displayName: 'Mona Staff',
+            emailVerified: true,
+            lastAuthAt: _now,
+          ),
+          FakeBackend.demoInviteCode,
+        );
+        throw ApiFailure(errorCode: errorCode);
+      };
+
+      await _enterInvite(tester, 'W4L9R2NP');
+      await tapText(tester, 'Join organization');
+      expect(find.byKey(const Key('dawr_staff_shell')), findsNothing);
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
+      expect(find.byKey(const Key('dawr_provider_onboarding')), findsNothing);
+    });
+  }
+
+  testWidgets(
+    'AIR-144-002 already_in_organization with no Org unlocks Join and keeps code',
+    (tester) async {
+      final app = await _pumpProvider(tester);
+      app.orgRepo.onRedeem = (_) async =>
+          throw const ApiFailure(errorCode: 'already_in_organization');
+      await _enterInvite(tester, 'W4L9R2NP');
+      await tapText(tester, 'Join organization');
+      expect(
+        find.text('You already belong to an organization.'),
+        findsOneWidget,
+      );
+
+      await tapText(tester, 'Go to your organization');
+      expect(
+        find.text(
+          'You haven’t joined an organization yet. Try again when you’re ready.',
+        ),
+        findsOneWidget,
+      );
+      final field = tester.widget<TextField>(
+        find.descendant(of: _inviteField, matching: find.byType(TextField)),
+      );
+      expect(field.enabled, isTrue);
+      expect(field.controller!.text, 'W4L9R2NP');
+      expect(app.orgRepo.redeemedCodes, ['W4L9R2NP']);
+
+      app.orgRepo.onRedeem = (_) async =>
+          throw const ApiFailure(errorCode: 'invite_invalid_or_expired');
+      await tapText(tester, 'Join organization');
+      expect(app.orgRepo.redeemedCodes, ['W4L9R2NP', 'W4L9R2NP']);
+    },
+  );
+
+  testWidgets(
+    'AIR-144-003 reopening after a refused code clears the old error',
+    (tester) async {
+      final app = await _pumpProvider(tester);
+      app.orgRepo.onRedeem = (_) async =>
+          throw const ApiFailure(errorCode: 'staff_cap_reached');
+      await _enterInvite(tester, 'W4L9R2NP');
+      await tapText(tester, 'Join organization');
+      expect(
+        find.byKey(const Key('invite_error_staff_cap_reached')),
+        findsOneWidget,
+      );
+
+      await tapText(tester, 'Back to setup choices');
+      await tapText(tester, 'Join with invite code');
+      expect(
+        find.byKey(const Key('invite_error_staff_cap_reached')),
+        findsNothing,
+      );
+
+      app.orgRepo.onRedeem = (_) async =>
+          throw const ApiFailure(errorCode: 'invite_invalid_or_expired');
+      await _enterInvite(tester, 'W4L9R2NP');
+      await tapText(tester, 'Join organization');
+      expect(
+        find.byKey(const Key('invite_error_invite_invalid_or_expired')),
+        findsOneWidget,
+      );
+
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      await tapText(tester, 'Join with invite code');
+      expect(
+        find.byKey(const Key('invite_error_invite_invalid_or_expired')),
+        findsNothing,
+      );
+    },
+  );
+
   testWidgets('offline disables joining, keeps code and never replays', (
     tester,
   ) async {

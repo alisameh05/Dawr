@@ -185,8 +185,8 @@ void main() {
       await look.tap(tester, m.inviteAlreadyInOrgAction, settles: true);
       await look.expectSound(
         tester,
-        shows: [m.inviteAlreadyInOrgStillNone],
-        announces: m.inviteAlreadyInOrgStillNone,
+        shows: [m.inviteNotMemberAfterCheck],
+        announces: m.inviteNotMemberAfterCheck,
       );
     },
   );

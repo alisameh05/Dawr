@@ -772,7 +772,6 @@
   "inviteJoinBackToEntry": "Back to setup choices",
   "inviteStaffCapReached": "This organization has reached its limit of 10 staff members. Ask an admin to free a spot and try again.",
   "inviteAlreadyInOrgAction": "Go to your organization",
-  "inviteAlreadyInOrgStillNone": "We couldn’t find an organization on your account yet. Check again shortly.",
   "inviteUnconfirmedStatus": "We couldn’t confirm if you joined. Your code is kept above. Check your membership first; nothing is sent again automatically.",
   "inviteCheckMembershipAction": "Check membership",
   "inviteCheckingMembership": "Checking membership…",

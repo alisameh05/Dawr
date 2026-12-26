@@ -63,16 +63,20 @@ final class InviteJoinPending extends InviteJoinState {
 /// is retried automatically.
 final class InviteJoinUnconfirmed extends InviteJoinState {
   const InviteJoinUnconfirmed(
-    this.heldSession, {
+    this.session, {
     required this.submittedCode,
     super.rateLimitDeadline,
     this.check = InviteMembershipCheck.none,
+    this.holdRouter = true,
   });
 
-  @override
-  final SessionState heldSession;
+  final SessionState session;
   final String submittedCode;
   final InviteMembershipCheck check;
+  final bool holdRouter;
+
+  @override
+  SessionState? get heldSession => holdRouter ? session : null;
 
   @override
   String? get keptCode => submittedCode;
@@ -82,18 +86,20 @@ final class InviteJoinUnconfirmed extends InviteJoinState {
 /// until the person chooses to return to their current Organization.
 final class InviteJoinAlreadyInOrg extends InviteJoinState {
   const InviteJoinAlreadyInOrg(
-    this.heldSession, {
+    this.session, {
     required this.submittedCode,
     super.rateLimitDeadline,
     this.check = InviteMembershipCheck.none,
-    this.stillNoOrg = false,
+    this.holdRouter = true,
   });
 
-  @override
-  final SessionState heldSession;
+  final SessionState session;
   final String submittedCode;
   final InviteMembershipCheck check;
-  final bool stillNoOrg;
+  final bool holdRouter;
+
+  @override
+  SessionState? get heldSession => holdRouter ? session : null;
 
   @override
   String? get keptCode => submittedCode;
@@ -208,16 +214,16 @@ final class InviteJoinController extends Notifier<InviteJoinState> {
       return;
     }
     await _runMembershipCheck(
-      session: current.heldSession,
+      session: current.session,
       deadline: current.rateLimitDeadline,
       setRunning: () => state = InviteJoinUnconfirmed(
-        current.heldSession,
+        current.session,
         submittedCode: current.submittedCode,
         rateLimitDeadline: current.rateLimitDeadline,
         check: InviteMembershipCheck.running,
       ),
       setFailed: () => state = InviteJoinUnconfirmed(
-        current.heldSession,
+        current.session,
         submittedCode: current.submittedCode,
         rateLimitDeadline: current.rateLimitDeadline,
         check: InviteMembershipCheck.failed,
@@ -246,27 +252,59 @@ final class InviteJoinController extends Notifier<InviteJoinState> {
     }
     if (ref.read(offlineGuardProvider).isOffline) return;
     await _runMembershipCheck(
-      session: current.heldSession,
+      session: current.session,
       deadline: current.rateLimitDeadline,
       setRunning: () => state = InviteJoinAlreadyInOrg(
-        current.heldSession,
+        current.session,
         submittedCode: current.submittedCode,
         rateLimitDeadline: current.rateLimitDeadline,
         check: InviteMembershipCheck.running,
       ),
       setFailed: () => state = InviteJoinAlreadyInOrg(
-        current.heldSession,
+        current.session,
         submittedCode: current.submittedCode,
         rateLimitDeadline: current.rateLimitDeadline,
         check: InviteMembershipCheck.failed,
       ),
-      setNoOrg: () => state = InviteJoinAlreadyInOrg(
-        current.heldSession,
-        submittedCode: current.submittedCode,
+      setNoOrg: () => state = InviteJoinIdle(
         rateLimitDeadline: current.rateLimitDeadline,
-        stillNoOrg: true,
+        notMemberAfterCheck: true,
+        preservedCode: current.submittedCode,
       ),
     );
+  }
+
+  /// Releases the router hold and clears stale refusal messages when the join
+  /// screen is left. Active rate-limit countdowns and unconfirmed codes stay.
+  void onLeaveScreen() {
+    final current = state;
+    final live = ref.read(accountSessionProvider);
+    final isMember = live is SessionStaff || live is SessionAdmin;
+    switch (current) {
+      case InviteJoinIdle(:final rateLimitDeadline)
+          when current.failure != null || current.notMemberAfterCheck:
+        state = InviteJoinIdle(rateLimitDeadline: rateLimitDeadline);
+      case InviteJoinUnconfirmed():
+        state = isMember
+            ? InviteJoinIdle(rateLimitDeadline: current.rateLimitDeadline)
+            : InviteJoinUnconfirmed(
+                current.session,
+                submittedCode: current.submittedCode,
+                rateLimitDeadline: current.rateLimitDeadline,
+                holdRouter: false,
+              );
+      case InviteJoinAlreadyInOrg():
+        state = isMember
+            ? InviteJoinIdle(rateLimitDeadline: current.rateLimitDeadline)
+            : InviteJoinAlreadyInOrg(
+                current.session,
+                submittedCode: current.submittedCode,
+                rateLimitDeadline: current.rateLimitDeadline,
+                holdRouter: false,
+              );
+      case InviteJoinIdle() || InviteJoinPending() || InviteJoinReceipt():
+        break;
+    }
   }
 
   /// Clears transient error/check messages when the person edits the code.

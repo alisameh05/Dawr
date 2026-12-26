@@ -226,9 +226,7 @@ class _JoinWithInviteScreenState extends ConsumerState<JoinWithInviteScreen> {
                       InviteMembershipCheck.failed =>
                         messages.inviteCheckMembershipFailed,
                       InviteMembershipCheck.none =>
-                        invite.stillNoOrg
-                            ? messages.inviteAlreadyInOrgStillNone
-                            : messages.errorAlreadyInOrganization,
+                        messages.errorAlreadyInOrganization,
                     },
                     isAlert: true,
                     isAnnounced: !offline,

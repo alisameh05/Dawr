@@ -471,7 +471,6 @@
   "inviteJoinBackToEntry": "العودة إلى خيارات الإعداد",
   "inviteStaffCapReached": "بلغت هذه المنشأة الحد الأقصى لعدد الموظفين (١٠). اطلب من المسؤول توفير مكان ثم حاول مرة أخرى.",
   "inviteAlreadyInOrgAction": "الانتقال إلى منشأتك",
-  "inviteAlreadyInOrgStillNone": "لم نعثر على منشأة في حسابك بعد. تحقّق مرة أخرى بعد قليل.",
   "inviteUnconfirmedStatus": "تعذّر التأكد من انضمامك. أبقينا الرمز أعلاه. تحقّق من عضويتك أولًا؛ لن يُعاد الإرسال تلقائيًا.",
   "inviteCheckMembershipAction": "التحقق من العضوية",
   "inviteCheckingMembership": "جارٍ التحقق من العضوية…",

@@ -235,6 +235,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(
             path: 'join',
             parentNavigatorKey: rootNavigatorKey,
+            onExit: (_, _) {
+              ref.read(inviteJoinProvider.notifier).onLeaveScreen();
+              return true;
+            },
             builder: (context, _) => JoinWithInviteScreen(
               onBack: () => context.canPop()
                   ? context.pop()
