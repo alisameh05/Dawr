@@ -1,6 +1,7 @@
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
+import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -157,7 +158,10 @@ void main() {
           .watchOrganizationAndQueues(admin, 'org_university')
           .first;
       expect(organization.organization.adminUid, 'real_admin');
-      expect(organization.queues.single.queueId, FakeBackend.primaryQueueId);
+      expect(organization.queues.map((queue) => queue.queueId), [
+        FakeBackend.primaryQueueId,
+        FakeBackend.secondaryQueueId,
+      ]);
     });
 
     test('the live registry wins and unknown Organizations are ignored', () {
@@ -217,6 +221,124 @@ void main() {
       expect(changes.first.assignedQueueIds, isEmpty);
       expect(changes.first.orgId, 'org_university');
       expect(changes.last.orgId, isNull);
+    });
+  });
+
+  group('code alphabets (R-06, API.md)', () {
+    test(
+      'Queue codes exclude L while invite codes still generate and accept L',
+      () {
+        final admin = adopt('adm_codes');
+        final queueAlphabet = RegExp(r'^[A-HJ-KM-NP-Z2-9]{6}$');
+        final inviteAlphabet = RegExp(r'^[A-HJ-NP-Z2-9]{8}$');
+
+        for (var i = 0; i < 200; i++) {
+          final rotated = backend.regenerateQueueCode(
+            admin,
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+          );
+          expect(rotated.fallbackCode, matches(queueAlphabet));
+        }
+
+        var sawLInInvite = false;
+        for (var i = 0; i < 200; i++) {
+          final invite = backend.createStaffInvite(
+            admin,
+            requestId: requestId(500 + i),
+            orgId: FakeBackend.primaryOrgId,
+            assignedQueueIds: const [FakeBackend.primaryQueueId],
+          );
+          expect(invite.invite.inviteCode, matches(inviteAlphabet));
+          if (invite.invite.inviteCode.contains('L')) sawLInInvite = true;
+          backend.revokeStaffInvite(
+            admin,
+            orgId: FakeBackend.primaryOrgId,
+            inviteId: invite.invite.inviteId,
+          );
+        }
+        expect(sawLInInvite, isTrue);
+      },
+    );
+  });
+
+  group('seeded demo Organization (SPEC-3.3.2)', () {
+    test('has two active Queues, one archived Queue with history, one Staff member on both Queues, one pending invite and Reviews across Queues and ratings', () async {
+      final admin = provider(FakeBackend.primaryAdminUid);
+      final active = await backend
+          .watchOrganizationAndQueues(admin, FakeBackend.primaryOrgId)
+          .first;
+      expect(active.organization.activeQueueCount, 2);
+      expect(active.organization.staffCount, 1);
+      expect(active.queues.map((q) => q.queueId), [
+        FakeBackend.primaryQueueId,
+        FakeBackend.secondaryQueueId,
+      ]);
+
+      final withArchived = await backend
+          .watchOrganizationAndQueues(
+            admin,
+            FakeBackend.primaryOrgId,
+            includeArchived: true,
+          )
+          .first;
+      final archived = withArchived.queues.singleWhere((q) => q.archived);
+      expect(archived.queueId, FakeBackend.archivedQueueId);
+      expect(archived.status, QueueStatus.closed);
+
+      final team = await backend
+          .watchOrganizationTeam(admin, FakeBackend.primaryOrgId)
+          .first;
+      expect(team.staffMembers.single.uid, FakeBackend.demoStaffUid);
+      expect(team.staffMembers.single.assignedQueueIds, [
+        FakeBackend.primaryQueueId,
+        FakeBackend.secondaryQueueId,
+      ]);
+      expect(team.pendingInvites.single.inviteId, FakeBackend.demoInviteId);
+      expect(team.pendingInvites.single.inviteCode, FakeBackend.demoInviteCode);
+      expect(team.pendingInvites.single.status, StaffInviteStatus.pending);
+
+      final archivedStats = backend.queryDailyQueueStats(
+        FakeBackend.primaryAdminUid,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.archivedQueueId,
+        startDateCairo: '2026-12-01',
+        endDateCairo: '2026-12-20',
+      );
+      expect(archivedStats, isNotEmpty);
+
+      final reviews = backend
+          .listOrganizationReviews(
+            FakeBackend.primaryAdminUid,
+            orgId: FakeBackend.primaryOrgId,
+            pageSize: 50,
+          )
+          .items;
+      expect(reviews.map((r) => r.queueId).toSet(), {
+        FakeBackend.primaryQueueId,
+        FakeBackend.secondaryQueueId,
+        FakeBackend.archivedQueueId,
+      });
+      expect(reviews.map((r) => r.rating).toSet(), {1, 2, 3, 4, 5});
+    });
+
+    test('every seeded Queue code excludes 0, O, 1, I and L', () {
+      final queueAlphabet = RegExp(r'^[A-HJ-KM-NP-Z2-9]{6}$');
+      for (final code in [
+        FakeBackend.primaryCode,
+        FakeBackend.secondaryCode,
+        FakeBackend.archivedCode,
+        FakeBackend.longNameCode,
+        FakeBackend.arabicOnlyCode,
+        FakeBackend.englishOnlyCode,
+      ]) {
+        expect(code, matches(queueAlphabet));
+      }
+      expect(
+        FakeBackend.demoInviteCode,
+        matches(RegExp(r'^[A-HJ-NP-Z2-9]{8}$')),
+      );
+      expect(FakeBackend.demoInviteCode, contains('L'));
     });
   });
 }

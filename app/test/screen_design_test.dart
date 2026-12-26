@@ -377,8 +377,8 @@ void main() {
     await tester.pumpAndSettle();
     final hero = find.byKey(const Key('analytics_hero'));
     for (final text in look.pick(
-      en: ['6', 'Served', 'Avg wait', 'Completion rate', 'Missed'],
-      ar: ['٦', 'تمت خدمتهم', 'متوسط الانتظار', 'نسبة الإتمام', 'فائتة'],
+      en: ['8', 'Served', 'Avg wait', 'Completion rate', 'Missed'],
+      ar: ['٨', 'تمت خدمتهم', 'متوسط الانتظار', 'نسبة الإتمام', 'فائتة'],
     )) {
       expect(
         find.descendant(of: hero, matching: find.text(text)),

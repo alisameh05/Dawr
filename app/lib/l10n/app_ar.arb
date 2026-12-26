@@ -426,6 +426,8 @@
   "devMaintenance": "وضع الصيانة",
   "devCurrentQueue": "الطابور الحالي",
   "devSkip": "تخطَّ",
+  "devAutoClose": "إغلاق الزيارة النشطة تلقائيًا",
+  "devDailyReset": "تشغيل إعادة التعيين اليومي",
   "welcomeHowTitle": "كيف يعمل دور",
   "welcomeScanTitle": "امسح الرمز",
   "welcomeScanBody": "امسح رمز المكان أو أدخل رمز الطابور",

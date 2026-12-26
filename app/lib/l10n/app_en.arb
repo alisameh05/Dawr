@@ -713,6 +713,8 @@
   "devMaintenance": "Maintenance",
   "devCurrentQueue": "Current queue",
   "devSkip": "Skip",
+  "devAutoClose": "Auto-close active visit",
+  "devDailyReset": "Run daily reset",
   "welcomeHowTitle": "How Dawr works",
   "welcomeScanTitle": "Scan",
   "welcomeScanBody": "Scan the venue QR or enter a code",

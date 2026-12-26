@@ -53,11 +53,16 @@ const _maxActiveQueues = 5;
 const _maxQueuesPerStaff = 5;
 const _maxDailyInviteEmails = 10;
 const _redeemAttemptLimit = 5;
-const _codeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/// Staff invite codes allow L (API.md, DB-05, DB-06).
+const _inviteCodeAlphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+
+/// Queue fallback codes exclude 0, O, 1, I and L (R-06, API.md).
+const _queueCodeAlphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
 
 final _resourceId = RegExp(r'^[^\s/]{1,128}$');
 final _emailAddress = RegExp(r'^[^\s@\r\n]+@[^\s@\r\n]+\.[^\s@\r\n]+$');
-final _inviteCodeFormat = RegExp('^[$_codeAlphabet]{8}\$');
+final _inviteCodeFormat = RegExp('^[$_inviteCodeAlphabet]{8}\$');
 final _prefixFormat = RegExp(r'^[A-Z]{1,3}$');
 final _controlCharacter = RegExp(r'[\u0000-\u001f\u007f]');
 
@@ -1068,7 +1073,7 @@ extension FakeBackendOrganization on FakeBackend {
 
   String _newInviteCode() {
     while (true) {
-      final code = _randomCode(8);
+      final code = _randomCode(_inviteCodeAlphabet, 8);
       if (_directory.invites.values.every(
         (invite) => invite.inviteCode != code,
       )) {
@@ -1079,16 +1084,16 @@ extension FakeBackendOrganization on FakeBackend {
 
   String _newQueueCode() {
     while (true) {
-      final code = _randomCode(6);
+      final code = _randomCode(_queueCodeAlphabet, 6);
       if (_queues.values.every((queue) => queue.config.fallbackCode != code)) {
         return code;
       }
     }
   }
 
-  String _randomCode(int length) => String.fromCharCodes([
+  String _randomCode(String alphabet, int length) => String.fromCharCodes([
     for (var i = 0; i < length; i++)
-      _codeAlphabet.codeUnitAt(_directory.random.nextInt(_codeAlphabet.length)),
+      alphabet.codeUnitAt(_directory.random.nextInt(alphabet.length)),
   ]);
 
   // Live reads: re-evaluated (and re-authorized) on every relevant change.

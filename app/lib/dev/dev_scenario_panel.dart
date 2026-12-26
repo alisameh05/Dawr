@@ -312,6 +312,20 @@ class _ControlsState extends ConsumerState<_Controls> {
                               ),
                             ),
                           ),
+                          DawrSecondaryButton(
+                            label: messages.devAutoClose,
+                            onPressed: onQueue(
+                              (backend, id) => backend.autoCloseServing(id),
+                            ),
+                          ),
+                          DawrSecondaryButton(
+                            label: messages.devDailyReset,
+                            onPressed: !canMutate
+                                ? null
+                                : () => _runOnQueue(
+                                    (backend) => backend.runDailyReset(),
+                                  ),
+                          ),
                         ],
                       ),
                       if (_failure case final failure?)
@@ -471,7 +485,12 @@ enum _Persona {
                 admin => MemberRole.admin,
                 _ => null,
               },
-              assignedQueueIds: [if (this == staff) FakeBackend.primaryQueueId],
+              assignedQueueIds: [
+                if (this == staff) ...const [
+                  FakeBackend.primaryQueueId,
+                  FakeBackend.secondaryQueueId,
+                ],
+              ],
               hasFcmToken: false,
               createdAt: now,
               updatedAt: now,
