@@ -1,4 +1,5 @@
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/organization/domain/queue_validation.dart';
 import 'package:dawr/features/organization/presentation/organization_providers.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -6,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Maximum number of non-archived Queue projection streams opened on Overview
 /// (R-05 caps active Queues at 5 per Organization).
-const int maxOverviewQueues = 5;
+const int maxOverviewQueues = QueueRuleLimits.maxActiveQueues;
 
 /// Admin Overview tab: shows the venue header and every non-archived Queue
 /// with live status and waiting count provided by [queueRowBuilder].
@@ -15,6 +16,8 @@ class AdminOverviewScreen extends ConsumerWidget {
     required this.orgId,
     required this.onOpenSettings,
     required this.onOpenQueueDesk,
+    required this.onAddQueue,
+    required this.onManageQueues,
     required this.queueRowBuilder,
     super.key,
   });
@@ -22,6 +25,8 @@ class AdminOverviewScreen extends ConsumerWidget {
   final String orgId;
   final VoidCallback onOpenSettings;
   final void Function(String queueId) onOpenQueueDesk;
+  final VoidCallback onAddQueue;
+  final VoidCallback onManageQueues;
   final Widget Function(
     BuildContext context,
     QueueConfig queue,
@@ -34,9 +39,8 @@ class AdminOverviewScreen extends ConsumerWidget {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final orgAsync = ref.watch(organizationAndQueuesProvider(orgId));
-    final isOffline = ref.watch(
-      offlineGuardProvider.select((s) => s.isOffline),
-    );
+    final guard = ref.watch(offlineGuardProvider);
+    final isOffline = guard.isOffline;
 
     final venueName = switch (orgAsync) {
       AsyncData(:final value) => BilingualName(
@@ -72,6 +76,7 @@ class AdminOverviewScreen extends ConsumerWidget {
                         .where((queue) => !queue.archived)
                         .take(maxOverviewQueues)
                         .toList();
+                    final atLimit = activeQueues.length >= maxOverviewQueues;
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -83,6 +88,52 @@ class AdminOverviewScreen extends ConsumerWidget {
                           ),
                           const SizedBox(height: PaperPassMetrics.md),
                         ],
+                        Wrap(
+                          spacing: PaperPassMetrics.sm,
+                          runSpacing: PaperPassMetrics.sm,
+                          children: [
+                            DawrPrimaryButton(
+                              key: const Key('admin_overview_add_queue'),
+                              label: messages.adminAddQueueAction,
+                              onPressed: guard.canMutate && !atLimit
+                                  ? () {
+                                      if (!ref
+                                          .read(offlineGuardProvider)
+                                          .canMutate) {
+                                        return;
+                                      }
+                                      ref
+                                          .read(
+                                            queueDirectoryNoticeProvider
+                                                .notifier,
+                                          )
+                                          .clear();
+                                      onAddQueue();
+                                    }
+                                  : null,
+                            ),
+                            DawrSecondaryButton(
+                              key: const Key('admin_overview_manage_queues'),
+                              label: messages.adminManageQueuesAction,
+                              onPressed: () {
+                                ref
+                                    .read(queueDirectoryNoticeProvider.notifier)
+                                    .clear();
+                                onManageQueues();
+                              },
+                            ),
+                          ],
+                        ),
+                        if (atLimit) ...[
+                          const SizedBox(height: PaperPassMetrics.sm),
+                          InfoNote(
+                            key: const Key('admin_overview_full_note'),
+                            icon: Icons.info_outline_rounded,
+                            text: messages.queueDirectoryLimitBody,
+                            warning: true,
+                          ),
+                        ],
+                        const SizedBox(height: PaperPassMetrics.md),
                         Semantics(
                           header: true,
                           child: Text(

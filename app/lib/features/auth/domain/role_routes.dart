@@ -87,12 +87,24 @@ abstract final class AppRoutes {
   static const String staffInviteReceipt = '/staff/joined';
 
   static const String adminOverview = '/admin/overview';
+  static const String adminQueuesPattern = 'queues';
+  static const String adminQueues = '$adminOverview/$adminQueuesPattern';
+  static const String adminQueueNewPattern = 'new';
+  static const String adminQueueNew = '$adminQueues/$adminQueueNewPattern';
+  static const String adminQueueEditPattern = ':queueId/edit';
   static const String adminQueueDeskPattern = 'queues/:queueId/desk';
   static const String _adminQueuesPrefix = '$adminOverview/queues/';
+
+  /// The edit-rules screen for one Queue, opened from the directory.
+  static String adminQueueEdit(String queueId) =>
+      '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/edit';
 
   /// The shared live desk for one Queue, opened from Admin Overview.
   static String adminQueueDesk(String queueId) =>
       '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/desk';
+
+  static bool _isAdminQueueEdit(String location) =>
+      _isQueueDetailRoute(location, _adminQueuesPrefix, '/edit');
 
   static bool _isAdminQueueDesk(String location) =>
       _isQueueDetailRoute(location, _adminQueuesPrefix, '/desk');
@@ -138,6 +150,8 @@ abstract final class AppRoutes {
   static const Set<String> _staffRoutes = {staffDesk, staffInviteReceipt};
   static const Set<String> _adminRoutes = {
     adminOverview,
+    adminQueues,
+    adminQueueNew,
     adminTeam,
     adminAnalytics,
     adminReviews,
@@ -201,6 +215,7 @@ String? resolveRoleRedirect({
     SessionStaff() when AppRoutes._staffRoutes.contains(location) => null,
     SessionAdmin()
         when AppRoutes._adminRoutes.contains(location) ||
+            AppRoutes._isAdminQueueEdit(location) ||
             AppRoutes._isAdminQueueDesk(location) =>
       null,
     _ => home,

@@ -979,5 +979,146 @@
       "date": { "type": "String" },
       "time": { "type": "String" }
     }
+  },
+  "adminAddQueueAction": "Add queue",
+  "adminManageQueuesAction": "Manage queues",
+  "adminAddQueueOfflineReason": "Connect to add or edit queues.",
+  "queueDirectoryTitle": "Queues",
+  "queueDirectoryLoading": "Loading queues…",
+  "queueDirectoryActiveCount": "{countText} of {maxText} active",
+  "@queueDirectoryActiveCount": {
+    "placeholders": {
+      "countText": { "type": "String" },
+      "maxText": { "type": "String" }
+    }
+  },
+  "queueDirectoryEmptyTitle": "No queues yet",
+  "queueDirectoryEmptyBody": "Create your first queue to start serving visitors. It starts closed so you can review its rules first.",
+  "queueDirectoryCreateFirstAction": "Create first queue",
+  "queueDirectoryLimitBody": "You already have 5 active queues. You can still edit any queue’s rules.",
+  "queueDirectoryLimitRaceTitle": "Queue not created",
+  "queueDirectoryLimitRaceBody": "Nothing changed. The last available slot was taken on another device. Here is the current list of queues.",
+  "queueDirectoryRefreshAction": "Refresh queues",
+  "queueDirectoryCreatedBanner": "{name} was created and starts closed.",
+  "@queueDirectoryCreatedBanner": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueDirectorySavedBanner": "{name} rules saved.",
+  "@queueDirectorySavedBanner": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueDirectoryEditHint": "Edit rules",
+  "queueDirectoryPrefixLabel": "Prefix {prefix}",
+  "@queueDirectoryPrefixLabel": {
+    "placeholders": {
+      "prefix": { "type": "String" }
+    }
+  },
+  "queueNewTitle": "New queue",
+  "queueEditTitle": "Edit queue",
+  "queueEditorLoading": "Loading queue rules…",
+  "queueEditorOfflineBanner": "Offline · Read only. Connect to edit or save queue rules.",
+  "queueEditorNamesHeading": "Queue names",
+  "queueEditorNamesHint": "Fill at least one language (2–60 characters each).",
+  "queueEditorNameEnLabel": "English name",
+  "queueEditorNameArLabel": "Arabic name",
+  "queueEditorCharCount": "{usedText}/{maxText}",
+  "@queueEditorCharCount": {
+    "placeholders": {
+      "usedText": { "type": "String" },
+      "maxText": { "type": "String" }
+    }
+  },
+  "queueEditorPrefixLabel": "Ticket prefix",
+  "queueEditorPrefixHint": "1–3 uppercase English letters (A–Z), unique among active queues.",
+  "queueEditorPrefixLockedLabel": "Prefix locked",
+  "queueEditorPrefixLockedReason": "Only Closed queues allow changing the prefix. Names and other rules can still change anytime.",
+  "queueEditorPreviewLabel": "Ticket number preview",
+  "queueEditorPreviewPlaceholder": "—",
+  "queueEditorRulesHeading": "Queue rules",
+  "queueEditorServiceLabel": "Default service time (minutes)",
+  "queueEditorServiceHint": "Whole number from 1 to 120 (default 5).",
+  "queueEditorAlertLabel": "Approaching-turn alert (people ahead)",
+  "queueEditorAlertHint": "Whole number from 1 to 10 (default 2).",
+  "queueEditorGraceLabel": "Grace timer before auto-skip (minutes)",
+  "queueEditorGraceHint": "Whole number from 1 to 10 (default 3).",
+  "queueEditorCapacityHeading": "Session capacity cap",
+  "queueEditorCapacityUnlimitedLabel": "Unlimited",
+  "queueEditorCapacityLimitLabel": "Maximum tickets per session",
+  "queueEditorCapacityHint": "Whole number from 10 to 500.",
+  "queueEditorCapacityCountNote": "{count, plural, =0{No non-canceled tickets counted in this session yet.} =1{1 non-canceled ticket counted in this session.} other{{countText} non-canceled tickets counted in this session.}}",
+  "@queueEditorCapacityCountNote": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "queueEditorCapacityBelowWarning": "This cap is below the current session count ({countText}). New joins and walk-ins stop, and existing tickets keep their place.",
+  "@queueEditorCapacityBelowWarning": {
+    "placeholders": {
+      "countText": { "type": "String" }
+    }
+  },
+  "queueEditorReviewCreateAction": "Review queue",
+  "queueEditorReviewChangesAction": "Review changes",
+  "queueEditorBackToEditAction": "Back to edit",
+  "queueEditorConfirmCreateAction": "Create queue",
+  "queueEditorConfirmSaveAction": "Save changes",
+  "queueEditorSavingCreate": "Creating queue…",
+  "queueEditorSavingEdit": "Saving changes…",
+  "queueEditorNoChangesHint": "Change a name or rule to review updates.",
+  "queueReviewCreateTitle": "Review new queue",
+  "queueReviewEditTitle": "Review changes",
+  "queueReviewStartsClosedNote": "This queue starts Closed so nobody can join until you open a session.",
+  "queueReviewLiveImpactNote": "Changes apply immediately and nobody loses their place.",
+  "queueReviewNoValue": "Not set",
+  "queueReviewSummaryChange": "{before} → {after}",
+  "@queueReviewSummaryChange": {
+    "placeholders": {
+      "before": { "type": "String" },
+      "after": { "type": "String" }
+    }
+  },
+  "queueErrorBothNamesEmpty": "Enter a name in Arabic, English, or both.",
+  "queueErrorNameLength": "Use 2 to 60 characters.",
+  "queueErrorNameControlChars": "Remove invisible control characters.",
+  "queueErrorPrefixFormat": "Use 1 to 3 uppercase English letters (A–Z).",
+  "queueErrorPrefixDuplicate": "Prefix {prefix} is already used by {queue}.",
+  "@queueErrorPrefixDuplicate": {
+    "placeholders": {
+      "prefix": { "type": "String" },
+      "queue": { "type": "String" }
+    }
+  },
+  "queueErrorPrefixLocked": "Close the queue before changing its prefix.",
+  "queueErrorServiceRange": "Enter a whole number from 1 to 120.",
+  "queueErrorAlertRange": "Enter a whole number from 1 to 10.",
+  "queueErrorGraceRange": "Enter a whole number from 1 to 10.",
+  "queueErrorCapacityRange": "Enter a whole number from 10 to 500.",
+  "queueCreateUncertainTitle": "Creation not confirmed",
+  "queueCreateUncertainBody": "The reply was interrupted. Try again with the same request so a duplicate queue is never created.",
+  "queueTryAgainAction": "Try again",
+  "queueEditUncertainTitle": "Save not confirmed",
+  "queueEditUncertainBody": "The reply was interrupted. Check the saved rules first before saving again — nothing is retried automatically.",
+  "queueCheckSavedRulesAction": "Check saved rules",
+  "queueCheckingSavedRules": "Checking saved rules…",
+  "queueCheckSavedRulesFailed": "Couldn’t check the saved rules. Your changes are still here.",
+  "queueCheckSavedRulesUnchanged": "Those changes haven’t been saved yet. Review them before saving again.",
+  "queuePrefixLockedNowNote": "This queue is no longer Closed, so its prefix was locked. Nothing was changed.",
+  "queueValueMinutes": "{countText} min",
+  "@queueValueMinutes": {
+    "placeholders": {
+      "countText": { "type": "String" }
+    }
+  },
+  "queueValueAhead": "{countText} ahead",
+  "@queueValueAhead": {
+    "placeholders": {
+      "countText": { "type": "String" }
+    }
   }
 }

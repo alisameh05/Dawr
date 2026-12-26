@@ -104,3 +104,40 @@ final organizationTeamProvider = StreamProvider.autoDispose
           .watch(() => repository.watchOrganizationTeam(orgId))
           .map((snapshot) => snapshot.data);
     }, retry: _manualRetry);
+
+/// Transient outcome banner shown on the Queue directory after create, edit,
+/// or a `queue_cap_reached` race.
+sealed class QueueDirectoryNotice {
+  const QueueDirectoryNotice();
+}
+
+final class QueueDirectoryCreated extends QueueDirectoryNotice {
+  const QueueDirectoryCreated(this.queueName);
+
+  final String queueName;
+}
+
+final class QueueDirectorySaved extends QueueDirectoryNotice {
+  const QueueDirectorySaved(this.queueName);
+
+  final String queueName;
+}
+
+final class QueueDirectoryLimitRace extends QueueDirectoryNotice {
+  const QueueDirectoryLimitRace();
+}
+
+final queueDirectoryNoticeProvider =
+    NotifierProvider<QueueDirectoryNoticeController, QueueDirectoryNotice?>(
+      QueueDirectoryNoticeController.new,
+    );
+
+final class QueueDirectoryNoticeController
+    extends Notifier<QueueDirectoryNotice?> {
+  @override
+  QueueDirectoryNotice? build() => null;
+
+  void set(QueueDirectoryNotice? notice) => state = notice;
+
+  void clear() => state = null;
+}

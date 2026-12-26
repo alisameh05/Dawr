@@ -566,9 +566,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                     return AdminOverviewScreen(
                       orgId: orgId,
                       onOpenSettings: () => context.push(AppRoutes.settings),
-                      // `go`, so a double tap cannot stack two desks.
+                      // `go`, so a double tap cannot stack two screens.
                       onOpenQueueDesk: (queueId) =>
                           context.go(AppRoutes.adminQueueDesk(queueId)),
+                      onAddQueue: () => context.go(
+                        '${AppRoutes.adminQueueNew}?from=overview',
+                      ),
+                      onManageQueues: () => context.go(AppRoutes.adminQueues),
                       queueRowBuilder: (_, queue, onTap) => QueueOverviewRow(
                         key: ValueKey('overview_queue_${queue.queueId}'),
                         queue: queue,
@@ -578,6 +582,147 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   },
                 ),
                 routes: [
+                  GoRoute(
+                    path: AppRoutes.adminQueuesPattern,
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, _) => Consumer(
+                      builder: (context, widgetRef, _) {
+                        final session = widgetRef.watch(sessionStateProvider);
+                        final orgId = switch (session) {
+                          SessionAdmin(:final profile) => profile.orgId,
+                          _ => null,
+                        };
+                        if (orgId == null) {
+                          return const SizedBox.shrink();
+                        }
+                        return QueueDirectoryScreen(
+                          orgId: orgId,
+                          onBack: () => context.canPop()
+                              ? context.pop()
+                              : context.go(AppRoutes.adminOverview),
+                          onAddQueue: () => context.go(AppRoutes.adminQueueNew),
+                          onEditQueue: (queueId) =>
+                              context.go(AppRoutes.adminQueueEdit(queueId)),
+                          queueStatusBuilder: (ctx, queue) => Consumer(
+                            builder: (ctx, rowRef, _) {
+                              final messages = AppLocalizations.of(ctx)!;
+                              final format = PaperPassFormat(
+                                messages.localeName,
+                              );
+                              final projection = rowRef.watch(
+                                publicQueueProjectionProvider(queue.queueId),
+                              );
+                              final status =
+                                  projection.value?.status ?? queue.status;
+                              final waiting =
+                                  projection.value?.waitingTicketIds.length;
+                              return Wrap(
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                spacing: PaperPassMetrics.sm,
+                                runSpacing: PaperPassMetrics.xs,
+                                children: [
+                                  QueueStatusRibbon(status, announce: false),
+                                  if (waiting != null)
+                                    Text(
+                                      messages.adminQueueWaitingCount(
+                                        waiting,
+                                        format.count(waiting),
+                                      ),
+                                      style: Theme.of(ctx).textTheme.bodyMedium
+                                          ?.copyWith(
+                                            color: Theme.of(ctx)
+                                                .colorScheme
+                                                .onSurfaceVariant,
+                                          ),
+                                    ),
+                                ],
+                              );
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                    routes: [
+                      GoRoute(
+                        path: AppRoutes.adminQueueNewPattern,
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (context, state) {
+                          final fromOverview =
+                              state.uri.queryParameters['from'] == 'overview';
+                          final backRoute = fromOverview
+                              ? AppRoutes.adminOverview
+                              : AppRoutes.adminQueues;
+                          return Consumer(
+                            builder: (context, widgetRef, _) {
+                              final session = widgetRef.watch(
+                                sessionStateProvider,
+                              );
+                              final orgId = switch (session) {
+                                SessionAdmin(:final profile) => profile.orgId,
+                                _ => null,
+                              };
+                              if (orgId == null) {
+                                return const SizedBox.shrink();
+                              }
+                              return QueueEditorScreen(
+                                orgId: orgId,
+                                onBack: () => context.go(backRoute),
+                                onSaved: () =>
+                                    context.go(AppRoutes.adminQueues),
+                                onLimitRace: () =>
+                                    context.go(AppRoutes.adminQueues),
+                                unavailableFallback: QueueUnavailableView(
+                                  onBack: () =>
+                                      context.go(AppRoutes.adminQueues),
+                                ),
+                              );
+                            },
+                          );
+                        },
+                      ),
+                      GoRoute(
+                        path: AppRoutes.adminQueueEditPattern,
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (context, state) => Consumer(
+                          builder: (context, widgetRef, _) {
+                            final session = widgetRef.watch(
+                              sessionStateProvider,
+                            );
+                            final orgId = switch (session) {
+                              SessionAdmin(:final profile) => profile.orgId,
+                              _ => null,
+                            };
+                            if (orgId == null) {
+                              return const SizedBox.shrink();
+                            }
+                            return QueueEditorScreen(
+                              orgId: orgId,
+                              queueId: state.pathParameters['queueId']!,
+                              onBack: () => context.go(AppRoutes.adminQueues),
+                              onSaved: () => context.go(AppRoutes.adminQueues),
+                              onLimitRace: () =>
+                                  context.go(AppRoutes.adminQueues),
+                              unavailableFallback: QueueUnavailableView(
+                                onBack: () => context.go(AppRoutes.adminQueues),
+                              ),
+                              countedTicketsBuilder: (ctx, queueId, builder) =>
+                                  Consumer(
+                                    builder: (ctx, countRef, _) {
+                                      final projection = countRef.watch(
+                                        publicQueueProjectionProvider(queueId),
+                                      );
+                                      return builder(
+                                        ctx,
+                                        projection.value?.countedSessionTickets,
+                                      );
+                                    },
+                                  ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                   GoRoute(
                     path: AppRoutes.adminQueueDeskPattern,
                     parentNavigatorKey: rootNavigatorKey,
