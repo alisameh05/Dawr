@@ -5,6 +5,7 @@ import 'package:dawr/core/data/fake_startup_config_repository.dart';
 import 'package:dawr/core/data/platform_connectivity.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -38,8 +39,12 @@ final _currentQueueIdProvider = StreamProvider.autoDispose<String>((ref) {
                 tickets.active.firstOrNull?.queueId ?? last.queueId,
           );
     case SessionStaff(:final profile):
+      final selected = ref.watch(staffSelectedQueueProvider);
       return Stream.value(
-        profile.assignedQueueIds.firstOrNull ?? FakeBackend.primaryQueueId,
+        profile.assignedQueueIds.contains(selected)
+            ? selected!
+            : profile.assignedQueueIds.firstOrNull ??
+                  FakeBackend.primaryQueueId,
       );
     default:
       return Stream.value(FakeBackend.primaryQueueId);

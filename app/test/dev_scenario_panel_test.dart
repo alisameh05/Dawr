@@ -426,6 +426,49 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'Panel follows the Staff desk Queue switcher and leaves other Queues alone',
+    (tester) async {
+      final messages = lookupAppLocalizations(const Locale('en'));
+      await _pumpWithPanel(tester, messages);
+      await _tapInPanel(tester, messages.devRoleStaff);
+      await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+      await tester.pumpAndSettle();
+
+      // Put a Serving Ticket on Certificates Window first.
+      await tapVisible(tester, find.byKey(const Key('staff_action_walkin')));
+      await tapVisible(tester, find.byKey(const Key('staff_walkin_submit')));
+      await tapVisible(tester, find.text(messages.staffActionCallNext));
+      await tapVisible(tester, find.text(messages.staffActionStartServing));
+      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+
+      // Switch the desk to Transcripts Window and start serving there too.
+      await tapVisible(tester, find.text('Certificates Window'));
+      await tapVisible(tester, find.text('Transcripts Window'));
+      expect(find.byKey(const Key('staff_no_active')), findsOneWidget);
+      await tapVisible(tester, find.byKey(const Key('staff_action_walkin')));
+      await tapVisible(tester, find.byKey(const Key('staff_walkin_submit')));
+      await tapVisible(tester, find.text(messages.staffActionCallNext));
+      await tapVisible(tester, find.text(messages.staffActionStartServing));
+      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+
+      // Open the panel: it targets Transcripts Window, not Certificates Window.
+      await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+      await tester.pumpAndSettle();
+      expect(_inPanel('Transcripts Window'), findsOneWidget);
+      await _tapInPanel(tester, messages.devAutoClose);
+      expect(find.byKey(const Key('staff_no_active')), findsOneWidget);
+
+      // Switch back to Certificates Window and verify its visit is still Serving.
+      await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, find.text('Transcripts Window'));
+      await tapVisible(tester, find.text('Certificates Window'));
+      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
 }
 
 final class _DeviceNetwork implements ConnectivitySource {

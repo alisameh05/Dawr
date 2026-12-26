@@ -111,8 +111,6 @@ class StaffDeskScreen extends ConsumerStatefulWidget {
 }
 
 class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
-  String? _selectedQueueId;
-
   Future<void> _showQueuePicker(
     BuildContext context,
     List<String> queueIds,
@@ -170,7 +168,7 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
       ),
     );
     if (chosen != null && mounted) {
-      setState(() => _selectedQueueId = chosen);
+      ref.read(staffSelectedQueueProvider.notifier).select(chosen);
     }
   }
 
@@ -190,8 +188,9 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
       SessionStaff(:final profile) => profile.orgId,
       _ => null,
     };
-    final activeQueueId = queueIds.contains(_selectedQueueId)
-        ? _selectedQueueId
+    final selectedQueueId = ref.watch(staffSelectedQueueProvider);
+    final activeQueueId = queueIds.contains(selectedQueueId)
+        ? selectedQueueId
         : queueIds.firstOrNull;
     final queues = orgId == null
         ? null

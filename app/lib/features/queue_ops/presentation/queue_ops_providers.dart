@@ -22,6 +22,18 @@ final queueOpsCanMutateProvider = Provider<bool>(
   (ref) => ref.watch(offlineGuardProvider.select((state) => state.canMutate)),
 );
 
+/// Currently selected Queue ID on the Staff desk, if chosen explicitly.
+final staffSelectedQueueProvider =
+    NotifierProvider<StaffSelectedQueue, String?>(StaffSelectedQueue.new);
+
+/// Holds the Staff desk's selected Queue ID so debug tools target the same desk.
+final class StaffSelectedQueue extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void select(String? queueId) => state = queueId;
+}
+
 /// Statuses the desk lists; Completed and Canceled Tickets leave the session.
 const deskTicketStatuses = {
   TicketStatus.waiting,
