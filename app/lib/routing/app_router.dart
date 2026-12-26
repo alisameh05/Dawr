@@ -4,6 +4,8 @@ import 'package:dawr/core/core.dart';
 import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
+import 'package:dawr/features/organization/organization.dart';
+import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/features/settings/settings.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -97,8 +99,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return;
     }
     if (prevHome != null && prevHome != nextHome) {
-      // Replace the full stack on role/membership change so popping from
-      // /settings or a detail screen can never return to a revoked shell.
+      // Dismiss any imperative sheets/dialogs first, then replace the full
+      // stack so popping can never return to a revoked shell or detail screen.
+      rootNavigatorKey.currentState?.popUntil(
+        (route) => route.isFirst || route.settings is Page,
+      );
       router.go(nextHome);
       return;
     }
@@ -484,17 +489,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.staffDesk,
         builder: (context, _) => StaffDeskScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
-          onOpenDetail: () => context.push(AppRoutes.staffDetail),
         ),
-        routes: [
-          GoRoute(
-            path: 'detail',
-            parentNavigatorKey: rootNavigatorKey,
-            builder: (_, _) => const DetailPlaceholderScreen(
-              fallbackRoute: AppRoutes.staffDesk,
-            ),
-          ),
-        ],
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, _, navigationShell) =>
@@ -504,22 +499,49 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.adminOverview,
-                builder: (context, _) {
-                  final messages = AppLocalizations.of(context)!;
-                  return RoleTabPlaceholderScreen(
-                    title: messages.navAdminOverview,
-                    body: messages.adminOverviewPlaceholder,
-                    onOpenSettings: () => context.push(AppRoutes.settings),
-                    onOpenDetail: () => context.push(AppRoutes.adminDetail),
-                    showSignOut: true,
-                  );
-                },
+                builder: (context, _) => Consumer(
+                  builder: (context, widgetRef, _) {
+                    final session = widgetRef.watch(sessionStateProvider);
+                    final orgId = switch (session) {
+                      SessionAdmin(:final profile) => profile.orgId,
+                      _ => null,
+                    };
+                    if (orgId == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return AdminOverviewScreen(
+                      orgId: orgId,
+                      onOpenSettings: () => context.push(AppRoutes.settings),
+                      // `go`, so a double tap cannot stack two desks.
+                      onOpenQueueDesk: (queueId) =>
+                          context.go(AppRoutes.adminQueueDesk(queueId)),
+                      queueRowBuilder: (_, queue, onTap) => QueueOverviewRow(
+                        key: ValueKey('overview_queue_${queue.queueId}'),
+                        queue: queue,
+                        onTap: onTap,
+                      ),
+                    );
+                  },
+                ),
                 routes: [
                   GoRoute(
-                    path: 'detail',
+                    path: AppRoutes.adminQueueDeskPattern,
                     parentNavigatorKey: rootNavigatorKey,
-                    builder: (_, _) => const DetailPlaceholderScreen(
-                      fallbackRoute: AppRoutes.adminOverview,
+                    builder: (context, state) => Consumer(
+                      builder: (context, widgetRef, _) {
+                        final session = widgetRef.watch(sessionStateProvider);
+                        final orgId = switch (session) {
+                          SessionAdmin(:final profile) => profile.orgId,
+                          _ => null,
+                        };
+                        return AdminQueueDeskScreen(
+                          orgId: orgId,
+                          queueId: state.pathParameters['queueId']!,
+                          onBack: () => context.canPop()
+                              ? context.pop()
+                              : context.go(AppRoutes.adminOverview),
+                        );
+                      },
                     ),
                   ),
                 ],

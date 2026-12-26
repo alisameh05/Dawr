@@ -94,17 +94,12 @@ class AdminShellScaffold extends StatelessWidget {
   }
 }
 
-/// Staff desk placeholder with no tab bar: Queue switcher and labeled Settings
-/// button only (DESIGN.md §10). Admin tabs never appear here.
+/// Staff desk with no tab bar: Queue switcher and labeled Settings button
+/// only (DESIGN.md §10). Admin tabs never appear here.
 class StaffDeskScreen extends ConsumerStatefulWidget {
-  const StaffDeskScreen({
-    required this.onOpenSettings,
-    required this.onOpenDetail,
-    super.key,
-  });
+  const StaffDeskScreen({required this.onOpenSettings, super.key});
 
   final VoidCallback onOpenSettings;
-  final VoidCallback onOpenDetail;
 
   @override
   ConsumerState<StaffDeskScreen> createState() => _StaffDeskScreenState();
@@ -179,8 +174,23 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
     final scheme = theme.colorScheme;
     final localeTag = Localizations.localeOf(context).toLanguageTag();
     final format = PaperPassFormat(localeTag);
+
+    // Close open sheets immediately if the active Queue is unassigned.
+    ref.listen<SessionState>(sessionStateProvider, (previous, next) {
+      if (previous is! SessionStaff || next is! SessionStaff) return;
+      final selected = ref.read(staffSelectedQueueProvider);
+      final prevActive = previous.profile.assignedQueueIds.contains(selected)
+          ? selected
+          : previous.profile.assignedQueueIds.firstOrNull;
+      if (prevActive != null &&
+          !next.profile.assignedQueueIds.contains(prevActive)) {
+        if (mounted) dismissOpenOverlays(context);
+        ref.read(staffSelectedQueueProvider.notifier).select(null);
+      }
+    });
+
     final session = ref.watch(sessionStateProvider);
-    final queueIds = switch (session) {
+    final assignedQueueIds = switch (session) {
       SessionStaff(:final profile) => profile.assignedQueueIds,
       _ => const <String>[],
     };
@@ -188,13 +198,20 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
       SessionStaff(:final profile) => profile.orgId,
       _ => null,
     };
+    final queuesAsync = orgId == null
+        ? null
+        : ref.watch(organizationAndQueuesProvider(orgId));
+    final queues = queuesAsync?.value?.queues;
+    // Once API-25 loads, exclude any Queue that is no longer active/assigned.
+    final queueIds = queues == null
+        ? assignedQueueIds
+        : assignedQueueIds
+              .where((id) => queues.any((q) => q.queueId == id && !q.archived))
+              .toList();
     final selectedQueueId = ref.watch(staffSelectedQueueProvider);
     final activeQueueId = queueIds.contains(selectedQueueId)
         ? selectedQueueId
         : queueIds.firstOrNull;
-    final queues = orgId == null
-        ? null
-        : ref.watch(organizationAndQueuesProvider(orgId)).value?.queues;
     // The ID stands in until the Organization read delivers the names.
     String queueName(String queueId) {
       final queue = queues
@@ -277,65 +294,61 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: PaperPassMetrics.sm),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton(
-                      key: const Key('staff_queue_switcher'),
-                      onPressed: () => _showQueuePicker(
-                        context,
-                        queueIds,
-                        activeQueueId,
-                        queueName,
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(
-                          PaperPassMetrics.minimumTarget,
-                          PaperPassMetrics.minimumTarget,
+                  if (queueIds.isNotEmpty) ...[
+                    const SizedBox(height: PaperPassMetrics.sm),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: OutlinedButton(
+                        key: const Key('staff_queue_switcher'),
+                        onPressed: () => _showQueuePicker(
+                          context,
+                          queueIds,
+                          activeQueueId,
+                          queueName,
                         ),
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.all(
-                            Radius.circular(PaperPassMetrics.fullRadius),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(
+                            PaperPassMetrics.minimumTarget,
+                            PaperPassMetrics.minimumTarget,
                           ),
-                        ),
-                        backgroundColor: scheme.surfaceContainer,
-                        side: BorderSide(color: scheme.outline),
-                        foregroundColor: scheme.onSurface,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              activeQueueId == null
-                                  ? messages.staffQueueSwitcherLabel
-                                  : queueName(activeQueueId),
-                              style: theme.textTheme.labelLarge,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.all(
+                              Radius.circular(PaperPassMetrics.fullRadius),
                             ),
                           ),
-                          const SizedBox(width: PaperPassMetrics.xs),
-                          const Icon(Icons.arrow_drop_down_rounded, size: 20),
-                        ],
+                          backgroundColor: scheme.surfaceContainer,
+                          side: BorderSide(color: scheme.outline),
+                          foregroundColor: scheme.onSurface,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                activeQueueId == null
+                                    ? messages.staffQueueSwitcherLabel
+                                    : queueName(activeQueueId),
+                                style: theme.textTheme.labelLarge,
+                              ),
+                            ),
+                            const SizedBox(width: PaperPassMetrics.xs),
+                            const Icon(Icons.arrow_drop_down_rounded, size: 20),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
             Expanded(
-              child: activeQueueId == null || orgId == null
-                  ? _StaffDeskPlaceholder(onOpenDetail: widget.onOpenDetail)
+              child: orgId == null || activeQueueId == null
+                  ? const _StaffNoQueuesState()
                   : StaffQueuePanel(
                       key: ValueKey('$orgId/$activeQueueId'),
                       orgId: orgId,
                       queueId: activeQueueId,
-                      notConnected: _StaffDeskPlaceholder(
-                        onOpenDetail: widget.onOpenDetail,
-                      ),
-                      footer: DawrSecondaryButton(
-                        label: messages.openDetailPlaceholder,
-                        onPressed: widget.onOpenDetail,
-                      ),
+                      notConnected: const QueueUnavailableView(),
                     ),
             ),
           ],
@@ -345,33 +358,80 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
   }
 }
 
-/// Body shown while the desk has no Queue to operate.
-class _StaffDeskPlaceholder extends StatelessWidget {
-  const _StaffDeskPlaceholder({required this.onOpenDetail});
-
-  final VoidCallback onOpenDetail;
+/// Empty state for Staff with no assigned Queues (story 55).
+class _StaffNoQueuesState extends StatelessWidget {
+  const _StaffNoQueuesState();
 
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
     return SingleChildScrollView(
+      key: const Key('staff_no_assigned_queues'),
       padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            messages.staffDeskPlaceholder,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: PaperPassMetrics.lg),
-          DawrSecondaryButton(
-            label: messages.openDetailPlaceholder,
-            onPressed: onOpenDetail,
-          ),
-        ],
+      child: TicketMessageState(
+        icon: Icons.assignment_outlined,
+        title: messages.staffNoAssignedQueuesTitle,
+        body: messages.staffNoAssignedQueuesBody,
+        announce: false,
+      ),
+    );
+  }
+}
+
+/// Admin detail screen wrapping the shared [StaffQueuePanel] so Admins can
+/// operate any non-archived Queue without duplicating the desk. Mounted on the
+/// root navigator so the Admin bottom tab bar stays hidden.
+class AdminQueueDeskScreen extends ConsumerWidget {
+  const AdminQueueDeskScreen({
+    required this.orgId,
+    required this.queueId,
+    required this.onBack,
+    super.key,
+  });
+
+  final String? orgId;
+  final String queueId;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final messages = AppLocalizations.of(context)!;
+    final orgId = this.orgId;
+    final queue = orgId == null
+        ? null
+        : ref
+              .watch(organizationAndQueuesProvider(orgId))
+              .value
+              ?.queues
+              .where((q) => q.queueId == queueId && !q.archived)
+              .firstOrNull;
+    // Never name an unknown, archived or unauthorized Queue.
+    final title = queue == null
+        ? messages.adminQueueDeskTitle
+        : BilingualName(
+            arabic: queue.nameAr,
+            english: queue.nameEn,
+          ).resolveLocalized(messages);
+
+    return Scaffold(
+      key: const Key('admin_queue_desk_screen'),
+      appBar: AppBar(
+        leading: BackButton(
+          key: const Key('admin_queue_desk_back'),
+          onPressed: onBack,
+        ),
+        title: Text(title, maxLines: 2),
+      ),
+      body: SafeArea(
+        top: false,
+        child: orgId == null
+            ? QueueUnavailableView(onBack: onBack)
+            : StaffQueuePanel(
+                key: ValueKey('$orgId/$queueId'),
+                orgId: orgId,
+                queueId: queueId,
+                notConnected: QueueUnavailableView(onBack: onBack),
+              ),
       ),
     );
   }
@@ -379,14 +439,12 @@ class _StaffDeskPlaceholder extends StatelessWidget {
 
 /// Minimal placeholder screen used for Customer and Admin shell tabs until
 /// SPEC-3.2 and SPEC-3.3 deliver the feature screens.
-class RoleTabPlaceholderScreen extends ConsumerWidget {
+class RoleTabPlaceholderScreen extends StatelessWidget {
   const RoleTabPlaceholderScreen({
     required this.title,
     required this.body,
     this.content,
     required this.onOpenSettings,
-    this.onOpenDetail,
-    this.showSignOut = false,
     super.key,
   });
 
@@ -394,11 +452,9 @@ class RoleTabPlaceholderScreen extends ConsumerWidget {
   final String body;
   final Widget? content;
   final VoidCallback onOpenSettings;
-  final VoidCallback? onOpenDetail;
-  final bool showSignOut;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -458,92 +514,10 @@ class RoleTabPlaceholderScreen extends ConsumerWidget {
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
-                    if (onOpenDetail != null) ...[
-                      const SizedBox(height: PaperPassMetrics.lg),
-                      DawrSecondaryButton(
-                        label: messages.openDetailPlaceholder,
-                        onPressed: onOpenDetail,
-                      ),
-                    ],
-                    if (showSignOut) ...[
-                      const SizedBox(height: PaperPassMetrics.lg),
-                      DawrDestructiveButton(
-                        label: messages.signOutAction,
-                        onPressed: !ref.watch(offlineGuardProvider).canMutate
-                            ? null
-                            : () async {
-                                if (!ref.read(offlineGuardProvider).canMutate) {
-                                  return;
-                                }
-                                try {
-                                  await ref
-                                      .read(authRepositoryProvider)
-                                      .signOut();
-                                } on ApiFailure catch (failure) {
-                                  if (!context.mounted) return;
-                                  final copy = errorPresenterFor(
-                                    AppLocalizations.of(context)!,
-                                  ).present(failure);
-                                  ScaffoldMessenger.of(
-                                    context,
-                                  ).showSnackBar(SnackBar(content: Text(copy)));
-                                } catch (_) {
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        AppLocalizations.of(context)!
-                                            .errorGeneric,
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
-                      ),
-                    ],
                   ],
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Detail placeholder mounted on the root navigator so shell tab bars stay
-/// hidden and the AppBar back arrow mirrors in Arabic RTL (DESIGN.md §10).
-class DetailPlaceholderScreen extends StatelessWidget {
-  const DetailPlaceholderScreen({required this.fallbackRoute, super.key});
-
-  final String fallbackRoute;
-
-  @override
-  Widget build(BuildContext context) {
-    final messages = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      key: const Key('dawr_detail_placeholder'),
-      appBar: AppBar(
-        leading: BackButton(
-          onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go(fallbackRoute);
-            }
-          },
-        ),
-        title: Text(messages.detailPlaceholderTitle),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-          child: Text(
-            messages.detailPlaceholderBody,
-            style: theme.textTheme.bodyMedium,
           ),
         ),
       ),

@@ -83,10 +83,35 @@ abstract final class AppRoutes {
   static const String customerAlerts = '/customer/alerts';
 
   static const String staffDesk = '/staff/desk';
-  static const String staffDetail = '/staff/desk/detail';
 
   static const String adminOverview = '/admin/overview';
-  static const String adminDetail = '/admin/overview/detail';
+  static const String adminQueueDeskPattern = 'queues/:queueId/desk';
+  static const String _adminQueuesPrefix = '$adminOverview/queues/';
+
+  /// The shared live desk for one Queue, opened from Admin Overview.
+  static String adminQueueDesk(String queueId) =>
+      '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/desk';
+
+  static bool _isAdminQueueDesk(String location) =>
+      _isQueueDetailRoute(location, _adminQueuesPrefix, '/desk');
+
+  /// Matches `<prefix><single-non-empty-segment><suffix>` so future Queue
+  /// detail routes (edit, codes, poster, etc.) share one strict rule.
+  static bool _isQueueDetailRoute(
+    String location,
+    String prefix,
+    String suffix,
+  ) {
+    if (!location.startsWith(prefix) || !location.endsWith(suffix)) {
+      return false;
+    }
+    final segment = location.substring(
+      prefix.length,
+      location.length - suffix.length,
+    );
+    return segment.isNotEmpty && !segment.contains('/');
+  }
+
   static const String adminTeam = '/admin/team';
   static const String adminAnalytics = '/admin/analytics';
   static const String adminReviews = '/admin/reviews';
@@ -106,10 +131,9 @@ abstract final class AppRoutes {
     customerAccount,
     customerAlerts,
   };
-  static const Set<String> _staffRoutes = {staffDesk, staffDetail};
+  static const Set<String> _staffRoutes = {staffDesk};
   static const Set<String> _adminRoutes = {
     adminOverview,
-    adminDetail,
     adminTeam,
     adminAnalytics,
     adminReviews,
@@ -169,7 +193,10 @@ String? resolveRoleRedirect({
     SessionProviderUnverified() when location == AppRoutes.emailVerification =>
       null,
     SessionStaff() when AppRoutes._staffRoutes.contains(location) => null,
-    SessionAdmin() when AppRoutes._adminRoutes.contains(location) => null,
+    SessionAdmin()
+        when AppRoutes._adminRoutes.contains(location) ||
+            AppRoutes._isAdminQueueDesk(location) =>
+      null,
     _ => home,
   };
 }

@@ -108,8 +108,9 @@ void main() {
         m.deleteAccountOwnerReturn,
         m.cancelAction,
       ],
-      // It replaced the check of what the Admin owns.
-      announces: m.deleteAccountOwnerBody,
+      // Overview already loaded the Organization, so this screen opens
+      // directly on the Admin's order without replacing a checking step.
+      announces: '',
     );
   });
 
