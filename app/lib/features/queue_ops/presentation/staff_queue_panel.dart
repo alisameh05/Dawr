@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:dawr/core/core.dart';
+import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/request_id_provider.dart';
 import 'package:dawr/features/organization/organization.dart';
@@ -11,14 +12,24 @@ import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// The Staff desk for one Queue (SPEC-3.1.7): live Queue state, the Ticket at
-/// the desk, the waiting rows and the fixed action dock.
+/// Closes any modal sheet or dialog pushed above the active page route,
+/// leaving the page itself mounted so it can render its new state.
+void dismissOpenOverlays(BuildContext context) {
+  final navigator = Navigator.maybeOf(context);
+  if (navigator == null || !navigator.mounted) return;
+  navigator.popUntil((route) => route.isFirst || route.settings is Page);
+}
+
+/// The shared live desk for one Queue (SPEC-3.1.7, SPEC-3.3.3): live Queue
+/// state, the Ticket at the desk, the waiting rows and the fixed action dock.
+/// Used identically by both Staff and Admins.
 class StaffQueuePanel extends ConsumerStatefulWidget {
   const StaffQueuePanel({
     required this.orgId,
     required this.queueId,
     required this.notConnected,
     this.footer,
+    this.onAccessChanged,
     super.key,
   });
 
@@ -31,6 +42,11 @@ class StaffQueuePanel extends ConsumerStatefulWidget {
 
   /// Optional content scrolled after the waiting rows.
   final Widget? footer;
+
+  /// Notifies the host screen when live Queue access is lost (`true`) or
+  /// confirmed (`false`) on either the Organization or Ticket stream, so a
+  /// detail header can hide the Queue name immediately.
+  final ValueChanged<bool>? onAccessChanged;
 
   @override
   ConsumerState<StaffQueuePanel> createState() => _StaffQueuePanelState();
@@ -48,6 +64,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
   ({String requestId, String label})? _walkInRetry;
 
   bool _busy = false;
+  bool _ticketAccessLost = false;
+
+  @override
+  void didUpdateWidget(StaffQueuePanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.orgId != widget.orgId ||
+        oldWidget.queueId != widget.queueId) {
+      _ticketAccessLost = false;
+    }
+  }
 
   /// Latest outcome, shown above the dock so nothing covers the dock itself.
   ({String text, bool isError})? _notice;
@@ -192,6 +218,28 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
+    ref.listen<AsyncValue<OrganizationAndQueues>>(
+      organizationAndQueuesProvider(widget.orgId),
+      (_, next) {
+        final lost = switch (next) {
+          AsyncData(:final value) => !value.queues.any(
+            (candidate) =>
+                candidate.queueId == widget.queueId && !candidate.archived,
+          ),
+          AsyncError(:final error) => _isAccessLost(error),
+          _ => false,
+        };
+        if (lost && mounted) {
+          dismissOpenOverlays(context);
+          widget.onAccessChanged?.call(true);
+        } else if (!lost &&
+            next is AsyncData &&
+            !_ticketAccessLost &&
+            mounted) {
+          widget.onAccessChanged?.call(false);
+        }
+      },
+    );
     final queues = ref.watch(organizationAndQueuesProvider(widget.orgId));
     return queues.when(
       loading: () => _DeskMessage(
@@ -200,15 +248,19 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
           key: const Key('staff_desk_loading'),
         ),
       ),
-      error: (error, _) => _isNotFound(error)
+      error: (error, _) => _isAccessLost(error)
           ? widget.notConnected
           : _DeskFailure(
               error: error,
-              retry: () => ref.invalidate(organizationAndQueuesProvider),
+              retry: () =>
+                  ref.invalidate(organizationAndQueuesProvider(widget.orgId)),
             ),
       data: (data) {
         final queue = data.queues
-            .where((candidate) => candidate.queueId == widget.queueId)
+            .where(
+              (candidate) =>
+                  candidate.queueId == widget.queueId && !candidate.archived,
+            )
             .firstOrNull;
         if (queue == null) return widget.notConnected;
         return _buildDesk(context, data.organization, queue);
@@ -222,15 +274,29 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     QueueConfig queue,
   ) {
     final sessionId = queue.currentSessionId;
-    final AsyncValue<List<Ticket>> tickets = sessionId == null
+    final ticketsKey = sessionId == null
+        ? null
+        : (orgId: widget.orgId, queueId: widget.queueId, sessionId: sessionId);
+    if (ticketsKey != null) {
+      ref.listen<AsyncValue<List<Ticket>>>(deskTicketsProvider(ticketsKey), (
+        _,
+        next,
+      ) {
+        if (next case AsyncError(:final error) when _isAccessLost(error)) {
+          _ticketAccessLost = true;
+          if (mounted) {
+            dismissOpenOverlays(context);
+            widget.onAccessChanged?.call(true);
+          }
+        } else if (next is AsyncData) {
+          _ticketAccessLost = false;
+          if (mounted) widget.onAccessChanged?.call(false);
+        }
+      });
+    }
+    final AsyncValue<List<Ticket>> tickets = ticketsKey == null
         ? const AsyncData(<Ticket>[])
-        : ref.watch(
-            deskTicketsProvider((
-              orgId: widget.orgId,
-              queueId: widget.queueId,
-              sessionId: sessionId,
-            )),
-          );
+        : ref.watch(deskTicketsProvider(ticketsKey));
     return tickets.when(
       loading: () => _DeskMessage(
         child: Text(
@@ -238,10 +304,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
           key: const Key('staff_desk_loading'),
         ),
       ),
-      error: (error, _) => _DeskFailure(
-        error: error,
-        retry: () => ref.invalidate(deskTicketsProvider),
-      ),
+      error: (error, _) => _isAccessLost(error)
+          ? widget.notConnected
+          : _DeskFailure(
+              error: error,
+              retry: () {
+                if (ticketsKey != null) {
+                  ref.invalidate(deskTicketsProvider(ticketsKey));
+                }
+              },
+            ),
       data: (list) => _DeskBody(
         organization: organization,
         queue: queue,
@@ -775,8 +847,10 @@ class _DeskFailure extends StatelessWidget {
   }
 }
 
-bool _isNotFound(Object error) =>
-    error is ApiFailure && error.errorCode == 'not_found';
+bool _isAccessLost(Object error) =>
+    error is ApiFailure &&
+    (error.errorCode == 'not_found' ||
+        error.errorCode == 'forbidden_org_access');
 
 /// Outcome of the last action, announced politely above the dock.
 class _NoticeBanner extends StatelessWidget {

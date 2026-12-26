@@ -3,5 +3,7 @@ library;
 
 export 'package:dawr/features/queue_ops/domain/queue_ops_repository.dart';
 export 'package:dawr/features/queue_ops/presentation/queue_ops_providers.dart';
+export 'package:dawr/features/queue_ops/presentation/queue_overview_row.dart';
+export 'package:dawr/features/queue_ops/presentation/queue_unavailable_view.dart';
 export 'package:dawr/features/queue_ops/presentation/staff_action_dock.dart';
 export 'package:dawr/features/queue_ops/presentation/staff_queue_panel.dart';

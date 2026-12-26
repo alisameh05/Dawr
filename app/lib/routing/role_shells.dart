@@ -1,4 +1,5 @@
 import 'package:dawr/core/core.dart';
+import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/queue_ops.dart';
@@ -94,23 +95,60 @@ class AdminShellScaffold extends StatelessWidget {
   }
 }
 
-/// Staff desk placeholder with no tab bar: Queue switcher and labeled Settings
-/// button only (DESIGN.md §10). Admin tabs never appear here.
+/// Staff desk with no tab bar: Queue switcher and labeled Settings button
+/// only (DESIGN.md §10). Admin tabs never appear here.
 class StaffDeskScreen extends ConsumerStatefulWidget {
-  const StaffDeskScreen({
-    required this.onOpenSettings,
-    required this.onOpenDetail,
-    super.key,
-  });
+  const StaffDeskScreen({required this.onOpenSettings, super.key});
 
   final VoidCallback onOpenSettings;
-  final VoidCallback onOpenDetail;
 
   @override
   ConsumerState<StaffDeskScreen> createState() => _StaffDeskScreenState();
 }
 
 class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
+  bool _pickerOpen = false;
+  List<String>? _lastVisibleQueueIds;
+  String? _lastActiveQueueId;
+  String? _lastOrgId;
+
+  List<String> _computeVisibleQueueIds(
+    List<String> assignedIds,
+    List<QueueConfig>? queues,
+  ) => queues == null
+      ? assignedIds
+      : assignedIds
+            .where((id) => queues.any((q) => q.queueId == id && !q.archived))
+            .toList();
+
+  void _reconcileQueues(String? orgId, List<String> nextVisible) {
+    if (orgId != _lastOrgId) {
+      _lastOrgId = orgId;
+      _lastVisibleQueueIds = nextVisible;
+      _lastActiveQueueId = nextVisible.firstOrNull;
+      return;
+    }
+    final prevVisible = _lastVisibleQueueIds;
+    final prevActive = _lastActiveQueueId;
+    final selected = ref.read(staffSelectedQueueProvider);
+    final selectedLost = selected != null && !nextVisible.contains(selected);
+    final activeLost = prevActive != null && !nextVisible.contains(prevActive);
+    final pickerStale =
+        _pickerOpen &&
+        prevVisible != null &&
+        prevVisible.join('\u0000') != nextVisible.join('\u0000');
+    _lastVisibleQueueIds = nextVisible;
+    _lastActiveQueueId = nextVisible.contains(selected)
+        ? selected
+        : nextVisible.firstOrNull;
+    if (activeLost || pickerStale) {
+      if (mounted) dismissOpenOverlays(context);
+    }
+    if (activeLost || selectedLost) {
+      ref.read(staffSelectedQueueProvider.notifier).select(null);
+    }
+  }
+
   Future<void> _showQueuePicker(
     BuildContext context,
     List<String> queueIds,
@@ -120,6 +158,7 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
 
+    _pickerOpen = true;
     final chosen = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
@@ -167,6 +206,7 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
         ),
       ),
     );
+    _pickerOpen = false;
     if (chosen != null && mounted) {
       ref.read(staffSelectedQueueProvider.notifier).select(chosen);
     }
@@ -179,8 +219,9 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
     final scheme = theme.colorScheme;
     final localeTag = Localizations.localeOf(context).toLanguageTag();
     final format = PaperPassFormat(localeTag);
+
     final session = ref.watch(sessionStateProvider);
-    final queueIds = switch (session) {
+    final assignedQueueIds = switch (session) {
       SessionStaff(:final profile) => profile.assignedQueueIds,
       _ => const <String>[],
     };
@@ -188,13 +229,65 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
       SessionStaff(:final profile) => profile.orgId,
       _ => null,
     };
+    final queuesAsync = orgId == null
+        ? null
+        : ref.watch(organizationAndQueuesProvider(orgId));
+    final queues = switch (queuesAsync) {
+      AsyncData(:final value) => value.queues,
+      _ => null,
+    };
+
+    // Reconcile when either API-22 (profile) or API-25 (Organization/Queues)
+    // removes or archives a Queue so an open picker closes and any removed
+    // selection clears regardless of which stream emits first.
+    ref.listen<SessionState>(sessionStateProvider, (_, next) {
+      final nextOrgId = switch (next) {
+        SessionStaff(:final profile) => profile.orgId,
+        _ => null,
+      };
+      if (next is! SessionStaff) return;
+      final currentQueues = nextOrgId == null
+          ? null
+          : switch (ref.read(organizationAndQueuesProvider(nextOrgId))) {
+              AsyncData(:final value) => value.queues,
+              _ => null,
+            };
+      _reconcileQueues(
+        nextOrgId,
+        _computeVisibleQueueIds(next.profile.assignedQueueIds, currentQueues),
+      );
+    });
+    if (orgId != null) {
+      ref.listen<AsyncValue<OrganizationAndQueues>>(
+        organizationAndQueuesProvider(orgId),
+        (_, next) {
+          if (next case AsyncData(:final value)) {
+            final currentSession = ref.read(sessionStateProvider);
+            if (currentSession is! SessionStaff ||
+                currentSession.profile.orgId != orgId) {
+              return;
+            }
+            _reconcileQueues(
+              orgId,
+              _computeVisibleQueueIds(
+                currentSession.profile.assignedQueueIds,
+                value.queues,
+              ),
+            );
+          }
+        },
+      );
+    }
+
+    // Once API-25 loads, exclude any Queue that is no longer active/assigned.
+    final queueIds = _computeVisibleQueueIds(assignedQueueIds, queues);
     final selectedQueueId = ref.watch(staffSelectedQueueProvider);
     final activeQueueId = queueIds.contains(selectedQueueId)
         ? selectedQueueId
         : queueIds.firstOrNull;
-    final queues = orgId == null
-        ? null
-        : ref.watch(organizationAndQueuesProvider(orgId)).value?.queues;
+    _lastOrgId = orgId;
+    _lastVisibleQueueIds = queueIds;
+    _lastActiveQueueId = activeQueueId;
     // The ID stands in until the Organization read delivers the names.
     String queueName(String queueId) {
       final queue = queues
@@ -277,65 +370,61 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: PaperPassMetrics.sm),
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: OutlinedButton(
-                      key: const Key('staff_queue_switcher'),
-                      onPressed: () => _showQueuePicker(
-                        context,
-                        queueIds,
-                        activeQueueId,
-                        queueName,
-                      ),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(
-                          PaperPassMetrics.minimumTarget,
-                          PaperPassMetrics.minimumTarget,
+                  if (queueIds.isNotEmpty) ...[
+                    const SizedBox(height: PaperPassMetrics.sm),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: OutlinedButton(
+                        key: const Key('staff_queue_switcher'),
+                        onPressed: () => _showQueuePicker(
+                          context,
+                          queueIds,
+                          activeQueueId,
+                          queueName,
                         ),
-                        shape: const RoundedRectangleBorder(
-                          borderRadius: BorderRadius.all(
-                            Radius.circular(PaperPassMetrics.fullRadius),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(
+                            PaperPassMetrics.minimumTarget,
+                            PaperPassMetrics.minimumTarget,
                           ),
-                        ),
-                        backgroundColor: scheme.surfaceContainer,
-                        side: BorderSide(color: scheme.outline),
-                        foregroundColor: scheme.onSurface,
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              activeQueueId == null
-                                  ? messages.staffQueueSwitcherLabel
-                                  : queueName(activeQueueId),
-                              style: theme.textTheme.labelLarge,
+                          shape: const RoundedRectangleBorder(
+                            borderRadius: BorderRadius.all(
+                              Radius.circular(PaperPassMetrics.fullRadius),
                             ),
                           ),
-                          const SizedBox(width: PaperPassMetrics.xs),
-                          const Icon(Icons.arrow_drop_down_rounded, size: 20),
-                        ],
+                          backgroundColor: scheme.surfaceContainer,
+                          side: BorderSide(color: scheme.outline),
+                          foregroundColor: scheme.onSurface,
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                activeQueueId == null
+                                    ? messages.staffQueueSwitcherLabel
+                                    : queueName(activeQueueId),
+                                style: theme.textTheme.labelLarge,
+                              ),
+                            ),
+                            const SizedBox(width: PaperPassMetrics.xs),
+                            const Icon(Icons.arrow_drop_down_rounded, size: 20),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
+                  ],
                 ],
               ),
             ),
             Expanded(
-              child: activeQueueId == null || orgId == null
-                  ? _StaffDeskPlaceholder(onOpenDetail: widget.onOpenDetail)
+              child: orgId == null || activeQueueId == null
+                  ? const _StaffNoQueuesState()
                   : StaffQueuePanel(
                       key: ValueKey('$orgId/$activeQueueId'),
                       orgId: orgId,
                       queueId: activeQueueId,
-                      notConnected: _StaffDeskPlaceholder(
-                        onOpenDetail: widget.onOpenDetail,
-                      ),
-                      footer: DawrSecondaryButton(
-                        label: messages.openDetailPlaceholder,
-                        onPressed: widget.onOpenDetail,
-                      ),
+                      notConnected: const QueueUnavailableView(),
                     ),
             ),
           ],
@@ -345,33 +434,138 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
   }
 }
 
-/// Body shown while the desk has no Queue to operate.
-class _StaffDeskPlaceholder extends StatelessWidget {
-  const _StaffDeskPlaceholder({required this.onOpenDetail});
+/// Empty state for Staff with no assigned Queues (story 55).
+class _StaffNoQueuesState extends StatelessWidget {
+  const _StaffNoQueuesState();
 
-  final VoidCallback onOpenDetail;
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    return SingleChildScrollView(
+      key: const Key('staff_no_assigned_queues'),
+      padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+      child: TicketMessageState(
+        icon: Icons.assignment_outlined,
+        title: messages.staffNoAssignedQueuesTitle,
+        body: messages.staffNoAssignedQueuesBody,
+        announce: false,
+      ),
+    );
+  }
+}
+
+/// Admin detail screen wrapping the shared [StaffQueuePanel] so Admins can
+/// operate any non-archived Queue without duplicating the desk. Mounted on the
+/// root navigator so the Admin bottom tab bar stays hidden.
+class AdminQueueDeskScreen extends ConsumerStatefulWidget {
+  const AdminQueueDeskScreen({
+    required this.orgId,
+    required this.queueId,
+    required this.onBack,
+    super.key,
+  });
+
+  final String? orgId;
+  final String queueId;
+  final VoidCallback onBack;
+
+  @override
+  ConsumerState<AdminQueueDeskScreen> createState() =>
+      _AdminQueueDeskScreenState();
+}
+
+class _AdminQueueDeskScreenState extends ConsumerState<AdminQueueDeskScreen> {
+  bool _accessLost = false;
+
+  @override
+  void didUpdateWidget(AdminQueueDeskScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.orgId != widget.orgId ||
+        oldWidget.queueId != widget.queueId) {
+      _accessLost = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            messages.staffDeskPlaceholder,
-            style: theme.textTheme.bodyMedium?.copyWith(
-              color: theme.colorScheme.onSurfaceVariant,
+    final scheme = theme.colorScheme;
+    final orgId = widget.orgId;
+    final queue = _accessLost || orgId == null
+        ? null
+        : switch (ref.watch(organizationAndQueuesProvider(orgId))) {
+            AsyncData(:final value) =>
+              value.queues
+                  .where((q) => q.queueId == widget.queueId && !q.archived)
+                  .firstOrNull,
+            _ => null,
+          };
+    // Never name an unknown, archived or unauthorized Queue.
+    final title = queue == null
+        ? messages.adminQueueDeskTitle
+        : BilingualName(
+            arabic: queue.nameAr,
+            english: queue.nameEn,
+          ).resolveLocalized(messages);
+
+    return Scaffold(
+      key: const Key('admin_queue_desk_screen'),
+      body: SafeArea(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: PaperPassMetrics.xs,
+                vertical: PaperPassMetrics.xs,
+              ),
+              decoration: BoxDecoration(
+                color: scheme.surface,
+                border: Border(
+                  bottom: BorderSide(color: scheme.outlineVariant),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  BackButton(
+                    key: const Key('admin_queue_desk_back'),
+                    onPressed: widget.onBack,
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(
+                        end: PaperPassMetrics.pageMargin,
+                        top: PaperPassMetrics.xs,
+                        bottom: PaperPassMetrics.xs,
+                      ),
+                      child: Semantics(
+                        header: true,
+                        child: Text(title, style: theme.textTheme.titleMedium),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: PaperPassMetrics.lg),
-          DawrSecondaryButton(
-            label: messages.openDetailPlaceholder,
-            onPressed: onOpenDetail,
-          ),
-        ],
+            Expanded(
+              child: orgId == null
+                  ? QueueUnavailableView(onBack: widget.onBack)
+                  : StaffQueuePanel(
+                      key: ValueKey('$orgId/${widget.queueId}'),
+                      orgId: orgId,
+                      queueId: widget.queueId,
+                      notConnected: QueueUnavailableView(onBack: widget.onBack),
+                      onAccessChanged: (lost) {
+                        if (_accessLost != lost && mounted) {
+                          setState(() => _accessLost = lost);
+                        }
+                      },
+                    ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -379,14 +573,12 @@ class _StaffDeskPlaceholder extends StatelessWidget {
 
 /// Minimal placeholder screen used for Customer and Admin shell tabs until
 /// SPEC-3.2 and SPEC-3.3 deliver the feature screens.
-class RoleTabPlaceholderScreen extends ConsumerWidget {
+class RoleTabPlaceholderScreen extends StatelessWidget {
   const RoleTabPlaceholderScreen({
     required this.title,
     required this.body,
     this.content,
     required this.onOpenSettings,
-    this.onOpenDetail,
-    this.showSignOut = false,
     super.key,
   });
 
@@ -394,11 +586,9 @@ class RoleTabPlaceholderScreen extends ConsumerWidget {
   final String body;
   final Widget? content;
   final VoidCallback onOpenSettings;
-  final VoidCallback? onOpenDetail;
-  final bool showSignOut;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -458,92 +648,10 @@ class RoleTabPlaceholderScreen extends ConsumerWidget {
                             color: scheme.onSurfaceVariant,
                           ),
                         ),
-                    if (onOpenDetail != null) ...[
-                      const SizedBox(height: PaperPassMetrics.lg),
-                      DawrSecondaryButton(
-                        label: messages.openDetailPlaceholder,
-                        onPressed: onOpenDetail,
-                      ),
-                    ],
-                    if (showSignOut) ...[
-                      const SizedBox(height: PaperPassMetrics.lg),
-                      DawrDestructiveButton(
-                        label: messages.signOutAction,
-                        onPressed: !ref.watch(offlineGuardProvider).canMutate
-                            ? null
-                            : () async {
-                                if (!ref.read(offlineGuardProvider).canMutate) {
-                                  return;
-                                }
-                                try {
-                                  await ref
-                                      .read(authRepositoryProvider)
-                                      .signOut();
-                                } on ApiFailure catch (failure) {
-                                  if (!context.mounted) return;
-                                  final copy = errorPresenterFor(
-                                    AppLocalizations.of(context)!,
-                                  ).present(failure);
-                                  ScaffoldMessenger.of(
-                                    context,
-                                  ).showSnackBar(SnackBar(content: Text(copy)));
-                                } catch (_) {
-                                  if (!context.mounted) return;
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        AppLocalizations.of(context)!
-                                            .errorGeneric,
-                                      ),
-                                    ),
-                                  );
-                                }
-                              },
-                      ),
-                    ],
                   ],
                 ),
               ),
             ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Detail placeholder mounted on the root navigator so shell tab bars stay
-/// hidden and the AppBar back arrow mirrors in Arabic RTL (DESIGN.md §10).
-class DetailPlaceholderScreen extends StatelessWidget {
-  const DetailPlaceholderScreen({required this.fallbackRoute, super.key});
-
-  final String fallbackRoute;
-
-  @override
-  Widget build(BuildContext context) {
-    final messages = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-
-    return Scaffold(
-      key: const Key('dawr_detail_placeholder'),
-      appBar: AppBar(
-        leading: BackButton(
-          onPressed: () {
-            if (context.canPop()) {
-              context.pop();
-            } else {
-              context.go(fallbackRoute);
-            }
-          },
-        ),
-        title: Text(messages.detailPlaceholderTitle),
-      ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-          child: Text(
-            messages.detailPlaceholderBody,
-            style: theme.textTheme.bodyMedium,
           ),
         ),
       ),

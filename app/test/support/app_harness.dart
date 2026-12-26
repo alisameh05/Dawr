@@ -7,6 +7,7 @@ import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/organization/organization.dart';
+import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/routing/app_router.dart';
 import 'package:flutter/material.dart';
@@ -81,6 +82,7 @@ Future<void> pumpDawrApp(
   ReviewRepository? reviewRepository,
   ReviewRepository? Function(Ref ref)? reviewRepositoryFor,
   OrganizationRepository? Function(Ref ref)? organizationRepositoryFor,
+  QueueOpsRepository? Function(Ref ref)? queueOpsRepositoryFor,
   String? initialLocation,
   List<Locale> locales = const [Locale('en')],
   Brightness brightness = Brightness.light,
@@ -154,6 +156,8 @@ Future<void> pumpDawrApp(
           organizationRepositoryProvider.overrideWith(
             organizationRepositoryFor,
           ),
+        if (queueOpsRepositoryFor != null)
+          queueOpsRepositoryProvider.overrideWith(queueOpsRepositoryFor),
         if (initialLocation != null)
           initialRouteProvider.overrideWithValue(initialLocation),
       ],

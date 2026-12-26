@@ -57,6 +57,17 @@ typedef DeskTicketsKey = ({String orgId, String queueId, String sessionId});
 
 Duration? _manualRetry(int count, Object error) => null;
 
+/// API-24 live public projection for one Queue (status and waiting count).
+final publicQueueProjectionProvider = StreamProvider.autoDispose
+    .family<PublicQueueProjection, String>((ref, queueId) {
+      final repository = ref.watch(queueOpsRepositoryProvider);
+      if (repository == null) return const Stream.empty();
+      return ref
+          .read(offlineGuardProvider.notifier)
+          .watch(() => repository.watchPublicQueueProjection(queueId))
+          .map((snapshot) => snapshot.data);
+    }, retry: _manualRetry);
+
 /// API-27 live Tickets of one Queue session for the desk.
 final deskTicketsProvider = StreamProvider.autoDispose
     .family<List<Ticket>, DeskTicketsKey>((ref, key) {
