@@ -1,6 +1,7 @@
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/core/presentation/offline_guard.dart';
+import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
 import 'package:dawr/features/queue_ops/domain/queue_ops_repository.dart';
@@ -27,9 +28,20 @@ final staffSelectedQueueProvider =
     NotifierProvider<StaffSelectedQueue, String?>(StaffSelectedQueue.new);
 
 /// Holds the Staff desk's selected Queue ID so debug tools target the same desk.
+/// Resets whenever the signed-in Staff account changes or signs out.
 final class StaffSelectedQueue extends Notifier<String?> {
   @override
-  String? build() => null;
+  String? build() {
+    ref.watch(
+      sessionStateProvider.select(
+        (session) => switch (session) {
+          SessionStaff(:final user) => user.uid,
+          _ => null,
+        },
+      ),
+    );
+    return null;
+  }
 
   void select(String? queueId) => state = queueId;
 }
