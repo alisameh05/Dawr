@@ -702,6 +702,49 @@ void main() {
     );
 
     testWidgets(
+      'adding a Queue then removing it while Staff picker is open closes the picker immediately',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.demoStaffUid),
+          initialProfile: makeStaffProfile(
+            assignedQueueIds: const [FakeBackend.primaryQueueId],
+          ),
+        );
+        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+
+        // Admin assigns a second Queue during the active session.
+        backend.assignStaffQueues(
+          adminCaller(),
+          orgId: FakeBackend.primaryOrgId,
+          staffUid: FakeBackend.demoStaffUid,
+          assignedQueueIds: const [
+            FakeBackend.primaryQueueId,
+            FakeBackend.secondaryQueueId,
+          ],
+        );
+        await tester.pumpAndSettle();
+
+        // Staff opens the Queue picker while viewing the first Queue.
+        await tapKey(tester, const Key('staff_queue_switcher'));
+        expect(find.text('Transcripts Window'), findsOneWidget);
+        expect(find.byType(ListTile), findsNWidgets(2));
+
+        // Admin removes the second Queue while the picker is open.
+        backend.assignStaffQueues(
+          adminCaller(),
+          orgId: FakeBackend.primaryOrgId,
+          staffUid: FakeBackend.demoStaffUid,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byType(ListTile), findsNothing);
+      },
+    );
+
+    testWidgets(
       'unrelated API-25 update after ticket access loss keeps Admin desk header generic',
       (tester) async {
         final backend = FakeBackend(clock: FixedClock(now));

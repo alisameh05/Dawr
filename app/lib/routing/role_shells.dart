@@ -262,9 +262,17 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
         organizationAndQueuesProvider(orgId),
         (_, next) {
           if (next case AsyncData(:final value)) {
+            final currentSession = ref.read(sessionStateProvider);
+            if (currentSession is! SessionStaff ||
+                currentSession.profile.orgId != orgId) {
+              return;
+            }
             _reconcileQueues(
               orgId,
-              _computeVisibleQueueIds(assignedQueueIds, value.queues),
+              _computeVisibleQueueIds(
+                currentSession.profile.assignedQueueIds,
+                value.queues,
+              ),
             );
           }
         },
@@ -277,13 +285,9 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
     final activeQueueId = queueIds.contains(selectedQueueId)
         ? selectedQueueId
         : queueIds.firstOrNull;
-    if (_lastOrgId != orgId || _lastVisibleQueueIds == null) {
-      _lastOrgId = orgId;
-      _lastVisibleQueueIds = queueIds;
-      _lastActiveQueueId = activeQueueId;
-    } else {
-      _lastActiveQueueId = activeQueueId;
-    }
+    _lastOrgId = orgId;
+    _lastVisibleQueueIds = queueIds;
+    _lastActiveQueueId = activeQueueId;
     // The ID stands in until the Organization read delivers the names.
     String queueName(String queueId) {
       final queue = queues
