@@ -70,6 +70,26 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       refreshNotifier.refresh();
       return;
     }
+    final previousUid = previous?.profile?.uid;
+    final nextUid = next.profile?.uid;
+    final lostMembership =
+        previous is SessionStaff &&
+        next is SessionProviderNeedsOrg &&
+        previousUid != null &&
+        previousUid == nextUid;
+    if (lostMembership) {
+      ref.read(accessEndedNoticeProvider.notifier).markEndedFor(nextUid!);
+    } else {
+      final noticeUid = ref.read(accessEndedNoticeProvider);
+      if (noticeUid != null &&
+          (next is SessionSignedOut ||
+              next is SessionStaff ||
+              next is SessionAdmin ||
+              next is SessionCustomer ||
+              nextUid != noticeUid)) {
+        ref.read(accessEndedNoticeProvider.notifier).clear();
+      }
+    }
     if (next is SessionSignedOut && hasReceipt()) {
       router.go(AppRoutes.accountDeleted);
       return;
