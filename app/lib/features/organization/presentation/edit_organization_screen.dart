@@ -647,10 +647,10 @@ class _EditOrganizationScreenState
                     ),
                     if (widget.onDeleteOrganization
                         case final onDeleteOrganization?) ...[
-                      const SizedBox(height: PaperPassMetrics.sm),
+                      const SizedBox(height: PaperPassMetrics.md),
                       Divider(height: 1, color: scheme.outlineVariant),
-                      const SizedBox(height: PaperPassMetrics.xs),
-                      DawrSecondaryButton(
+                      const SizedBox(height: PaperPassMetrics.sm),
+                      DawrDestructiveButton(
                         key: const Key('edit_org_delete_venue'),
                         label: messages.deleteOrgEntryAction,
                         onPressed: isBusy ? null : onDeleteOrganization,

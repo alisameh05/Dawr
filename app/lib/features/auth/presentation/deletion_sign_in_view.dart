@@ -1,10 +1,85 @@
+import 'dart:async';
+
 import 'package:dawr/core/core.dart';
-import 'package:dawr/features/auth/auth.dart';
-import 'package:dawr/features/settings/presentation/deletion_page.dart';
-import 'package:dawr/features/settings/presentation/status_news.dart';
+import 'package:dawr/features/auth/domain/auth_validation.dart';
+import 'package:dawr/features/auth/domain/recent_sign_in.dart';
+import 'package:dawr/features/auth/presentation/account_form.dart';
+import 'package:dawr/features/auth/presentation/auth_providers.dart';
+import 'package:dawr/features/auth/presentation/google_sign_in_button.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Tracks the 300-second recent sign-in window (SC-03) across timers, app
+/// resume, and manual checks for sensitive deletion screens.
+mixin RecentSignInGuard<T extends ConsumerStatefulWidget>
+    on ConsumerState<T>, WidgetsBindingObserver {
+  DateTime? _signedInAt;
+  Timer? _expiry;
+
+  /// Whether the person must sign in again before submitting.
+  bool needsSignIn = false;
+
+  /// Called whenever the window expires or [requireSignIn] forces re-auth.
+  void onSignInRequired();
+
+  /// Initializes the guard from the current Auth user's `lastAuthAt`.
+  void initRecentSignIn() {
+    WidgetsBinding.instance.addObserver(this);
+    _signedInAt = ref.read(authRepositoryProvider).currentUser?.lastAuthAt;
+    reviewSignIn();
+  }
+
+  /// Cleans up observer and timer subscriptions.
+  void disposeRecentSignIn() {
+    WidgetsBinding.instance.removeObserver(this);
+    _expiry?.cancel();
+  }
+
+  /// Resets the guard after switching to a different resource or account.
+  void resetRecentSignIn() {
+    _expiry?.cancel();
+    needsSignIn = false;
+    _signedInAt = ref.read(authRepositoryProvider).currentUser?.lastAuthAt;
+    reviewSignIn();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) setState(reviewSignIn);
+  }
+
+  /// Checks whether the last sign-in is still within [recentSignInWindow],
+  /// scheduling a timer for the exact expiry moment when valid.
+  void reviewSignIn() {
+    if (needsSignIn) return;
+    final signedInAt = _signedInAt;
+    if (signedInAt == null) return requireSignIn();
+    final now = ref.read(clockProvider).now();
+    if (!isRecentSignIn(signedInAt, now)) return requireSignIn();
+    _expiry?.cancel();
+    _expiry = Timer(
+      recentSignInWindow -
+          now.difference(signedInAt) +
+          const Duration(milliseconds: 1),
+      () => setState(reviewSignIn),
+    );
+  }
+
+  /// Forces the recent sign-in step and invokes [onSignInRequired].
+  void requireSignIn() {
+    _expiry?.cancel();
+    needsSignIn = true;
+    onSignInRequired();
+  }
+
+  /// Records a fresh sign-in timestamp and restarts the expiry timer.
+  void recordFreshSignIn() {
+    needsSignIn = false;
+    _signedInAt = ref.read(clockProvider).now();
+    reviewSignIn();
+  }
+}
 
 /// Asks the person to sign in again, the way they usually do, because API-03
 /// and API-06 only accept a recent sign-in (SC-03).

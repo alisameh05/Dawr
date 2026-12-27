@@ -1,6 +1,5 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/organization/presentation/organization_deletion.dart';
-import 'package:dawr/features/settings/settings.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -114,12 +113,16 @@ class _OrganizationDeletedScreenState
                   label: messages.orgDeletedContinueAction,
                   onPressed: widget.onContinue,
                 ),
-                if (onDeleteAccount != null)
-                  DawrSecondaryButton(
+                if (onDeleteAccount != null) ...[
+                  const SizedBox(height: PaperPassMetrics.xs),
+                  Divider(height: 1, color: theme.colorScheme.outlineVariant),
+                  const SizedBox(height: PaperPassMetrics.xs),
+                  DawrDestructiveButton(
                     key: const Key('org_deleted_delete_account'),
                     label: messages.orgDeletedDeleteAccountAction,
                     onPressed: onDeleteAccount,
                   ),
+                ],
               ],
             ),
           ),

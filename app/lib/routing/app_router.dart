@@ -21,26 +21,37 @@ final initialRouteProvider = Provider<String>((ref) => AppRoutes.launch);
 /// known whether alerts need explaining, so Home never shows first.
 final _routerSessionProvider = Provider<SessionState>((ref) {
   final session = ref.watch(sessionStateProvider);
-  final heldInviteSession = ref.watch(
-    inviteJoinProvider.select((invite) => invite.heldSession),
-  );
-  if (heldInviteSession != null &&
-      session is! SessionLoading &&
-      session is! SessionSignedOut &&
-      session is! SessionCheckFailed &&
-      session.profile?.uid == heldInviteSession.profile?.uid) {
-    return heldInviteSession;
+  SessionState? holdIfSameUser(
+    SessionState? held, {
+    bool duringLoading = false,
+  }) {
+    if (held == null ||
+        session is SessionSignedOut ||
+        session is SessionCheckFailed ||
+        (!duringLoading && session is SessionLoading)) {
+      return null;
+    }
+    final liveUid = session.profile?.uid;
+    final heldUid = held.profile?.uid;
+    if (liveUid != null && heldUid != null && liveUid != heldUid) {
+      return null;
+    }
+    if (!duringLoading && liveUid != heldUid) return null;
+    return held;
   }
-  final heldOrgDeletionSession = ref.watch(
-    organizationDeletionProvider.select((deletion) => deletion.heldSession),
+
+  final heldInviteSession = holdIfSameUser(
+    ref.watch(inviteJoinProvider.select((invite) => invite.heldSession)),
   );
-  if (heldOrgDeletionSession != null &&
-      session is! SessionLoading &&
-      session is! SessionSignedOut &&
-      session is! SessionCheckFailed &&
-      session.profile?.uid == heldOrgDeletionSession.profile?.uid) {
-    return heldOrgDeletionSession;
-  }
+  if (heldInviteSession != null) return heldInviteSession;
+
+  final heldOrgDeletionSession = holdIfSameUser(
+    ref.watch(
+      organizationDeletionProvider.select((deletion) => deletion.heldSession),
+    ),
+    duringLoading: true,
+  );
+  if (heldOrgDeletionSession != null) return heldOrgDeletionSession;
   // Watched whoever is signed in, so both are read as the app starts.
   final accessRead = ref.watch(
     notificationAccessProvider.select((access) => access.hasValue),
@@ -70,6 +81,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   bool hasInviteReceipt() => ref.read(inviteJoinProvider) is InviteJoinReceipt;
   bool hasOrgDeletedReceipt() =>
       ref.read(organizationDeletionProvider) is OrganizationDeletionReceipt;
+  String? lastStaffUid;
 
   /// Rebuilds the stack as [location] with Welcome beneath it.
   void openOverWelcome(String location) {
@@ -78,32 +90,36 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   }
 
   ref.listen<SessionState>(_routerSessionProvider, (previous, next) {
+    if (previous is SessionStaff) {
+      lastStaffUid = previous.profile.uid;
+    }
     if (next is SessionLoading) {
       refreshNotifier.refresh();
       return;
     }
     if (next is SessionSignedOut && hasReceipt()) {
+      lastStaffUid = null;
       router.go(AppRoutes.accountDeleted);
       return;
     }
-    if (previous is SessionAdmin &&
-        (next is SessionProviderNeedsOrg ||
+    if ((next is SessionProviderNeedsOrg ||
             next is SessionProviderUnverified) &&
         hasOrgDeletedReceipt()) {
+      lastStaffUid = null;
       rootNavigatorKey.currentState?.popUntil(
         (route) => route.isFirst || route.settings is Page,
       );
       router.go(AppRoutes.providerOrgDeleted);
       return;
     }
-    final previousUid = previous?.profile?.uid;
     final nextUid = next.profile?.uid;
-    if (previous is SessionStaff &&
-        next is SessionProviderNeedsOrg &&
-        previousUid != null &&
-        previousUid == nextUid) {
+    if (next is SessionProviderNeedsOrg &&
+        lastStaffUid != null &&
+        lastStaffUid == nextUid) {
+      lastStaffUid = null;
       ref.read(accessEndedNoticeProvider.notifier).markEndedFor(nextUid!);
     } else {
+      if (next is! SessionStaff) lastStaffUid = null;
       final noticeUid = ref.read(accessEndedNoticeProvider);
       if (noticeUid != null &&
           (next is SessionSignedOut ||
@@ -190,7 +206,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             ? null
             : AppRoutes.deleteAccount;
       }
-      if (ref.read(organizationDeletionProvider).heldSession != null) {
+      final heldOrgDeletion = ref
+          .read(organizationDeletionProvider)
+          .heldSession;
+      if (heldOrgDeletion != null &&
+          session is! SessionSignedOut &&
+          session is! SessionCheckFailed &&
+          (session is SessionLoading ||
+              session.profile?.uid == heldOrgDeletion.profile?.uid)) {
         return location == AppRoutes.adminOrgDelete
             ? null
             : AppRoutes.adminOrgDelete;
@@ -707,19 +730,18 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         final liveQueues = <String, OrgDeleteQueueState>{
                           for (final queue in activeQueues)
                             queue.queueId: () {
-                              final proj = widgetRef
-                                  .watch(
-                                    publicQueueProjectionProvider(
-                                      queue.queueId,
-                                    ),
-                                  )
-                                  .value;
+                              final projAsync = widgetRef.watch(
+                                publicQueueProjectionProvider(queue.queueId),
+                              );
+                              final proj = projAsync.value;
                               return (
                                 status: proj?.status ?? queue.status,
                                 waitingCount: proj?.waitingTicketIds.length,
                                 hasActiveTicket:
                                     proj?.nowServingNumber != null ||
                                     proj?.activeTicketStatus != null,
+                                isLoaded: projAsync.hasValue,
+                                hasError: projAsync.hasError,
                               );
                             }(),
                         };

@@ -1,10 +1,7 @@
-import 'dart:async';
-
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/presentation/organization_deletion.dart';
 import 'package:dawr/features/organization/presentation/organization_providers.dart';
-import 'package:dawr/features/settings/settings.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,16 +12,18 @@ typedef OrgDeleteQueueState = ({
   QueueStatus status,
   int? waitingCount,
   bool hasActiveTicket,
+  bool isLoaded,
+  bool hasError,
 });
 
 /// Guarded Admin screen for deleting an Organization (R-03, API-06, SC-03).
 ///
 /// Order: verify every non-archived Queue is Closed with zero active visits,
-/// require a recent sign-in within 300 seconds (reusing [DeletionSignInView]
-/// through the `settings` public export), display consequences, require exact
-/// LTR text `DELETE`, lock navigation while pending, offer a status check on
-/// unconfirmed outcomes, and show a receipt after the session transitions to
-/// no Organization.
+/// require a recent sign-in within 300 seconds (reusing [DeletionSignInView] and
+/// [RecentSignInGuard] through the `auth` public export), display consequences,
+/// require exact LTR text `DELETE`, lock navigation while pending, offer a
+/// status check on unconfirmed outcomes, and show a receipt after the session
+/// transitions to no Organization.
 class DeleteOrganizationScreen extends ConsumerStatefulWidget {
   const DeleteOrganizationScreen({
     required this.orgId,
@@ -48,16 +47,16 @@ class DeleteOrganizationScreen extends ConsumerStatefulWidget {
 
 class _DeleteOrganizationScreenState
     extends ConsumerState<DeleteOrganizationScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, RecentSignInGuard {
   final _phrase = TextEditingController();
 
-  DateTime? _signedInAt;
-  Timer? _expiry;
-  bool _needsSignIn = false;
   bool _serverQueuesNotClosed = false;
+  bool _awaitingQueueRefresh = false;
   bool _reopenedWhileConfirming = false;
-  List<String> _reopenedQueueIds = const [];
+  Set<String> _reopenedQueueIds = const {};
   DeletionNotice? _notice;
+
+  /// Whether the step on screen replaced another one, driving [StatusNews].
   bool _hasMoved = false;
   bool _wasAllClosed = false;
   bool _hadInitialData = false;
@@ -65,15 +64,8 @@ class _DeleteOrganizationScreenState
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _signedInAt = ref.read(authRepositoryProvider).currentUser?.lastAuthAt;
-    _reviewSignIn();
+    initRecentSignIn();
     _hasMoved = false;
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) setState(_reviewSignIn);
   }
 
   @override
@@ -82,43 +74,34 @@ class _DeleteOrganizationScreenState
     if (oldWidget.orgId != widget.orgId) {
       _phrase.clear();
       _serverQueuesNotClosed = false;
+      _awaitingQueueRefresh = false;
       _reopenedWhileConfirming = false;
-      _reopenedQueueIds = const [];
+      _reopenedQueueIds = const {};
       _notice = null;
       _hasMoved = false;
       _wasAllClosed = false;
       _hadInitialData = false;
-      _signedInAt = ref.read(authRepositoryProvider).currentUser?.lastAuthAt;
-      _reviewSignIn();
+      resetRecentSignIn();
       _hasMoved = false;
+      return;
+    }
+    if (oldWidget.liveQueues != widget.liveQueues) {
+      final data = ref.read(organizationAndQueuesProvider(widget.orgId)).value;
+      if (data != null) {
+        _reconcileQueueSnapshot(data.queues);
+      }
     }
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _expiry?.cancel();
+    disposeRecentSignIn();
     _phrase.dispose();
     super.dispose();
   }
 
-  void _reviewSignIn() {
-    final signedInAt = _signedInAt;
-    if (signedInAt == null || _needsSignIn) return;
-    final now = ref.read(clockProvider).now();
-    if (!isRecentSignIn(signedInAt, now)) return _requireSignIn();
-    _expiry?.cancel();
-    _expiry = Timer(
-      recentSignInWindow -
-          now.difference(signedInAt) +
-          const Duration(milliseconds: 1),
-      () => setState(_reviewSignIn),
-    );
-  }
-
-  void _requireSignIn() {
-    _expiry?.cancel();
-    _needsSignIn = true;
+  @override
+  void onSignInRequired() {
     _notice = null;
     _hasMoved = true;
     _phrase.clear();
@@ -127,15 +110,13 @@ class _DeleteOrganizationScreenState
   void _signedInAgain() {
     if (!mounted) return;
     setState(() {
-      _needsSignIn = false;
-      _signedInAt = ref.read(clockProvider).now();
       _notice = (copy: _signedInCopy, isAlert: false);
       _hasMoved = true;
-      _reviewSignIn();
+      recordFreshSignIn();
     });
   }
 
-  bool _isQueueNotClosed(QueueConfig queue) {
+  bool _isQueueBlockingDeletion(QueueConfig queue) {
     final live = widget.liveQueues[queue.queueId];
     final status = live?.status ?? queue.status;
     final waiting = live?.waitingCount ?? 0;
@@ -143,19 +124,83 @@ class _DeleteOrganizationScreenState
     return status != QueueStatus.closed || waiting > 0 || hasActive;
   }
 
-  List<QueueConfig> _openQueuesFrom(List<QueueConfig> queues) => [
+  List<QueueConfig> _blockingQueuesFrom(List<QueueConfig> queues) => [
     for (final queue in queues)
-      if (!queue.archived && _isQueueNotClosed(queue)) queue,
+      if (!queue.archived && _isQueueBlockingDeletion(queue)) queue,
   ];
+
+  bool _hasUnresolvedProjection(List<QueueConfig> activeQueues) {
+    if (widget.liveQueues.isEmpty && activeQueues.isNotEmpty) return false;
+    return activeQueues.any((q) {
+      final live = widget.liveQueues[q.queueId];
+      return live != null && !live.isLoaded && !live.hasError;
+    });
+  }
+
+  bool _hasErroredProjection(List<QueueConfig> activeQueues) =>
+      activeQueues.any((q) {
+        final live = widget.liveQueues[q.queueId];
+        return live != null && live.hasError && !live.isLoaded;
+      });
+
+  void _reconcileQueueSnapshot(List<QueueConfig> queues) {
+    final activeQueues = queues.where((q) => !q.archived).toList();
+    if (_hasUnresolvedProjection(activeQueues) ||
+        _hasErroredProjection(activeQueues)) {
+      return;
+    }
+    final blocking = _blockingQueuesFrom(activeQueues);
+    final allClosedNow = blocking.isEmpty;
+
+    if (!_hadInitialData) {
+      _hadInitialData = true;
+      _wasAllClosed = allClosedNow;
+      if (_awaitingQueueRefresh && allClosedNow) {
+        _awaitingQueueRefresh = false;
+        _serverQueuesNotClosed = false;
+      }
+      return;
+    }
+    if (_wasAllClosed && !allClosedNow) {
+      _wasAllClosed = false;
+      _awaitingQueueRefresh = false;
+      _reopenedWhileConfirming = true;
+      _reopenedQueueIds = {for (final q in blocking) q.queueId};
+      _phrase.clear();
+      _hasMoved = true;
+    } else if (!_wasAllClosed && !allClosedNow) {
+      final nextIds = {for (final q in blocking) q.queueId};
+      if (_reopenedWhileConfirming &&
+          !nextIds.every(_reopenedQueueIds.contains)) {
+        _reopenedQueueIds = {..._reopenedQueueIds, ...nextIds};
+        _hasMoved = true;
+      }
+    } else if (allClosedNow && (!_wasAllClosed || _awaitingQueueRefresh)) {
+      _wasAllClosed = true;
+      _awaitingQueueRefresh = false;
+      _serverQueuesNotClosed = false;
+      _reopenedWhileConfirming = false;
+      _reopenedQueueIds = const {};
+      _hasMoved = true;
+    }
+  }
 
   void _refreshLiveQueues() {
     ref.invalidate(organizationAndQueuesProvider(widget.orgId));
     widget.onRefreshQueues?.call();
   }
 
+  void _manualCheckQueues() {
+    setState(() {
+      _awaitingQueueRefresh = true;
+      _hasMoved = false;
+    });
+    _refreshLiveQueues();
+  }
+
   Future<void> _submit(BilingualName venueName) async {
-    setState(_reviewSignIn);
-    if (_needsSignIn ||
+    setState(reviewSignIn);
+    if (needsSignIn ||
         _phrase.text != AuthContractLimits.deleteConfirmPhrase ||
         !ref.read(offlineGuardProvider).canMutate) {
       return;
@@ -164,6 +209,7 @@ class _DeleteOrganizationScreenState
       _notice = null;
       _hasMoved = false;
       _serverQueuesNotClosed = false;
+      _awaitingQueueRefresh = false;
     });
     await ref
         .read(organizationDeletionProvider.notifier)
@@ -179,7 +225,7 @@ class _DeleteOrganizationScreenState
       _explain(refusal);
     } else if (outcome.stillExists) {
       _phrase.clear();
-      _reviewSignIn();
+      reviewSignIn();
       _notice = (copy: _stillExistsCopy, isAlert: true);
       _hasMoved = true;
     }
@@ -188,10 +234,11 @@ class _DeleteOrganizationScreenState
   void _explain(Object failure) {
     switch (failure) {
       case ApiFailure(errorCode: 'reauth_required'):
-        _requireSignIn();
+        requireSignIn();
       case ApiFailure(errorCode: 'queues_not_closed'):
         _phrase.clear();
         _serverQueuesNotClosed = true;
+        _awaitingQueueRefresh = false;
         _reopenedWhileConfirming = true;
         _notice = null;
         _hasMoved = true;
@@ -214,6 +261,11 @@ class _DeleteOrganizationScreenState
         setState(() => _showOutcome(next));
       }
     });
+    ref.listen(organizationAndQueuesProvider(widget.orgId), (_, next) {
+      if (next case AsyncData(:final value) when !next.isLoading) {
+        setState(() => _reconcileQueueSnapshot(value.queues));
+      }
+    });
 
     switch (ref.watch(organizationDeletionProvider)) {
       case OrganizationDeletionPending() || OrganizationDeletionReceipt():
@@ -229,8 +281,21 @@ class _DeleteOrganizationScreenState
 
     final orgAsync = ref.watch(organizationAndQueuesProvider(widget.orgId));
     final known = orgAsync.value;
-    if (known == null || orgAsync.hasError) {
-      final hasFailed = orgAsync.hasError && !orgAsync.isLoading;
+    final activeQueues = known == null
+        ? const <QueueConfig>[]
+        : known.queues.where((q) => !q.archived).toList();
+    final projectionsLoading =
+        known != null && _hasUnresolvedProjection(activeQueues);
+    final projectionsErrored =
+        known != null && _hasErroredProjection(activeQueues);
+
+    if (known == null ||
+        orgAsync.hasError ||
+        projectionsLoading ||
+        projectionsErrored) {
+      final hasFailed =
+          (orgAsync.hasError && !orgAsync.isLoading) ||
+          (projectionsErrored && !projectionsLoading);
       return DeletionPage(
         appBarTitle: messages.deleteOrgTitle,
         scaffoldKey: const Key('delete_organization_screen'),
@@ -266,46 +331,28 @@ class _DeleteOrganizationScreenState
       arabic: known.organization.nameAr,
       english: known.organization.nameEn,
     );
-    final activeQueues = known.queues.where((q) => !q.archived).toList();
-    final openQueues = _openQueuesFrom(activeQueues);
-    final allClosedNow = openQueues.isEmpty;
-
+    final blockingQueues = _blockingQueuesFrom(activeQueues);
     if (!_hadInitialData) {
       _hadInitialData = true;
-      _wasAllClosed = allClosedNow;
-    } else if (_wasAllClosed && !allClosedNow) {
-      _wasAllClosed = false;
-      _reopenedWhileConfirming = true;
-      _reopenedQueueIds = [for (final q in openQueues) q.queueId];
-      _phrase.clear();
-      _hasMoved = true;
-    } else if (!_wasAllClosed && allClosedNow) {
-      _wasAllClosed = true;
-      _serverQueuesNotClosed = false;
-      _reopenedWhileConfirming = false;
-      _reopenedQueueIds = const [];
-      _hasMoved = true;
+      _wasAllClosed = blockingQueues.isEmpty;
     }
 
-    if (openQueues.isNotEmpty || _serverQueuesNotClosed) {
+    if (blockingQueues.isNotEmpty || _serverQueuesNotClosed) {
       return _NotClosedQueuesView(
         venueName: venueName,
-        openQueues: openQueues,
+        openQueues: blockingQueues,
         liveQueues: widget.liveQueues,
         reopenedWhileConfirming: _reopenedWhileConfirming,
         reopenedQueueIds: _reopenedQueueIds,
-        serverBlockedWithoutOpenList: openQueues.isEmpty,
+        serverBlockedWithoutOpenList: blockingQueues.isEmpty,
         isNews: _hasMoved,
         onOpenQueueDesk: widget.onOpenQueueDesk,
-        onRefreshQueues: () {
-          setState(() => _serverQueuesNotClosed = false);
-          _refreshLiveQueues();
-        },
+        onRefreshQueues: _manualCheckQueues,
         onClose: widget.onClose,
       );
     }
 
-    if (_needsSignIn) {
+    if (needsSignIn) {
       return DeletionSignInView(
         appBarTitle: messages.deleteOrgTitle,
         scaffoldKey: const Key('delete_organization_screen'),
@@ -454,7 +501,7 @@ class _NotClosedQueuesView extends StatelessWidget {
   final List<QueueConfig> openQueues;
   final Map<String, OrgDeleteQueueState> liveQueues;
   final bool reopenedWhileConfirming;
-  final List<String> reopenedQueueIds;
+  final Set<String> reopenedQueueIds;
   final bool serverBlockedWithoutOpenList;
   final bool isNews;
   final void Function(String queueId) onOpenQueueDesk;
@@ -466,26 +513,24 @@ class _NotClosedQueuesView extends StatelessWidget {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final sep = messages.localeName == 'ar' ? '، ' : ', ';
-
-    final namedReopened = [
+    final namedQueueIds = [
       for (final queue in openQueues)
         if (reopenedQueueIds.isEmpty ||
             reopenedQueueIds.contains(queue.queueId))
-          BilingualName(
-            arabic: queue.nameAr,
-            english: queue.nameEn,
-          ).resolveLocalized(messages),
+          queue.queueId,
     ];
+    final namedReopened = resolveActiveQueueNames(
+      namedQueueIds,
+      openQueues,
+      messages,
+    );
 
     final bannerText = switch ((
       reopenedWhileConfirming,
       serverBlockedWithoutOpenList,
       namedReopened.isNotEmpty,
     )) {
-      (true, _, true) => messages.deleteOrgReopenedBody(
-        namedReopened.join(sep),
-      ),
+      (true, _, true) => messages.deleteOrgReopenedBody(namedReopened),
       (_, true, false) => messages.deleteOrgNotClosedServerBody,
       _ => messages.deleteOrgNotClosedBody,
     };
@@ -500,7 +545,7 @@ class _NotClosedQueuesView extends StatelessWidget {
           status: (
             reopenedWhileConfirming,
             serverBlockedWithoutOpenList,
-            namedReopened.join(','),
+            namedReopened,
           ),
           isNew: isNews,
           builder: (_, isFresh) => InlineStatus(

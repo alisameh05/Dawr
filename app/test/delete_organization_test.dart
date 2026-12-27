@@ -8,7 +8,6 @@ import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/data/fake_organization_repository.dart';
 import 'package:dawr/features/organization/organization.dart';
-import 'package:dawr/features/settings/settings.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -385,9 +384,55 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('delete_org_confirm')), findsNothing);
+        // Check queues again waits for a fresh snapshot instead of bouncing
+        // straight back to DELETE while reloading.
+        await _tapKey(tester, 'delete_org_refresh_queues');
+        expect(
+          find.byKey(const Key('delete_org_confirm_field')),
+          findsOneWidget,
+        );
         await closeApp(tester);
       },
     );
+
+    testWidgets('draining Queue blocks deletion with a link to its desk', (
+      tester,
+    ) async {
+      final world = await _OrgDeleteWorld.create(closeQueues: false);
+      addTearDown(world.connectivity.close);
+      // Add a waiting Ticket so draining stays Draining instead of auto-closing.
+      world.backend.joinQueue(
+        'cust_draining',
+        'Salma',
+        FakeBackend.primaryCode,
+      );
+      world.backend.setQueueStatus(
+        FakeBackend.primaryQueueId,
+        QueueStatus.draining,
+      );
+      world.backend.setQueueStatus(
+        FakeBackend.secondaryQueueId,
+        QueueStatus.closed,
+      );
+      await world.pump(tester);
+      await _openFromEditVenue(tester);
+
+      expect(find.text(_en.deleteOrgNotClosedTitle), findsOneWidget);
+      expect(
+        find.byKey(
+          const Key('delete_org_open_queue_${FakeBackend.primaryQueueId}'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          const Key('delete_org_open_queue_${FakeBackend.secondaryQueueId}'),
+        ),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('delete_org_confirm_field')), findsNothing);
+      await closeApp(tester);
+    });
   });
 
   group('Recent sign-in reuse (SC-03)', () {
@@ -674,6 +719,13 @@ void main() {
       await _tapKey(tester, 'delete_org_confirm');
 
       expect(find.text(_en.deleteOrgUnknownTitle), findsOneWidget);
+      world.connectivity.online = false;
+      await tester.pumpAndSettle();
+      expect(_isKeyButtonEnabled(tester, 'delete_org_check_status'), isFalse);
+      expect(find.text(_en.deleteOrgCheckOffline), findsOneWidget);
+
+      world.connectivity.online = true;
+      await tester.pumpAndSettle();
       await _tapKey(tester, 'delete_org_check_status');
 
       expect(world.hooks.deleteCalls, hasLength(1));

@@ -1,5 +1,3 @@
-import 'dart:ui' show SemanticsRole;
-
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/presentation/account_entry.dart';
 import 'package:dawr/features/auth/presentation/auth_providers.dart';
@@ -79,8 +77,8 @@ class ProviderOnboardingScreen extends ConsumerWidget {
   }
 }
 
-/// One-time in-session banner telling a removed Service Provider that their
-/// Organization membership ended and they can start again (R-04, story 53).
+/// In-session banner telling a Service Provider who lost membership during
+/// this session that their access ended and they can start again.
 class _AccessEndedBanner extends StatelessWidget {
   const _AccessEndedBanner();
 
@@ -112,16 +110,11 @@ class _AccessEndedBanner extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: PaperPassMetrics.xs,
                 children: [
-                  Semantics(
-                    role: SemanticsRole.status,
-                    container: true,
-                    explicitChildNodes: true,
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Text(
-                        messages.providerAccessEndedTitle,
-                        style: theme.textTheme.titleSmall,
-                      ),
+                  StatusNews(
+                    builder: (_, isNews) => InlineStatus(
+                      text: messages.providerAccessEndedTitle,
+                      isAlert: false,
+                      isAnnounced: isNews,
                     ),
                   ),
                   Text(

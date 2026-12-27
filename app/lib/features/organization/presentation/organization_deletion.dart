@@ -62,13 +62,11 @@ final class OrganizationDeletionUnconfirmed extends OrganizationDeletionState {
 /// the Admin leaves the receipt screen.
 final class OrganizationDeletionReceipt extends OrganizationDeletionState {
   const OrganizationDeletionReceipt({
-    required this.orgId,
     required this.venueName,
     required this.removedStaffCount,
     required this.archivedQueueCount,
   });
 
-  final String orgId;
   final BilingualName venueName;
 
   /// Null when deletion was confirmed via status check after a lost reply.
@@ -150,9 +148,15 @@ final class OrganizationDeletionController
           : OrganizationDeletionIdle(refusal: failure);
       return;
     }
-    await _showReceipt(
-      session: session,
-      orgId: orgId,
+    final settled = await accountSessionAfter(
+      ref,
+      (s) =>
+          s is SessionProviderNeedsOrg ||
+          s is SessionProviderUnverified ||
+          s is SessionSignedOut,
+    );
+    if (!_holds(session) || settled is SessionSignedOut) return;
+    state = OrganizationDeletionReceipt(
       venueName: venueName,
       removedStaffCount: result.removedStaffCount,
       archivedQueueCount: result.archivedQueueCount,
@@ -181,33 +185,63 @@ final class OrganizationDeletionController
         );
 
     show(OrganizationDeletionCheck.running);
-    final UserAccount? profile;
     try {
-      profile = await _untilCutOff(
-        (cutOff) => _askServer(
-          ref.read(authRepositoryProvider).watchUserProfile(uid),
-          cutOff,
-        ),
+      final outcome = await runUntilCheckCutOff(
+        ref,
+        watchStop: (cancel) => listenSelf((_, _) => cancel()),
+        check: (cutOff) async {
+          final profile = await askServerProfile(
+            ref.read(authRepositoryProvider).watchUserProfile(uid),
+            cutOff,
+          );
+          if (profile == null) {
+            return _OrgCheckOutcome.failed;
+          }
+          if (profile.orgId == unconfirmed.orgId) {
+            return _OrgCheckOutcome.stillExists;
+          }
+          if (profile.orgId != null) {
+            return _OrgCheckOutcome.replacedOrg;
+          }
+          ref.invalidate(userProfileProvider);
+          final settled = await Future.any([
+            accountSessionAfter(
+              ref,
+              (s) =>
+                  s is SessionProviderNeedsOrg ||
+                  s is SessionProviderUnverified ||
+                  s is SessionCheckFailed ||
+                  s is SessionSignedOut,
+            ),
+            cutOff,
+          ]);
+          return switch (settled) {
+            SessionProviderNeedsOrg() ||
+            SessionProviderUnverified() => _OrgCheckOutcome.deleted,
+            SessionCheckFailed() ||
+            SessionSignedOut() => _OrgCheckOutcome.failed,
+            _ => _OrgCheckOutcome.failed,
+          };
+        },
       );
+      if (!_holds(session)) return;
+      switch (outcome) {
+        case _OrgCheckOutcome.deleted:
+          state = OrganizationDeletionReceipt(
+            venueName: unconfirmed.venueName,
+            removedStaffCount: null,
+            archivedQueueCount: null,
+          );
+        case _OrgCheckOutcome.stillExists:
+          state = const OrganizationDeletionIdle(stillExists: true);
+        case _OrgCheckOutcome.replacedOrg:
+          state = const OrganizationDeletionIdle();
+        case _OrgCheckOutcome.failed:
+          show(OrganizationDeletionCheck.failed);
+      }
     } on Object {
       if (_holds(session)) show(OrganizationDeletionCheck.failed);
-      return;
     }
-    if (!_holds(session)) return;
-    if (profile == null || profile.orgId != unconfirmed.orgId) {
-      // Ensure the profile stream refreshes when the server confirms removal
-      // before the local stream has emitted the updated profile.
-      ref.invalidate(userProfileProvider);
-      await _showReceipt(
-        session: session,
-        orgId: unconfirmed.orgId,
-        venueName: unconfirmed.venueName,
-        removedStaffCount: null,
-        archivedQueueCount: null,
-      );
-      return;
-    }
-    state = const OrganizationDeletionIdle(stillExists: true);
   }
 
   /// Forgets the receipt once the Admin leaves it.
@@ -217,81 +251,8 @@ final class OrganizationDeletionController
     }
   }
 
-  Future<void> _showReceipt({
-    required SessionState session,
-    required String orgId,
-    required BilingualName venueName,
-    required int? removedStaffCount,
-    required int? archivedQueueCount,
-  }) async {
-    await accountSessionAfter(
-      ref,
-      (s) =>
-          s is SessionProviderNeedsOrg ||
-          s is SessionProviderUnverified ||
-          s is SessionSignedOut,
-    );
-    if (!_holds(session)) return;
-    state = OrganizationDeletionReceipt(
-      orgId: orgId,
-      venueName: venueName,
-      removedStaffCount: removedStaffCount,
-      archivedQueueCount: archivedQueueCount,
-    );
-  }
-
   bool _holds(SessionState session) =>
       ref.mounted && identical(state.heldSession, session);
-
-  Future<UserAccount?> _askServer(
-    Stream<LiveSnapshot<UserAccount?>> read,
-    Future<Never> cutOff,
-  ) async {
-    final answer = Completer<UserAccount?>();
-    void fail(Object error) {
-      if (!answer.isCompleted) answer.completeError(error);
-    }
-
-    final subscription = read.listen(
-      (snapshot) {
-        if (answer.isCompleted) return;
-        if (!snapshot.isFromCache) return answer.complete(snapshot.data);
-        if (snapshot.serverAttempted) fail(_unavailable);
-      },
-      onError: fail,
-      onDone: () => fail(_unavailable),
-    );
-    try {
-      return await Future.any([answer.future, cutOff]);
-    } finally {
-      unawaited(subscription.cancel());
-    }
-  }
-
-  Future<T> _untilCutOff<T>(
-    Future<T> Function(Future<Never> cutOff) check,
-  ) async {
-    final cutOff = Completer<Never>();
-    void end() {
-      if (!cutOff.isCompleted) cutOff.completeError(_unavailable);
-    }
-
-    cutOff.future.ignore();
-    final stops = [
-      ref.listen(offlineGuardProvider, (_, next) {
-        if (next.isOffline) end();
-      }).close,
-      listenSelf((_, _) => end()),
-      ref.onDispose(end),
-    ];
-    try {
-      return await check(cutOff.future);
-    } finally {
-      for (final stop in stops) {
-        stop();
-      }
-    }
-  }
 }
 
-const _unavailable = ApiFailure(errorCode: 'service_unavailable');
+enum _OrgCheckOutcome { deleted, stillExists, replacedOrg, failed }

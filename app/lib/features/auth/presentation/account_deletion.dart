@@ -141,8 +141,10 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
     show(DeletionCheck.running);
     final _Account account;
     try {
-      account = await _untilCutOff(
-        (cutOff) => _readAccount(session.profile!.uid, cutOff),
+      account = await runUntilCheckCutOff(
+        ref,
+        watchStop: (cancel) => listenSelf((_, _) => cancel()),
+        check: (cutOff) => _readAccount(session.profile!.uid, cutOff),
       );
     } catch (_) {
       if (_holds(session)) show(DeletionCheck.failed);
@@ -223,7 +225,10 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
       }
       return _Account.gone;
     }
-    final profile = await _askServer(repository.watchUserProfile(uid), cutOff);
+    final profile = await askServerProfile(
+      repository.watchUserProfile(uid),
+      cutOff,
+    );
     if (profile == null) return _Account.halfDeleted;
     // The app moves on from the held session to this one.
     await Future.any([
@@ -235,63 +240,6 @@ final class AccountDeletion extends Notifier<AccountDeletionState> {
     ]);
     return _Account.exists;
   }
-
-  /// The server's answer to one read. The app's own profile stream won't do,
-  /// because it accepts the device's copy, which can outlive the account.
-  Future<UserAccount?> _askServer(
-    Stream<LiveSnapshot<UserAccount?>> read,
-    Future<Never> cutOff,
-  ) async {
-    final answer = Completer<UserAccount?>();
-    void fail(Object error) {
-      if (!answer.isCompleted) answer.completeError(error);
-    }
-
-    final subscription = read.listen(
-      (snapshot) {
-        if (answer.isCompleted) return;
-        if (!snapshot.isFromCache) return answer.complete(snapshot.data);
-        if (snapshot.serverAttempted) fail(_unavailable);
-      },
-      onError: fail,
-      onDone: () => fail(_unavailable),
-    );
-    try {
-      return await Future.any([answer.future, cutOff]);
-    } finally {
-      unawaited(subscription.cancel());
-    }
-  }
-
-  /// Cuts [check] off when the connection drops, because its reads may then wait
-  /// for as long as it stays away, and once the state it runs for is gone.
-  Future<T> _untilCutOff<T>(
-    Future<T> Function(Future<Never> cutOff) check,
-  ) async {
-    final cutOff = Completer<Never>();
-    void end() {
-      if (!cutOff.isCompleted) cutOff.completeError(_unavailable);
-    }
-
-    // It can fail between two waits, when nothing listens to it.
-    cutOff.future.ignore();
-    final stops = [
-      ref.listen(offlineGuardProvider, (_, next) {
-        if (next.isOffline) end();
-      }).close,
-      listenSelf((_, _) => end()),
-      ref.onDispose(end),
-    ];
-    try {
-      return await check(cutOff.future);
-    } finally {
-      for (final stop in stops) {
-        stop();
-      }
-    }
-  }
 }
-
-const _unavailable = ApiFailure(errorCode: 'service_unavailable');
 
 enum _Account { exists, halfDeleted, gone }

@@ -1,8 +1,6 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/settings/presentation/deletion_facts.dart';
-import 'package:dawr/features/settings/presentation/deletion_page.dart';
-import 'package:dawr/features/settings/presentation/status_news.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';

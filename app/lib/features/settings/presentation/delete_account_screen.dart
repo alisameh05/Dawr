@@ -1,13 +1,9 @@
-import 'dart:async';
-
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/settings/presentation/deletion_blocked_views.dart';
 import 'package:dawr/features/settings/presentation/deletion_facts.dart';
 import 'package:dawr/features/settings/presentation/deletion_form_view.dart';
 import 'package:dawr/features/settings/presentation/deletion_outcome_views.dart';
-import 'package:dawr/features/settings/presentation/deletion_page.dart';
-import 'package:dawr/features/settings/presentation/deletion_sign_in_view.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -30,14 +26,8 @@ class DeleteAccountScreen extends ConsumerStatefulWidget {
 }
 
 class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
-    with WidgetsBindingObserver {
+    with WidgetsBindingObserver, RecentSignInGuard {
   final _phrase = TextEditingController();
-
-  /// When the person last proved who they are, by this device's clock once they
-  /// did so here.
-  DateTime? _signedInAt;
-  Timer? _expiry;
-  bool _needsSignIn = false;
 
   /// The server found an Organization this device doesn't know of.
   bool _ownsOrganization = false;
@@ -49,45 +39,20 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    _signedInAt = ref.read(authRepositoryProvider).currentUser?.lastAuthAt;
-    _reviewSignIn();
+    initRecentSignIn();
     // The step it opens with is not a change.
     _hasMoved = false;
   }
 
   @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) setState(_reviewSignIn);
-  }
-
-  @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _expiry?.cancel();
+    disposeRecentSignIn();
     _phrase.dispose();
     super.dispose();
   }
 
-  /// Asks for a new sign-in once the last one is too old, and otherwise looks
-  /// again the moment it will be.
-  void _reviewSignIn() {
-    final signedInAt = _signedInAt;
-    if (signedInAt == null || _needsSignIn) return;
-    final now = ref.read(clockProvider).now();
-    if (!isRecentSignIn(signedInAt, now)) return _requireSignIn();
-    _expiry?.cancel();
-    _expiry = Timer(
-      recentSignInWindow -
-          now.difference(signedInAt) +
-          const Duration(milliseconds: 1),
-      () => setState(_reviewSignIn),
-    );
-  }
-
-  void _requireSignIn() {
-    _expiry?.cancel();
-    _needsSignIn = true;
+  @override
+  void onSignInRequired() {
     _notice = null;
     _hasMoved = true;
     _phrase.clear();
@@ -97,16 +62,14 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
   void _signedInAgain() {
     if (!mounted) return;
     setState(() {
-      _needsSignIn = false;
-      _signedInAt = ref.read(clockProvider).now();
       _notice = (copy: _signedInCopy, isAlert: false);
-      _reviewSignIn();
+      recordFreshSignIn();
     });
   }
 
   Future<void> _submit() async {
-    setState(_reviewSignIn);
-    if (_needsSignIn ||
+    setState(reviewSignIn);
+    if (needsSignIn ||
         _phrase.text != AuthContractLimits.deleteConfirmPhrase ||
         !ref.read(offlineGuardProvider).canMutate) {
       return;
@@ -125,7 +88,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
     } else if (outcome.stillExists) {
       _phrase.clear();
       // This can end at the sign-in step, which has to say it as well.
-      _reviewSignIn();
+      reviewSignIn();
       _notice = (copy: _stillExistsCopy, isAlert: true);
     }
   }
@@ -133,7 +96,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
   void _explain(Object failure) {
     switch (failure) {
       case ApiFailure(errorCode: 'reauth_required'):
-        _requireSignIn();
+        requireSignIn();
       case ApiFailure(errorCode: 'org_must_be_deleted'):
         _ownsOrganization = true;
         _hasMoved = true;
@@ -192,7 +155,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
         onClose: widget.onClose,
       );
     }
-    if (_needsSignIn) {
+    if (needsSignIn) {
       return DeletionSignInView(
         usesPassword:
             ref.read(authRepositoryProvider).currentUser?.hasPasswordProvider ??

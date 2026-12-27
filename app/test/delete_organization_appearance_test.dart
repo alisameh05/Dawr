@@ -213,6 +213,9 @@ void main() {
       await tester.ensureVisible(confirmBtn);
       await tester.pumpAndSettle();
       await tester.tap(confirmBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.hasRunningAnimations, isFalse);
       await tester.pumpAndSettle();
 
       await look.expectSound(
@@ -222,6 +225,9 @@ void main() {
       );
 
       gate.completeError(const ApiFailure(errorCode: 'service_unavailable'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.hasRunningAnimations, isFalse);
       await tester.pumpAndSettle();
 
       await look.expectSound(
@@ -240,6 +246,10 @@ void main() {
       await tester.ensureVisible(checkBtn);
       await tester.pumpAndSettle();
       await tester.tap(checkBtn);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(tester.hasRunningAnimations, isFalse);
       await tester.pumpAndSettle();
 
       await look.expectSound(
@@ -250,6 +260,75 @@ void main() {
           m.orgDeletedDeleteAccountAction,
         ],
         announces: m.orgDeletedBody,
+      );
+    },
+  );
+
+  eachScreenVariant(
+    'Removed Staff access-ended banner meets accessibility checks',
+    (tester, look) async {
+      final clock = FixedClock(now);
+      final backend = FakeBackend(clock: clock);
+      addTearDown(backend.close);
+      final admin = await createAdminAuth(
+        backend: backend,
+        clock: clock,
+        language: look.language,
+      );
+      backend.runDailyReset();
+      final staffAuth = FakeAuthRepository(
+        clock: clock,
+        backend: () => backend,
+      );
+      addTearDown(staffAuth.dispose);
+      await staffAuth.signUpWithEmail(
+        email: 'staff@example.com',
+        password: password,
+      );
+      staffAuth.markEmailVerified('staff@example.com');
+      await staffAuth.refreshCurrentUser();
+      await staffAuth.registerUser(
+        role: AccountRole.serviceProvider,
+        displayName: 'Youssef Staff',
+        language: look.language,
+      );
+      final staffUid = staffAuth.currentUser!.uid;
+      staffAuth.updateMembership(
+        staffUid,
+        orgId: FakeBackend.primaryOrgId,
+        memberRole: MemberRole.staff,
+        assignedQueueIds: const [FakeBackend.primaryQueueId],
+      );
+      backend.registerMembership(
+        uid: staffUid,
+        displayName: 'Youssef Staff',
+        orgId: FakeBackend.primaryOrgId,
+        isAdmin: false,
+        assignedQueueIds: const [FakeBackend.primaryQueueId],
+      );
+      final m = look.messages;
+
+      await pumpDawrApp(
+        tester,
+        clock: clock,
+        locales: [Locale(look.language)],
+        brightness: look.brightness,
+        textScale: look.textScale,
+        connectivity: look.connectivity,
+        backend: backend,
+        authRepository: staffAuth,
+      );
+      backend.deleteOrganization(
+        admin.caller,
+        orgId: FakeBackend.primaryOrgId,
+        confirmPhrase: 'DELETE',
+      );
+      await tester.pumpAndSettle();
+
+      await look.expectSound(
+        tester,
+        shows: [m.providerAccessEndedTitle, m.providerAccessEndedBody],
+        announces: m.providerAccessEndedTitle,
       );
     },
   );
@@ -276,6 +355,23 @@ void main() {
       await openDeleteOrg(tester);
       expect(tester.takeException(), isNull);
       expect(find.byKey(const Key('delete_org_confirm_field')), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+
+      final confirmField = find.descendant(
+        of: find.byKey(const Key('delete_org_confirm_field')),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(confirmField, 'DELETE');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('delete_org_confirm')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const Key('dawr_organization_deleted')),
+        findsOneWidget,
+      );
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       await expectLater(tester, meetsGuideline(textContrastGuideline));

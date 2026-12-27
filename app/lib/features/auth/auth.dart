@@ -13,6 +13,7 @@ export 'package:dawr/features/auth/presentation/account_entry.dart';
 export 'package:dawr/features/auth/presentation/account_form.dart'
     show AccountFieldErrors, DisplayNameField, PasswordField, isRejectedField;
 export 'package:dawr/features/auth/presentation/auth_providers.dart';
+export 'package:dawr/features/auth/presentation/deletion_sign_in_view.dart';
 export 'package:dawr/features/auth/presentation/email_verification_screen.dart';
 export 'package:dawr/features/auth/presentation/google_sign_in_button.dart';
 export 'package:dawr/features/auth/presentation/onboarding_screens.dart';

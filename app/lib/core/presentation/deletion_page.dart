@@ -1,4 +1,5 @@
-import 'package:dawr/core/core.dart';
+import 'package:dawr/core/presentation/dawr_buttons.dart';
+import 'package:dawr/core/presentation/theme/paper_pass_metrics.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 
@@ -85,7 +86,7 @@ class DeletionPage extends StatelessWidget {
   }
 }
 
-/// One thing that happens to the account, under an icon.
+/// One consequence line shown under an icon during a deletion flow.
 class DeletionPoint extends StatelessWidget {
   const DeletionPoint({required this.icon, required this.text, super.key});
 
