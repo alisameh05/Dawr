@@ -30,6 +30,7 @@ class StaffActionDock extends StatelessWidget {
     required this.secondary,
     required this.enabled,
     required this.maxHeight,
+    this.statusNote,
     super.key,
   });
 
@@ -38,6 +39,10 @@ class StaffActionDock extends StatelessWidget {
   final VoidCallback? onPrimary;
   final List<DockAction> secondary;
   final bool enabled;
+
+  /// Optional non-live-region explanation shown above the primary action
+  /// (for example why walk-ins or offline actions are disabled).
+  final String? statusNote;
 
   /// Tallest the dock may grow; beyond it the dock content scrolls.
   final double maxHeight;
@@ -108,6 +113,15 @@ class StaffActionDock extends StatelessWidget {
                               ],
                             ),
                             const SizedBox(height: PaperPassMetrics.md),
+                          ],
+                          if (statusNote case final note?) ...[
+                            Text(
+                              note,
+                              key: const Key('staff_dock_status_note'),
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(color: scheme.onSurfaceVariant),
+                            ),
+                            const SizedBox(height: PaperPassMetrics.sm),
                           ],
                         ],
                       ),

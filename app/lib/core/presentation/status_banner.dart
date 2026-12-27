@@ -100,6 +100,7 @@ class StatusBanner extends StatelessWidget {
     required this.icon,
     this.warning = false,
     this.ringing = false,
+    this.liveRegion = true,
     super.key,
   });
 
@@ -110,6 +111,9 @@ class StatusBanner extends StatelessWidget {
   /// Rings the icon once as the banner appears.
   final bool ringing;
 
+  /// Whether TalkBack announces this banner automatically when rendered.
+  final bool liveRegion;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -117,7 +121,7 @@ class StatusBanner extends StatelessWidget {
     final foreground = warning ? colors.onWarning : theme.colorScheme.onSurface;
     return Semantics(
       container: true,
-      liveRegion: true,
+      liveRegion: liveRegion,
       label: message,
       excludeSemantics: true,
       child: Material(

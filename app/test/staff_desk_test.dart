@@ -47,9 +47,21 @@ void main() {
       null;
 
   Future<void> tapKey(WidgetTester tester, Key key) async {
-    await tester.ensureVisible(find.byKey(key));
+    final finder = find.byKey(key);
+    if (finder.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        finder,
+        200,
+        scrollable: find.descendant(
+          of: find.byKey(const Key('staff_desk_list')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(finder);
     await tester.pump();
-    await tester.tap(find.byKey(key));
+    await tester.tap(finder);
     await tester.pumpAndSettle();
   }
 
@@ -150,6 +162,17 @@ void main() {
           expect(enabled(tester, const Key('staff_sheet_confirm')), isFalse);
           await tapKey(tester, const Key('staff_sheet_cancel'));
           expect(find.byKey(const Key('staff_close_sheet')), findsNothing);
+          if (find.text(messages.queueStatusOpen).evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              find.text(messages.queueStatusOpen),
+              -200,
+              scrollable: find.descendant(
+                of: find.byKey(const Key('staff_desk_list')),
+                matching: find.byType(Scrollable),
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
           expect(find.text(messages.queueStatusOpen), findsOneWidget);
 
           await tapKey(tester, const Key('staff_action_close'));
@@ -158,9 +181,20 @@ void main() {
           await tapKey(tester, const Key('staff_sheet_confirm'));
 
           expect(find.byKey(const Key('staff_close_sheet')), findsNothing);
+          if (find.text(messages.queueStatusClosed).evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              find.text(messages.queueStatusClosed),
+              -200,
+              scrollable: find.descendant(
+                of: find.byKey(const Key('staff_desk_list')),
+                matching: find.byType(Scrollable),
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
           expect(find.text(messages.queueStatusClosed), findsOneWidget);
           expect(find.text(messages.staffNoWaiting), findsOneWidget);
-          expect(primaryLabel(tester), messages.staffActionOpenQueue);
+          expect(primaryLabel(tester), messages.staffActionStartSession);
           final projection = await tester.runAsync(
             () => app.backend
                 .watchPublicQueueProjection(FakeBackend.primaryQueueId)
@@ -307,7 +341,7 @@ void main() {
         expect(flaky.callNextRequestIds.toSet(), hasLength(3));
       });
 
-      testWidgets('shows a generic alert for unexpected failures', (
+      testWidgets('shows an unconfirmed alert for unexpected failures', (
         tester,
       ) async {
         final handle = tester.ensureSemantics();
@@ -317,13 +351,14 @@ void main() {
 
         flaky.rejections.add(StateError('boom'));
         await tapKey(tester, primary);
-        expect(find.text(messages.errorGeneric), findsOneWidget);
+        expect(find.text(messages.deskUnconfirmedCallNext), findsOneWidget);
+        expect(find.byKey(const Key('desk_retry_action')), findsOneWidget);
         bool isAlert(Widget w) =>
             w is Semantics && w.properties.role == SemanticsRole.alert;
         expect(find.byWidgetPredicate(isAlert), findsOneWidget);
 
         // Success is a polite live region, not an alert.
-        await tapKey(tester, primary);
+        await tapKey(tester, const Key('desk_retry_action'));
         expect(find.byWidgetPredicate(isAlert), findsNothing);
         await addWalkIn(tester, 'Sara');
         expect(
@@ -651,11 +686,11 @@ void main() {
         await tester.pumpAndSettle();
       });
 
-      // Closed Queue: Open Queue.
+      // Closed Queue: Start new session.
       await tapKey(tester, const Key('staff_action_close'));
       await tapKey(tester, const Key('staff_close_drain'));
       await tapKey(tester, const Key('staff_sheet_confirm'));
-      expect(primaryLabel(tester), 'Open queue');
+      expect(primaryLabel(tester), 'Start new session');
       await expectZeroDispatchedAcrossOffline(() async {
         expect(enabled(tester, primary), isFalse);
         await tester.tap(find.byKey(primary));

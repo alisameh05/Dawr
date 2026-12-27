@@ -43,6 +43,10 @@ void main() {
       );
       expect(find.text('01:30'), findsOneWidget);
       expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(
+        tester.getCenter(find.text('01:30')).dx,
+        closeTo(tester.getCenter(find.byType(LinearProgressIndicator)).dx, 0.5),
+      );
     },
   );
 }

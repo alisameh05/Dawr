@@ -1748,6 +1748,50 @@
   "orgDeletedAccountKept": "Your personal account is active. You can now delete it or set up another workspace.",
   "orgDeletedContinueAction": "Back to workspace setup",
   "orgDeletedDeleteAccountAction": "Delete my account",
+  "staffActionStartSession": "Start new session",
+  "deskSessionHeading": "Session",
+  "deskSessionClosedNote": "Numbering restarts at {firstNumber} when you start a new session.",
+  "@deskSessionClosedNote": {
+    "placeholders": {
+      "firstNumber": { "type": "String" }
+    }
+  },
+  "deskSessionCloseAndCancel": "Close and cancel",
+  "deskWalkInsDisabledPaused": "Walk-ins are off while the queue is paused.",
+  "deskWalkInsDisabledDraining": "Walk-ins are off while the queue is closing.",
+  "deskGraceRemainingLabel": "Grace time remaining",
+  "deskGraceChecking": "Time is up. Checking status…",
+  "deskServiceElapsedLabel": "Service time",
+  "deskServiceReminder": "Ticket {ticket} has been serving for over {minutes} min — tap Complete when finished.",
+  "@deskServiceReminder": {
+    "placeholders": {
+      "ticket": { "type": "String" },
+      "minutes": { "type": "String" }
+    }
+  },
+  "deskCompletedNotice": "Completed {ticket} · Service time {duration}.",
+  "@deskCompletedNotice": {
+    "placeholders": {
+      "ticket": { "type": "String" },
+      "duration": { "type": "String" }
+    }
+  },
+  "deskCompletedNoDurationNotice": "Completed {ticket}.",
+  "@deskCompletedNoDurationNotice": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskConflictNotice": "Nothing was applied — the desk changed before this went through. Showing the current state.",
+  "deskUnconfirmedCallNext": "We couldn’t confirm whether the next ticket was called. Try again to check safely.",
+  "deskUnconfirmedOtherAction": "We couldn’t confirm whether that action went through. Check the live state first.",
+  "deskActionTryAgain": "Try again",
+  "deskActionCheckState": "Check live state",
+  "deskStateCheckedNotice": "Live state checked. Nothing was sent again.",
+  "deskOfflineActionsDisabled": "Offline — actions are disabled until you reconnect.",
+  "deskOfflineEmptyTitle": "Connect to load this desk",
+  "deskOfflineEmptyBody": "No saved desk data is available offline. Connect to see who is in line.",
+  "deskOfflineRetry": "Try again",
   "queueCodesOpenPosterAction": "Share or save poster",
   "staffOpenPosterAction": "Poster",
   "posterTitle": "Poster",

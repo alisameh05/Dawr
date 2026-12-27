@@ -64,6 +64,20 @@ final class PaperPassFormat {
   String isolatedCountdown(Duration remaining) =>
       identifier(countdown(remaining));
 
+  /// An elapsed service timer in Latin digits using floor seconds (`MM:SS`
+  /// under one hour, `H:MM:SS` from one hour onward).
+  String elapsedTimer(Duration elapsed) {
+    final totalSeconds = elapsed.isNegative ? 0 : elapsed.inSeconds;
+    final hours = totalSeconds ~/ 3600;
+    final minutes = ((totalSeconds % 3600) ~/ 60).toString().padLeft(2, '0');
+    final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
+    return hours > 0 ? '$hours:$minutes:$seconds' : '$minutes:$seconds';
+  }
+
+  /// [elapsedTimer] set into a sentence, keeping its own direction.
+  String isolatedElapsedTimer(Duration elapsed) =>
+      identifier(elapsedTimer(elapsed));
+
   String starCount(int stars) => '${count(stars)}/${count(5)}';
 
   /// Formats a Cairo hour label such as `09:00` (EN) or `٠٩:٠٠` (AR).
