@@ -368,6 +368,8 @@
   "roleProviderLabel": "Service Provider",
   "providerOnboardingTitle": "Set up your workspace",
   "providerOnboardingBody": "Choose how you want to use Dawr for your venue.",
+  "providerAccessEndedTitle": "Your access ended",
+  "providerAccessEndedBody": "You’re no longer a member of that workspace. You can create an organization or join one with a new invite.",
   "createOrganizationAction": "Create organization",
   "redeemInviteAction": "Join with invite code",
   "navCustomerHome": "Home",
@@ -1374,7 +1376,7 @@
   "devInviteEmailTimedOut": "Email timed out",
   "devInviteEmailUnrecorded": "Sent, unrecorded",
   "teamLoading": "Loading team…",
-  "teamOfflineNote": "Offline · Inviting staff and revoking invites are disabled until you reconnect.",
+  "teamOfflineNote": "Offline · Team changes are disabled until you reconnect.",
   "teamPlacesUsed": "{used} of {max} used",
   "@teamPlacesUsed": {
     "placeholders": {
@@ -1472,6 +1474,66 @@
   "teamRevokedStatus": "Invite revoked. Its code no longer works.",
   "teamChangedStatus": "This invite changed meanwhile. Showing the current team.",
   "teamRevokeUnconfirmedStatus": "Couldn’t confirm whether the invite was revoked. Refresh to check the current team.",
+  "teamEditQueuesAction": "Edit queues",
+  "teamRemoveAction": "Remove",
+  "teamAssignTitle": "Edit queues",
+  "teamAssignCurrentQueues": "{name} · Current: {queues}",
+  "@teamAssignCurrentQueues": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "queues": { "type": "String" }
+    }
+  },
+  "teamAssignNoCurrentQueues": "{name} · No active queues assigned",
+  "@teamAssignNoCurrentQueues": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "teamAssignTagCurrent": "Current",
+  "teamAssignTagAdded": "Added",
+  "teamAssignTagRemoved": "Removed",
+  "teamAssignErrorNoQueues": "Select at least one queue.",
+  "teamAssignNoActiveQueues": "No active queues are available. To end access, remove this member.",
+  "teamAssignSaveAction": "Save changes",
+  "teamAssignCancelAction": "Cancel",
+  "teamAssignedStatus": "Updated queues for {name}.",
+  "@teamAssignedStatus": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "teamAssignUnconfirmedStatus": "Couldn’t confirm whether the queues were updated. Refresh to check the current team.",
+  "teamRemoveConfirmTitle": "Remove {name}?",
+  "@teamRemoveConfirmTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "teamRemoveConfirmBody": "Removing {name} from {venue} ends their access to the workspace and all assigned queues immediately.",
+  "@teamRemoveConfirmBody": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "venue": { "type": "String" }
+    }
+  },
+  "teamRemoveQueuesLine": "Assigned queues: {queues}",
+  "@teamRemoveQueuesLine": {
+    "placeholders": {
+      "queues": { "type": "String" }
+    }
+  },
+  "teamRemoveConfirmAction": "Remove member",
+  "teamRemoveKeepAction": "Keep member",
+  "teamRemovedStatus": "{name} was removed. Their access ended and this freed one place.",
+  "@teamRemovedStatus": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "teamRemoveUnconfirmedStatus": "Couldn’t confirm whether this member was removed. Refresh to check the current team.",
+  "teamSavingStatus": "Updating team…",
+  "teamMemberChangedStatus": "This member’s access changed meanwhile. Showing the current team.",
   "teamRefreshAction": "Refresh team",
   "inviteStaffTitle": "Invite staff",
   "inviteStaffResultTitle": "Staff invite created",
@@ -1685,7 +1747,5 @@
   "orgDeletedInvitesRevoked": "All pending invites were revoked and codes were invalidated.",
   "orgDeletedAccountKept": "Your personal account is active. You can now delete it or set up another workspace.",
   "orgDeletedContinueAction": "Back to workspace setup",
-  "orgDeletedDeleteAccountAction": "Delete my account",
-  "providerAccessEndedTitle": "Your access ended",
-  "providerAccessEndedBody": "You’re no longer a member of that workspace. You can create an organization or join one with a new invite."
+  "orgDeletedDeleteAccountAction": "Delete my account"
 }

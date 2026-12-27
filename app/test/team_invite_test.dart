@@ -85,40 +85,44 @@ void main() {
   }
 
   group('TeamScreen capacity, roster, and empty/full states', () {
-    testWidgets(
-      'shows 2 of 10 used excluding Admin, hides raw codes, and omits #128 edit/remove actions',
-      (tester) async {
-        final backend = FakeBackend(clock: FixedClock(now));
-        addTearDown(backend.close);
-        final auth = FakeAuthRepository(
-          clock: FixedClock(now),
-          initialUser: makeUser(FakeBackend.primaryAdminUid),
-          initialProfile: makeAdminProfile(),
-        );
-        await pumpDawrApp(
-          tester,
-          backend: backend,
-          authRepository: auth,
-          initialLocation: AppRoutes.adminTeam,
-        );
+    testWidgets('shows 2 of 10 used excluding Admin and hides raw codes', (
+      tester,
+    ) async {
+      final backend = FakeBackend(clock: FixedClock(now));
+      addTearDown(backend.close);
+      final auth = FakeAuthRepository(
+        clock: FixedClock(now),
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeAdminProfile(),
+      );
+      await pumpDawrApp(
+        tester,
+        backend: backend,
+        authRepository: auth,
+        initialLocation: AppRoutes.adminTeam,
+      );
 
-        expect(find.byKey(const Key('admin_team_screen')), findsOneWidget);
-        expect(find.text('2 of 10 used'), findsOneWidget);
-        expect(find.text('8 free'), findsOneWidget);
-        expect(find.text('1 staff · 1 pending'), findsOneWidget);
-        expect(find.text('Demo staff'), findsOneWidget);
-        expect(
-          find.byKey(const Key('team_invite_${FakeBackend.demoInviteId}')),
-          findsOneWidget,
-        );
-        // Raw invite code stays off the roster list.
-        expect(find.text(FakeBackend.demoInviteCode), findsNothing);
-        // Reassigning and removing members belong to #128.
-        expect(find.text('Edit queues'), findsNothing);
-        expect(find.text('Remove'), findsNothing);
-        expect(find.byKey(const Key('dawr_bottom_nav')), findsOneWidget);
-      },
-    );
+      expect(find.byKey(const Key('admin_team_screen')), findsOneWidget);
+      expect(find.text('2 of 10 used'), findsOneWidget);
+      expect(find.text('8 free'), findsOneWidget);
+      expect(find.text('1 staff · 1 pending'), findsOneWidget);
+      expect(find.text('Demo staff'), findsOneWidget);
+      expect(
+        find.byKey(const Key('team_invite_${FakeBackend.demoInviteId}')),
+        findsOneWidget,
+      );
+      // Raw invite code stays off the roster list.
+      expect(find.text(FakeBackend.demoInviteCode), findsNothing);
+      expect(
+        find.byKey(const Key('team_assign_${FakeBackend.demoStaffUid}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('team_remove_${FakeBackend.demoStaffUid}')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('dawr_bottom_nav')), findsOneWidget);
+    });
 
     testWidgets('shows empty state with 0 of 10 used for a new Organization', (
       tester,
