@@ -1213,7 +1213,7 @@
   },
   "teamRemoveConfirmAction": "إزالة العضو",
   "teamRemoveKeepAction": "إبقاء العضو",
-  "teamRemovedStatus": "تمت إزالة {name}. انتهى وصوله وأصبح هناك مكان واحد متاح.",
+  "teamRemovedStatus": "تمت إزالة {name}. انتهى وصوله وأتاح ذلك مكانًا واحدًا إضافيًا.",
   "@teamRemovedStatus": {
     "placeholders": {
       "name": { "type": "String" }

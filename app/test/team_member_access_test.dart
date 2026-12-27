@@ -278,10 +278,11 @@ void main() {
         expect(find.byKey(const Key('team_remove_sheet')), findsNothing);
         expect(
           find.text(
-            'Demo staff was removed. Their access ended and one place is free.',
+            'Demo staff was removed. Their access ended and this freed one place.',
           ),
           findsOneWidget,
         );
+        expect(find.textContaining('one place is free'), findsNothing);
         expect(find.text('1 of 10 used'), findsOneWidget);
         expect(find.text('9 free'), findsOneWidget);
         expect(
@@ -328,6 +329,40 @@ void main() {
         await tapKey(tester, const Key('team_remove_confirm'));
         expect(find.text('9 of 10 used'), findsOneWidget);
         expect(isEnabled(tester, const Key('team_invite_button')), isTrue);
+      },
+    );
+
+    testWidgets(
+      'Arabic removal message says it freed one place rather than one place is free',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(language: 'ar'),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          locales: const [Locale('ar')],
+          initialLocation: AppRoutes.adminTeam,
+        );
+
+        await tapKey(
+          tester,
+          const Key('team_remove_${FakeBackend.demoStaffUid}'),
+        );
+        await tapKey(tester, const Key('team_remove_confirm'));
+        expect(
+          find.text(
+            'تمت إزالة Demo staff. انتهى وصوله وأتاح ذلك مكانًا واحدًا إضافيًا.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('مكان واحد متاح'), findsNothing);
+        expect(find.text('٩ أماكن متاحة'), findsOneWidget);
       },
     );
   });

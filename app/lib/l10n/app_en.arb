@@ -1525,7 +1525,7 @@
   },
   "teamRemoveConfirmAction": "Remove member",
   "teamRemoveKeepAction": "Keep member",
-  "teamRemovedStatus": "{name} was removed. Their access ended and one place is free.",
+  "teamRemovedStatus": "{name} was removed. Their access ended and this freed one place.",
   "@teamRemovedStatus": {
     "placeholders": {
       "name": { "type": "String" }
