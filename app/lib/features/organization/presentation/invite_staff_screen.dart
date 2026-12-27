@@ -149,7 +149,6 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
   String _serverFieldErrorMessage(
     AppLocalizations messages,
     StaffInviteField field,
-    ApiFailure error,
   ) {
     switch (field) {
       case StaffInviteField.assignedQueueIds:
@@ -159,7 +158,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
         if (_selectedQueueIds.length > StaffRuleLimits.maxQueuesPerStaff) {
           return messages.inviteStaffErrorTooManyQueues;
         }
-        return errorPresenterFor(messages).present(error);
+        return messages.inviteStaffErrorQueueUnavailable;
       case StaffInviteField.email:
         final raw = _emailController.text;
         final trimmed = raw.trim();
@@ -276,7 +275,14 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
       });
     } on Object catch (error) {
       if (!mounted) return;
-      if (isUnconfirmed(error)) {
+      final isReplay =
+          _unconfirmed && _pendingRequestId != null && _pendingPayload != null;
+      final keepsPending =
+          isUnconfirmed(error) ||
+          (error is ApiFailure &&
+              (error.errorCode == 'conflict_retry' ||
+                  (isReplay && error.errorCode == 'unauthenticated')));
+      if (keepsPending) {
         setState(() {
           _submitting = false;
           _unconfirmed = true;
@@ -296,7 +302,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
               _pendingPayload = null;
               _pendingQueueNames = const {};
               _serverFieldErrors = {
-                field: _serverFieldErrorMessage(messages, field, error),
+                field: _serverFieldErrorMessage(messages, field),
               };
             });
             if (field == StaffInviteField.email) {

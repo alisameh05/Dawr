@@ -862,7 +862,13 @@ void main() {
         );
         await tapKey(tester, const Key('invite_staff_submit'));
         expect(find.text('Select at least one queue.'), findsNothing);
-        expect(find.byKey(const Key('invite_queue_error')), findsOneWidget);
+        expect(
+          find.text(
+            'A selected queue is no longer available. Review your selection and try again.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.textContaining('assignedQueueIds'), findsNothing);
 
         // Server rejects email -> maps to email error and focuses the field.
         returnField = 'email';
@@ -918,9 +924,7 @@ void main() {
           findsNothing,
         );
         expect(
-          find.text(
-            'Invite revoked. Its code no longer works and one place is free.',
-          ),
+          find.text('Invite revoked. Its code no longer works.'),
           findsOneWidget,
         );
 
@@ -1025,6 +1029,142 @@ void main() {
         expect(
           find.text('This invite changed meanwhile. Showing the current team.'),
           findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'conflict_retry during Try again keeps same requestId and creates only one invite (AIR-149-005)',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final caller = adminCaller();
+        final seenRequestIds = <String>[];
+        var attempt = 0;
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminTeamInvite,
+          organizationRepositoryFor: (ref) {
+            final inner = FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            );
+            return _InterceptingInviteRepository(
+              inner,
+              onCreateInvite:
+                  ({
+                    required requestId,
+                    required orgId,
+                    required assignedQueueIds,
+                    email,
+                  }) async {
+                    attempt++;
+                    seenRequestIds.add(requestId);
+                    if (attempt == 1) {
+                      await inner.createStaffInvite(
+                        requestId: requestId,
+                        orgId: orgId,
+                        assignedQueueIds: assignedQueueIds,
+                        email: email,
+                      );
+                      throw const ApiFailure(errorCode: 'service_unavailable');
+                    }
+                    if (attempt == 2) {
+                      throw const ApiFailure(errorCode: 'conflict_retry');
+                    }
+                    return inner.createStaffInvite(
+                      requestId: requestId,
+                      orgId: orgId,
+                      assignedQueueIds: assignedQueueIds,
+                      email: email,
+                    );
+                  },
+            );
+          },
+        );
+
+        await tapKey(
+          tester,
+          const Key('invite_queue_${FakeBackend.primaryQueueId}'),
+        );
+        await tapKey(tester, const Key('invite_staff_submit'));
+        expect(find.text('Try again'), findsOneWidget);
+
+        await tapKey(tester, const Key('invite_staff_submit'));
+        expect(find.text('Try again'), findsOneWidget);
+
+        await tapKey(tester, const Key('invite_staff_submit'));
+        expect(find.byKey(const Key('invite_result_view')), findsOneWidget);
+        expect(seenRequestIds, hasLength(3));
+        expect(seenRequestIds[1], seenRequestIds[0]);
+        expect(seenRequestIds[2], seenRequestIds[0]);
+
+        final team = await backend
+            .watchOrganizationTeam(caller, FakeBackend.primaryOrgId)
+            .first;
+        // Seeded 1 staff + 1 pending invite + exactly 1 new invite = 3.
+        expect(team.staffMembers.length + team.pendingInvites.length, 3);
+      },
+    );
+
+    testWidgets(
+      'opening Invite Staff clears earlier revoke status message (AIR-149-006)',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final caller = adminCaller();
+        for (var i = 1; i <= 8; i++) {
+          backend.createStaffInvite(
+            caller,
+            requestId:
+                '00000000-0000-4000-8000-0000000000${i.toString().padLeft(2, '0')}',
+            orgId: FakeBackend.primaryOrgId,
+            assignedQueueIds: const [FakeBackend.primaryQueueId],
+          );
+        }
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminTeam,
+        );
+
+        expect(find.text('10 of 10 used'), findsOneWidget);
+        await tapKey(
+          tester,
+          const Key('team_revoke_${FakeBackend.demoInviteId}'),
+        );
+        await tapKey(tester, const Key('team_revoke_confirm'));
+        expect(
+          find.text('Invite revoked. Its code no longer works.'),
+          findsOneWidget,
+        );
+        expect(find.text('9 of 10 used'), findsOneWidget);
+
+        await tapKey(tester, const Key('team_invite_button'));
+        await tapKey(
+          tester,
+          const Key('invite_queue_${FakeBackend.primaryQueueId}'),
+        );
+        await tapKey(tester, const Key('invite_staff_submit'));
+        await tapKey(tester, const Key('invite_result_done'));
+
+        expect(find.text('10 of 10 used'), findsOneWidget);
+        expect(
+          find.text('Invite revoked. Its code no longer works.'),
+          findsNothing,
         );
       },
     );

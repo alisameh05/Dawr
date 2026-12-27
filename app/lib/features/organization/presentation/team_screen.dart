@@ -368,6 +368,13 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                   if (!ref.read(offlineGuardProvider).canMutate || isFull) {
                     return;
                   }
+                  if (_statusText != null || _showRefreshAction) {
+                    setState(() {
+                      _statusText = null;
+                      _statusIsAlert = false;
+                      _showRefreshAction = false;
+                    });
+                  }
                   widget.onInviteStaff();
                 }
               : null,
