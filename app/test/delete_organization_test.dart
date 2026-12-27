@@ -384,13 +384,51 @@ void main() {
           findsOneWidget,
         );
         expect(find.byKey(const Key('delete_org_confirm')), findsNothing);
-        // Check queues again waits for a fresh snapshot instead of bouncing
-        // straight back to DELETE while reloading.
+        // Gate the next watchOrganizationAndQueues refresh so we verify the
+        // blocked view stays visible while reloading (AIR-151-002).
+        final refreshGate = Completer<void>();
+        world.hooks.onWatchOrganizationAndQueues = (orgId, inc, next) =>
+            Stream.fromFuture(refreshGate.future).asyncExpand((_) => next());
         await _tapKey(tester, 'delete_org_refresh_queues');
+        await tester.pump();
+        expect(find.text(_en.deleteOrgNotClosedTitle), findsOneWidget);
+        expect(find.byKey(const Key('delete_org_confirm_field')), findsNothing);
+
+        world.hooks.onWatchOrganizationAndQueues = null;
+        refreshGate.complete();
+        await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('delete_org_confirm_field')),
           findsOneWidget,
         );
+        await closeApp(tester);
+      },
+    );
+
+    testWidgets(
+      'failed Team read shows retry message while online and recovers on Retry (AIR-151-001)',
+      (tester) async {
+        final world = await _OrgDeleteWorld.create();
+        addTearDown(world.connectivity.close);
+        world.hooks.failNextTeamStream = true;
+        await world.pump(tester);
+        await _openFromEditVenue(tester);
+
+        expect(
+          find.byKey(const Key('delete_org_read_failed_notice')),
+          findsOneWidget,
+        );
+        expect(find.text(_en.deleteOrgReadFailed), findsOneWidget);
+        expect(find.byKey(const Key('delete_org_retry_read')), findsOneWidget);
+        await _typePhrase(tester, 'DELETE');
+        expect(_isKeyButtonEnabled(tester, 'delete_org_confirm'), isFalse);
+
+        await _tapKey(tester, 'delete_org_retry_read');
+        expect(
+          find.byKey(const Key('delete_org_read_failed_notice')),
+          findsNothing,
+        );
+        expect(_isKeyButtonEnabled(tester, 'delete_org_confirm'), isTrue);
         await closeApp(tester);
       },
     );

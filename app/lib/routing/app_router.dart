@@ -741,6 +741,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                                     proj?.nowServingNumber != null ||
                                     proj?.activeTicketStatus != null,
                                 isLoaded: projAsync.hasValue,
+                                isLoading: projAsync.isLoading,
                                 hasError: projAsync.hasError,
                               );
                             }(),

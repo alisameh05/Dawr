@@ -57,6 +57,13 @@ final class FlakyOrganizationHooks {
   })?
   onDeleteOrganization;
   bool failNextQueuesStream = false;
+  bool failNextTeamStream = false;
+  Stream<LiveSnapshot<OrganizationAndQueues>> Function(
+    String orgId,
+    bool includeArchived,
+    Stream<LiveSnapshot<OrganizationAndQueues>> Function() next,
+  )?
+  onWatchOrganizationAndQueues;
 }
 
 /// Wraps an [OrganizationRepository] so app-seam tests can inject delays,
@@ -84,6 +91,17 @@ final class FlakyOrganizationRepository implements OrganizationRepository {
     if (hooks.failNextQueuesStream) {
       hooks.failNextQueuesStream = false;
       return Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
+    }
+    final hook = hooks.onWatchOrganizationAndQueues;
+    if (hook != null) {
+      return hook(
+        orgId,
+        includeArchived,
+        () => inner.watchOrganizationAndQueues(
+          orgId,
+          includeArchived: includeArchived,
+        ),
+      );
     }
     return inner.watchOrganizationAndQueues(
       orgId,
@@ -258,6 +276,11 @@ final class FlakyOrganizationRepository implements OrganizationRepository {
   }) => inner.archiveQueue(orgId: orgId, queueId: queueId);
 
   @override
-  Stream<LiveSnapshot<OrganizationTeam>> watchOrganizationTeam(String orgId) =>
-      inner.watchOrganizationTeam(orgId);
+  Stream<LiveSnapshot<OrganizationTeam>> watchOrganizationTeam(String orgId) {
+    if (hooks.failNextTeamStream) {
+      hooks.failNextTeamStream = false;
+      return Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
+    }
+    return inner.watchOrganizationTeam(orgId);
+  }
 }

@@ -143,7 +143,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
         venue: _venueName(messages, facts.value),
         isNews: _hasMoved,
         onClose: widget.onClose,
-        onDeleteOrganization: widget.onDeleteOrganization,
+        onDeleteOrganization: isAdmin ? widget.onDeleteOrganization : null,
       );
     }
     // Nobody can sign in either until this is read, because canMutate is false.

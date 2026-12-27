@@ -13,6 +13,7 @@ typedef OrgDeleteQueueState = ({
   int? waitingCount,
   bool hasActiveTicket,
   bool isLoaded,
+  bool isLoading,
   bool hasError,
 });
 
@@ -86,9 +87,9 @@ class _DeleteOrganizationScreenState
       return;
     }
     if (oldWidget.liveQueues != widget.liveQueues) {
-      final data = ref.read(organizationAndQueuesProvider(widget.orgId)).value;
-      if (data != null) {
-        _reconcileQueueSnapshot(data.queues);
+      final orgAsync = ref.read(organizationAndQueuesProvider(widget.orgId));
+      if (orgAsync case AsyncData(:final value) when !orgAsync.isLoading) {
+        _reconcileQueueSnapshot(value.queues);
       }
     }
   }
@@ -133,7 +134,9 @@ class _DeleteOrganizationScreenState
     if (widget.liveQueues.isEmpty && activeQueues.isNotEmpty) return false;
     return activeQueues.any((q) {
       final live = widget.liveQueues[q.queueId];
-      return live != null && !live.isLoaded && !live.hasError;
+      if (live == null) return false;
+      if (_awaitingQueueRefresh && live.isLoading) return true;
+      return !live.isLoaded && !live.hasError;
     });
   }
 
@@ -187,6 +190,7 @@ class _DeleteOrganizationScreenState
 
   void _refreshLiveQueues() {
     ref.invalidate(organizationAndQueuesProvider(widget.orgId));
+    ref.invalidate(organizationTeamProvider(widget.orgId));
     widget.onRefreshQueues?.call();
   }
 
@@ -291,8 +295,8 @@ class _DeleteOrganizationScreenState
 
     if (known == null ||
         orgAsync.hasError ||
-        projectionsLoading ||
-        projectionsErrored) {
+        (!_serverQueuesNotClosed &&
+            (projectionsLoading || projectionsErrored))) {
       final hasFailed =
           (orgAsync.hasError && !orgAsync.isLoading) ||
           (projectionsErrored && !projectionsLoading);
@@ -375,6 +379,10 @@ class _DeleteOrganizationScreenState
     final staffCount =
         teamAsync.value?.staffMembers.length ?? known.organization.staffCount;
     final connection = ref.watch(offlineGuardProvider);
+    final hasOnlineReadFailure =
+        !connection.isOffline &&
+        ((teamAsync.hasError && !teamAsync.isLoading) ||
+            (connection.readFailed && !connection.canMutate));
     final word = format.identifier(AuthContractLimits.deleteConfirmPhrase);
     final resolvedVenue = venueName.resolveLocalized(messages);
     final notice = _notice;
@@ -407,6 +415,22 @@ class _DeleteOrganizationScreenState
             ],
           ),
         ),
+        if (hasOnlineReadFailure) ...[
+          StatusNews(
+            status: hasOnlineReadFailure,
+            builder: (_, isFresh) => InlineStatus(
+              key: const Key('delete_org_read_failed_notice'),
+              text: messages.deleteOrgReadFailed,
+              isAlert: true,
+              isAnnounced: isFresh,
+            ),
+          ),
+          DawrPrimaryButton(
+            key: const Key('delete_org_retry_read'),
+            label: messages.retryAction,
+            onPressed: _refreshLiveQueues,
+          ),
+        ],
         DeletionPoint(
           icon: Icons.inventory_2_outlined,
           text: messages.deleteOrgConsequenceQueues(
