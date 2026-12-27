@@ -1,14 +1,36 @@
 import 'dart:async';
 
 import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/domain/bilingual_name.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/organization_models.dart';
+import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/core/presentation/localized_copy.dart';
 import 'package:dawr/core/presentation/offline_guard.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/data/fake_organization_repository.dart';
 import 'package:dawr/features/organization/domain/organization_repository.dart';
+import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// Joins localized bilingual names of active Queues matching [queueIds].
+String resolveActiveQueueNames(
+  List<String> queueIds,
+  List<QueueConfig> activeQueues,
+  AppLocalizations messages,
+) {
+  final names = <String>[
+    for (final id in queueIds)
+      if (activeQueues.where((q) => q.queueId == id && !q.archived).firstOrNull
+          case final queue?)
+        BilingualName(
+          arabic: queue.nameAr,
+          english: queue.nameEn,
+        ).resolveLocalized(messages),
+  ];
+  return names.join(messages.localeName == 'ar' ? '، ' : ', ');
+}
 
 /// Forwards live membership changes made through the fake backend (API-04,
 /// API-06, API-09, API-10) onto the in-memory `UserAccount`, as the real

@@ -156,6 +156,8 @@ abstract final class AppRoutes {
   }
 
   static const String adminTeam = '/admin/team';
+  static const String adminTeamInvitePattern = 'invite';
+  static const String adminTeamInvite = '$adminTeam/$adminTeamInvitePattern';
   static const String adminAnalytics = '/admin/analytics';
   static const String adminReviews = '/admin/reviews';
 
@@ -181,6 +183,7 @@ abstract final class AppRoutes {
     adminQueues,
     adminQueueNew,
     adminTeam,
+    adminTeamInvite,
     adminAnalytics,
     adminReviews,
   };

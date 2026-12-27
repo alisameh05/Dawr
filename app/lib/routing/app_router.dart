@@ -705,11 +705,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                         path: AppRoutes.adminQueueNewPattern,
                         parentNavigatorKey: rootNavigatorKey,
                         builder: (context, state) {
-                          final fromOverview =
-                              state.uri.queryParameters['from'] == 'overview';
-                          final backRoute = fromOverview
-                              ? AppRoutes.adminOverview
-                              : AppRoutes.adminQueues;
+                          final backRoute =
+                              switch (state.uri.queryParameters['from']) {
+                                'overview' => AppRoutes.adminOverview,
+                                'team' => AppRoutes.adminTeamInvite,
+                                _ => AppRoutes.adminQueues,
+                              };
                           return Consumer(
                             builder: (context, widgetRef, _) {
                               final session = widgetRef.watch(
@@ -901,14 +902,52 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.adminTeam,
-                builder: (context, _) {
-                  final messages = AppLocalizations.of(context)!;
-                  return RoleTabPlaceholderScreen(
-                    title: messages.navAdminTeam,
-                    body: messages.adminTeamPlaceholder,
-                    onOpenSettings: () => context.push(AppRoutes.settings),
-                  );
-                },
+                builder: (context, _) => Consumer(
+                  builder: (context, widgetRef, _) {
+                    final session = widgetRef.watch(sessionStateProvider);
+                    final orgId = switch (session) {
+                      SessionAdmin(:final profile) => profile.orgId,
+                      _ => null,
+                    };
+                    if (orgId == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return TeamScreen(
+                      orgId: orgId,
+                      onOpenSettings: () => context.push(AppRoutes.settings),
+                      onInviteStaff: () =>
+                          context.go(AppRoutes.adminTeamInvite),
+                    );
+                  },
+                ),
+                routes: [
+                  GoRoute(
+                    path: AppRoutes.adminTeamInvitePattern,
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, _) => Consumer(
+                      builder: (context, widgetRef, _) {
+                        final session = widgetRef.watch(sessionStateProvider);
+                        final orgId = switch (session) {
+                          SessionAdmin(:final profile) => profile.orgId,
+                          _ => null,
+                        };
+                        if (orgId == null) {
+                          return const SizedBox.shrink();
+                        }
+                        return InviteStaffScreen(
+                          orgId: orgId,
+                          onBack: () => context.canPop()
+                              ? context.pop()
+                              : context.go(AppRoutes.adminTeam),
+                          onCreateQueue: () => context.go(
+                            '${AppRoutes.adminQueueNew}?from=team',
+                          ),
+                          onDone: () => context.go(AppRoutes.adminTeam),
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
