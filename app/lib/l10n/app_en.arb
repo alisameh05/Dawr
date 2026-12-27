@@ -1633,5 +1633,119 @@
   "editOrgCheckNotSaved": "These changes aren’t saved yet. Review them and save again when ready.",
   "editOrgCheckFailed": "Couldn’t check the venue right now. Try again once connected.",
   "editOrgAlreadyUpToDate": "These values are already saved.",
-  "editOrgSavedNotice": "Venue updated."
+  "editOrgSavedNotice": "Venue updated.",
+  "deleteAccountOwnerDeleteOrgAction": "Delete organization",
+  "deleteOrgEntryAction": "Delete venue",
+  "deleteOrgTitle": "Delete organization",
+  "deleteOrgHeading": "Delete {venue}",
+  "@deleteOrgHeading": {
+    "placeholders": {
+      "venue": { "type": "String" }
+    }
+  },
+  "deleteOrgChecking": "Checking queues and visits…",
+  "deleteOrgReadFailed": "Couldn’t check the organization right now. Try again to continue.",
+  "deleteOrgNotClosedTitle": "Close every queue first",
+  "deleteOrgNotClosedBody": "Every queue must be Closed with zero active visits before you can delete this organization.",
+  "deleteOrgReopenedBody": "Deletion was blocked because {queues} reopened. Your confirmation was cleared. Close all queues and try again.",
+  "@deleteOrgReopenedBody": {
+    "placeholders": {
+      "queues": { "type": "String" }
+    }
+  },
+  "deleteOrgNotClosedServerBody": "Deletion was blocked because at least one queue is not Closed. Your confirmation was cleared. Check the queues below.",
+  "deleteOrgOpenDeskAction": "Open desk",
+  "deleteOrgRefreshQueuesAction": "Check queues again",
+  "deleteOrgWaitingCount": "{count, plural, =0{0 waiting} =1{{countText} waiting} other{{countText} waiting}}",
+  "@deleteOrgWaitingCount": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "deleteOrgActiveVisitNote": "Active visit at desk",
+  "deleteOrgSignInTitle": "Sign in again to continue",
+  "deleteOrgSignInBody": "For your security, deleting an organization needs a sign-in within the last {window}.",
+  "@deleteOrgSignInBody": {
+    "placeholders": {
+      "window": { "type": "String" }
+    }
+  },
+  "deleteOrgSignInDone": "Signed in. Type {word} below to confirm deleting this organization.",
+  "@deleteOrgSignInDone": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+  "deleteOrgPermanent": "This can’t be undone. Every queue, staff membership, invite and code stops permanently.",
+  "deleteOrgConsequenceQueues": "{count, plural, =0{No active queues to archive.} =1{{countText} active queue will be archived.} other{{countText} active queues will be archived.}}",
+  "@deleteOrgConsequenceQueues": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "deleteOrgConsequenceStaff": "{count, plural, =0{No staff members to remove.} =1{{countText} staff member loses access immediately.} other{{countText} staff members lose access immediately.}}",
+  "@deleteOrgConsequenceStaff": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "deleteOrgConsequenceInvites": "{count, plural, =0{No pending invites to revoke.} =1{{countText} pending invite will be revoked.} other{{countText} pending invites will be revoked.}}",
+  "@deleteOrgConsequenceInvites": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "deleteOrgConsequenceInvitesGeneric": "Any pending staff invites will be revoked.",
+  "deleteOrgConsequenceCodes": "All QR links and 6-character queue codes stop working immediately.",
+  "deleteOrgConsequenceAccount": "Your personal account stays active. You can delete it afterward.",
+  "deleteOrgConfirmLabel": "Type {word} to confirm",
+  "@deleteOrgConfirmLabel": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+  "deleteOrgConfirmHint": "DELETE",
+  "deleteOrgConfirmAction": "Delete organization",
+  "deleteOrgOffline": "You’re offline. Connect to delete this organization.",
+  "deleteOrgPending": "Deleting organization…",
+  "deleteOrgPendingBody": "Navigation is locked until this finishes. Your personal account stays active.",
+  "deleteOrgUnknownTitle": "Deletion not confirmed",
+  "deleteOrgUnknownBody": "Connection was lost after submitting your request. Nothing is sent again automatically. Check the organization status first.",
+  "deleteOrgCheckAction": "Check organization status",
+  "deleteOrgCheckPending": "Checking status…",
+  "deleteOrgCheckFailed": "Couldn’t check the organization right now. Try again once connected.",
+  "deleteOrgCheckOffline": "You’re offline. Connect to check whether deletion finished.",
+  "deleteOrgStillExists": "The organization is still active. Review everything and confirm again if you want to delete it.",
+  "orgDeletedTitle": "{venue} deleted",
+  "@orgDeletedTitle": {
+    "placeholders": {
+      "venue": { "type": "String" }
+    }
+  },
+  "orgDeletedTitleUnnamed": "Organization deleted",
+  "orgDeletedBody": "Deletion is complete. Your personal account stays active with no organization.",
+  "orgDeletedStaffCount": "{count, plural, =0{No staff members were removed.} =1{{countText} staff member was removed.} other{{countText} staff members were removed.}}",
+  "@orgDeletedStaffCount": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "orgDeletedStaffUnknown": "All staff memberships were removed.",
+  "orgDeletedQueueCount": "{count, plural, =0{No active queues were archived.} =1{{countText} queue was archived.} other{{countText} queues were archived.}}",
+  "@orgDeletedQueueCount": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "orgDeletedQueueUnknown": "All active queues were archived.",
+  "orgDeletedInvitesRevoked": "All pending invites were revoked and codes were invalidated.",
+  "orgDeletedAccountKept": "Your personal account is active. You can now delete it or set up another workspace.",
+  "orgDeletedContinueAction": "Back to workspace setup",
+  "orgDeletedDeleteAccountAction": "Delete my account"
 }

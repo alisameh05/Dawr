@@ -106,6 +106,7 @@ void main() {
         m.deleteAccountOwnerCloseQueues,
         m.deleteAccountOwnerDeleteOrganization,
         m.deleteAccountOwnerReturn,
+        m.deleteAccountOwnerDeleteOrgAction,
         m.cancelAction,
       ],
       // Overview already loaded the Organization, so this screen opens

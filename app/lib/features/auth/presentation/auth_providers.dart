@@ -132,6 +132,63 @@ Future<SessionState> accountSessionAfter(
   }
 }
 
+/// Reads one live server snapshot of [UserAccount] from [read], failing with
+/// `service_unavailable` when the stream falls back to cache, errors, closes,
+/// or [cutOff] fires first.
+Future<UserAccount?> askServerProfile(
+  Stream<LiveSnapshot<UserAccount?>> read,
+  Future<Never> cutOff,
+) async {
+  const unavailable = ApiFailure(errorCode: 'service_unavailable');
+  final answer = Completer<UserAccount?>();
+  void fail(Object error) {
+    if (!answer.isCompleted) answer.completeError(error);
+  }
+
+  final subscription = read.listen(
+    (snapshot) {
+      if (answer.isCompleted) return;
+      if (!snapshot.isFromCache) return answer.complete(snapshot.data);
+      if (snapshot.serverAttempted) fail(unavailable);
+    },
+    onError: fail,
+    onDone: () => fail(unavailable),
+  );
+  try {
+    return await Future.any([answer.future, cutOff]);
+  } finally {
+    unawaited(subscription.cancel());
+  }
+}
+
+/// Runs [check] with a `cutOff` future that fails when the connection drops,
+/// the owning [Ref] disposes, or the subscription returned by [watchStop]
+/// triggers cancellation.
+Future<T> runUntilCheckCutOff<T>(
+  Ref ref, {
+  required void Function() Function(void Function() cancel) watchStop,
+  required Future<T> Function(Future<Never> cutOff) check,
+}) async {
+  const unavailable = ApiFailure(errorCode: 'service_unavailable');
+  final cutOff = Completer<Never>();
+  void end() {
+    if (!cutOff.isCompleted) cutOff.completeError(unavailable);
+  }
+
+  cutOff.future.ignore();
+  final offlineSub = ref.listen(offlineGuardProvider, (_, next) {
+    if (next.isOffline) end();
+  });
+  final stopState = watchStop(end);
+  ref.onDispose(end);
+  try {
+    return await check(cutOff.future);
+  } finally {
+    offlineSub.close();
+    stopState();
+  }
+}
+
 /// In-memory `uid` of a Service Provider whose Organization membership ended
 /// during the current app session (R-04, story 53). Never persisted.
 final accessEndedNoticeProvider =

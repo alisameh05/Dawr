@@ -267,13 +267,7 @@ void main() {
       ];
       expect(tops, [...tops]..sort());
       expect(findField(confirmLabel), findsNothing);
-      expect(
-        find.byWidgetPredicate(
-          (widget) => widget is OutlinedButton || widget is FilledButton,
-        ),
-        findsOneWidget,
-        reason: 'only Cancel',
-      );
+      expect(find.text(en.deleteAccountOwnerDeleteOrgAction), findsOneWidget);
 
       await tapButton(tester, en.cancelAction);
       expect(find.text(en.settingsAppearance), findsOneWidget);
@@ -486,6 +480,30 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(en.deleteAccountOwnerTitleUnnamed), findsOneWidget);
       expect(findField(confirmLabel), findsNothing);
+      expect(
+        find.byKey(const Key('delete_account_owner_delete_org')),
+        findsNothing,
+      );
+
+      // Once the live profile catches up to Admin, reopening Delete account
+      // shows the button and opens Organization deletion (AIR-151-003).
+      world.auth.inner.updateMembership(
+        world.uid,
+        orgId: FakeBackend.primaryOrgId,
+        memberRole: MemberRole.admin,
+        assignedQueueIds: const [],
+      );
+      await tester.pumpAndSettle();
+      await openDeletion(tester, Person.admin);
+      expect(
+        find.byKey(const Key('delete_account_owner_delete_org')),
+        findsOneWidget,
+      );
+      await tapButton(tester, en.deleteAccountOwnerDeleteOrgAction);
+      expect(
+        find.byKey(const Key('delete_organization_screen')),
+        findsOneWidget,
+      );
       await closeApp(tester);
     });
   });

@@ -18,12 +18,24 @@ final class UpdateOrganizationCall {
   final OrganizationCategory? category;
 }
 
+/// Recorded API-06 call so tests can inspect deletion requests.
+final class DeleteOrganizationCall {
+  const DeleteOrganizationCall({
+    required this.orgId,
+    required this.confirmPhrase,
+  });
+
+  final String orgId;
+  final String confirmPhrase;
+}
+
 /// Shared hooks across provider rebuilds (for example when
 /// `SessionProviderNeedsOrg` transitions to `SessionStaff` after joining).
 final class FlakyOrganizationHooks {
   final List<String> redeemedCodes = [];
   final List<String> createRequestIds = [];
   final List<UpdateOrganizationCall> updateCalls = [];
+  final List<DeleteOrganizationCall> deleteCalls = [];
   Future<RedeemStaffInviteResult> Function(String code)? onRedeem;
   Future<Organization> Function({
     required String requestId,
@@ -39,7 +51,19 @@ final class FlakyOrganizationHooks {
     OrganizationCategory? category,
   })?
   onUpdateOrganization;
+  Future<DeleteOrganizationResult> Function({
+    required String orgId,
+    required String confirmPhrase,
+  })?
+  onDeleteOrganization;
   bool failNextQueuesStream = false;
+  bool failNextTeamStream = false;
+  Stream<LiveSnapshot<OrganizationAndQueues>> Function(
+    String orgId,
+    bool includeArchived,
+    Stream<LiveSnapshot<OrganizationAndQueues>> Function() next,
+  )?
+  onWatchOrganizationAndQueues;
 }
 
 /// Wraps an [OrganizationRepository] so app-seam tests can inject delays,
@@ -67,6 +91,17 @@ final class FlakyOrganizationRepository implements OrganizationRepository {
     if (hooks.failNextQueuesStream) {
       hooks.failNextQueuesStream = false;
       return Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
+    }
+    final hook = hooks.onWatchOrganizationAndQueues;
+    if (hook != null) {
+      return hook(
+        orgId,
+        includeArchived,
+        () => inner.watchOrganizationAndQueues(
+          orgId,
+          includeArchived: includeArchived,
+        ),
+      );
     }
     return inner.watchOrganizationAndQueues(
       orgId,
@@ -135,7 +170,16 @@ final class FlakyOrganizationRepository implements OrganizationRepository {
   Future<DeleteOrganizationResult> deleteOrganization({
     required String orgId,
     required String confirmPhrase,
-  }) => inner.deleteOrganization(orgId: orgId, confirmPhrase: confirmPhrase);
+  }) {
+    hooks.deleteCalls.add(
+      DeleteOrganizationCall(orgId: orgId, confirmPhrase: confirmPhrase),
+    );
+    final hook = hooks.onDeleteOrganization;
+    if (hook != null) {
+      return hook(orgId: orgId, confirmPhrase: confirmPhrase);
+    }
+    return inner.deleteOrganization(orgId: orgId, confirmPhrase: confirmPhrase);
+  }
 
   @override
   Future<CreateStaffInviteResult> createStaffInvite({
@@ -232,6 +276,11 @@ final class FlakyOrganizationRepository implements OrganizationRepository {
   }) => inner.archiveQueue(orgId: orgId, queueId: queueId);
 
   @override
-  Stream<LiveSnapshot<OrganizationTeam>> watchOrganizationTeam(String orgId) =>
-      inner.watchOrganizationTeam(orgId);
+  Stream<LiveSnapshot<OrganizationTeam>> watchOrganizationTeam(String orgId) {
+    if (hooks.failNextTeamStream) {
+      hooks.failNextTeamStream = false;
+      return Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
+    }
+    return inner.watchOrganizationTeam(orgId);
+  }
 }
