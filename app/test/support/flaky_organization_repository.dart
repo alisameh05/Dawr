@@ -3,11 +3,27 @@ import 'package:dawr/core/domain/field_patch.dart';
 import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/features/organization/organization.dart';
 
+/// Recorded API-05 call so tests can verify only changed fields were sent.
+final class UpdateOrganizationCall {
+  const UpdateOrganizationCall({
+    required this.orgId,
+    required this.nameAr,
+    required this.nameEn,
+    required this.category,
+  });
+
+  final String orgId;
+  final FieldPatch<String?> nameAr;
+  final FieldPatch<String?> nameEn;
+  final OrganizationCategory? category;
+}
+
 /// Shared hooks across provider rebuilds (for example when
 /// `SessionProviderNeedsOrg` transitions to `SessionStaff` after joining).
 final class FlakyOrganizationHooks {
   final List<String> redeemedCodes = [];
   final List<String> createRequestIds = [];
+  final List<UpdateOrganizationCall> updateCalls = [];
   Future<RedeemStaffInviteResult> Function(String code)? onRedeem;
   Future<Organization> Function({
     required String requestId,
@@ -16,6 +32,13 @@ final class FlakyOrganizationHooks {
     required OrganizationCategory category,
   })?
   onCreateOrganization;
+  Future<Organization> Function({
+    required String orgId,
+    FieldPatch<String?> nameAr,
+    FieldPatch<String?> nameEn,
+    OrganizationCategory? category,
+  })?
+  onUpdateOrganization;
   bool failNextQueuesStream = false;
 }
 
@@ -82,12 +105,31 @@ final class FlakyOrganizationRepository implements OrganizationRepository {
     FieldPatch<String?> nameAr = const FieldPatch.keep(),
     FieldPatch<String?> nameEn = const FieldPatch.keep(),
     OrganizationCategory? category,
-  }) => inner.updateOrganization(
-    orgId: orgId,
-    nameAr: nameAr,
-    nameEn: nameEn,
-    category: category,
-  );
+  }) {
+    hooks.updateCalls.add(
+      UpdateOrganizationCall(
+        orgId: orgId,
+        nameAr: nameAr,
+        nameEn: nameEn,
+        category: category,
+      ),
+    );
+    final hook = hooks.onUpdateOrganization;
+    if (hook != null) {
+      return hook(
+        orgId: orgId,
+        nameAr: nameAr,
+        nameEn: nameEn,
+        category: category,
+      );
+    }
+    return inner.updateOrganization(
+      orgId: orgId,
+      nameAr: nameAr,
+      nameEn: nameEn,
+      category: category,
+    );
+  }
 
   @override
   Future<DeleteOrganizationResult> deleteOrganization({

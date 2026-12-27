@@ -180,3 +180,19 @@ final class QueueCodesCreatedNoticeController extends Notifier<String?> {
 
   void clear() => state = null;
 }
+
+/// One-time confirmation banner shown on Admin Overview after saving edits to
+/// the Organization (API-05).
+final organizationUpdatedNoticeProvider =
+    NotifierProvider<OrganizationUpdatedNoticeController, bool>(
+      OrganizationUpdatedNoticeController.new,
+    );
+
+final class OrganizationUpdatedNoticeController extends Notifier<bool> {
+  @override
+  bool build() => false;
+
+  void markUpdated() => state = true;
+
+  void clear() => state = false;
+}

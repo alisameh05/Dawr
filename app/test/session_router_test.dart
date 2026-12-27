@@ -356,6 +356,7 @@ void main() {
         AppRoutes.adminOverview,
         [
           AppRoutes.adminOverview,
+          AppRoutes.adminOrgEdit,
           AppRoutes.adminQueues,
           AppRoutes.adminQueueNew,
           AppRoutes.adminQueueEdit('que_certificates'),
@@ -396,6 +397,7 @@ void main() {
       AppRoutes.customerAlerts,
       AppRoutes.staffDesk,
       AppRoutes.adminOverview,
+      AppRoutes.adminOrgEdit,
       AppRoutes.adminQueues,
       AppRoutes.adminQueueNew,
       AppRoutes.adminQueueEdit('que_certificates'),
