@@ -47,6 +47,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
   bool _unconfirmed = false;
   String? _pendingRequestId;
   ValidatedStaffInvite? _pendingPayload;
+  Map<String, String> _pendingQueueNames = const {};
   String? _statusText;
   bool _statusIsAlert = false;
 
@@ -71,6 +72,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
       _unconfirmed = false;
       _pendingRequestId = null;
       _pendingPayload = null;
+      _pendingQueueNames = const {};
       _statusText = null;
       _statusIsAlert = false;
       _result = null;
@@ -92,6 +94,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
   void _resetRequest({StaffInviteField? clearField}) {
     _pendingRequestId = null;
     _pendingPayload = null;
+    _pendingQueueNames = const {};
     _unconfirmed = false;
     _statusText = null;
     _statusIsAlert = false;
@@ -199,6 +202,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
         setState(() {
           _pendingRequestId = null;
           _pendingPayload = null;
+          _pendingQueueNames = const {};
           _unconfirmed = false;
           _statusText = null;
           _statusIsAlert = false;
@@ -212,6 +216,14 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
       }
       values = validation.values!;
       _pendingPayload = values;
+      _pendingQueueNames = {
+        for (final queue in activeQueues)
+          if (values.assignedQueueIds.contains(queue.queueId))
+            queue.queueId: BilingualName(
+              arabic: queue.nameAr,
+              english: queue.nameEn,
+            ).resolveLocalized(messages),
+      };
       requestId = _pendingRequestId ??= ref
           .read(requestIdGeneratorProvider)
           .next();
@@ -237,6 +249,19 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
         email: values.email,
       );
       if (!mounted) return;
+      final resolvedNames = <String>[
+        for (final id in result.invite.assignedQueueIds)
+          if (activeQueues
+                  .where((q) => q.queueId == id && !q.archived)
+                  .firstOrNull
+              case final queue?)
+            BilingualName(
+              arabic: queue.nameAr,
+              english: queue.nameEn,
+            ).resolveLocalized(messages)
+          else
+            ?_pendingQueueNames[id],
+      ].join(messages.localeName == 'ar' ? '، ' : ', ');
       setState(() {
         _submitting = false;
         _unconfirmed = false;
@@ -245,11 +270,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
           arabic: organization.nameAr,
           english: organization.nameEn,
         ).resolveLocalized(messages);
-        _resultQueueNames = resolveActiveQueueNames(
-          result.invite.assignedQueueIds,
-          activeQueues,
-          messages,
-        );
+        _resultQueueNames = resolvedNames;
         _shareStatusText = null;
         _shareStatusIsAlert = false;
       });
@@ -273,6 +294,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
               _unconfirmed = false;
               _pendingRequestId = null;
               _pendingPayload = null;
+              _pendingQueueNames = const {};
               _serverFieldErrors = {
                 field: _serverFieldErrorMessage(messages, field, error),
               };
@@ -291,6 +313,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
         _unconfirmed = false;
         _pendingRequestId = null;
         _pendingPayload = null;
+        _pendingQueueNames = const {};
         _statusText = failureCopy(messages, error);
         _statusIsAlert = true;
       });
@@ -314,12 +337,23 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
   }) async {
     if (_sharing) return;
     final format = PaperPassFormat(messages.localeName);
-    final message = messages.inviteStaffShareMessage(
-      venueName,
-      queueNames.isEmpty ? messages.teamInviteRowTitleFallback : queueNames,
-      format.identifier(invite.inviteCode),
-      format.monthDayYear(invite.expiresAt),
+    final expiryDate = format.monthDayYear(
+      CairoTime.toWallClock(invite.expiresAt),
     );
+    // Keep outgoing share text plain (no U+2066/U+2069 bidi isolate marks) so
+    // copying the code from the message always passes Join with invite.
+    final message = queueNames.isEmpty
+        ? messages.inviteStaffShareMessageNoQueues(
+            venueName,
+            invite.inviteCode,
+            expiryDate,
+          )
+        : messages.inviteStaffShareMessage(
+            venueName,
+            queueNames,
+            invite.inviteCode,
+            expiryDate,
+          );
     setState(() {
       _sharing = true;
       _shareStatusText = null;
@@ -907,7 +941,7 @@ class _InviteResultView extends StatelessWidget {
                       Text(
                         messages.inviteStaffResultQueuesValue(
                           queueNames.isEmpty
-                              ? messages.teamInviteRowTitleFallback
+                              ? messages.teamNoAssignedQueues
                               : queueNames,
                         ),
                         key: const Key('invite_result_queues'),
@@ -915,7 +949,9 @@ class _InviteResultView extends StatelessWidget {
                       ),
                       Text(
                         messages.inviteStaffResultExpiresLabel(
-                          format.monthDayYear(invite.expiresAt),
+                          format.monthDayYear(
+                            CairoTime.toWallClock(invite.expiresAt),
+                          ),
                         ),
                         key: const Key('invite_result_expiry'),
                         style: theme.textTheme.bodySmall?.copyWith(

@@ -419,10 +419,15 @@ void main() {
         expect(copiedTexts, [code]);
         expect(find.text('Invite code copied.'), findsOneWidget);
 
-        // Shared outcome.
+        // Shared outcome. Outgoing text must carry the plain code with no
+        // invisible bidi isolate marks (AIR-149-001).
         await tapKey(tester, const Key('invite_result_share'));
         expect(exporter.shares, hasLength(1));
         expect(exporter.shares.single.text, contains(code));
+        expect(
+          exporter.shares.single.text,
+          isNot(matches(RegExp(r'[\u2066-\u2069]'))),
+        );
         expect(find.text('Invite code shared.'), findsOneWidget);
 
         // Dismissed outcome.
@@ -539,8 +544,10 @@ void main() {
       (tester) async {
         final backend = FakeBackend(clock: FixedClock(now));
         addTearDown(backend.close);
+        final exporter = FakeFileExportAdapter();
         final seenRequestIds = <String>[];
         var failNext = true;
+        var commitBeforeThrow = false;
         final auth = FakeAuthRepository(
           clock: FixedClock(now),
           initialUser: makeUser(FakeBackend.primaryAdminUid),
@@ -550,6 +557,7 @@ void main() {
           tester,
           backend: backend,
           authRepository: auth,
+          fileExportAdapter: exporter,
           initialLocation: AppRoutes.adminTeamInvite,
           organizationRepositoryFor: (ref) {
             final inner = FakeOrganizationRepository(
@@ -568,6 +576,14 @@ void main() {
                     seenRequestIds.add(requestId);
                     if (failNext) {
                       failNext = false;
+                      if (commitBeforeThrow) {
+                        await inner.createStaffInvite(
+                          requestId: requestId,
+                          orgId: orgId,
+                          assignedQueueIds: assignedQueueIds,
+                          email: email,
+                        );
+                      }
                       throw const ApiFailure(errorCode: 'service_unavailable');
                     }
                     return inner.createStaffInvite(
@@ -601,12 +617,13 @@ void main() {
           findsNothing,
         );
         failNext = true;
+        commitBeforeThrow = true;
         await tapKey(tester, const Key('invite_staff_submit'));
         expect(seenRequestIds, hasLength(2));
         expect(seenRequestIds[1], isNot(seenRequestIds[0]));
 
         // Close and archive the selected Queues while unconfirmed, then tap Try again:
-        // must still replay seenRequestIds[1] cleanly without failing validation.
+        // must still replay seenRequestIds[1] cleanly AND keep the assigned Queue names (AIR-149-004).
         final caller = adminCaller();
         backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.closed);
         backend.setQueueStatus(
@@ -627,6 +644,115 @@ void main() {
         await tapKey(tester, const Key('invite_staff_submit'));
         expect(seenRequestIds, hasLength(3));
         expect(seenRequestIds[2], seenRequestIds[1]);
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('invite_result_queues')))
+              .data,
+          'Assigned queues: Certificates Window, Transcripts Window',
+        );
+        expect(
+          tester
+              .widget<Text>(find.byKey(const Key('invite_result_queues')))
+              .data,
+          isNot(contains('Staff invite')),
+        );
+        await tapKey(tester, const Key('invite_result_share'));
+        expect(
+          exporter.shares.single.text,
+          contains('Certificates Window, Transcripts Window'),
+        );
+        expect(exporter.shares.single.text, isNot(contains('Staff invite')));
+      },
+    );
+
+    testWidgets(
+      'Arabic share message carries plain invite code with no bidi marks (AIR-149-001)',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final exporter = FakeFileExportAdapter();
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(language: 'ar'),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          fileExportAdapter: exporter,
+          locales: const [Locale('ar')],
+          initialLocation: AppRoutes.adminTeamInvite,
+        );
+        await tapKey(
+          tester,
+          const Key('invite_queue_${FakeBackend.primaryQueueId}'),
+        );
+        await tapKey(tester, const Key('invite_staff_submit'));
+        final code = tester
+            .widget<Text>(find.byKey(const Key('invite_result_code_value')))
+            .data!;
+        await tapKey(tester, const Key('invite_result_share'));
+        expect(exporter.shares.single.text, contains(code));
+        expect(
+          exporter.shares.single.text,
+          isNot(matches(RegExp(r'[\u2066-\u2069]'))),
+        );
+      },
+    );
+
+    testWidgets(
+      'expiry dates use Africa/Cairo calendar day across UTC midnight (AIR-149-002)',
+      (tester) async {
+        // 2026-12-20T22:30Z is 2026-12-21T00:30 in Cairo (UTC+2).
+        // +7 days is 2026-12-27T22:30Z = December 28, 2026 in Cairo.
+        final lateNight = DateTime.utc(2026, 12, 20, 22, 30);
+        final backend = FakeBackend(clock: FixedClock(lateNight));
+        addTearDown(backend.close);
+        final exporter = FakeFileExportAdapter();
+        final auth = FakeAuthRepository(
+          clock: FixedClock(lateNight),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+
+        // Team pending card & revoke sheet.
+        await pumpDawrApp(
+          tester,
+          clock: FixedClock(lateNight),
+          backend: backend,
+          authRepository: auth,
+          fileExportAdapter: exporter,
+          initialLocation: AppRoutes.adminTeam,
+        );
+        expect(find.textContaining('December 28, 2026'), findsOneWidget);
+        expect(find.textContaining('December 27, 2026'), findsNothing);
+        await tapKey(
+          tester,
+          const Key('team_revoke_${FakeBackend.demoInviteId}'),
+        );
+        expect(find.textContaining('December 28, 2026'), findsWidgets);
+        await tapKey(tester, const Key('team_revoke_cancel'));
+
+        // Invite result view & shared text.
+        await tester.pumpWidget(const SizedBox.shrink());
+        await pumpDawrApp(
+          tester,
+          clock: FixedClock(lateNight),
+          backend: backend,
+          authRepository: auth,
+          fileExportAdapter: exporter,
+          initialLocation: AppRoutes.adminTeamInvite,
+        );
+        await tapKey(
+          tester,
+          const Key('invite_queue_${FakeBackend.primaryQueueId}'),
+        );
+        await tapKey(tester, const Key('invite_staff_submit'));
+        expect(find.textContaining('December 28, 2026'), findsOneWidget);
+        expect(find.textContaining('December 27, 2026'), findsNothing);
+        await tapKey(tester, const Key('invite_result_share'));
+        expect(exporter.shares.single.text, contains('December 28, 2026'));
       },
     );
 
@@ -898,6 +1024,63 @@ void main() {
 
         expect(
           find.text('This invite changed meanwhile. Showing the current team.'),
+          findsOneWidget,
+        );
+      },
+    );
+
+    testWidgets(
+      'Refresh team clears stale unconfirmed revoke error (AIR-149-003)',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminTeam,
+          organizationRepositoryFor: (ref) {
+            final inner = FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            );
+            return _InterceptingInviteRepository(
+              inner,
+              onCreateInvite: inner.createStaffInvite,
+              onRevokeInvite: (_, _) async =>
+                  throw const ApiFailure(errorCode: 'service_unavailable'),
+            );
+          },
+        );
+
+        await tapKey(
+          tester,
+          const Key('team_revoke_${FakeBackend.demoInviteId}'),
+        );
+        await tapKey(tester, const Key('team_revoke_confirm'));
+        expect(
+          find.text(
+            'Couldn’t confirm whether the invite was revoked. Refresh to check the current team.',
+          ),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('team_refresh_button')), findsOneWidget);
+
+        await tapKey(tester, const Key('team_refresh_button'));
+        expect(
+          find.text(
+            'Couldn’t confirm whether the invite was revoked. Refresh to check the current team.',
+          ),
+          findsNothing,
+        );
+        expect(find.byKey(const Key('team_refresh_button')), findsNothing);
+        expect(
+          find.byKey(const Key('team_invite_${FakeBackend.demoInviteId}')),
           findsOneWidget,
         );
       },

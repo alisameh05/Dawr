@@ -1541,5 +1541,13 @@
       "date": { "type": "String" }
     }
   },
+  "inviteStaffShareMessageNoQueues": "Join {org} on Dawr as staff. Your single-use invite code is {code} (expires {date}).",
+  "@inviteStaffShareMessageNoQueues": {
+    "placeholders": {
+      "org": { "type": "String" },
+      "code": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
   "inviteStaffShareSubject": "Dawr staff invite"
 }

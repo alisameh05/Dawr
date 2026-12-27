@@ -1229,5 +1229,13 @@
       "date": { "type": "String" }
     }
   },
+  "inviteStaffShareMessageNoQueues": "انضم إلى {org} على دور بصفة موظف. كود الدعوة للاستخدام مرة واحدة: {code} (ينتهي في {date}).",
+  "@inviteStaffShareMessageNoQueues": {
+    "placeholders": {
+      "org": { "type": "String" },
+      "code": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
   "inviteStaffShareSubject": "دعوة موظف في دور"
 }

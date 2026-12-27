@@ -54,6 +54,8 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
   void _refreshTeam() {
     setState(() {
       _showRefreshAction = false;
+      _statusText = null;
+      _statusIsAlert = false;
     });
     ref.invalidate(organizationAndQueuesProvider(widget.orgId));
     ref.invalidate(organizationTeamProvider(widget.orgId));
@@ -740,7 +742,9 @@ class _PendingInviteCard extends StatelessWidget {
                 ),
                 Text(
                   messages.teamInviteExpires(
-                    format.monthDayYear(invite.expiresAt),
+                    format.monthDayYear(
+                      CairoTime.toWallClock(invite.expiresAt),
+                    ),
                   ),
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
@@ -869,7 +873,7 @@ class _RevokeInviteSheet extends ConsumerWidget {
                     Text(
                       messages.teamRevokeConfirmBody(
                         queuesLabel,
-                        format.monthDayYear(expiresAt),
+                        format.monthDayYear(CairoTime.toWallClock(expiresAt)),
                       ),
                       style: theme.textTheme.bodyMedium,
                     ),
