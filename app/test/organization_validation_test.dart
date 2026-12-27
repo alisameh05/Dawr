@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/field_patch.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/organization/domain/organization_validation.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -157,6 +158,143 @@ void main() {
       );
       expect(organizationFieldFromWireName('requestId'), isNull);
       expect(organizationFieldFromWireName(null), isNull);
+    });
+  });
+
+  group('OrganizationEditChanges', () {
+    final baseTime = DateTime.utc(2026, 12, 20, 12);
+    Organization makeOrg({
+      String? nameAr = 'عيادة النيل',
+      String? nameEn = 'Nile Clinic',
+      OrganizationCategory category = OrganizationCategory.clinic,
+    }) => Organization(
+      orgId: 'org_1',
+      nameAr: nameAr,
+      nameEn: nameEn,
+      category: category,
+      adminUid: 'admin_1',
+      activeQueueCount: 1,
+      staffCount: 0,
+      createdAt: baseTime,
+      updatedAt: baseTime,
+    );
+
+    test('reports empty when nothing changed', () {
+      final org = makeOrg();
+      final changes = OrganizationEditChanges.between(
+        org,
+        const ValidatedOrganization(
+          nameAr: 'عيادة النيل',
+          nameEn: 'Nile Clinic',
+          category: OrganizationCategory.clinic,
+        ),
+      );
+      expect(changes.isEmpty, isTrue);
+      expect(changes.changedFields, isEmpty);
+      expect(changes.nameAr, isA<FieldKept<String?>>());
+      expect(changes.nameEn, isA<FieldKept<String?>>());
+      expect(changes.category, isNull);
+    });
+
+    test('sends only changed English name and keeps Arabic and category', () {
+      final org = makeOrg();
+      final changes = OrganizationEditChanges.between(
+        org,
+        const ValidatedOrganization(
+          nameAr: 'عيادة النيل',
+          nameEn: 'New Nile Clinic',
+          category: OrganizationCategory.clinic,
+        ),
+      );
+      expect(changes.isEmpty, isFalse);
+      expect(changes.changedFields, [OrganizationField.nameEn]);
+      expect(changes.nameAr, isA<FieldKept<String?>>());
+      expect((changes.nameEn as FieldSet<String?>).value, 'New Nile Clinic');
+      expect(changes.category, isNull);
+    });
+
+    test('clearing Arabic name sends explicit null while keeping English', () {
+      final org = makeOrg();
+      final changes = OrganizationEditChanges.between(
+        org,
+        const ValidatedOrganization(
+          nameAr: null,
+          nameEn: 'Nile Clinic',
+          category: OrganizationCategory.clinic,
+        ),
+      );
+      expect(changes.changedFields, [OrganizationField.nameAr]);
+      expect(changes.nameAr, isA<FieldSet<String?>>());
+      expect((changes.nameAr as FieldSet<String?>).value, isNull);
+      expect(changes.nameEn, isA<FieldKept<String?>>());
+      expect(changes.category, isNull);
+    });
+
+    test('clearing English name sends explicit null while keeping Arabic', () {
+      final org = makeOrg();
+      final changes = OrganizationEditChanges.between(
+        org,
+        const ValidatedOrganization(
+          nameAr: 'عيادة النيل',
+          nameEn: null,
+          category: OrganizationCategory.clinic,
+        ),
+      );
+      expect(changes.changedFields, [OrganizationField.nameEn]);
+      expect(changes.nameEn, isA<FieldSet<String?>>());
+      expect((changes.nameEn as FieldSet<String?>).value, isNull);
+      expect(changes.nameAr, isA<FieldKept<String?>>());
+      expect(changes.category, isNull);
+    });
+
+    test('matchesOrganization checks only changed fields', () {
+      final org = makeOrg();
+      final changes = OrganizationEditChanges.between(
+        org,
+        const ValidatedOrganization(
+          nameAr: 'عيادة النيل',
+          nameEn: 'New Nile Clinic',
+          category: OrganizationCategory.clinic,
+        ),
+      );
+      final concurrentOtherField = makeOrg(
+        nameAr: 'عيادة النيل الجديدة',
+        nameEn: 'New Nile Clinic',
+        category: OrganizationCategory.other,
+      );
+      expect(changes.matchesOrganization(concurrentOtherField), isTrue);
+      expect(changes.matchesOrganization(org), isFalse);
+    });
+
+    test(
+      'applyOnto merges pending edits onto a newer Organization snapshot',
+      () {
+        final org = makeOrg();
+        final changes = OrganizationEditChanges.between(
+          org,
+          const ValidatedOrganization(
+            nameAr: 'عيادة النيل',
+            nameEn: 'New Nile Clinic',
+            category: OrganizationCategory.clinic,
+          ),
+        );
+        final newer = makeOrg(
+          nameAr: 'عيادة المعادي',
+          nameEn: 'Nile Clinic',
+          category: OrganizationCategory.serviceCenter,
+        );
+        final merged = changes.applyOnto(newer);
+        expect(merged.nameAr, 'عيادة المعادي');
+        expect(merged.nameEn, 'New Nile Clinic');
+        expect(merged.category, OrganizationCategory.serviceCenter);
+      },
+    );
+
+    test('OrganizationDraft.fromOrganization populates nullable names', () {
+      final draft = OrganizationDraft.fromOrganization(makeOrg(nameAr: null));
+      expect(draft.nameAr, '');
+      expect(draft.nameEn, 'Nile Clinic');
+      expect(draft.category, OrganizationCategory.clinic);
     });
   });
 }

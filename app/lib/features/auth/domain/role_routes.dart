@@ -88,6 +88,8 @@ abstract final class AppRoutes {
   static const String staffInviteReceipt = '/staff/joined';
 
   static const String adminOverview = '/admin/overview';
+  static const String adminOrgEditPattern = 'edit';
+  static const String adminOrgEdit = '$adminOverview/$adminOrgEditPattern';
   static const String adminQueuesPattern = 'queues';
   static const String adminQueues = '$adminOverview/$adminQueuesPattern';
   static const String adminQueueNewPattern = 'new';
@@ -175,6 +177,7 @@ abstract final class AppRoutes {
   static const Set<String> _staffRoutes = {staffDesk, staffInviteReceipt};
   static const Set<String> _adminRoutes = {
     adminOverview,
+    adminOrgEdit,
     adminQueues,
     adminQueueNew,
     adminTeam,
