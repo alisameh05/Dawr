@@ -1367,5 +1367,170 @@
     }
   },
   "queueArchivedCodesBody": "These codes no longer work for new visitors. Take down any old signs.",
-  "queueArchivedHistoryNote": "Past analytics and ticket history are kept."
+  "queueArchivedHistoryNote": "Past analytics and ticket history are kept.",
+  "devInviteEmailHeading": "Next invite email",
+  "devInviteEmailSent": "Email sent",
+  "devInviteEmailFailed": "Email failed",
+  "devInviteEmailTimedOut": "Email timed out",
+  "devInviteEmailUnrecorded": "Sent, unrecorded",
+  "teamLoading": "Loading team…",
+  "teamOfflineNote": "Offline · Inviting staff and revoking invites are disabled until you reconnect.",
+  "teamPlacesUsed": "{used} of {max} used",
+  "@teamPlacesUsed": {
+    "placeholders": {
+      "used": { "type": "String" },
+      "max": { "type": "String" }
+    }
+  },
+  "teamPlacesFree": "{free} free",
+  "@teamPlacesFree": {
+    "placeholders": {
+      "free": { "type": "String" }
+    }
+  },
+  "teamPlacesFullBadge": "Team full",
+  "teamPlacesExplanation": "Excluding admin. Counts active staff and pending invites.",
+  "teamPlacesBreakdown": "{staff} staff · {pending} pending",
+  "@teamPlacesBreakdown": {
+    "placeholders": {
+      "staff": { "type": "String" },
+      "pending": { "type": "String" }
+    }
+  },
+  "teamFullWithPendingNote": "All 10 places are used. Revoke a pending invite below to free a place.",
+  "teamFullNoPendingNote": "All 10 places are used by active staff members.",
+  "teamReviewPendingAction": "Review pending invites",
+  "teamInviteAction": "Invite staff",
+  "teamEmptyTitle": "No staff members yet",
+  "teamEmptyBody": "Invite a colleague to serve your queues. You can use up to 10 places, excluding the admin.",
+  "teamActiveStaffHeading": "Active staff ({count})",
+  "@teamActiveStaffHeading": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "teamActiveStaffEmpty": "No active staff members yet.",
+  "teamActiveBadge": "Active",
+  "teamNoAssignedQueues": "No active queues assigned",
+  "teamMemberQueues": "Queues: {queues}",
+  "@teamMemberQueues": {
+    "placeholders": {
+      "queues": { "type": "String" }
+    }
+  },
+  "teamPendingInvitesHeading": "Pending invites ({count})",
+  "@teamPendingInvitesHeading": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "teamPendingInvitesEmpty": "No pending invites.",
+  "teamPendingBadge": "Pending",
+  "teamInviteRowTitle": "{queues} invite",
+  "@teamInviteRowTitle": {
+    "placeholders": {
+      "queues": { "type": "String" }
+    }
+  },
+  "teamInviteRowTitleFallback": "Staff invite",
+  "teamInviteExpires": "Expires {date}",
+  "@teamInviteExpires": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "teamInviteEmailTag": "Email: {email}",
+  "@teamInviteEmailTag": {
+    "placeholders": {
+      "email": { "type": "String" }
+    }
+  },
+  "teamInviteCodeOnlyTag": "Code only",
+  "teamRevokeAction": "Revoke",
+  "teamRevokeConfirmTitle": "Revoke unused invite?",
+  "teamRevokeConfirmBody": "For {queues}, expiring {date}. The invite code stops working immediately and frees one place.",
+  "@teamRevokeConfirmBody": {
+    "placeholders": {
+      "queues": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
+  "teamRevokeSlotsChange": "{before} of {max} → {after} of {max}",
+  "@teamRevokeSlotsChange": {
+    "placeholders": {
+      "before": { "type": "String" },
+      "after": { "type": "String" },
+      "max": { "type": "String" }
+    }
+  },
+  "teamRevokeConfirmAction": "Revoke invite",
+  "teamRevokeKeepAction": "Keep invite",
+  "teamRevokingStatus": "Revoking invite…",
+  "teamRevokedStatus": "Invite revoked. Its code no longer works and one place is free.",
+  "teamChangedStatus": "This invite changed meanwhile. Showing the current team.",
+  "teamRevokeUnconfirmedStatus": "Couldn’t confirm whether the invite was revoked. Refresh to check the current team.",
+  "teamRefreshAction": "Refresh team",
+  "inviteStaffTitle": "Invite staff",
+  "inviteStaffResultTitle": "Staff invite created",
+  "inviteStaffLoading": "Loading queues and team…",
+  "inviteStaffOfflineNote": "Offline · Creating an invite is disabled until you reconnect.",
+  "inviteStaffNoQueueTitle": "Create a queue first",
+  "inviteStaffNoQueueBody": "Every staff invite must assign at least one active queue. Create a queue before inviting a colleague.",
+  "inviteStaffCreateQueueAction": "Create queue",
+  "inviteStaffLimitTitle": "Team limit reached",
+  "inviteStaffLimitBody": "All 10 places are used by active staff and pending invites. Revoke a pending invite to free a place.",
+  "inviteStaffBackToTeamAction": "Back to team",
+  "inviteStaffQueuesHeading": "Assign queues",
+  "inviteStaffQueuesHint": "Select one or more active queues.",
+  "inviteStaffErrorNoQueues": "Select at least one queue.",
+  "inviteStaffErrorTooManyQueues": "You can assign up to 5 queues per invite.",
+  "inviteStaffDeliveryHeading": "Delivery method",
+  "inviteStaffDeliveryCodeOnly": "Code only",
+  "inviteStaffDeliveryCodeOnlyHint": "Default · Copy or share the code yourself",
+  "inviteStaffDeliveryEmail": "Send by email",
+  "inviteStaffDeliveryEmailHint": "Optional · Also returns the code to share",
+  "inviteStaffEmailLabel": "Staff email",
+  "inviteStaffEmailHint": "Optional. We’ll try to email the invite once.",
+  "inviteStaffErrorInvalidEmail": "Enter a valid email address or use code only.",
+  "inviteStaffErrorEmailControlChars": "Email cannot contain line breaks or control characters.",
+  "inviteStaffErrorEmailTooLong": "Email must be 254 characters or fewer.",
+  "inviteStaffSubmitAction": "Create invitation",
+  "inviteStaffCreatingStatus": "Creating invitation…",
+  "inviteStaffTryAgainAction": "Try again",
+  "inviteStaffUnconfirmedStatus": "Couldn’t confirm whether the invite was created. Tap Try again to safely check using the same request.",
+  "inviteStaffResultCodeLabel": "Single-use invite code",
+  "inviteStaffResultCodeSemantics": "Invite code, read aloud: {letters}",
+  "@inviteStaffResultCodeSemantics": {
+    "placeholders": {
+      "letters": { "type": "String" }
+    }
+  },
+  "inviteStaffResultQueuesLabel": "Assigned queues",
+  "inviteStaffResultExpiresLabel": "Expires {date} (7 days)",
+  "@inviteStaffResultExpiresLabel": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "inviteStaffResultCodeReady": "Code ready to share",
+  "inviteStaffResultEmailSent": "Email sent, with the code as a backup",
+  "inviteStaffResultEmailFailed": "Invite created. We couldn’t confirm the email, so share the code yourself",
+  "inviteStaffResultPrivacyNote": "Share this code privately with your colleague. It stops working once redeemed, revoked, or expired.",
+  "inviteStaffCopyCodeAction": "Copy code",
+  "inviteStaffShareAction": "Share privately",
+  "inviteStaffDoneAction": "Done",
+  "inviteStaffCopiedStatus": "Invite code copied.",
+  "inviteStaffSharedStatus": "Invite code shared.",
+  "inviteStaffShareDismissedStatus": "Share canceled.",
+  "inviteStaffShareFailedStatus": "Couldn’t share the invite code. Copy it instead.",
+  "inviteStaffShareMessage": "Join {org} on Dawr as staff for {queues}. Your single-use invite code is {code} (expires {date}).",
+  "@inviteStaffShareMessage": {
+    "placeholders": {
+      "org": { "type": "String" },
+      "queues": { "type": "String" },
+      "code": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
+  "inviteStaffShareSubject": "Dawr staff invite"
 }

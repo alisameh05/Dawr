@@ -258,6 +258,8 @@ class _ControlsState extends ConsumerState<_Controls> {
                       const _VerifyEmailControl(),
                       const SizedBox(height: PaperPassMetrics.sm),
                       const _GoogleSignInControls(),
+                      const SizedBox(height: PaperPassMetrics.sm),
+                      const _InviteEmailControls(),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         title: Text(messages.devOffline),
@@ -427,6 +429,51 @@ class _GoogleSignInControlsState extends ConsumerState<_GoogleSignInControls> {
           title: Text(messages.devGoogleNoName(provider)),
           value: !auth.googleSharesName,
           onChanged: (value) => setState(() => auth.googleSharesName = !value),
+        ),
+      ],
+    );
+  }
+}
+
+/// What the next Staff invite email on the fake does (API-07, EXT-03). It only
+/// configures the fake, so it works offline too.
+class _InviteEmailControls extends ConsumerStatefulWidget {
+  const _InviteEmailControls();
+
+  @override
+  ConsumerState<_InviteEmailControls> createState() =>
+      _InviteEmailControlsState();
+}
+
+class _InviteEmailControlsState extends ConsumerState<_InviteEmailControls> {
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final dispatcher = ref.watch(fakeBackendProvider).inviteEmail;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(
+          messages.devInviteEmailHeading,
+          style: Theme.of(context).textTheme.labelLarge,
+        ),
+        Wrap(
+          spacing: PaperPassMetrics.sm,
+          children: [
+            for (final outcome in InviteEmailOutcome.values)
+              ChoiceChip(
+                label: Text(switch (outcome) {
+                  InviteEmailOutcome.sent => messages.devInviteEmailSent,
+                  InviteEmailOutcome.failed => messages.devInviteEmailFailed,
+                  InviteEmailOutcome.timedOut =>
+                    messages.devInviteEmailTimedOut,
+                  InviteEmailOutcome.sentButUnrecorded =>
+                    messages.devInviteEmailUnrecorded,
+                }),
+                selected: outcome == dispatcher.outcome,
+                onSelected: (_) => setState(() => dispatcher.outcome = outcome),
+              ),
+          ],
         ),
       ],
     );

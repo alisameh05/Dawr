@@ -70,6 +70,10 @@ void main() {
               messages.devGoogleDeclined,
               messages.devGoogleFailed,
               messages.devGoogleNoName(_isolatedGoogle),
+              messages.devInviteEmailSent,
+              messages.devInviteEmailFailed,
+              messages.devInviteEmailTimedOut,
+              messages.devInviteEmailUnrecorded,
               messages.devOffline,
               messages.devMaintenance,
               messages.staffActionCallNext,
@@ -169,6 +173,37 @@ void main() {
     await scrollAndTap(tester, find.byType(GoogleSignInButton));
     expect(find.byKey(const Key('dawr_role_selection')), findsOneWidget);
     expect(_textIn(tester, messages.nameLabel), isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Invite email controls set the next fake email outcome, even '
+      'offline', (tester) async {
+    final messages = lookupAppLocalizations(const Locale('en'));
+    await _pumpWithPanel(tester, messages);
+    await _tapInPanel(tester, messages.devRoleAdmin);
+    await _tapInPanel(tester, messages.devOffline);
+    await _tapInPanel(tester, messages.devInviteEmailFailed);
+    await _tapInPanel(tester, messages.devOffline);
+    await tester.tap(find.bySemanticsLabel(messages.devScenariosClose));
+    await tester.pumpAndSettle();
+
+    await tapVisible(tester, find.text(messages.navAdminTeam));
+    await tapVisible(tester, find.byKey(const Key('team_invite_button')));
+    await tapVisible(
+      tester,
+      find.byKey(const Key('invite_queue_${FakeBackend.primaryQueueId}')),
+    );
+    await tapVisible(tester, find.byKey(const Key('invite_delivery_email')));
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const Key('invite_email_field')),
+        matching: find.byType(TextField),
+      ),
+      'mona@example.com',
+    );
+    await tapVisible(tester, find.byKey(const Key('invite_staff_submit')));
+
+    expect(find.text(messages.inviteStaffResultEmailFailed), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

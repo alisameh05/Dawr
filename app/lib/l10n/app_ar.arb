@@ -1055,5 +1055,170 @@
     }
   },
   "queueArchivedCodesBody": "لم تعد هذه الرموز تعمل للزوار الجدد. أزل أي لافتات قديمة.",
-  "queueArchivedHistoryNote": "تبقى التحليلات السابقة وسجل التذاكر محفوظة."
+  "queueArchivedHistoryNote": "تبقى التحليلات السابقة وسجل التذاكر محفوظة.",
+  "devInviteEmailHeading": "البريد الإلكتروني التالي للدعوة",
+  "devInviteEmailSent": "أُرسل البريد",
+  "devInviteEmailFailed": "فشل البريد",
+  "devInviteEmailTimedOut": "انتهت مهلة البريد",
+  "devInviteEmailUnrecorded": "أُرسل غير مسجّل",
+  "teamLoading": "جارٍ تحميل الفريق…",
+  "teamOfflineNote": "غير متصل · دعوة الموظفين وإلغاء الدعوات معطّلان حتى تعاود الاتصال.",
+  "teamPlacesUsed": "{used} من {max} مستخدمة",
+  "@teamPlacesUsed": {
+    "placeholders": {
+      "used": { "type": "String" },
+      "max": { "type": "String" }
+    }
+  },
+  "teamPlacesFree": "{free} متاحة",
+  "@teamPlacesFree": {
+    "placeholders": {
+      "free": { "type": "String" }
+    }
+  },
+  "teamPlacesFullBadge": "الفريق مكتمل",
+  "teamPlacesExplanation": "باستثناء المدير. يشمل الموظفين النشطين والدعوات المعلّقة.",
+  "teamPlacesBreakdown": "{staff} موظفين · {pending} معلّقة",
+  "@teamPlacesBreakdown": {
+    "placeholders": {
+      "staff": { "type": "String" },
+      "pending": { "type": "String" }
+    }
+  },
+  "teamFullWithPendingNote": "تم استخدام الأماكن العشرة كلها. ألغِ دعوة معلّقة أدناه لإتاحة مكان.",
+  "teamFullNoPendingNote": "تم استخدام الأماكن العشرة كلها من قِبل الموظفين النشطين.",
+  "teamReviewPendingAction": "مراجعة الدعوات المعلّقة",
+  "teamInviteAction": "دعوة موظف",
+  "teamEmptyTitle": "لا يوجد موظفون بعد",
+  "teamEmptyBody": "ادعُ زميلًا للعمل على طوابيرك. يمكنك استخدام حتى ١٠ أماكن باستثناء المدير.",
+  "teamActiveStaffHeading": "الموظفون النشطون ({count})",
+  "@teamActiveStaffHeading": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "teamActiveStaffEmpty": "لا يوجد موظفون نشطون بعد.",
+  "teamActiveBadge": "نشط",
+  "teamNoAssignedQueues": "لا توجد طوابير نشطة مخصّصة",
+  "teamMemberQueues": "الطوابير: {queues}",
+  "@teamMemberQueues": {
+    "placeholders": {
+      "queues": { "type": "String" }
+    }
+  },
+  "teamPendingInvitesHeading": "الدعوات المعلّقة ({count})",
+  "@teamPendingInvitesHeading": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "teamPendingInvitesEmpty": "لا توجد دعوات معلّقة.",
+  "teamPendingBadge": "معلّقة",
+  "teamInviteRowTitle": "دعوة: {queues}",
+  "@teamInviteRowTitle": {
+    "placeholders": {
+      "queues": { "type": "String" }
+    }
+  },
+  "teamInviteRowTitleFallback": "دعوة موظف",
+  "teamInviteExpires": "تنتهي في {date}",
+  "@teamInviteExpires": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "teamInviteEmailTag": "البريد: {email}",
+  "@teamInviteEmailTag": {
+    "placeholders": {
+      "email": { "type": "String" }
+    }
+  },
+  "teamInviteCodeOnlyTag": "كود فقط",
+  "teamRevokeAction": "إلغاء الدعوة",
+  "teamRevokeConfirmTitle": "إلغاء الدعوة غير المستخدمة؟",
+  "teamRevokeConfirmBody": "لـ {queues}، وتنتهي في {date}. يتوقف كود الدعوة عن العمل فورًا وتتاح خانة واحدة.",
+  "@teamRevokeConfirmBody": {
+    "placeholders": {
+      "queues": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
+  "teamRevokeSlotsChange": "{before} من {max} ← {after} من {max}",
+  "@teamRevokeSlotsChange": {
+    "placeholders": {
+      "before": { "type": "String" },
+      "after": { "type": "String" },
+      "max": { "type": "String" }
+    }
+  },
+  "teamRevokeConfirmAction": "إلغاء الدعوة",
+  "teamRevokeKeepAction": "الإبقاء على الدعوة",
+  "teamRevokingStatus": "جارٍ إلغاء الدعوة…",
+  "teamRevokedStatus": "أُلغيت الدعوة. لم يعد كودها يعمل وأصبح مكان واحد متاحًا.",
+  "teamChangedStatus": "تغيّرت هذه الدعوة في الأثناء. يُعرض الفريق الحالي الآن.",
+  "teamRevokeUnconfirmedStatus": "تعذّر تأكيد إلغاء الدعوة. حدّث القائمة للتحقق من الفريق الحالي.",
+  "teamRefreshAction": "تحديث الفريق",
+  "inviteStaffTitle": "دعوة موظف",
+  "inviteStaffResultTitle": "تم إنشاء دعوة الموظف",
+  "inviteStaffLoading": "جارٍ تحميل الطوابير والفريق…",
+  "inviteStaffOfflineNote": "غير متصل · إنشاء الدعوة معطّل حتى تعاود الاتصال.",
+  "inviteStaffNoQueueTitle": "أنشئ طابورًا أولًا",
+  "inviteStaffNoQueueBody": "يجب تخصيص طابور نشط واحد على الأقل لكل دعوة موظف. أنشئ طابورًا قبل دعوة زميل.",
+  "inviteStaffCreateQueueAction": "إنشاء طابور",
+  "inviteStaffLimitTitle": "اكتمل عدد أعضاء الفريق",
+  "inviteStaffLimitBody": "تم استخدام الأماكن العشرة كلها من قِبل الموظفين النشطين والدعوات المعلّقة. ألغِ دعوة معلّقة لإتاحة مكان.",
+  "inviteStaffBackToTeamAction": "العودة إلى الفريق",
+  "inviteStaffQueuesHeading": "تخصيص الطوابير",
+  "inviteStaffQueuesHint": "اختر طابورًا نشطًا واحدًا أو أكثر.",
+  "inviteStaffErrorNoQueues": "اختر طابورًا واحدًا على الأقل.",
+  "inviteStaffErrorTooManyQueues": "يمكنك تخصيص حتى ٥ طوابير لكل دعوة.",
+  "inviteStaffDeliveryHeading": "طريقة الإرسال",
+  "inviteStaffDeliveryCodeOnly": "كود فقط",
+  "inviteStaffDeliveryCodeOnlyHint": "الافتراضي · انسخ الكود أو شاركه بنفسك",
+  "inviteStaffDeliveryEmail": "إرسال بالبريد الإلكتروني",
+  "inviteStaffDeliveryEmailHint": "اختياري · يعرض الكود أيضًا للمشاركة",
+  "inviteStaffEmailLabel": "البريد الإلكتروني للموظف",
+  "inviteStaffEmailHint": "اختياري. سنحاول إرسال الدعوة بالبريد مرة واحدة.",
+  "inviteStaffErrorInvalidEmail": "أدخل بريدًا إلكترونيًا صحيحًا أو اختر كود فقط.",
+  "inviteStaffErrorEmailControlChars": "لا يمكن أن يحتوي البريد الإلكتروني على أسطر جديدة أو رموز تحكم.",
+  "inviteStaffErrorEmailTooLong": "يجب ألا يتجاوز البريد الإلكتروني ٢٥٤ حرفًا.",
+  "inviteStaffSubmitAction": "إنشاء الدعوة",
+  "inviteStaffCreatingStatus": "جارٍ إنشاء الدعوة…",
+  "inviteStaffTryAgainAction": "حاول مرة أخرى",
+  "inviteStaffUnconfirmedStatus": "تعذّر تأكيد إنشاء الدعوة. اضغط «حاول مرة أخرى» للتحقق بأمان باستخدام نفس الطلب.",
+  "inviteStaffResultCodeLabel": "كود دعوة يُستخدم مرة واحدة",
+  "inviteStaffResultCodeSemantics": "كود الدعوة، يُقرأ حرفًا بحرف: {letters}",
+  "@inviteStaffResultCodeSemantics": {
+    "placeholders": {
+      "letters": { "type": "String" }
+    }
+  },
+  "inviteStaffResultQueuesLabel": "الطوابير المخصّصة",
+  "inviteStaffResultExpiresLabel": "تنتهي في {date} (٧ أيام)",
+  "@inviteStaffResultExpiresLabel": {
+    "placeholders": {
+      "date": { "type": "String" }
+    }
+  },
+  "inviteStaffResultCodeReady": "الكود جاهز للمشاركة",
+  "inviteStaffResultEmailSent": "تم إرسال البريد الإلكتروني، ومعه الكود كنسخة احتياطية",
+  "inviteStaffResultEmailFailed": "تم إنشاء الدعوة. تعذّر تأكيد إرسال البريد، فشارك الكود بنفسك",
+  "inviteStaffResultPrivacyNote": "شارك هذا الكود بشكل خاص مع زميلك. يتوقف عن العمل عند استخدامه أو إلغائه أو انتهاء صلاحيته.",
+  "inviteStaffCopyCodeAction": "نسخ الكود",
+  "inviteStaffShareAction": "مشاركة بشكل خاص",
+  "inviteStaffDoneAction": "تم",
+  "inviteStaffCopiedStatus": "تم نسخ كود الدعوة.",
+  "inviteStaffSharedStatus": "تمت مشاركة كود الدعوة.",
+  "inviteStaffShareDismissedStatus": "أُلغيت المشاركة.",
+  "inviteStaffShareFailedStatus": "تعذّرت مشاركة كود الدعوة. يمكنك نسخه بدلًا من ذلك.",
+  "inviteStaffShareMessage": "انضم إلى {org} على دور بصفة موظف لطوابير: {queues}. كود الدعوة للاستخدام مرة واحدة: {code} (ينتهي في {date}).",
+  "@inviteStaffShareMessage": {
+    "placeholders": {
+      "org": { "type": "String" },
+      "queues": { "type": "String" },
+      "code": { "type": "String" },
+      "date": { "type": "String" }
+    }
+  },
+  "inviteStaffShareSubject": "دعوة موظف في دور"
 }

@@ -22,3 +22,8 @@ bool isQueueLengthCode(String typed) =>
 /// `null` when every character is valid.
 String? disallowedInviteCodeCharacter(String typed) =>
     _disallowed.firstMatch(normalizeInviteCode(typed))?[0];
+
+/// Characters separated for letter-by-letter display or TalkBack reading
+/// (`W4K9R2NP` -> `['W', '4', 'K', '9', 'R', '2', 'N', 'P']`).
+List<String> inviteCodeCharacters(String code) =>
+    normalizeInviteCode(code).split('');
