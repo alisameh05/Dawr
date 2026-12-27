@@ -922,9 +922,23 @@ void main() {
           findsOneWidget,
         );
 
-        // Sign out and sign back in clears the in-memory notice.
+        // Sign out and sign the same user back in within the same running app:
+        // the router must clear the in-memory notice on sign-out.
         await auth.signOut();
         await tester.pumpAndSettle();
+        auth.setActiveSession(user: makeUser(FakeBackend.demoStaffUid));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('dawr_provider_onboarding')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('provider_access_ended_banner')),
+          findsNothing,
+        );
+        expect(find.text('Your access ended'), findsNothing);
+
+        // Simulate fresh app restart: no stored "Your access ended" message.
         final freshAuth = FakeAuthRepository(
           clock: FixedClock(now),
           initialUser: makeUser(FakeBackend.demoStaffUid),
@@ -933,7 +947,6 @@ void main() {
             assignedQueueIds: const [],
           ).copyWithNoOrg(),
         );
-        // Simulate fresh app restart: no stored "Your access ended" message.
         await tester.pumpWidget(const SizedBox.shrink());
         await pumpDawrApp(
           tester,
@@ -941,6 +954,62 @@ void main() {
           authRepository: freshAuth,
           initialLocation: AppRoutes.providerOnboarding,
         );
+        expect(
+          find.byKey(const Key('dawr_provider_onboarding')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('provider_access_ended_banner')),
+          findsNothing,
+        );
+        expect(find.text('Your access ended'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'joining or creating an Organization clears the access-ended notice within the same app session',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.demoStaffUid),
+          initialProfile: makeStaffProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.staffDesk,
+        );
+
+        backend.removeStaffMember(
+          adminCaller(),
+          orgId: FakeBackend.primaryOrgId,
+          staffUid: FakeBackend.demoStaffUid,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('provider_access_ended_banner')),
+          findsOneWidget,
+        );
+
+        // Becoming an Admin clears the notice; later leaving as Admin must not
+        // bring the old banner back.
+        auth.updateMembership(
+          FakeBackend.demoStaffUid,
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+        );
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('dawr_admin_shell')), findsOneWidget);
+
+        auth.updateMembership(
+          FakeBackend.demoStaffUid,
+          orgId: null,
+          memberRole: null,
+        );
+        await tester.pumpAndSettle();
         expect(
           find.byKey(const Key('dawr_provider_onboarding')),
           findsOneWidget,
