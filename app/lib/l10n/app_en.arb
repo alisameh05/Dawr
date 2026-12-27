@@ -1264,7 +1264,7 @@
       "name": { "type": "String" }
     }
   },
-  "queueDirectoryArchivedBanner": "{name} was archived. One queue slot is free.",
+  "queueDirectoryArchivedBanner": "{name} was archived. This freed one queue slot.",
   "@queueDirectoryArchivedBanner": {
     "placeholders": {
       "name": { "type": "String" }

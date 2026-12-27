@@ -171,6 +171,16 @@ class _QueueArchiveScreenState extends ConsumerState<QueueArchiveScreen> {
         });
         return;
       }
+      if (_lastObservedStatus != null &&
+          _lastObservedStatus != QueueStatus.closed) {
+        setState(() {
+          _archiving = false;
+          _phase = _ArchivePhase.reopened;
+          _statusText = null;
+          _statusIsAlert = false;
+        });
+        return;
+      }
       setState(() {
         _archiving = false;
         _statusText = failureCopy(messages, error);
@@ -181,8 +191,9 @@ class _QueueArchiveScreenState extends ConsumerState<QueueArchiveScreen> {
 
   Future<void> _checkLiveState(
     String queueName,
-    AppLocalizations messages,
-  ) async {
+    AppLocalizations messages, {
+    bool fromBlocked = false,
+  }) async {
     if (_checkingLive || !ref.read(offlineGuardProvider).canMutate) return;
     final repo = ref.read(organizationRepositoryProvider);
     if (repo == null) return;
@@ -232,13 +243,14 @@ class _QueueArchiveScreenState extends ConsumerState<QueueArchiveScreen> {
           _statusText = null;
           _statusIsAlert = false;
         });
-        ref.invalidate(organizationAndQueuesProvider(widget.orgId));
         return;
       }
       setState(() {
         _checkingLive = false;
         _phase = _ArchivePhase.confirm;
-        _statusText = messages.queueArchiveCheckStillClosed;
+        _statusText = fromBlocked
+            ? null
+            : messages.queueArchiveCheckStillClosed;
         _statusIsAlert = false;
       });
     } on Object {
@@ -436,7 +448,15 @@ class _QueueArchiveScreenState extends ConsumerState<QueueArchiveScreen> {
                           queueName: queueName,
                           activeCount: activeQueues.length,
                           reopened: _phase == _ArchivePhase.reopened,
-                          onRefresh: _refreshQueues,
+                          checking: _checkingLive,
+                          canRefresh: guard.canMutate && !_checkingLive,
+                          statusText: _statusText,
+                          statusIsAlert: _statusIsAlert,
+                          onRefresh: () => _checkLiveState(
+                            queueName,
+                            messages,
+                            fromBlocked: true,
+                          ),
                           onBack: widget.onBack,
                         ),
                         _ArchivePhase.unconfirmed => _UnconfirmedBody(
@@ -707,6 +727,10 @@ class _BlockedBody extends StatelessWidget {
     required this.queueName,
     required this.activeCount,
     required this.reopened,
+    required this.checking,
+    required this.canRefresh,
+    required this.statusText,
+    required this.statusIsAlert,
     required this.onRefresh,
     required this.onBack,
   });
@@ -715,6 +739,10 @@ class _BlockedBody extends StatelessWidget {
   final String queueName;
   final int activeCount;
   final bool reopened;
+  final bool checking;
+  final bool canRefresh;
+  final String? statusText;
+  final bool statusIsAlert;
   final VoidCallback onRefresh;
   final VoidCallback onBack;
 
@@ -837,15 +865,27 @@ class _BlockedBody extends StatelessWidget {
             ),
           ),
         ),
+        if (statusText != null)
+          InlineStatus(
+            key: const Key('queue_archive_status'),
+            text: statusText!,
+            isAlert: statusIsAlert,
+          ),
+        if (checking)
+          InlineStatus(
+            text: messages.queueArchiveCheckingLive,
+            isAlert: false,
+            isAnnounced: false,
+          ),
         DawrSecondaryButton(
           key: const Key('queue_archive_refresh'),
           label: messages.queueArchiveRefreshAction,
-          onPressed: onRefresh,
+          onPressed: canRefresh ? onRefresh : null,
         ),
         DawrPrimaryButton(
           key: const Key('queue_archive_back_to_queues'),
           label: messages.queueArchiveBackToQueues,
-          onPressed: onBack,
+          onPressed: checking ? null : onBack,
         ),
       ],
     );

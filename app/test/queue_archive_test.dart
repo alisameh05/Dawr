@@ -410,6 +410,13 @@ void main() {
             find.text(m.queueDirectoryArchivedBanner(labName)),
             findsOneWidget,
           );
+          if (language == 'en') {
+            expect(
+              find.text('Lab was archived. This freed one queue slot.'),
+              findsOneWidget,
+            );
+            expect(find.textContaining('One queue slot is free'), findsNothing);
+          }
           expect(
             find.text(
               m.queueDirectoryActiveCount(format.count(2), format.count(5)),
@@ -699,6 +706,60 @@ void main() {
         expect(find.text(m.queueArchiveRejectedPendingBody), findsOneWidget);
         expect(find.text(m.queueArchiveReopenedBody), findsNothing);
         expect(find.text(m.queueStatusClosed), findsNothing);
+        expect(find.byKey(const Key('queue_archive_confirm')), findsNothing);
+
+        // AIR-147-001: refreshing while the server reports Closed returns to
+        // confirmation instead of leaving the blocked view stuck.
+        await tapKey(tester, const Key('queue_archive_refresh'));
+        expect(find.byKey(const Key('queue_archive_confirm')), findsOneWidget);
+        expect(find.byKey(const Key('queue_archive_blocked')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'AIR-147-002: reopening during a conflict_retry archive shows blocked view',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        final lab = createClosedQueue(
+          backend,
+          index: 1,
+          nameEn: 'Lab',
+          nameAr: 'المعمل',
+          prefix: 'L',
+        );
+
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueArchive(lab.queueId),
+          organizationRepositoryFor: (ref) => _RecordingOrgRepo(
+            FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            ),
+            onArchive: (orgId, queueId) async {
+              // Simulate another device reopening while the request is in
+              // flight, then let the server abort with conflict_retry.
+              openQueue(backend, queueId);
+              await Future<void>.delayed(Duration.zero);
+              throw const ApiFailure(errorCode: 'conflict_retry');
+            },
+          ),
+        );
+
+        await tapKey(tester, const Key('queue_archive_confirm'));
+
+        final m = lookupAppLocalizations(const Locale('en'));
+        expect(find.byKey(const Key('queue_archive_blocked')), findsOneWidget);
+        expect(find.text(m.queueArchiveReopenedTitle('Lab')), findsOneWidget);
+        expect(find.text(m.queueArchiveReopenedBody), findsOneWidget);
+        expect(find.text(m.queueStatusOpen), findsOneWidget);
         expect(find.byKey(const Key('queue_archive_confirm')), findsNothing);
       },
     );
