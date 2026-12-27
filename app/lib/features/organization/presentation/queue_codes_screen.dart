@@ -13,27 +13,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Matches `serverReadWait` so an unanswered codes check never hangs forever.
 const _codesCheckTimeout = Duration(seconds: 3);
 
-/// Confirmed code returned directly by API-13 (or a fresh server check) held
-/// until the independent API-25 stream catches up or advances past it.
-final class _ConfirmedCodeOverride {
-  const _ConfirmedCodeOverride({
-    required this.fallbackCode,
-    required this.qrUrl,
-    required this.replacedCode,
-    required this.updatedAt,
-  });
-
-  final String fallbackCode;
-  final String qrUrl;
-  final String? replacedCode;
-  final DateTime updatedAt;
-
-  bool supersedes(QueueConfig streamQueue) =>
-      streamQueue.fallbackCode != fallbackCode &&
-      (streamQueue.fallbackCode == replacedCode ||
-          streamQueue.updatedAt.isBefore(updatedAt));
-}
-
 /// Admin screen showing a Queue's live scannable QR code and Fallback Queue
 /// Code, with copy, system save dialog export, and confirmed replacement.
 ///
@@ -47,6 +26,7 @@ class QueueCodesScreen extends ConsumerStatefulWidget {
     required this.queueId,
     required this.onBack,
     required this.unavailableFallback,
+    this.onOpenPoster,
     this.renderQrPng,
     super.key,
   });
@@ -55,6 +35,7 @@ class QueueCodesScreen extends ConsumerStatefulWidget {
   final String queueId;
   final VoidCallback onBack;
   final Widget unavailableFallback;
+  final VoidCallback? onOpenPoster;
 
   /// Optional override for PNG rendering (defaults to [renderQueueQrPngBytes]).
   final Future<Uint8List> Function(String qrUrl)? renderQrPng;
@@ -73,7 +54,6 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
   bool _confirmSheetOpen = false;
   bool _showReplacedReminder = false;
   String? _codeBeforeReplacement;
-  _ConfirmedCodeOverride? _confirmedCode;
   String? _statusText;
   bool _statusIsAlert = false;
   bool _statusAnnounced = true;
@@ -97,7 +77,6 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
       _confirmSheetOpen = false;
       _showReplacedReminder = false;
       _codeBeforeReplacement = null;
-      _confirmedCode = null;
       _statusText = null;
       _statusIsAlert = false;
       _statusAnnounced = true;
@@ -111,31 +90,11 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
     super.dispose();
   }
 
-  QueueConfig _effectiveQueue(QueueConfig streamQueue) {
-    final override = _confirmedCode;
-    if (override == null || !override.supersedes(streamQueue)) {
-      return streamQueue;
-    }
-    return QueueConfig(
-      queueId: streamQueue.queueId,
-      orgId: streamQueue.orgId,
-      nameAr: streamQueue.nameAr,
-      nameEn: streamQueue.nameEn,
-      prefix: streamQueue.prefix,
-      fallbackCode: override.fallbackCode,
-      qrUrl: override.qrUrl,
-      status: streamQueue.status,
-      archived: streamQueue.archived,
-      defaultServiceMinutes: streamQueue.defaultServiceMinutes,
-      alertThreshold: streamQueue.alertThreshold,
-      graceTimerMinutes: streamQueue.graceTimerMinutes,
-      capacityCap: streamQueue.capacityCap,
-      effectiveAvgServiceMinutes: streamQueue.effectiveAvgServiceMinutes,
-      currentSessionId: streamQueue.currentSessionId,
-      createdAt: streamQueue.createdAt,
-      updatedAt: override.updatedAt,
-    );
-  }
+  QueueConfig _effectiveQueue(QueueConfig streamQueue) =>
+      applyConfirmedCodeOverride(
+        streamQueue,
+        ref.read(confirmedCodeOverridesProvider)[widget.queueId],
+      );
 
   void _setStatus(String text, {bool isAlert = false, bool announced = true}) {
     setState(() {
@@ -283,12 +242,17 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
         _replacing = false;
         _unconfirmedReplacement = false;
         _showReplacedReminder = true;
-        _confirmedCode = _ConfirmedCodeOverride(
-          fallbackCode: result.fallbackCode,
-          qrUrl: result.qrUrl,
-          replacedCode: oldCode,
-          updatedAt: result.updatedAt,
-        );
+        ref
+            .read(confirmedCodeOverridesProvider.notifier)
+            .set(
+              widget.queueId,
+              ConfirmedCodeOverride(
+                fallbackCode: result.fallbackCode,
+                qrUrl: result.qrUrl,
+                replacedCode: oldCode,
+                updatedAt: result.updatedAt,
+              ),
+            );
         _statusText = messages.queueCodesReplacedStatus(
           format.identifier(oldCode),
         );
@@ -352,12 +316,17 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
         _checkingCurrent = false;
         _unconfirmedReplacement = false;
         _showReplacedReminder = changed;
-        _confirmedCode = _ConfirmedCodeOverride(
-          fallbackCode: liveQueue.fallbackCode,
-          qrUrl: liveQueue.qrUrl,
-          replacedCode: changed ? before : null,
-          updatedAt: liveQueue.updatedAt,
-        );
+        ref
+            .read(confirmedCodeOverridesProvider.notifier)
+            .set(
+              widget.queueId,
+              ConfirmedCodeOverride(
+                fallbackCode: liveQueue.fallbackCode,
+                qrUrl: liveQueue.qrUrl,
+                replacedCode: changed ? before : null,
+                updatedAt: liveQueue.updatedAt,
+              ),
+            );
         _statusText = changed
             ? messages.queueCodesReplacedStatus(format.identifier(before))
             : messages.queueCodesCheckUnchangedStatus(
@@ -385,6 +354,9 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
     final format = PaperPassFormat(messages.localeName);
     final guard = ref.watch(offlineGuardProvider);
     final orgAsync = ref.watch(organizationAndQueuesProvider(widget.orgId));
+    ref.watch(
+      confirmedCodeOverridesProvider.select((map) => map[widget.queueId]),
+    );
     final createdNoticeQueueId = ref.watch(queueCodesCreatedNoticeProvider);
     final showCreatedNotice =
         !_consumedCreatedNotice && createdNoticeQueueId == widget.queueId;
@@ -412,10 +384,14 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
         final prevEffective = prevQueue == null
             ? null
             : _effectiveQueue(prevQueue);
-        final override = _confirmedCode;
+        final override = ref.read(
+          confirmedCodeOverridesProvider,
+        )[widget.queueId];
         if (override != null &&
             (nextQueue == null || !override.supersedes(nextQueue))) {
-          _confirmedCode = null;
+          ref
+              .read(confirmedCodeOverridesProvider.notifier)
+              .clear(widget.queueId);
         }
         if (!_confirmSheetOpen) return;
         final nextEffective = nextQueue == null
@@ -607,6 +583,17 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
                                   ? () => _saveQrImage(queue, messages)
                                   : null,
                             ),
+                            if (widget.onOpenPoster != null)
+                              DawrSecondaryButton(
+                                key: const Key('queue_codes_open_poster'),
+                                label: messages.queueCodesOpenPosterAction,
+                                onPressed: !isBusy
+                                    ? () {
+                                        _clearCreatedNoticeIfNeeded();
+                                        widget.onOpenPoster!();
+                                      }
+                                    : null,
+                              ),
                             DecoratedBox(
                               decoration: BoxDecoration(
                                 color: scheme.surfaceContainer,

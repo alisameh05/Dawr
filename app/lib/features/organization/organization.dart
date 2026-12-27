@@ -21,5 +21,7 @@ export 'package:dawr/features/organization/presentation/queue_archived_screen.da
 export 'package:dawr/features/organization/presentation/queue_codes_screen.dart';
 export 'package:dawr/features/organization/presentation/queue_directory_screen.dart';
 export 'package:dawr/features/organization/presentation/queue_editor_screen.dart';
+export 'package:dawr/features/organization/presentation/queue_poster_renderer.dart';
+export 'package:dawr/features/organization/presentation/queue_poster_screen.dart';
 export 'package:dawr/features/organization/presentation/queue_qr_renderer.dart';
 export 'package:dawr/features/organization/presentation/team_screen.dart';

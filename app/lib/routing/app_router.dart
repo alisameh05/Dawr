@@ -628,7 +628,40 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.staffDesk,
         builder: (context, _) => StaffDeskScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
+          onOpenPoster: (queueId) =>
+              context.go(AppRoutes.staffQueuePoster(queueId)),
         ),
+        routes: [
+          GoRoute(
+            path: AppRoutes.staffQueuePosterPattern,
+            parentNavigatorKey: rootNavigatorKey,
+            builder: (context, state) => Consumer(
+              builder: (context, widgetRef, _) {
+                final session = widgetRef.watch(sessionStateProvider);
+                final staff = switch (session) {
+                  SessionStaff(:final profile) => profile,
+                  _ => null,
+                };
+                final orgId = staff?.orgId;
+                if (staff == null || orgId == null) {
+                  return const SizedBox.shrink();
+                }
+                return QueuePosterScreen(
+                  orgId: orgId,
+                  queueId: state.pathParameters['queueId']!,
+                  isStaff: true,
+                  assignedQueueIds: staff.assignedQueueIds,
+                  onBack: () => context.canPop()
+                      ? context.pop()
+                      : context.go(AppRoutes.staffDesk),
+                  unavailableFallback: QueueUnavailableView(
+                    onBack: () => context.go(AppRoutes.staffDesk),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
       GoRoute(
         path: AppRoutes.staffInviteReceipt,
@@ -910,6 +943,46 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                               onBack: () => context.canPop()
                                   ? context.pop()
                                   : context.go(AppRoutes.adminQueues),
+                              onOpenPoster: () => context.push(
+                                AppRoutes.adminQueuePoster(
+                                  state.pathParameters['queueId']!,
+                                ),
+                              ),
+                              unavailableFallback: QueueUnavailableView(
+                                onBack: () => context.go(AppRoutes.adminQueues),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                      GoRoute(
+                        path: AppRoutes.adminQueuePosterPattern,
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (context, state) => Consumer(
+                          builder: (context, widgetRef, _) {
+                            final session = widgetRef.watch(
+                              sessionStateProvider,
+                            );
+                            final orgId = switch (session) {
+                              SessionAdmin(:final profile) => profile.orgId,
+                              _ => null,
+                            };
+                            if (orgId == null) {
+                              return const SizedBox.shrink();
+                            }
+                            final queueId = state.pathParameters['queueId']!;
+                            return QueuePosterScreen(
+                              orgId: orgId,
+                              queueId: queueId,
+                              isStaff: false,
+                              onBack: () => context.canPop()
+                                  ? context.pop()
+                                  : context.go(
+                                      AppRoutes.adminQueueCodes(queueId),
+                                    ),
+                              onOpenCodes: () => context.go(
+                                AppRoutes.adminQueueCodes(queueId),
+                              ),
                               unavailableFallback: QueueUnavailableView(
                                 onBack: () => context.go(AppRoutes.adminQueues),
                               ),

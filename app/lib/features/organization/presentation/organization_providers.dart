@@ -227,3 +227,85 @@ final class OrganizationUpdatedNoticeController extends Notifier<bool> {
 
   void clear() => state = false;
 }
+
+/// Confirmed code returned directly by API-13 (or a fresh server check) held
+/// until the independent API-25 stream catches up or advances past it. Shared
+/// by `QueueCodesScreen` and `QueuePosterScreen` so navigating immediately
+/// after a replacement never renders or exports the retired code.
+final class ConfirmedCodeOverride {
+  const ConfirmedCodeOverride({
+    required this.fallbackCode,
+    required this.qrUrl,
+    required this.replacedCode,
+    required this.updatedAt,
+  });
+
+  final String fallbackCode;
+  final String qrUrl;
+  final String? replacedCode;
+  final DateTime updatedAt;
+
+  bool supersedes(QueueConfig streamQueue) =>
+      streamQueue.fallbackCode != fallbackCode &&
+      (streamQueue.fallbackCode == replacedCode ||
+          streamQueue.updatedAt.isBefore(updatedAt));
+}
+
+/// Returns [streamQueue] with [override] applied when it still supersedes the
+/// stream snapshot.
+QueueConfig applyConfirmedCodeOverride(
+  QueueConfig streamQueue,
+  ConfirmedCodeOverride? override,
+) {
+  if (override == null || !override.supersedes(streamQueue)) {
+    return streamQueue;
+  }
+  return QueueConfig(
+    queueId: streamQueue.queueId,
+    orgId: streamQueue.orgId,
+    nameAr: streamQueue.nameAr,
+    nameEn: streamQueue.nameEn,
+    prefix: streamQueue.prefix,
+    fallbackCode: override.fallbackCode,
+    qrUrl: override.qrUrl,
+    status: streamQueue.status,
+    archived: streamQueue.archived,
+    defaultServiceMinutes: streamQueue.defaultServiceMinutes,
+    alertThreshold: streamQueue.alertThreshold,
+    graceTimerMinutes: streamQueue.graceTimerMinutes,
+    capacityCap: streamQueue.capacityCap,
+    effectiveAvgServiceMinutes: streamQueue.effectiveAvgServiceMinutes,
+    currentSessionId: streamQueue.currentSessionId,
+    createdAt: streamQueue.createdAt,
+    updatedAt: override.updatedAt,
+  );
+}
+
+final confirmedCodeOverridesProvider =
+    NotifierProvider<
+      ConfirmedCodeOverridesController,
+      Map<String, ConfirmedCodeOverride>
+    >(ConfirmedCodeOverridesController.new);
+
+final class ConfirmedCodeOverridesController
+    extends Notifier<Map<String, ConfirmedCodeOverride>> {
+  @override
+  Map<String, ConfirmedCodeOverride> build() {
+    ref.watch(
+      sessionStateProvider.select(
+        (session) => (session.profile?.uid, session.profile?.orgId),
+      ),
+    );
+    return const {};
+  }
+
+  void set(String queueId, ConfirmedCodeOverride override) {
+    state = {...state, queueId: override};
+  }
+
+  void clear(String queueId) {
+    if (!state.containsKey(queueId)) return;
+    final next = Map<String, ConfirmedCodeOverride>.of(state)..remove(queueId);
+    state = next;
+  }
+}
