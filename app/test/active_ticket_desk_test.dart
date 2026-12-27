@@ -4,6 +4,7 @@ import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -598,9 +599,80 @@ void main() {
             final lower = messages.deskConflictNotice.toLowerCase();
             expect(lower, isNot(contains('admin')));
             expect(lower, isNot(contains('staff')));
+            expect(lower, isNot(contains('device')));
             expect(messages.deskConflictNotice, isNot(contains('مشرف')));
             expect(messages.deskConflictNotice, isNot(contains('موظف')));
+            expect(messages.deskConflictNotice, isNot(contains('جهاز')));
           }
+        },
+      );
+
+      testWidgets(
+        'expired Grace Time on Start serving shows neutral conflict notice',
+        (tester) async {
+          final clock = _MutableClock(staffDeskNow);
+          final backend = FakeBackend(clock: clock);
+          addTearDown(backend.close);
+          final connectivity = _SwitchConnectivity();
+          addTearDown(connectivity.close);
+          final auth = FakeAuthRepository(
+            clock: clock,
+            initialUser: AuthUser(
+              uid: 'staff_desk',
+              email: 'staff_desk@example.com',
+              emailVerified: true,
+              lastAuthAt: staffDeskNow,
+            ),
+            initialProfile: UserAccount(
+              uid: 'staff_desk',
+              role: AccountRole.serviceProvider,
+              displayName: 'Nour Hassan',
+              language: language,
+              orgId: 'org_university',
+              memberRole: MemberRole.staff,
+              assignedQueueIds: const [FakeBackend.primaryQueueId],
+              hasFcmToken: false,
+              createdAt: staffDeskNow,
+              updatedAt: staffDeskNow,
+            ),
+          );
+          addTearDown(auth.dispose);
+          final platform = tester.binding.platformDispatcher;
+          platform.localesTestValue = [Locale(language)];
+          addTearDown(platform.clearLocalesTestValue);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                clockProvider.overrideWithValue(clock),
+                fakeBackendProvider.overrideWithValue(backend),
+                preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+                notificationPermissionProvider.overrideWithValue(
+                  FakeNotificationPermission(),
+                ),
+                buildInformationProvider.overrideWithValue(
+                  const BuildInformation(number: 1),
+                ),
+                authRepositoryProvider.overrideWithValue(auth),
+                connectivitySourceProvider.overrideWithValue(connectivity),
+              ],
+              child: const DawrApp(),
+            ),
+          );
+          connectivity.emit(true);
+          await tester.pumpAndSettle();
+          backend.joinQueue('cust_exp_srv', 'Rami', FakeBackend.primaryCode);
+          await tester.pumpAndSettle();
+          await scrollAndTap(tester, primary);
+
+          // Advance past Grace Time without ticking, then tap Start serving.
+          clock.advance(const Duration(minutes: 4));
+          await tester.pump(const Duration(seconds: 1));
+          expect(enabled(tester, primary), isTrue);
+          await scrollAndTap(tester, primary);
+
+          expect(find.text(messages.deskConflictNotice), findsOneWidget);
+          expect(find.byKey(const Key('staff_active_ticket')), findsNothing);
         },
       );
 
@@ -850,5 +922,234 @@ void main() {
       expect(enabled(tester, primary), isTrue);
       expect(find.byKey(const Key('staff_active_ticket')), findsNothing);
     },
+  );
+
+  testWidgets(
+    'Check live state does not report success while offline and succeeds after reconnect',
+    (tester) async {
+      final connectivity = _SwitchConnectivity();
+      addTearDown(connectivity.close);
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(
+        tester,
+        connectivity: connectivity,
+        flaky: flaky,
+      );
+      connectivity.emit(true);
+      await tester.pumpAndSettle();
+      app.backend.joinQueue('cust_chk', 'Sami', FakeBackend.primaryCode);
+      await tester.pumpAndSettle();
+      await scrollAndTap(tester, primary);
+
+      flaky.lostResponses.add(const ApiFailure(errorCode: 'internal_error'));
+      await scrollAndTap(tester, primary);
+      expect(find.byKey(const Key('desk_check_state_action')), findsOneWidget);
+
+      // Go offline and tap Check live state: must NOT report success.
+      connectivity.emit(false);
+      await tester.pumpAndSettle();
+      await scrollAndTap(tester, const Key('desk_check_state_action'));
+      expect(
+        find.text('Live state checked. Nothing was sent again.'),
+        findsNothing,
+      );
+      expect(find.byKey(const Key('desk_check_state_action')), findsOneWidget);
+
+      // Reconnect and check live state again: succeeds once fresh snapshot arrives.
+      connectivity.emit(true);
+      await tester.pumpAndSettle();
+      await scrollAndTap(tester, const Key('desk_check_state_action'));
+      expect(
+        find.text('Live state checked. Nothing was sent again.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Check live state keeps last known desk visible when refresh fails with service_unavailable',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+      addTearDown(backend.close);
+      final user = AuthUser(
+        uid: 'staff_desk',
+        email: 'staff_desk@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: 'org_university',
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+      final org = await backend
+          .watchOrganizationAndQueues(adminCaller, FakeBackend.primaryOrgId)
+          .first;
+      backend.joinQueue('cust_keep', 'Huda', FakeBackend.primaryCode);
+      final called = backend.advanceTicket(
+        adminCaller,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000000881',
+      );
+      var orgSubscriptions = 0;
+      var ticketSubscriptions = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            fakeBackendProvider.overrideWithValue(backend),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(
+              const _AlwaysOnlineTest(),
+            ),
+            organizationRepositoryProvider.overrideWith(
+              (_) => _FailOnResubscribeOrgRepo(
+                () => ++orgSubscriptions > 1
+                    ? Stream.error(
+                        const ApiFailure(errorCode: 'service_unavailable'),
+                      )
+                    : Stream.multi((c) => c.add(LiveSnapshot.server(org))),
+              ),
+            ),
+            queueOpsRepositoryProvider.overrideWith(
+              (ref) => flaky
+                ..bind(
+                  _FailOnResubscribeQueueOps(
+                    FakeQueueOpsRepository(
+                      backend: ref.watch(fakeBackendProvider),
+                      caller: ref.watch(providerCallerProvider)!,
+                    ),
+                    () => ++ticketSubscriptions > 1
+                        ? Stream.error(
+                            const ApiFailure(errorCode: 'service_unavailable'),
+                          )
+                        : Stream.multi(
+                            (c) => c.add(LiveSnapshot.server([called.ticket])),
+                          ),
+                  ),
+                ),
+            ),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+
+      flaky.lostResponses.add(
+        const ApiFailure(errorCode: 'service_unavailable'),
+      );
+      await scrollAndTap(tester, primary);
+      expect(find.byKey(const Key('desk_check_state_action')), findsOneWidget);
+
+      await scrollAndTap(tester, const Key('desk_check_state_action'));
+      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+      expect(find.byKey(const Key('desk_offline_empty')), findsNothing);
+      expect(
+        find.text('Live state checked. Nothing was sent again.'),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+}
+
+final class _AlwaysOnlineTest implements ConnectivitySource {
+  const _AlwaysOnlineTest();
+  @override
+  Stream<bool> watchOnline() => Stream.value(true);
+}
+
+final class _FailOnResubscribeOrgRepo implements OrganizationRepository {
+  _FailOnResubscribeOrgRepo(this._orgStream);
+  final Stream<LiveSnapshot<OrganizationAndQueues>> Function() _orgStream;
+
+  @override
+  Stream<LiveSnapshot<OrganizationAndQueues>> watchOrganizationAndQueues(
+    String orgId, {
+    bool includeArchived = false,
+  }) => _orgStream();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _FailOnResubscribeQueueOps implements QueueOpsRepository {
+  _FailOnResubscribeQueueOps(this._inner, this._ticketsStream);
+  final QueueOpsRepository _inner;
+  final Stream<LiveSnapshot<List<Ticket>>> Function() _ticketsStream;
+
+  @override
+  Stream<LiveSnapshot<List<Ticket>>> watchActiveSessionTickets({
+    required String orgId,
+    required String queueId,
+    required String sessionId,
+    required Set<TicketStatus> statuses,
+  }) => _ticketsStream();
+
+  @override
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  ) => _inner.watchPublicQueueProjection(queueId);
+
+  @override
+  Future<Ticket> addWalkInTicket({
+    required String requestId,
+    required String orgId,
+    required String queueId,
+    String? walkInLabel,
+  }) => _inner.addWalkInTicket(
+    requestId: requestId,
+    orgId: orgId,
+    queueId: queueId,
+    walkInLabel: walkInLabel,
+  );
+
+  @override
+  Future<AdvanceTicketResult> advanceTicket({
+    required String orgId,
+    required String queueId,
+    required AdvanceAction action,
+    String? requestId,
+    String? ticketId,
+  }) => _inner.advanceTicket(
+    orgId: orgId,
+    queueId: queueId,
+    action: action,
+    requestId: requestId,
+    ticketId: ticketId,
+  );
+
+  @override
+  Future<QueueTransitionResult> transitionQueueStatus({
+    required String orgId,
+    required String queueId,
+    required QueueTransitionAction action,
+  }) => _inner.transitionQueueStatus(
+    orgId: orgId,
+    queueId: queueId,
+    action: action,
   );
 }

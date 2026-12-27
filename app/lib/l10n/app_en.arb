@@ -1782,7 +1782,7 @@
       "ticket": { "type": "String" }
     }
   },
-  "deskConflictNotice": "Nothing was applied — the desk changed on another device. Showing the current state.",
+  "deskConflictNotice": "Nothing was applied — the desk changed before this went through. Showing the current state.",
   "deskUnconfirmedCallNext": "We couldn’t confirm whether the next ticket was called. Try again to check safely.",
   "deskUnconfirmedOtherAction": "We couldn’t confirm whether that action went through. Check the live state first.",
   "deskActionTryAgain": "Try again",

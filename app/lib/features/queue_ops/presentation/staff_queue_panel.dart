@@ -79,6 +79,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
 
   bool _busy = false;
   bool _ticketAccessLost = false;
+  bool _checkingLiveState = false;
 
   /// Latest outcome, shown above the dock so nothing covers the dock itself.
   _DeskNotice? _notice;
@@ -89,6 +90,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     if (oldWidget.orgId != widget.orgId ||
         oldWidget.queueId != widget.queueId) {
       _ticketAccessLost = false;
+      _checkingLiveState = false;
       _callNextRequestId = null;
       _walkInRetry = null;
       _notice = null;
@@ -241,29 +243,53 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
       };
 
   void _checkLiveState() {
-    final messages = AppLocalizations.of(context)!;
-    _refreshOffline();
-    setState(() {
-      _notice = (
-        text: messages.deskStateCheckedNotice,
-        isError: false,
-        action: null,
-      );
-    });
+    if (_checkingLiveState) return;
+    final offlineState = ref.read(offlineGuardProvider);
+    if (offlineState.isOffline) {
+      // Re-check connectivity without claiming live state was verified;
+      // keep the unconfirmed warning and button on screen.
+      ref.read(offlineGuardProvider.notifier).refresh();
+      return;
+    }
+    setState(() => _checkingLiveState = true);
+    // Re-attach existing live reads while retaining last known snapshots;
+    // never invalidate them here or a failing refresh wipes the desk.
+    ref.read(offlineGuardProvider.notifier).refresh();
+    if (mounted && _checkingLiveState) {
+      final after = ref.read(offlineGuardProvider);
+      if (after.canMutate) {
+        final messages = AppLocalizations.of(context)!;
+        setState(() {
+          _checkingLiveState = false;
+          _notice = (
+            text: messages.deskStateCheckedNotice,
+            isError: false,
+            action: null,
+          );
+        });
+      } else if (after.readFailed) {
+        setState(() => _checkingLiveState = false);
+      }
+    }
   }
 
   void _refreshOffline() {
-    final sessionId = _currentSessionId();
     ref.read(offlineGuardProvider.notifier).refresh();
-    ref.invalidate(organizationAndQueuesProvider(widget.orgId));
+    final orgAsync = ref.read(organizationAndQueuesProvider(widget.orgId));
+    if (!orgAsync.hasValue) {
+      ref.invalidate(organizationAndQueuesProvider(widget.orgId));
+      return;
+    }
+    final sessionId = _currentSessionId();
     if (sessionId != null) {
-      ref.invalidate(
-        deskTicketsProvider((
-          orgId: widget.orgId,
-          queueId: widget.queueId,
-          sessionId: sessionId,
-        )),
+      final key = (
+        orgId: widget.orgId,
+        queueId: widget.queueId,
+        sessionId: sessionId,
       );
+      if (!ref.read(deskTicketsProvider(key)).hasValue) {
+        ref.invalidate(deskTicketsProvider(key));
+      }
     }
   }
 
@@ -369,6 +395,22 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     final isOffline = ref.watch(
       offlineGuardProvider.select((state) => state.isOffline),
     );
+    ref.listen<OfflineState>(offlineGuardProvider, (_, next) {
+      if (!_checkingLiveState || !mounted) return;
+      if (next.canMutate) {
+        final messages = AppLocalizations.of(context)!;
+        setState(() {
+          _checkingLiveState = false;
+          _notice = (
+            text: messages.deskStateCheckedNotice,
+            isError: false,
+            action: null,
+          );
+        });
+      } else if (next.readFailed) {
+        setState(() => _checkingLiveState = false);
+      }
+    });
     ref.listen<AsyncValue<OrganizationAndQueues>>(
       organizationAndQueuesProvider(widget.orgId),
       (_, next) {
@@ -454,6 +496,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         queue: queue,
         tickets: list,
         busy: _busy,
+        checkingLiveState: _checkingLiveState,
         notice: _notice,
         footer: widget.footer,
         announcedReminderTicketIds: _announcedReminderTicketIds,
@@ -487,6 +530,7 @@ class _DeskBody extends ConsumerWidget {
     required this.queue,
     required this.tickets,
     required this.busy,
+    required this.checkingLiveState,
     required this.notice,
     required this.footer,
     required this.announcedReminderTicketIds,
@@ -510,6 +554,7 @@ class _DeskBody extends ConsumerWidget {
   final QueueConfig queue;
   final List<Ticket> tickets;
   final bool busy;
+  final bool checkingLiveState;
   final _DeskNotice? notice;
   final Widget? footer;
   final Set<String> announcedReminderTicketIds;
@@ -708,6 +753,7 @@ class _DeskBody extends ConsumerWidget {
               notice: notice,
               canMutate: canMutate,
               busy: busy,
+              checkingLiveState: checkingLiveState,
               onRetryCallNext: onRetryCallNext,
               onCheckLiveState: onCheckLiveState,
             ),
@@ -746,6 +792,7 @@ class _AnnounceOnce extends StatefulWidget {
 
 class _AnnounceOnceState extends State<_AnnounceOnce> {
   late bool _isNew = !widget.isAlreadyAnnounced;
+  Locale? _locale;
 
   void _scheduleAnnounced() {
     if (!_isNew) return;
@@ -772,11 +819,16 @@ class _AnnounceOnceState extends State<_AnnounceOnce> {
   }
 
   @override
-  Widget build(BuildContext context) => StatusNews(
-    status: widget.statusKey,
-    isNew: _isNew,
-    builder: widget.builder,
-  );
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final locale = Localizations.localeOf(context);
+    final isOnTop = TickerMode.valuesOf(context).enabled;
+    if (!isOnTop || (_locale != null && locale != _locale)) _isNew = false;
+    _locale = locale;
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _isNew);
 }
 
 /// Shown while nobody is at the desk, naming who Call next will bring.
@@ -1302,6 +1354,7 @@ class _NoticeBanner extends StatelessWidget {
     required this.notice,
     required this.canMutate,
     required this.busy,
+    required this.checkingLiveState,
     required this.onRetryCallNext,
     required this.onCheckLiveState,
   });
@@ -1309,6 +1362,7 @@ class _NoticeBanner extends StatelessWidget {
   final _DeskNotice notice;
   final bool canMutate;
   final bool busy;
+  final bool checkingLiveState;
   final VoidCallback onRetryCallNext;
   final VoidCallback onCheckLiveState;
 
@@ -1368,7 +1422,7 @@ class _NoticeBanner extends StatelessWidget {
                     ),
                     _DeskNoticeAction.checkLiveState => (
                       const Key('desk_check_state_action'),
-                      busy ? null : onCheckLiveState,
+                      busy || checkingLiveState ? null : onCheckLiveState,
                       Icons.sync_rounded,
                       messages.deskActionCheckState,
                     ),
