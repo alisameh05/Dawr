@@ -86,7 +86,16 @@ abstract final class AppRoutes {
   static const String customerAlerts = '/customer/alerts';
 
   static const String staffDesk = '/staff/desk';
+  static const String staffQueuePosterPattern = ':queueId/poster';
+  static const String _staffDeskPrefix = '$staffDesk/';
   static const String staffInviteReceipt = '/staff/joined';
+
+  /// The bilingual door poster screen for one assigned Queue (Staff).
+  static String staffQueuePoster(String queueId) =>
+      '$_staffDeskPrefix${Uri.encodeComponent(queueId)}/poster';
+
+  static bool _isStaffQueuePoster(String location) =>
+      _isQueueDetailRoute(location, _staffDeskPrefix, '/poster');
 
   static const String adminOverview = '/admin/overview';
   static const String adminOrgEditPattern = 'edit';
@@ -99,6 +108,7 @@ abstract final class AppRoutes {
   static const String adminQueueNew = '$adminQueues/$adminQueueNewPattern';
   static const String adminQueueEditPattern = ':queueId/edit';
   static const String adminQueueCodesPattern = ':queueId/codes';
+  static const String adminQueuePosterPattern = ':queueId/poster';
   static const String adminQueueArchivePattern = ':queueId/archive';
   static const String adminQueueArchivedPattern = ':queueId/archived';
   static const String adminQueueDeskPattern = 'queues/:queueId/desk';
@@ -111,6 +121,10 @@ abstract final class AppRoutes {
   /// The QR and Fallback Queue Code screen for one Queue.
   static String adminQueueCodes(String queueId) =>
       '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/codes';
+
+  /// The bilingual door poster screen for one Queue (Admin).
+  static String adminQueuePoster(String queueId) =>
+      '$_adminQueuesPrefix${Uri.encodeComponent(queueId)}/poster';
 
   /// The archive confirmation screen for one active Queue.
   static String adminQueueArchive(String queueId) =>
@@ -129,6 +143,9 @@ abstract final class AppRoutes {
 
   static bool _isAdminQueueCodes(String location) =>
       _isQueueDetailRoute(location, _adminQueuesPrefix, '/codes');
+
+  static bool _isAdminQueuePoster(String location) =>
+      _isQueueDetailRoute(location, _adminQueuesPrefix, '/poster');
 
   static bool _isAdminQueueArchive(String location) =>
       _isQueueDetailRoute(location, _adminQueuesPrefix, '/archive');
@@ -251,11 +268,15 @@ String? resolveRoleRedirect({
         when location == AppRoutes.emailVerification ||
             location == AppRoutes.providerOrgDeleted =>
       null,
-    SessionStaff() when AppRoutes._staffRoutes.contains(location) => null,
+    SessionStaff()
+        when AppRoutes._staffRoutes.contains(location) ||
+            AppRoutes._isStaffQueuePoster(location) =>
+      null,
     SessionAdmin()
         when AppRoutes._adminRoutes.contains(location) ||
             AppRoutes._isAdminQueueEdit(location) ||
             AppRoutes._isAdminQueueCodes(location) ||
+            AppRoutes._isAdminQueuePoster(location) ||
             AppRoutes._isAdminQueueArchive(location) ||
             AppRoutes._isAdminQueueArchived(location) ||
             AppRoutes._isAdminQueueDesk(location) =>

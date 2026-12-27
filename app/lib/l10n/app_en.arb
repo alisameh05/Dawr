@@ -1791,5 +1791,53 @@
   "deskOfflineActionsDisabled": "Offline — actions are disabled until you reconnect.",
   "deskOfflineEmptyTitle": "Connect to load this desk",
   "deskOfflineEmptyBody": "No saved desk data is available offline. Connect to see who is in line.",
-  "deskOfflineRetry": "Try again"
+  "deskOfflineRetry": "Try again",
+  "queueCodesOpenPosterAction": "Share or save poster",
+  "staffOpenPosterAction": "Poster",
+  "posterTitle": "Poster",
+  "posterLoading": "Preparing poster proof…",
+  "posterProofLabel": "Print proof · A4",
+  "posterLiveCheckedBadge": "Live code confirmed",
+  "posterStaffNote": "Assigned queue · Admins manage raw QR and code replacement.",
+  "posterFormatLabel": "Export format",
+  "posterFormatPng": "Image (PNG)",
+  "posterFormatPdf": "PDF (A4)",
+  "posterSaveAction": "Save to device",
+  "posterShareAction": "Share",
+  "posterSaveDialogTitle": "Save bilingual poster",
+  "posterGeneratingStatus": "Preparing poster file…",
+  "posterSavedPngStatus": "PNG poster saved.",
+  "posterSavedPdfStatus": "PDF poster saved.",
+  "posterSaveCanceledStatus": "Save canceled. Nothing was saved.",
+  "posterSaveFailedStatus": "Couldn’t save the poster. Please try again or pick another destination.",
+  "posterSharedStatus": "Poster shared.",
+  "posterShareCanceledStatus": "Share canceled. Nothing was shared or saved.",
+  "posterShareUnknownStatus": "Share result isn’t available. Check the other app to confirm.",
+  "posterShareFailedStatus": "Couldn’t share the poster. Please try again.",
+  "posterGenerateFailedStatus": "Couldn’t generate the poster on this device. Please try again.",
+  "posterRetryGenerateAction": "Retry local generation",
+  "posterEmptyTitle": "No verified code available",
+  "posterEmptyBody": "A live confirmed QR and join code are needed before you can export a poster.",
+  "posterReturnToCodesAction": "Return to queue codes",
+  "posterOfflineNote": "Offline · Saving and sharing are disabled until the live code is confirmed online.",
+  "posterCheckingLiveNote": "Checking the live code… Saving and sharing are disabled until confirmed.",
+  "posterCheckFailedNote": "Couldn’t confirm the live code. Saving and sharing are disabled until the connection recovers.",
+  "posterSavedOutdatedStatus": "The poster you saved has the previous code or details. Save again for the updated version.",
+  "posterSharedOutdatedStatus": "The poster you shared has the previous code or details. Share again to send the updated version.",
+  "posterShareUnknownOutdatedStatus": "Share result isn’t available. If it went through, it used the previous code or details — share again for the updated version.",
+  "posterCodeChangedStatus": "The queue code changed to {code}. The proof was rebuilt and the old file was dropped.",
+  "@posterCodeChangedStatus": {
+    "placeholders": {
+      "code": { "type": "String" }
+    }
+  },
+  "posterDetailsChangedStatus": "Queue details changed. The proof was rebuilt and the old file was dropped.",
+  "posterPrivacyNote": "Made on this device. Nothing is uploaded.",
+  "posterPreviewSemanticLabel": "A4 bilingual poster proof for {names}. Fallback code {letters}.",
+  "@posterPreviewSemanticLabel": {
+    "placeholders": {
+      "names": { "type": "String" },
+      "letters": { "type": "String" }
+    }
+  }
 }

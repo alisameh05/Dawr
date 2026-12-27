@@ -162,6 +162,17 @@ void main() {
           expect(enabled(tester, const Key('staff_sheet_confirm')), isFalse);
           await tapKey(tester, const Key('staff_sheet_cancel'));
           expect(find.byKey(const Key('staff_close_sheet')), findsNothing);
+          if (find.text(messages.queueStatusOpen).evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              find.text(messages.queueStatusOpen),
+              -200,
+              scrollable: find.descendant(
+                of: find.byKey(const Key('staff_desk_list')),
+                matching: find.byType(Scrollable),
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
           expect(find.text(messages.queueStatusOpen), findsOneWidget);
 
           await tapKey(tester, const Key('staff_action_close'));
@@ -170,6 +181,17 @@ void main() {
           await tapKey(tester, const Key('staff_sheet_confirm'));
 
           expect(find.byKey(const Key('staff_close_sheet')), findsNothing);
+          if (find.text(messages.queueStatusClosed).evaluate().isEmpty) {
+            await tester.scrollUntilVisible(
+              find.text(messages.queueStatusClosed),
+              -200,
+              scrollable: find.descendant(
+                of: find.byKey(const Key('staff_desk_list')),
+                matching: find.byType(Scrollable),
+              ),
+            );
+            await tester.pumpAndSettle();
+          }
           expect(find.text(messages.queueStatusClosed), findsOneWidget);
           expect(find.text(messages.staffNoWaiting), findsOneWidget);
           expect(primaryLabel(tester), messages.staffActionStartSession);
