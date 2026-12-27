@@ -110,7 +110,30 @@ void main() {
         tester,
         shows: [m.teamAssignTagRemoved, m.teamAssignSaveAction],
       );
-      await look.tap(tester, m.teamAssignCancelAction, settles: true);
+      // Uncheck the other queue -> inline validation error announces once.
+      final primaryQueue = find.byKey(
+        const Key('team_assign_queue_${FakeBackend.primaryQueueId}'),
+      );
+      await tester.ensureVisible(primaryQueue);
+      await tester.pumpAndSettle();
+      await tester.tap(primaryQueue);
+      await tester.pumpAndSettle();
+      await look.expectSound(
+        tester,
+        shows: [m.teamAssignErrorNoQueues],
+        announces: m.teamAssignErrorNoQueues,
+      );
+      // Re-check primary and save -> success announces once.
+      await tester.ensureVisible(primaryQueue);
+      await tester.pumpAndSettle();
+      await tester.tap(primaryQueue);
+      await tester.pumpAndSettle();
+      await look.tap(tester, m.teamAssignSaveAction, settles: true);
+      await look.expectSound(
+        tester,
+        shows: [m.teamAssignedStatus('Demo staff')],
+        announces: m.teamAssignedStatus('Demo staff'),
+      );
 
       // Remove member confirmation sheet.
       await look.tap(tester, m.teamRemoveAction, settles: true);
@@ -184,63 +207,86 @@ void main() {
   );
 
   for (final language in ['en', 'ar']) {
-    for (final caseName in ['long name', 'single language', 'tablet']) {
-      testWidgets(
-        'Team assign/remove sheets handle $caseName without overflow ($language)',
-        (tester) async {
-          final backend = FakeBackend(clock: FixedClock(now));
-          addTearDown(backend.close);
-          final m = lookupAppLocalizations(Locale(language));
-          if (caseName == 'long name') {
-            backend.updateOrganization(
-              adminCaller(),
-              orgId: FakeBackend.primaryOrgId,
-              nameEn: const FieldPatch.set(
-                'Central Student Services and Academic Records Complex Building B',
-              ),
-              nameAr: const FieldPatch.set(
-                'مجمع خدمات الطلاب والسجلات الأكاديمية المركزي المبنى ب الدور الثاني',
-              ),
+    for (final brightness in Brightness.values) {
+      for (final caseName in ['long name', 'single language', 'tablet']) {
+        testWidgets(
+          'Team assign/remove sheets handle $caseName without overflow (${brightness.name} $language)',
+          (tester) async {
+            final semantics = tester.ensureSemantics();
+            final backend = FakeBackend(clock: FixedClock(now));
+            addTearDown(backend.close);
+            final m = lookupAppLocalizations(Locale(language));
+            if (caseName == 'long name') {
+              backend.updateOrganization(
+                adminCaller(),
+                orgId: FakeBackend.primaryOrgId,
+                nameEn: const FieldPatch.set(
+                  'Central Student Services and Academic Records Complex Building B',
+                ),
+                nameAr: const FieldPatch.set(
+                  'مجمع خدمات الطلاب والسجلات الأكاديمية المركزي المبنى ب الدور الثاني',
+                ),
+              );
+            } else if (caseName == 'single language') {
+              backend.updateOrganization(
+                adminCaller(),
+                orgId: FakeBackend.primaryOrgId,
+                nameEn: const FieldPatch.set(null),
+                nameAr: const FieldPatch.set('عيادة النيل التخصصية'),
+              );
+            }
+
+            await pumpDawrApp(
+              tester,
+              backend: backend,
+              authRepository: adminAuth(language: language),
+              locales: [Locale(language)],
+              brightness: brightness,
+              textScale: caseName == 'tablet' ? 1.0 : 2.0,
+              viewport: caseName == 'tablet'
+                  ? const Size(840, 1180)
+                  : const Size(390, 884),
+              initialLocation: AppRoutes.adminTeam,
             );
-          } else if (caseName == 'single language') {
-            backend.updateOrganization(
-              adminCaller(),
-              orgId: FakeBackend.primaryOrgId,
-              nameEn: const FieldPatch.set(null),
-              nameAr: const FieldPatch.set('عيادة النيل التخصصية'),
+
+            expect(tester.takeException(), isNull);
+            await tester.ensureVisible(find.text(m.teamEditQueuesAction));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(m.teamEditQueuesAction));
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            await expectLater(
+              tester,
+              meetsGuideline(androidTapTargetGuideline),
             );
-          }
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+            await tester.ensureVisible(find.text(m.teamAssignCancelAction));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(m.teamAssignCancelAction));
+            await tester.pumpAndSettle();
 
-          await pumpDawrApp(
-            tester,
-            backend: backend,
-            authRepository: adminAuth(language: language),
-            locales: [Locale(language)],
-            textScale: caseName == 'tablet' ? 1.0 : 2.0,
-            viewport: caseName == 'tablet'
-                ? const Size(840, 1180)
-                : const Size(390, 884),
-            initialLocation: AppRoutes.adminTeam,
-          );
-
-          expect(tester.takeException(), isNull);
-          await tester.ensureVisible(find.text(m.teamEditQueuesAction));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text(m.teamEditQueuesAction));
-          await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
-          await tester.ensureVisible(find.text(m.teamAssignCancelAction));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text(m.teamAssignCancelAction));
-          await tester.pumpAndSettle();
-
-          await tester.ensureVisible(find.text(m.teamRemoveAction));
-          await tester.pumpAndSettle();
-          await tester.tap(find.text(m.teamRemoveAction));
-          await tester.pumpAndSettle();
-          expect(tester.takeException(), isNull);
-        },
-      );
+            await tester.ensureVisible(find.text(m.teamRemoveAction));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text(m.teamRemoveAction));
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            await expectLater(
+              tester,
+              meetsGuideline(androidTapTargetGuideline),
+            );
+            await expectLater(
+              tester,
+              meetsGuideline(labeledTapTargetGuideline),
+            );
+            await expectLater(tester, meetsGuideline(textContrastGuideline));
+            semantics.dispose();
+          },
+        );
+      }
     }
   }
 }

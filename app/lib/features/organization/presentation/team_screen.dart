@@ -383,10 +383,12 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
       isScrollControlled: true,
       showDragHandle: true,
       builder: (_) => _RemoveMemberSheet(
+        orgId: widget.orgId,
+        staffUid: member.uid,
         memberName: member.displayName,
-        venueName: venueName,
-        queueNames: queueNames,
-        usedBefore: usedBefore,
+        fallbackVenueName: venueName,
+        fallbackQueueNames: queueNames,
+        fallbackUsedBefore: usedBefore,
       ),
     );
     if (mounted) {
@@ -1287,7 +1289,6 @@ class _AssignQueuesSheetState extends ConsumerState<_AssignQueuesSheet> {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    final colors = theme.extension<PaperPassColors>()!;
     final guard = ref.watch(offlineGuardProvider);
     final orgData = ref
         .watch(organizationAndQueuesProvider(widget.orgId))
@@ -1370,13 +1371,15 @@ class _AssignQueuesSheetState extends ConsumerState<_AssignQueuesSheet> {
                 spacing: PaperPassMetrics.sm,
                 children: [
                   for (final queue in activeQueues)
-                    _buildQueueOption(
+                    _AssignQueueOptionTile(
+                      key: Key('team_assign_queue_${queue.queueId}'),
                       queue: queue,
-                      messages: messages,
-                      theme: theme,
-                      scheme: scheme,
-                      colors: colors,
+                      isCurrentlyAssigned: widget.initialQueueIds.contains(
+                        queue.queueId,
+                      ),
+                      selected: _selectedQueueIds.contains(queue.queueId),
                       enabled: guard.canMutate,
+                      onChanged: () => _toggleQueue(queue.queueId),
                     ),
                 ],
               ),
@@ -1410,24 +1413,44 @@ class _AssignQueuesSheetState extends ConsumerState<_AssignQueuesSheet> {
       ),
     );
   }
+}
 
-  Widget _buildQueueOption({
-    required QueueConfig queue,
-    required AppLocalizations messages,
-    required ThemeData theme,
-    required ColorScheme scheme,
-    required PaperPassColors colors,
-    required bool enabled,
-  }) {
-    final isCurrentlyAssigned = widget.initialQueueIds.contains(queue.queueId);
-    final isSelected = _selectedQueueIds.contains(queue.queueId);
+class _AssignQueueOptionTile extends StatefulWidget {
+  const _AssignQueueOptionTile({
+    required this.queue,
+    required this.isCurrentlyAssigned,
+    required this.selected,
+    required this.enabled,
+    required this.onChanged,
+    super.key,
+  });
+
+  final QueueConfig queue;
+  final bool isCurrentlyAssigned;
+  final bool selected;
+  final bool enabled;
+  final VoidCallback onChanged;
+
+  @override
+  State<_AssignQueueOptionTile> createState() => _AssignQueueOptionTileState();
+}
+
+class _AssignQueueOptionTileState extends State<_AssignQueueOptionTile> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = theme.extension<PaperPassColors>()!;
     final diff = staffQueueDiffFor(
-      isCurrentlyAssigned: isCurrentlyAssigned,
-      isSelected: isSelected,
+      isCurrentlyAssigned: widget.isCurrentlyAssigned,
+      isSelected: widget.selected,
     );
     final queueName = BilingualName(
-      arabic: queue.nameAr,
-      english: queue.nameEn,
+      arabic: widget.queue.nameAr,
+      english: widget.queue.nameEn,
     ).resolveLocalized(messages);
     final pill = switch (diff) {
       StaffQueueDiff.current => (
@@ -1448,23 +1471,26 @@ class _AssignQueuesSheetState extends ConsumerState<_AssignQueuesSheet> {
       StaffQueueDiff.available => null,
     };
 
-    return Material(
-      color: scheme.surfaceContainer,
+    final tile = Material(
+      color: widget.selected ? scheme.surfaceContainer : scheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
         side: BorderSide(
-          color: isSelected ? scheme.primary : scheme.outlineVariant,
+          color: widget.selected ? scheme.primary : scheme.outline,
+          width: widget.selected ? 2 : 1,
         ),
       ),
-      clipBehavior: Clip.antiAlias,
       child: CheckboxListTile(
-        key: Key('team_assign_queue_${queue.queueId}'),
-        value: isSelected,
-        onChanged: enabled ? (_) => _toggleQueue(queue.queueId) : null,
+        value: widget.selected,
+        onChanged: widget.enabled ? (_) => widget.onChanged() : null,
+        onFocusChange: (focused) => setState(() => _focused = focused),
         controlAffinity: ListTileControlAffinity.leading,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: PaperPassMetrics.sm,
           vertical: PaperPassMetrics.xs,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
         ),
         title: Wrap(
           crossAxisAlignment: WrapCrossAlignment.center,
@@ -1482,21 +1508,26 @@ class _AssignQueuesSheetState extends ConsumerState<_AssignQueuesSheet> {
         ),
       ),
     );
+    return PaperPassTheme.focusRing(scheme.surface, tile, focused: _focused);
   }
 }
 
 class _RemoveMemberSheet extends ConsumerWidget {
   const _RemoveMemberSheet({
+    required this.orgId,
+    required this.staffUid,
     required this.memberName,
-    required this.venueName,
-    required this.queueNames,
-    required this.usedBefore,
+    required this.fallbackVenueName,
+    required this.fallbackQueueNames,
+    required this.fallbackUsedBefore,
   });
 
+  final String orgId;
+  final String staffUid;
   final String memberName;
-  final String venueName;
-  final String queueNames;
-  final int usedBefore;
+  final String fallbackVenueName;
+  final String fallbackQueueNames;
+  final int fallbackUsedBefore;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1505,6 +1536,30 @@ class _RemoveMemberSheet extends ConsumerWidget {
     final scheme = theme.colorScheme;
     final format = PaperPassFormat(messages.localeName);
     final guard = ref.watch(offlineGuardProvider);
+    final orgData = ref.watch(organizationAndQueuesProvider(orgId)).value;
+    final team = ref.watch(organizationTeamProvider(orgId)).value;
+    final liveMember = team?.staffMembers
+        .where((m) => m.uid == staffUid)
+        .firstOrNull;
+    final venueName = orgData == null
+        ? fallbackVenueName
+        : BilingualName(
+            arabic: orgData.organization.nameAr,
+            english: orgData.organization.nameEn,
+          ).resolveLocalized(messages);
+    final queueNames = orgData == null || liveMember == null
+        ? fallbackQueueNames
+        : resolveActiveQueueNames(
+            liveMember.assignedQueueIds,
+            orgData.queues.where((q) => !q.archived).toList(),
+            messages,
+          );
+    final usedBefore = team == null
+        ? fallbackUsedBefore
+        : usedStaffPlaces(
+            staffCount: team.staffMembers.length,
+            pendingInviteCount: team.pendingInvites.length,
+          );
     final usedAfter = usedBefore > 0 ? usedBefore - 1 : 0;
 
     return SafeArea(

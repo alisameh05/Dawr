@@ -73,7 +73,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     final previousUid = previous?.profile?.uid;
     final nextUid = next.profile?.uid;
     final lostMembership =
-        (previous is SessionStaff || previous is SessionAdmin) &&
+        previous is SessionStaff &&
         next is SessionProviderNeedsOrg &&
         previousUid != null &&
         previousUid == nextUid;

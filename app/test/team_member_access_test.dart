@@ -418,7 +418,7 @@ void main() {
     });
 
     testWidgets(
-      'shows changed status on not_found and invalid_input without blind retry',
+      'shows changed status on not_found (assign and remove) and invalid_input without blind retry',
       (tester) async {
         final backend = FakeBackend(clock: FixedClock(now));
         addTearDown(backend.close);
@@ -427,14 +427,20 @@ void main() {
           caller: adminCaller(),
         );
         var assignCalls = 0;
+        var removeCalls = 0;
+        Object assignError = const ApiFailure(
+          errorCode: 'invalid_input',
+          params: {'field': 'assignedQueueIds'},
+        );
         final wrapped = _InterceptingOrgRepo(
           inner,
           onAssign: (orgId, staffUid, queueIds) {
             assignCalls++;
-            throw const ApiFailure(
-              errorCode: 'invalid_input',
-              params: {'field': 'assignedQueueIds'},
-            );
+            throw assignError;
+          },
+          onRemove: (orgId, staffUid) {
+            removeCalls++;
+            throw const ApiFailure(errorCode: 'not_found');
           },
         );
         final auth = FakeAuthRepository(
@@ -450,6 +456,7 @@ void main() {
           organizationRepositoryFor: (_) => wrapped,
         );
 
+        // invalid_input(assignedQueueIds) on assign.
         await tapKey(
           tester,
           const Key('team_assign_${FakeBackend.demoStaffUid}'),
@@ -459,8 +466,40 @@ void main() {
           const Key('team_assign_queue_${FakeBackend.secondaryQueueId}'),
         );
         await tapKey(tester, const Key('team_assign_save'));
-
         expect(assignCalls, 1);
+        expect(
+          find.text(
+            'This member’s access changed meanwhile. Showing the current team.',
+          ),
+          findsOneWidget,
+        );
+
+        // not_found on assign.
+        assignError = const ApiFailure(errorCode: 'not_found');
+        await tapKey(
+          tester,
+          const Key('team_assign_${FakeBackend.demoStaffUid}'),
+        );
+        await tapKey(
+          tester,
+          const Key('team_assign_queue_${FakeBackend.secondaryQueueId}'),
+        );
+        await tapKey(tester, const Key('team_assign_save'));
+        expect(assignCalls, 2);
+        expect(
+          find.text(
+            'This member’s access changed meanwhile. Showing the current team.',
+          ),
+          findsOneWidget,
+        );
+
+        // not_found on remove.
+        await tapKey(
+          tester,
+          const Key('team_remove_${FakeBackend.demoStaffUid}'),
+        );
+        await tapKey(tester, const Key('team_remove_confirm'));
+        expect(removeCalls, 1);
         expect(
           find.text(
             'This member’s access changed meanwhile. Showing the current team.',
@@ -868,6 +907,20 @@ void main() {
           find.byKey(const Key('dawr_provider_onboarding')),
           findsOneWidget,
         );
+        await tester.ensureVisible(find.text('Join with invite code'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Join with invite code'));
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('join_with_invite_screen')),
+          findsOneWidget,
+        );
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(const Key('dawr_provider_onboarding')),
+          findsOneWidget,
+        );
 
         // Sign out and sign back in clears the in-memory notice.
         await auth.signOut();
@@ -888,6 +941,43 @@ void main() {
           authRepository: freshAuth,
           initialLocation: AppRoutes.providerOnboarding,
         );
+        expect(
+          find.byKey(const Key('dawr_provider_onboarding')),
+          findsOneWidget,
+        );
+        expect(
+          find.byKey(const Key('provider_access_ended_banner')),
+          findsNothing,
+        );
+        expect(find.text('Your access ended'), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'Admin leaving an Organization does not show "Your access ended"',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminOverview,
+        );
+        expect(find.byKey(const Key('dawr_admin_shell')), findsOneWidget);
+
+        auth.updateMembership(
+          FakeBackend.primaryAdminUid,
+          orgId: null,
+          memberRole: null,
+        );
+        await tester.pumpAndSettle();
+
         expect(
           find.byKey(const Key('dawr_provider_onboarding')),
           findsOneWidget,
