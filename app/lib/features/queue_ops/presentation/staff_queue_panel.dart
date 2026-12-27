@@ -659,6 +659,32 @@ class _DeskBody extends ConsumerWidget {
       builder: (context, constraints) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (reminderDue)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: constraints.maxHeight * 0.25,
+              ),
+              child: SingleChildScrollView(
+                primary: false,
+                child: _AnnounceOnce(
+                  statusKey: active.ticketId,
+                  isAlreadyAnnounced: announcedReminderTicketIds.contains(
+                    active.ticketId,
+                  ),
+                  onAnnounced: () => onReminderAnnounced(active.ticketId),
+                  builder: (_, isNews) => StatusBanner(
+                    key: const Key('desk_service_reminder'),
+                    message: messages.deskServiceReminder(
+                      format.identifier(active.ticketNumber),
+                      format.count(stuckServingReminderThreshold.inMinutes),
+                    ),
+                    icon: Icons.schedule_rounded,
+                    warning: true,
+                    liveRegion: isNews,
+                  ),
+                ),
+              ),
+            ),
           Expanded(
             child: ListView(
               key: const Key('staff_desk_list'),
@@ -678,31 +704,6 @@ class _DeskBody extends ConsumerWidget {
                   alignment: AlignmentDirectional.centerStart,
                   child: QueueStatusRibbon(status),
                 ),
-                if (reminderDue) ...[
-                  const SizedBox(height: PaperPassMetrics.md),
-                  _AnnounceOnce(
-                    statusKey: active.ticketId,
-                    isAlreadyAnnounced: announcedReminderTicketIds.contains(
-                      active.ticketId,
-                    ),
-                    onAnnounced: () => onReminderAnnounced(active.ticketId),
-                    builder: (_, isNews) => ClipRRect(
-                      borderRadius: BorderRadius.circular(
-                        PaperPassMetrics.largeRadius,
-                      ),
-                      child: StatusBanner(
-                        key: const Key('desk_service_reminder'),
-                        message: messages.deskServiceReminder(
-                          format.identifier(active.ticketNumber),
-                          format.count(stuckServingReminderThreshold.inMinutes),
-                        ),
-                        icon: Icons.schedule_rounded,
-                        warning: true,
-                        liveRegion: isNews,
-                      ),
-                    ),
-                  ),
-                ],
                 const SizedBox(height: PaperPassMetrics.md),
                 if (active == null)
                   _FreeDesk(next: waiting.firstOrNull, format: format)

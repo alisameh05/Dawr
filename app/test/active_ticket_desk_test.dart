@@ -1074,6 +1074,63 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets(
+    '30-minute R-13 reminder is shown and announced once even while scrolled down to the Session card',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final clock = _MutableClock(staffDeskNow);
+      final app = await pumpStaffDesk(tester, clock: clock);
+      for (var i = 1; i <= 16; i++) {
+        app.backend.joinQueue(
+          'cust_scroll_$i',
+          'Visitor $i',
+          FakeBackend.primaryCode,
+        );
+      }
+      await tester.pumpAndSettle();
+
+      // Call and start serving A-001 (15 remain waiting).
+      await scrollAndTap(tester, primary);
+      await scrollAndTap(tester, primary);
+
+      // Scroll all the way down to the Session card.
+      await tester.scrollUntilVisible(
+        find.byKey(sessionCard),
+        300,
+        scrollable: find.descendant(
+          of: find.byKey(const Key('staff_desk_list')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('desk_service_reminder')), findsNothing);
+
+      // Reach 30 minutes while scrolled down: pinned reminder appears and announces once.
+      clock.advance(const Duration(minutes: 30));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byKey(const Key('desk_service_reminder')), findsOneWidget);
+      expect(
+        tester
+            .getSemantics(find.byKey(const Key('desk_service_reminder')))
+            .flagsCollection
+            .isLiveRegion,
+        isTrue,
+      );
+
+      // Subsequent tick silences liveRegion.
+      clock.advance(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(
+        tester
+            .getSemantics(find.byKey(const Key('desk_service_reminder')))
+            .flagsCollection
+            .isLiveRegion,
+        isFalse,
+      );
+      handle.dispose();
+    },
+  );
 }
 
 final class _AlwaysOnlineTest implements ConnectivitySource {

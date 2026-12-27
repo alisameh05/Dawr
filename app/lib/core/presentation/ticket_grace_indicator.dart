@@ -106,9 +106,7 @@ class GraceTimerGauge extends StatelessWidget {
     );
     final caption = Text(
       label,
-      textAlign: showTimeInsideRing && !isLarge
-          ? TextAlign.center
-          : TextAlign.start,
+      textAlign: showTimeInsideRing ? TextAlign.center : TextAlign.start,
       style: theme.textTheme.bodySmall?.copyWith(color: muted),
     );
 
@@ -119,7 +117,7 @@ class GraceTimerGauge extends StatelessWidget {
       liveRegion: false,
       excludeSemantics: true,
       child: Column(
-        crossAxisAlignment: showTimeInsideRing && !isLarge
+        crossAxisAlignment: showTimeInsideRing
             ? CrossAxisAlignment.center
             : CrossAxisAlignment.start,
         children: [
