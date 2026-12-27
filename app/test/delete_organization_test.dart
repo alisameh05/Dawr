@@ -4,12 +4,16 @@ import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/organization_models.dart';
+import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/data/fake_organization_repository.dart';
 import 'package:dawr/features/organization/organization.dart';
+import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
+import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/account_entry_harness.dart' show closeApp;
@@ -145,6 +149,7 @@ final class _OrgDeleteWorld {
     WidgetTester tester, {
     String language = 'en',
     String? initialLocation,
+    QueueOpsRepository? Function(Ref ref)? queueOpsRepositoryFor,
   }) => pumpDawrApp(
     tester,
     clock: clock,
@@ -153,6 +158,7 @@ final class _OrgDeleteWorld {
     connectivity: connectivity,
     locales: [Locale(language)],
     initialLocation: initialLocation,
+    queueOpsRepositoryFor: queueOpsRepositoryFor,
     organizationRepositoryFor: (ref) => FlakyOrganizationRepository(
       FakeOrganizationRepository(
         backend: ref.watch(fakeBackendProvider),
@@ -771,6 +777,139 @@ void main() {
       expect(find.byKey(const Key('delete_org_confirm_field')), findsOneWidget);
       await closeApp(tester);
     });
+
+    testWidgets(
+      'failed Queue projection refresh after queues_not_closed keeps blocked view (AIR-151-002)',
+      (tester) async {
+        final world = await _OrgDeleteWorld.create();
+        addTearDown(world.connectivity.close);
+        var failNextProjection = false;
+        world.hooks.onDeleteOrganization = ({
+          required orgId,
+          required confirmPhrase,
+        }) async => throw const ApiFailure(errorCode: 'queues_not_closed');
+        await world.pump(
+          tester,
+          queueOpsRepositoryFor: (ref) => _FlakyProjectionQueueOpsRepo(
+            FakeQueueOpsRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            ),
+            shouldFail: () {
+              if (!failNextProjection) return false;
+              failNextProjection = false;
+              return true;
+            },
+          ),
+        );
+        await _openFromEditVenue(tester);
+        await _typePhrase(tester, 'DELETE');
+        await _tapKey(tester, 'delete_org_confirm');
+
+        expect(find.text(_en.deleteOrgNotClosedTitle), findsOneWidget);
+        expect(
+          find.byKey(const Key('delete_org_refresh_queues')),
+          findsOneWidget,
+        );
+
+        failNextProjection = true;
+        await _tapKey(tester, 'delete_org_refresh_queues');
+        expect(find.text(_en.deleteOrgNotClosedTitle), findsOneWidget);
+        expect(find.byKey(const Key('delete_org_confirm_field')), findsNothing);
+
+        // Once the projection read succeeds, the confirmation form returns.
+        await _tapKey(tester, 'delete_org_refresh_queues');
+        expect(
+          find.byKey(const Key('delete_org_confirm_field')),
+          findsOneWidget,
+        );
+        await closeApp(tester);
+      },
+    );
+
+    testWidgets(
+      'unconfirmed deletion offers Sign out after failed status check (AIR-151-004)',
+      (tester) async {
+        final clock = _MutableClock(_baseNow);
+        final backend = FakeBackend(clock: clock);
+        addTearDown(backend.close);
+        _closeAllPrimaryQueues(backend);
+        final innerAuth = FakeAuthRepository(
+          clock: clock,
+          backend: () => backend,
+        );
+        addTearDown(innerAuth.dispose);
+        await innerAuth.signUpWithEmail(
+          email: _adminEmail,
+          password: _password,
+        );
+        innerAuth.markEmailVerified(_adminEmail);
+        await innerAuth.refreshCurrentUser();
+        await innerAuth.registerUser(
+          role: AccountRole.serviceProvider,
+          displayName: 'Tariq Admin',
+          language: 'en',
+        );
+        final uid = innerAuth.currentUser!.uid;
+        innerAuth.updateMembership(
+          uid,
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+          assignedQueueIds: const [],
+        );
+        backend.registerMembership(
+          uid: uid,
+          displayName: 'Tariq Admin',
+          orgId: FakeBackend.primaryOrgId,
+          isAdmin: true,
+        );
+        var returnNullProfile = false;
+        final auth = _NullProfileAuthRepository(
+          innerAuth,
+          shouldReturnNull: () => returnNullProfile,
+        );
+        final hooks = FlakyOrganizationHooks()
+          ..onDeleteOrganization = ({
+            required orgId,
+            required confirmPhrase,
+          }) async => throw const ApiFailure(errorCode: 'service_unavailable');
+        final connectivity = SwitchableConnectivity();
+        addTearDown(connectivity.close);
+
+        await pumpDawrApp(
+          tester,
+          clock: clock,
+          backend: backend,
+          authRepository: auth,
+          connectivity: connectivity,
+          organizationRepositoryFor: (ref) => FlakyOrganizationRepository(
+            FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            ),
+            hooks,
+          ),
+        );
+        await _openFromEditVenue(tester);
+        await _typePhrase(tester, 'DELETE');
+        await _tapKey(tester, 'delete_org_confirm');
+
+        expect(find.text(_en.deleteOrgUnknownTitle), findsOneWidget);
+        returnNullProfile = true;
+        await _tapKey(tester, 'delete_org_check_status');
+
+        expect(find.text(_en.deleteOrgCheckFailed), findsOneWidget);
+        expect(find.text(_en.signOutAction), findsOneWidget);
+        await tester.ensureVisible(find.text(_en.signOutAction));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(_en.signOutAction));
+        await tester.pumpAndSettle();
+
+        expect(hooks.deleteCalls, hasLength(1));
+        expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);
+        await closeApp(tester);
+      },
+    );
   });
 
   group('Removed Staff and route isolation', () {
@@ -926,4 +1065,155 @@ void main() {
       await closeApp(tester);
     });
   });
+}
+
+final class _FlakyProjectionQueueOpsRepo implements QueueOpsRepository {
+  _FlakyProjectionQueueOpsRepo(this.inner, {required this.shouldFail});
+
+  final QueueOpsRepository inner;
+  final bool Function() shouldFail;
+
+  @override
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  ) {
+    if (shouldFail()) {
+      return Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
+    }
+    return inner.watchPublicQueueProjection(queueId);
+  }
+
+  @override
+  Future<Ticket> addWalkInTicket({
+    required String requestId,
+    required String orgId,
+    required String queueId,
+    String? walkInLabel,
+  }) => inner.addWalkInTicket(
+    requestId: requestId,
+    orgId: orgId,
+    queueId: queueId,
+    walkInLabel: walkInLabel,
+  );
+
+  @override
+  Future<QueueTransitionResult> transitionQueueStatus({
+    required String orgId,
+    required String queueId,
+    required QueueTransitionAction action,
+  }) => inner.transitionQueueStatus(
+    orgId: orgId,
+    queueId: queueId,
+    action: action,
+  );
+
+  @override
+  Future<AdvanceTicketResult> advanceTicket({
+    required String orgId,
+    required String queueId,
+    required AdvanceAction action,
+    String? requestId,
+    String? ticketId,
+  }) => inner.advanceTicket(
+    orgId: orgId,
+    queueId: queueId,
+    action: action,
+    requestId: requestId,
+    ticketId: ticketId,
+  );
+
+  @override
+  Stream<LiveSnapshot<List<Ticket>>> watchActiveSessionTickets({
+    required String orgId,
+    required String queueId,
+    required String sessionId,
+    required Set<TicketStatus> statuses,
+  }) => inner.watchActiveSessionTickets(
+    orgId: orgId,
+    queueId: queueId,
+    sessionId: sessionId,
+    statuses: statuses,
+  );
+}
+
+final class _NullProfileAuthRepository implements AuthRepository {
+  _NullProfileAuthRepository(this.inner, {required this.shouldReturnNull});
+
+  final FakeAuthRepository inner;
+  final bool Function() shouldReturnNull;
+
+  @override
+  AuthUser? get currentUser => inner.currentUser;
+
+  @override
+  Stream<AuthUser?> watchAuthState() => inner.watchAuthState();
+
+  @override
+  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) =>
+      shouldReturnNull()
+      ? Stream.value(const LiveSnapshot.server(null))
+      : inner.watchUserProfile(uid);
+
+  @override
+  Future<AuthUser> signInWithEmail({
+    required String email,
+    required String password,
+  }) => inner.signInWithEmail(email: email, password: password);
+
+  @override
+  Future<AuthUser> signUpWithEmail({
+    required String email,
+    required String password,
+  }) => inner.signUpWithEmail(email: email, password: password);
+
+  @override
+  Future<GoogleSignInOutcome> signInWithGoogle() => inner.signInWithGoogle();
+
+  @override
+  Future<void> reauthenticateWithPassword({required String password}) =>
+      inner.reauthenticateWithPassword(password: password);
+
+  @override
+  Future<void> reauthenticateWithGoogle() => inner.reauthenticateWithGoogle();
+
+  @override
+  Future<void> sendEmailVerification() => inner.sendEmailVerification();
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) =>
+      inner.sendPasswordResetEmail(email);
+
+  @override
+  Future<AuthUser> refreshCurrentUser() => inner.refreshCurrentUser();
+
+  @override
+  Future<RegisterUserResult> registerUser({
+    required AccountRole role,
+    required String displayName,
+    required String language,
+    String? fcmToken,
+  }) => inner.registerUser(
+    role: role,
+    displayName: displayName,
+    language: language,
+    fcmToken: fcmToken,
+  );
+
+  @override
+  Future<UserAccount> updateUserProfile({
+    String? displayName,
+    String? language,
+    ProfileFieldUpdate<String?> fcmToken = const ProfileFieldUnchanged(),
+  }) => inner.updateUserProfile(
+    displayName: displayName,
+    language: language,
+    fcmToken: fcmToken,
+  );
+
+  @override
+  Future<DeleteAccountResult> deleteAccount({required String confirmPhrase}) =>
+      inner.deleteAccount(confirmPhrase: confirmPhrase);
+
+  @override
+  Future<void> signOut() => inner.signOut();
 }

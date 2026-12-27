@@ -49,6 +49,7 @@ final class OrganizationDeletionUnconfirmed extends OrganizationDeletionState {
     required this.orgId,
     required this.venueName,
     this.check = OrganizationDeletionCheck.none,
+    this.isSigningOut = false,
   });
 
   @override
@@ -56,6 +57,9 @@ final class OrganizationDeletionUnconfirmed extends OrganizationDeletionState {
   final String orgId;
   final BilingualName venueName;
   final OrganizationDeletionCheck check;
+
+  /// The Admin is signing out instead, so no status check may start.
+  final bool isSigningOut;
 }
 
 /// Deletion succeeded. Survives the session change to no Organization until
@@ -169,6 +173,7 @@ final class OrganizationDeletionController
     final unconfirmed = state;
     if (unconfirmed is! OrganizationDeletionUnconfirmed ||
         unconfirmed.check == OrganizationDeletionCheck.running ||
+        unconfirmed.isSigningOut ||
         ref.read(offlineGuardProvider).isOffline) {
       return;
     }
@@ -242,6 +247,33 @@ final class OrganizationDeletionController
     } on Object {
       if (_holds(session)) show(OrganizationDeletionCheck.failed);
     }
+  }
+
+  /// Signs out from an unconfirmed deletion whose status check cannot settle.
+  Future<void> signOut() async {
+    final unconfirmed = state;
+    if (unconfirmed is! OrganizationDeletionUnconfirmed ||
+        unconfirmed.check == OrganizationDeletionCheck.running ||
+        unconfirmed.isSigningOut) {
+      return;
+    }
+    final session = unconfirmed.heldSession;
+    state = OrganizationDeletionUnconfirmed(
+      session,
+      orgId: unconfirmed.orgId,
+      venueName: unconfirmed.venueName,
+      check: unconfirmed.check,
+      isSigningOut: true,
+    );
+    try {
+      await ref.read(authRepositoryProvider).signOut();
+    } catch (_) {
+      if (_holds(session)) state = unconfirmed;
+      rethrow;
+    }
+    if (!_holds(session)) return;
+    await accountSessionAfter(ref, (s) => s is SessionSignedOut);
+    if (_holds(session)) state = const OrganizationDeletionIdle();
   }
 
   /// Forgets the receipt once the Admin leaves it.

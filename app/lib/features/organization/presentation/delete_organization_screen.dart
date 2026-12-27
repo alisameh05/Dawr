@@ -53,6 +53,7 @@ class _DeleteOrganizationScreenState
 
   bool _serverQueuesNotClosed = false;
   bool _awaitingQueueRefresh = false;
+  Map<String, OrgDeleteQueueState>? _staleLiveQueuesBeforeRefresh;
   bool _reopenedWhileConfirming = false;
   Set<String> _reopenedQueueIds = const {};
   DeletionNotice? _notice;
@@ -76,6 +77,7 @@ class _DeleteOrganizationScreenState
       _phrase.clear();
       _serverQueuesNotClosed = false;
       _awaitingQueueRefresh = false;
+      _staleLiveQueuesBeforeRefresh = null;
       _reopenedWhileConfirming = false;
       _reopenedQueueIds = const {};
       _notice = null;
@@ -87,6 +89,9 @@ class _DeleteOrganizationScreenState
       return;
     }
     if (oldWidget.liveQueues != widget.liveQueues) {
+      if (!identical(widget.liveQueues, _staleLiveQueuesBeforeRefresh)) {
+        _staleLiveQueuesBeforeRefresh = null;
+      }
       final orgAsync = ref.read(organizationAndQueuesProvider(widget.orgId));
       if (orgAsync case AsyncData(:final value) when !orgAsync.isLoading) {
         _reconcileQueueSnapshot(value.queues);
@@ -143,11 +148,17 @@ class _DeleteOrganizationScreenState
   bool _hasErroredProjection(List<QueueConfig> activeQueues) =>
       activeQueues.any((q) {
         final live = widget.liveQueues[q.queueId];
-        return live != null && live.hasError && !live.isLoaded;
+        if (live == null) return false;
+        return live.hasError && (_awaitingQueueRefresh || !live.isLoaded);
       });
 
   void _reconcileQueueSnapshot(List<QueueConfig> queues) {
     final activeQueues = queues.where((q) => !q.archived).toList();
+    if (_awaitingQueueRefresh &&
+        activeQueues.isNotEmpty &&
+        identical(widget.liveQueues, _staleLiveQueuesBeforeRefresh)) {
+      return;
+    }
     if (_hasUnresolvedProjection(activeQueues) ||
         _hasErroredProjection(activeQueues)) {
       return;
@@ -160,6 +171,7 @@ class _DeleteOrganizationScreenState
       _wasAllClosed = allClosedNow;
       if (_awaitingQueueRefresh && allClosedNow) {
         _awaitingQueueRefresh = false;
+        _staleLiveQueuesBeforeRefresh = null;
         _serverQueuesNotClosed = false;
       }
       return;
@@ -167,6 +179,7 @@ class _DeleteOrganizationScreenState
     if (_wasAllClosed && !allClosedNow) {
       _wasAllClosed = false;
       _awaitingQueueRefresh = false;
+      _staleLiveQueuesBeforeRefresh = null;
       _reopenedWhileConfirming = true;
       _reopenedQueueIds = {for (final q in blocking) q.queueId};
       _phrase.clear();
@@ -181,6 +194,7 @@ class _DeleteOrganizationScreenState
     } else if (allClosedNow && (!_wasAllClosed || _awaitingQueueRefresh)) {
       _wasAllClosed = true;
       _awaitingQueueRefresh = false;
+      _staleLiveQueuesBeforeRefresh = null;
       _serverQueuesNotClosed = false;
       _reopenedWhileConfirming = false;
       _reopenedQueueIds = const {};
@@ -197,6 +211,7 @@ class _DeleteOrganizationScreenState
   void _manualCheckQueues() {
     setState(() {
       _awaitingQueueRefresh = true;
+      _staleLiveQueuesBeforeRefresh = widget.liveQueues;
       _hasMoved = false;
     });
     _refreshLiveQueues();
@@ -274,9 +289,10 @@ class _DeleteOrganizationScreenState
     switch (ref.watch(organizationDeletionProvider)) {
       case OrganizationDeletionPending() || OrganizationDeletionReceipt():
         return const _OrgDeletionPendingView();
-      case OrganizationDeletionUnconfirmed(:final check):
+      case OrganizationDeletionUnconfirmed(:final check, :final isSigningOut):
         return _OrgDeletionUnconfirmedView(
           check: check,
+          isSigningOut: isSigningOut,
           onCheck: ref.read(organizationDeletionProvider.notifier).checkStatus,
         );
       case OrganizationDeletionIdle():
@@ -726,10 +742,12 @@ class _OrgDeletionPendingView extends StatelessWidget {
 class _OrgDeletionUnconfirmedView extends ConsumerWidget {
   const _OrgDeletionUnconfirmedView({
     required this.check,
+    required this.isSigningOut,
     required this.onCheck,
   });
 
   final OrganizationDeletionCheck check;
+  final bool isSigningOut;
   final VoidCallback onCheck;
 
   @override
@@ -777,8 +795,13 @@ class _OrgDeletionUnconfirmedView extends ConsumerWidget {
           label: isChecking
               ? messages.deleteOrgCheckPending
               : messages.deleteOrgCheckAction,
-          onPressed: isChecking || isOffline ? null : onCheck,
+          onPressed: isChecking || isSigningOut || isOffline ? null : onCheck,
         ),
+        if (check == OrganizationDeletionCheck.failed)
+          SignOutButton(
+            enabled: !isSigningOut,
+            signOut: ref.read(organizationDeletionProvider.notifier).signOut,
+          ),
       ],
     );
   }
