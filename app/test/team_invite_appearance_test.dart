@@ -133,7 +133,6 @@ void main() {
       await tester.pumpAndSettle();
 
       await look.tap(tester, m.inviteStaffSubmitAction, settles: true);
-      final format = PaperPassFormat(look.language);
       await look.expectSound(
         tester,
         shows: [
@@ -141,8 +140,58 @@ void main() {
           m.inviteStaffCopyCodeAction,
           m.inviteStaffShareAction,
         ],
-        announces:
-            '${m.inviteStaffResultEmailFailed}\n${format.identifier('mona@example.com')}',
+        announces: m.inviteStaffResultEmailFailed,
+      );
+    },
+  );
+
+  eachScreenVariant(
+    'email sent invite result announces once and meets accessibility checks',
+    (tester, look) async {
+      final backend = FakeBackend(clock: FixedClock(now));
+      addTearDown(backend.close);
+      backend.inviteEmail.outcome = InviteEmailOutcome.sent;
+      final auth = adminAuth(language: look.language);
+      final m = look.messages;
+
+      await pumpDawrApp(
+        tester,
+        backend: backend,
+        authRepository: auth,
+        connectivity: look.connectivity,
+        locales: [Locale(look.language)],
+        brightness: look.brightness,
+        textScale: look.textScale,
+        initialLocation: AppRoutes.adminTeamInvite,
+      );
+
+      final firstQueue = find.byKey(
+        const Key('invite_queue_${FakeBackend.primaryQueueId}'),
+      );
+      await tester.ensureVisible(firstQueue);
+      await tester.pumpAndSettle();
+      await tester.tap(firstQueue);
+      await tester.pumpAndSettle();
+
+      await look.tap(tester, m.inviteStaffDeliveryEmail, settles: true);
+      await tester.enterText(
+        find.descendant(
+          of: find.byKey(const Key('invite_email_field')),
+          matching: find.byType(TextField),
+        ),
+        'mona@example.com',
+      );
+      await tester.pumpAndSettle();
+
+      await look.tap(tester, m.inviteStaffSubmitAction, settles: true);
+      await look.expectSound(
+        tester,
+        shows: [
+          m.inviteStaffResultEmailSent,
+          m.inviteStaffCopyCodeAction,
+          m.inviteStaffShareAction,
+        ],
+        announces: m.inviteStaffResultEmailSent,
       );
     },
   );

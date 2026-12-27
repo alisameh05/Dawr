@@ -1070,18 +1070,21 @@
       "max": { "type": "String" }
     }
   },
-  "teamPlacesFree": "{free} متاحة",
+  "teamPlacesFree": "{count, plural, =0{٠ متاحة} =1{مكان واحد متاح} =2{مكانان متاحان} few{{formatted} أماكن متاحة} other{{formatted} مكانًا متاحًا}}",
   "@teamPlacesFree": {
     "placeholders": {
-      "free": { "type": "String" }
+      "count": { "type": "int" },
+      "formatted": { "type": "String" }
     }
   },
   "teamPlacesFullBadge": "الفريق مكتمل",
   "teamPlacesExplanation": "باستثناء المدير. يشمل الموظفين النشطين والدعوات المعلّقة.",
-  "teamPlacesBreakdown": "{staff} موظفين · {pending} معلّقة",
+  "teamPlacesBreakdown": "{staffCount, plural, =0{لا موظفين} =1{موظف واحد} =2{موظفان} few{{staff} موظفين} other{{staff} موظفًا}} · {pendingCount, plural, =0{لا دعوات معلّقة} =1{دعوة واحدة معلّقة} =2{دعوتان معلّقتان} few{{pending} دعوات معلّقة} other{{pending} دعوة معلّقة}}",
   "@teamPlacesBreakdown": {
     "placeholders": {
+      "staffCount": { "type": "int" },
       "staff": { "type": "String" },
+      "pendingCount": { "type": "int" },
       "pending": { "type": "String" }
     }
   },
@@ -1194,6 +1197,12 @@
     }
   },
   "inviteStaffResultQueuesLabel": "الطوابير المخصّصة",
+  "inviteStaffResultQueuesValue": "الطوابير المخصّصة: {queues}",
+  "@inviteStaffResultQueuesValue": {
+    "placeholders": {
+      "queues": { "type": "String" }
+    }
+  },
   "inviteStaffResultExpiresLabel": "تنتهي في {date} (٧ أيام)",
   "@inviteStaffResultExpiresLabel": {
     "placeholders": {
@@ -1211,7 +1220,7 @@
   "inviteStaffSharedStatus": "تمت مشاركة كود الدعوة.",
   "inviteStaffShareDismissedStatus": "أُلغيت المشاركة.",
   "inviteStaffShareFailedStatus": "تعذّرت مشاركة كود الدعوة. يمكنك نسخه بدلًا من ذلك.",
-  "inviteStaffShareMessage": "انضم إلى {org} على دور بصفة موظف لطوابير: {queues}. كود الدعوة للاستخدام مرة واحدة: {code} (ينتهي في {date}).",
+  "inviteStaffShareMessage": "انضم إلى {org} على دور بصفة موظف للعمل على: {queues}. كود الدعوة للاستخدام مرة واحدة: {code} (ينتهي في {date}).",
   "@inviteStaffShareMessage": {
     "placeholders": {
       "org": { "type": "String" },

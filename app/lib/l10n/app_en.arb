@@ -1382,10 +1382,11 @@
       "max": { "type": "String" }
     }
   },
-  "teamPlacesFree": "{free} free",
+  "teamPlacesFree": "{formatted} free",
   "@teamPlacesFree": {
     "placeholders": {
-      "free": { "type": "String" }
+      "count": { "type": "int" },
+      "formatted": { "type": "String" }
     }
   },
   "teamPlacesFullBadge": "Team full",
@@ -1393,7 +1394,9 @@
   "teamPlacesBreakdown": "{staff} staff · {pending} pending",
   "@teamPlacesBreakdown": {
     "placeholders": {
+      "staffCount": { "type": "int" },
       "staff": { "type": "String" },
+      "pendingCount": { "type": "int" },
       "pending": { "type": "String" }
     }
   },
@@ -1506,6 +1509,12 @@
     }
   },
   "inviteStaffResultQueuesLabel": "Assigned queues",
+  "inviteStaffResultQueuesValue": "Assigned queues: {queues}",
+  "@inviteStaffResultQueuesValue": {
+    "placeholders": {
+      "queues": { "type": "String" }
+    }
+  },
   "inviteStaffResultExpiresLabel": "Expires {date} (7 days)",
   "@inviteStaffResultExpiresLabel": {
     "placeholders": {

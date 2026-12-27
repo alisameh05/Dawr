@@ -73,25 +73,6 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     }
   }
 
-  String _resolveQueueNames(
-    List<String> queueIds,
-    List<QueueConfig> activeQueues,
-    AppLocalizations messages,
-  ) {
-    final names = <String>[
-      for (final id in queueIds)
-        if (activeQueues
-                .where((q) => q.queueId == id && !q.archived)
-                .firstOrNull
-            case final queue?)
-          BilingualName(
-            arabic: queue.nameAr,
-            english: queue.nameEn,
-          ).resolveLocalized(messages),
-    ];
-    return names.join(messages.localeName == 'ar' ? '، ' : ', ');
-  }
-
   Future<void> _openRevokeSheet({
     required BuildContext context,
     required StaffInvite invite,
@@ -127,16 +108,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
       _revokeSheetInviteId = null;
     }
     if (confirmed == true && mounted) {
-      final liveTeam = switch (ref.read(
-        organizationTeamProvider(widget.orgId),
-      )) {
-        AsyncData(:final value) => value,
-        _ => null,
-      };
-      final stillPending =
-          liveTeam?.pendingInvites.any((i) => i.inviteId == invite.inviteId) ??
-          false;
-      if (!stillPending) {
+      final liveTeam = ref.read(organizationTeamProvider(widget.orgId)).value;
+      if (liveTeam != null &&
+          !liveTeam.pendingInvites.any((i) => i.inviteId == invite.inviteId)) {
         final messages = AppLocalizations.of(this.context)!;
         setState(() {
           _statusText = messages.teamChangedStatus;
@@ -436,7 +410,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
               _StaffMemberCard(
                 key: ValueKey('team_member_${member.uid}'),
                 member: member,
-                queueNames: _resolveQueueNames(
+                queueNames: resolveActiveQueueNames(
                   member.assignedQueueIds,
                   activeQueues,
                   messages,
@@ -462,26 +436,27 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
             )
           else
             for (final invite in team.pendingInvites)
-              _PendingInviteCard(
-                key: ValueKey('team_invite_${invite.inviteId}'),
-                invite: invite,
-                queueNames: _resolveQueueNames(
-                  invite.assignedQueueIds,
-                  activeQueues,
-                  messages,
-                ),
-                revokeEnabled:
-                    guard.canMutate && !_revoking && !_revokeSheetOpen,
-                onRevoke: () => _openRevokeSheet(
-                  context: context,
-                  invite: invite,
-                  queueNames: _resolveQueueNames(
+              Builder(
+                builder: (context) {
+                  final inviteQueues = resolveActiveQueueNames(
                     invite.assignedQueueIds,
                     activeQueues,
                     messages,
-                  ),
-                  usedBefore: used,
-                ),
+                  );
+                  return _PendingInviteCard(
+                    key: ValueKey('team_invite_${invite.inviteId}'),
+                    invite: invite,
+                    queueNames: inviteQueues,
+                    revokeEnabled:
+                        guard.canMutate && !_revoking && !_revokeSheetOpen,
+                    onRevoke: () => _openRevokeSheet(
+                      context: context,
+                      invite: invite,
+                      queueNames: inviteQueues,
+                      usedBefore: used,
+                    ),
+                  );
+                },
               ),
         ],
       ],
@@ -617,31 +592,20 @@ class _CapacityCard extends StatelessWidget {
                   key: const Key('team_places_used'),
                   style: theme.textTheme.titleMedium,
                 ),
-                Material(
-                  color: isFull ? colors.warning : colors.success,
-                  borderRadius: const BorderRadius.all(
-                    Radius.circular(PaperPassMetrics.fullRadius),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: PaperPassMetrics.sm,
-                      vertical: PaperPassMetrics.xs,
-                    ),
-                    child: Text(
-                      isFull
-                          ? messages.teamPlacesFullBadge
-                          : messages.teamPlacesFree(format.count(free)),
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: isFull ? colors.onWarning : colors.onSuccess,
-                      ),
-                    ),
-                  ),
+                _StatusPill(
+                  label: isFull
+                      ? messages.teamPlacesFullBadge
+                      : messages.teamPlacesFree(free, format.count(free)),
+                  background: isFull ? colors.warning : colors.success,
+                  foreground: isFull ? colors.onWarning : colors.onSuccess,
                 ),
               ],
             ),
             Text(
               messages.teamPlacesBreakdown(
+                staffCount,
                 format.count(staffCount),
+                pendingCount,
                 format.count(pendingCount),
               ),
               style: theme.textTheme.bodySmall?.copyWith(
@@ -697,23 +661,10 @@ class _StaffMemberCard extends StatelessWidget {
               runSpacing: PaperPassMetrics.xs,
               children: [
                 Text(member.displayName, style: theme.textTheme.titleSmall),
-                Material(
-                  color: colors.success,
-                  borderRadius: const BorderRadius.all(
-                    Radius.circular(PaperPassMetrics.fullRadius),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: PaperPassMetrics.sm,
-                      vertical: PaperPassMetrics.xs,
-                    ),
-                    child: Text(
-                      messages.teamActiveBadge,
-                      style: theme.textTheme.labelSmall?.copyWith(
-                        color: colors.onSuccess,
-                      ),
-                    ),
-                  ),
+                _StatusPill(
+                  label: messages.teamActiveBadge,
+                  background: colors.success,
+                  foreground: colors.onSuccess,
                 ),
               ],
             ),
@@ -780,23 +731,10 @@ class _PendingInviteCard extends StatelessWidget {
                   runSpacing: PaperPassMetrics.xs,
                   children: [
                     Text(title, style: theme.textTheme.titleSmall),
-                    Material(
-                      color: colors.warning,
-                      borderRadius: const BorderRadius.all(
-                        Radius.circular(PaperPassMetrics.fullRadius),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: PaperPassMetrics.sm,
-                          vertical: PaperPassMetrics.xs,
-                        ),
-                        child: Text(
-                          messages.teamPendingBadge,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: colors.onWarning,
-                          ),
-                        ),
-                      ),
+                    _StatusPill(
+                      label: messages.teamPendingBadge,
+                      background: colors.warning,
+                      foreground: colors.onWarning,
                     ),
                   ],
                 ),
@@ -830,6 +768,37 @@ class _PendingInviteCard extends StatelessWidget {
       ),
     );
   }
+}
+
+class _StatusPill extends StatelessWidget {
+  const _StatusPill({
+    required this.label,
+    required this.background,
+    required this.foreground,
+  });
+
+  final String label;
+  final Color background;
+  final Color foreground;
+
+  @override
+  Widget build(BuildContext context) => Material(
+    color: background,
+    borderRadius: const BorderRadius.all(
+      Radius.circular(PaperPassMetrics.fullRadius),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: PaperPassMetrics.sm,
+        vertical: PaperPassMetrics.xs,
+      ),
+      child: Text(
+        label,
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(color: foreground),
+      ),
+    ),
+  );
 }
 
 class _RevokeInviteSheet extends ConsumerWidget {

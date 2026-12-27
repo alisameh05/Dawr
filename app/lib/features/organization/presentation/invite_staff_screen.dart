@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:ui' show SemanticsRole;
 
 import 'package:dawr/core/core.dart';
@@ -40,7 +39,6 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
   final _emailController = TextEditingController();
   final _emailFocus = FocusNode();
   final Set<String> _selectedQueueIds = {};
-  FileExportAdapter? _exportAdapter;
 
   bool _sendByEmail = false;
   Map<StaffInviteField, StaffInviteFieldError> _fieldErrors = const {};
@@ -48,6 +46,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
   bool _submitting = false;
   bool _unconfirmed = false;
   String? _pendingRequestId;
+  ValidatedStaffInvite? _pendingPayload;
   String? _statusText;
   bool _statusIsAlert = false;
 
@@ -60,21 +59,39 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
   bool _shareStatusIsAlert = false;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _exportAdapter = ref.read(fileExportAdapterProvider);
+  void didUpdateWidget(InviteStaffScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.orgId != widget.orgId) {
+      _emailController.clear();
+      _selectedQueueIds.clear();
+      _sendByEmail = false;
+      _fieldErrors = const {};
+      _serverFieldErrors = const {};
+      _submitting = false;
+      _unconfirmed = false;
+      _pendingRequestId = null;
+      _pendingPayload = null;
+      _statusText = null;
+      _statusIsAlert = false;
+      _result = null;
+      _resultVenueName = null;
+      _resultQueueNames = null;
+      _sharing = false;
+      _shareStatusText = null;
+      _shareStatusIsAlert = false;
+    }
   }
 
   @override
   void dispose() {
     _emailController.dispose();
     _emailFocus.dispose();
-    unawaited(_exportAdapter?.deleteTemporaryFiles());
     super.dispose();
   }
 
   void _resetRequest({StaffInviteField? clearField}) {
     _pendingRequestId = null;
+    _pendingPayload = null;
     _unconfirmed = false;
     _statusText = null;
     _statusIsAlert = false;
@@ -126,23 +143,31 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
     };
   }
 
-  String _resolveQueueNames(
-    List<String> queueIds,
-    List<QueueConfig> activeQueues,
+  String _serverFieldErrorMessage(
     AppLocalizations messages,
+    StaffInviteField field,
+    ApiFailure error,
   ) {
-    final names = <String>[
-      for (final id in queueIds)
-        if (activeQueues
-                .where((q) => q.queueId == id && !q.archived)
-                .firstOrNull
-            case final queue?)
-          BilingualName(
-            arabic: queue.nameAr,
-            english: queue.nameEn,
-          ).resolveLocalized(messages),
-    ];
-    return names.join(messages.localeName == 'ar' ? '، ' : ', ');
+    switch (field) {
+      case StaffInviteField.assignedQueueIds:
+        if (_selectedQueueIds.isEmpty) {
+          return messages.inviteStaffErrorNoQueues;
+        }
+        if (_selectedQueueIds.length > StaffRuleLimits.maxQueuesPerStaff) {
+          return messages.inviteStaffErrorTooManyQueues;
+        }
+        return errorPresenterFor(messages).present(error);
+      case StaffInviteField.email:
+        final raw = _emailController.text;
+        final trimmed = raw.trim();
+        if (RegExp(r'[\u0000-\u001f\u007f]').hasMatch(raw)) {
+          return messages.inviteStaffErrorEmailControlChars;
+        }
+        if (trimmed.length > StaffRuleLimits.maxEmailLength) {
+          return messages.inviteStaffErrorEmailTooLong;
+        }
+        return messages.inviteStaffErrorInvalidEmail;
+    }
   }
 
   Future<void> _submit({
@@ -152,37 +177,48 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
   }) async {
     if (_submitting || !ref.read(offlineGuardProvider).canMutate) return;
 
-    final availableQueueIds = [for (final q in activeQueues) q.queueId];
-    final validation = validateStaffInviteDraft(
-      StaffInviteDraft(
-        assignedQueueIds: _selectedQueueIds,
-        sendByEmail: _sendByEmail,
-        email: _emailController.text,
-      ),
-      availableQueueIds: availableQueueIds,
-    );
-    if (!validation.isValid) {
-      setState(() {
-        _pendingRequestId = null;
-        _unconfirmed = false;
-        _statusText = null;
-        _statusIsAlert = false;
-        _serverFieldErrors = const {};
-        _fieldErrors = validation.errors;
-      });
-      if (validation.errors.containsKey(StaffInviteField.email)) {
-        _emailFocus.requestFocus();
+    // On a manual retry after an unconfirmed reply, replay the exact saved
+    // payload and requestId even if a Queue was archived or the team filled
+    // meanwhile, so the server returns the original invite safely.
+    final ValidatedStaffInvite values;
+    final String requestId;
+    if (_unconfirmed && _pendingRequestId != null && _pendingPayload != null) {
+      values = _pendingPayload!;
+      requestId = _pendingRequestId!;
+    } else {
+      final availableQueueIds = [for (final q in activeQueues) q.queueId];
+      final validation = validateStaffInviteDraft(
+        StaffInviteDraft(
+          assignedQueueIds: _selectedQueueIds,
+          sendByEmail: _sendByEmail,
+          email: _emailController.text,
+        ),
+        availableQueueIds: availableQueueIds,
+      );
+      if (!validation.isValid) {
+        setState(() {
+          _pendingRequestId = null;
+          _pendingPayload = null;
+          _unconfirmed = false;
+          _statusText = null;
+          _statusIsAlert = false;
+          _serverFieldErrors = const {};
+          _fieldErrors = validation.errors;
+        });
+        if (validation.errors.containsKey(StaffInviteField.email)) {
+          _emailFocus.requestFocus();
+        }
+        return;
       }
-      return;
+      values = validation.values!;
+      _pendingPayload = values;
+      requestId = _pendingRequestId ??= ref
+          .read(requestIdGeneratorProvider)
+          .next();
     }
 
     final repo = ref.read(organizationRepositoryProvider);
     if (repo == null) return;
-
-    final values = validation.values!;
-    final requestId = _pendingRequestId ??= ref
-        .read(requestIdGeneratorProvider)
-        .next();
 
     FocusScope.of(context).unfocus();
     setState(() {
@@ -209,7 +245,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
           arabic: organization.nameAr,
           english: organization.nameEn,
         ).resolveLocalized(messages);
-        _resultQueueNames = _resolveQueueNames(
+        _resultQueueNames = resolveActiveQueueNames(
           result.invite.assignedQueueIds,
           activeQueues,
           messages,
@@ -236,15 +272,16 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
               _submitting = false;
               _unconfirmed = false;
               _pendingRequestId = null;
+              _pendingPayload = null;
               _serverFieldErrors = {
-                field: switch (field) {
-                  StaffInviteField.assignedQueueIds =>
-                    messages.inviteStaffErrorNoQueues,
-                  StaffInviteField.email =>
-                    messages.inviteStaffErrorInvalidEmail,
-                },
+                field: _serverFieldErrorMessage(messages, field, error),
               };
             });
+            if (field == StaffInviteField.email) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (mounted) _emailFocus.requestFocus();
+              });
+            }
             return;
           }
         }
@@ -253,6 +290,7 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
         _submitting = false;
         _unconfirmed = false;
         _pendingRequestId = null;
+        _pendingPayload = null;
         _statusText = failureCopy(messages, error);
         _statusIsAlert = true;
       });
@@ -532,7 +570,9 @@ class _InviteStaffScreenState extends ConsumerState<InviteStaffScreen> {
                 container: true,
                 explicitChildNodes: true,
                 child: Semantics(
-                  liveRegion: true,
+                  // When email also has an error, focus moves to the email
+                  // field and only that field announces its error.
+                  liveRegion: emailError == null,
                   child: Text(
                     queueError,
                     key: const Key('invite_queue_error'),
@@ -700,7 +740,7 @@ class _InviteHeader extends StatelessWidget {
   }
 }
 
-class _QueueCheckboxTile extends StatelessWidget {
+class _QueueCheckboxTile extends StatefulWidget {
   const _QueueCheckboxTile({
     required this.queue,
     required this.selected,
@@ -715,27 +755,35 @@ class _QueueCheckboxTile extends StatelessWidget {
   final VoidCallback onChanged;
 
   @override
+  State<_QueueCheckboxTile> createState() => _QueueCheckboxTileState();
+}
+
+class _QueueCheckboxTileState extends State<_QueueCheckboxTile> {
+  bool _focused = false;
+
+  @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final name = BilingualName(
-      arabic: queue.nameAr,
-      english: queue.nameEn,
+      arabic: widget.queue.nameAr,
+      english: widget.queue.nameEn,
     ).resolveLocalized(messages);
 
-    return Material(
-      color: selected ? scheme.surfaceContainer : scheme.surface,
+    final tile = Material(
+      color: widget.selected ? scheme.surfaceContainer : scheme.surface,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
         side: BorderSide(
-          color: selected ? scheme.primary : scheme.outlineVariant,
-          width: selected ? 1.5 : 1,
+          color: widget.selected ? scheme.primary : scheme.outline,
+          width: widget.selected ? 2 : 1,
         ),
       ),
       child: CheckboxListTile(
-        value: selected,
-        onChanged: enabled ? (_) => onChanged() : null,
+        value: widget.selected,
+        onChanged: widget.enabled ? (_) => widget.onChanged() : null,
+        onFocusChange: (focused) => setState(() => _focused = focused),
         controlAffinity: ListTileControlAffinity.leading,
         contentPadding: const EdgeInsets.symmetric(
           horizontal: PaperPassMetrics.sm,
@@ -748,7 +796,7 @@ class _QueueCheckboxTile extends StatelessWidget {
         secondary: Directionality(
           textDirection: TextDirection.ltr,
           child: Text(
-            queue.prefix,
+            widget.queue.prefix,
             style: PaperPassTypography.identifier.copyWith(
               color: scheme.onSurfaceVariant,
               fontWeight: FontWeight.w700,
@@ -757,6 +805,7 @@ class _QueueCheckboxTile extends StatelessWidget {
         ),
       ),
     );
+    return PaperPassTheme.focusRing(scheme.surface, tile, focused: _focused);
   }
 }
 
@@ -829,7 +878,7 @@ class _InviteResultView extends StatelessWidget {
                 Semantics(
                   key: const Key('invite_result_code_semantics'),
                   label: messages.inviteStaffResultCodeSemantics(
-                    letters.join(', '),
+                    letters.join(messages.localeName == 'ar' ? '، ' : ', '),
                   ),
                   excludeSemantics: true,
                   child: Directionality(
@@ -839,8 +888,8 @@ class _InviteResultView extends StatelessWidget {
                       key: const Key('invite_result_code_value'),
                       textAlign: TextAlign.center,
                       style: PaperPassTypography.identifier.copyWith(
-                        fontSize: 30,
-                        height: 1.2,
+                        fontSize: 32,
+                        height: 36 / 32,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.5,
                         color: scheme.onSurface,
@@ -856,8 +905,11 @@ class _InviteResultView extends StatelessWidget {
                     spacing: PaperPassMetrics.xs,
                     children: [
                       Text(
-                        '${messages.inviteStaffResultQueuesLabel}: '
-                        '${queueNames.isEmpty ? messages.teamInviteRowTitleFallback : queueNames}',
+                        messages.inviteStaffResultQueuesValue(
+                          queueNames.isEmpty
+                              ? messages.teamInviteRowTitleFallback
+                              : queueNames,
+                        ),
                         key: const Key('invite_result_queues'),
                         style: theme.textTheme.bodyMedium,
                       ),
@@ -877,55 +929,63 @@ class _InviteResultView extends StatelessWidget {
             ),
           ),
         ),
-        // Email outcome appears after the code card.
+        // Email outcome appears after the code card. Keep liveRegion scope
+        // identical for all three outcomes (announces outcomeMessage once).
         if (emailFailed)
-          DecoratedBox(
+          Column(
             key: const Key('invite_result_outcome'),
-            decoration: BoxDecoration(
-              color: colors.warning,
-              borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
-              border: Border.all(
-                color: colors.onWarning.withValues(alpha: 0.3),
-              ),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(PaperPassMetrics.md),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: PaperPassMetrics.sm,
-                children: [
-                  Icon(Icons.mail_outline_rounded, color: colors.onWarning),
-                  Expanded(
-                    child: Semantics(
-                      role: SemanticsRole.status,
-                      container: true,
-                      explicitChildNodes: true,
-                      child: Semantics(
-                        liveRegion: shareStatusText == null,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          spacing: PaperPassMetrics.xs,
-                          children: [
-                            Text(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: PaperPassMetrics.xs,
+            children: [
+              DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.warning,
+                  borderRadius: BorderRadius.circular(
+                    PaperPassMetrics.largeRadius,
+                  ),
+                  border: Border.all(
+                    color: colors.onWarning.withValues(alpha: 0.3),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(PaperPassMetrics.md),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: PaperPassMetrics.sm,
+                    children: [
+                      Icon(Icons.mail_outline_rounded, color: colors.onWarning),
+                      Expanded(
+                        child: Semantics(
+                          role: SemanticsRole.status,
+                          container: true,
+                          explicitChildNodes: true,
+                          child: Semantics(
+                            liveRegion: shareStatusText == null,
+                            child: Text(
                               outcomeMessage,
                               style: theme.textTheme.labelLarge?.copyWith(
                                 color: colors.onWarning,
                               ),
                             ),
-                            Text(
-                              format.identifier(invite.email!),
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: colors.onWarning,
-                              ),
-                            ),
-                          ],
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(
+                  start: PaperPassMetrics.md,
+                ),
+                child: Text(
+                  format.identifier(invite.email!),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
           )
         else
           Column(

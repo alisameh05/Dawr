@@ -533,6 +533,221 @@ void main() {
         expect(team.staffMembers.length + team.pendingInvites.length, 10);
       },
     );
+
+    testWidgets(
+      'changing input or leaving the form starts a new requestId; retry replays even after a selected Queue is archived',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final seenRequestIds = <String>[];
+        var failNext = true;
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminTeamInvite,
+          organizationRepositoryFor: (ref) {
+            final inner = FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            );
+            return _InterceptingInviteRepository(
+              inner,
+              onCreateInvite:
+                  ({
+                    required requestId,
+                    required orgId,
+                    required assignedQueueIds,
+                    email,
+                  }) async {
+                    seenRequestIds.add(requestId);
+                    if (failNext) {
+                      failNext = false;
+                      throw const ApiFailure(errorCode: 'service_unavailable');
+                    }
+                    return inner.createStaffInvite(
+                      requestId: requestId,
+                      orgId: orgId,
+                      assignedQueueIds: assignedQueueIds,
+                      email: email,
+                    );
+                  },
+            );
+          },
+        );
+
+        await tapKey(
+          tester,
+          const Key('invite_queue_${FakeBackend.primaryQueueId}'),
+        );
+        await tapKey(tester, const Key('invite_staff_submit'));
+        expect(
+          find.byKey(const Key('invite_staff_unconfirmed_status')),
+          findsOneWidget,
+        );
+
+        // Changing input clears the pending requestId -> next submit gets a new one.
+        await tapKey(
+          tester,
+          const Key('invite_queue_${FakeBackend.secondaryQueueId}'),
+        );
+        expect(
+          find.byKey(const Key('invite_staff_unconfirmed_status')),
+          findsNothing,
+        );
+        failNext = true;
+        await tapKey(tester, const Key('invite_staff_submit'));
+        expect(seenRequestIds, hasLength(2));
+        expect(seenRequestIds[1], isNot(seenRequestIds[0]));
+
+        // Close and archive the selected Queues while unconfirmed, then tap Try again:
+        // must still replay seenRequestIds[1] cleanly without failing validation.
+        final caller = adminCaller();
+        backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.closed);
+        backend.setQueueStatus(
+          FakeBackend.secondaryQueueId,
+          QueueStatus.closed,
+        );
+        backend.archiveQueue(
+          caller,
+          orgId: FakeBackend.primaryOrgId,
+          queueId: FakeBackend.primaryQueueId,
+        );
+        backend.archiveQueue(
+          caller,
+          orgId: FakeBackend.primaryOrgId,
+          queueId: FakeBackend.secondaryQueueId,
+        );
+        await tester.pumpAndSettle();
+        await tapKey(tester, const Key('invite_staff_submit'));
+        expect(seenRequestIds, hasLength(3));
+        expect(seenRequestIds[2], seenRequestIds[1]);
+      },
+    );
+
+    testWidgets(
+      'InviteStaffScreen offline disables submit and surfaces offline note',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final connectivity = SwitchableConnectivity();
+        addTearDown(connectivity.close);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          connectivity: connectivity,
+          initialLocation: AppRoutes.adminTeamInvite,
+        );
+
+        connectivity.online = false;
+        await tester.pumpAndSettle();
+
+        expect(
+          find.byKey(const Key('invite_staff_offline_note')),
+          findsOneWidget,
+        );
+        expect(
+          tester
+              .widget<DawrPrimaryButton>(
+                find.byKey(const Key('invite_staff_submit')),
+              )
+              .onPressed,
+          isNull,
+        );
+      },
+    );
+
+    testWidgets(
+      'dual validation failure announces only the focused email error; server invalid_input maps by field',
+      (tester) async {
+        final semantics = tester.ensureSemantics();
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        var returnField = 'assignedQueueIds';
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminTeamInvite,
+          organizationRepositoryFor: (ref) {
+            final inner = FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            );
+            return _InterceptingInviteRepository(
+              inner,
+              onCreateInvite:
+                  ({
+                    required requestId,
+                    required orgId,
+                    required assignedQueueIds,
+                    email,
+                  }) async => throw ApiFailure(
+                    errorCode: 'invalid_input',
+                    params: {'field': returnField},
+                  ),
+            );
+          },
+        );
+
+        // No queue + invalid email -> only 1 live region (the focused email field).
+        await tapKey(tester, const Key('invite_delivery_email'));
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const Key('invite_email_field')),
+            matching: find.byType(TextField),
+          ),
+          'bad',
+        );
+        await tapKey(tester, const Key('invite_staff_submit'));
+        final liveNodes = find.semantics
+            .byPredicate((node) => node.flagsCollection.isLiveRegion)
+            .evaluate()
+            .toList();
+        expect(liveNodes, hasLength(1));
+
+        // Select a queue + valid email, server rejects assignedQueueIds (e.g. archived race).
+        await tapKey(
+          tester,
+          const Key('invite_queue_${FakeBackend.primaryQueueId}'),
+        );
+        await tester.enterText(
+          find.descendant(
+            of: find.byKey(const Key('invite_email_field')),
+            matching: find.byType(TextField),
+          ),
+          'ok@example.com',
+        );
+        await tapKey(tester, const Key('invite_staff_submit'));
+        expect(find.text('Select at least one queue.'), findsNothing);
+        expect(find.byKey(const Key('invite_queue_error')), findsOneWidget);
+
+        // Server rejects email -> maps to email error and focuses the field.
+        returnField = 'email';
+        await tapKey(tester, const Key('invite_staff_submit'));
+        expect(
+          find.text('Enter a valid email address or use code only.'),
+          findsOneWidget,
+        );
+        semantics.dispose();
+      },
+    );
   });
 
   group('Revoking pending invites, races, offline, and role guards', () {
@@ -642,6 +857,49 @@ void main() {
           findsOneWidget,
         );
         expect(find.text('1 of 10 used'), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      'if revoke returns invite_invalid_or_expired, reports changed team without blind retry',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        addTearDown(backend.close);
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminTeam,
+          organizationRepositoryFor: (ref) {
+            final inner = FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            );
+            return _InterceptingInviteRepository(
+              inner,
+              onCreateInvite: inner.createStaffInvite,
+              onRevokeInvite: (_, _) async => throw const ApiFailure(
+                errorCode: 'invite_invalid_or_expired',
+              ),
+            );
+          },
+        );
+
+        await tapKey(
+          tester,
+          const Key('team_revoke_${FakeBackend.demoInviteId}'),
+        );
+        await tapKey(tester, const Key('team_revoke_confirm'));
+
+        expect(
+          find.text('This invite changed meanwhile. Showing the current team.'),
+          findsOneWidget,
+        );
       },
     );
 
@@ -760,7 +1018,11 @@ void main() {
 }
 
 final class _InterceptingInviteRepository implements OrganizationRepository {
-  _InterceptingInviteRepository(this.inner, {required this.onCreateInvite});
+  _InterceptingInviteRepository(
+    this.inner, {
+    required this.onCreateInvite,
+    this.onRevokeInvite,
+  });
 
   final OrganizationRepository inner;
   final Future<CreateStaffInviteResult> Function({
@@ -770,6 +1032,7 @@ final class _InterceptingInviteRepository implements OrganizationRepository {
     String? email,
   })
   onCreateInvite;
+  final Future<void> Function(String orgId, String inviteId)? onRevokeInvite;
 
   @override
   Future<CreateStaffInviteResult> createStaffInvite({
@@ -863,7 +1126,9 @@ final class _InterceptingInviteRepository implements OrganizationRepository {
   Future<void> revokeStaffInvite({
     required String orgId,
     required String inviteId,
-  }) => inner.revokeStaffInvite(orgId: orgId, inviteId: inviteId);
+  }) => onRevokeInvite != null
+      ? onRevokeInvite!(orgId, inviteId)
+      : inner.revokeStaffInvite(orgId: orgId, inviteId: inviteId);
 
   @override
   Future<Organization> updateOrganization({
