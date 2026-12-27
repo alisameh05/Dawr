@@ -7,6 +7,7 @@ export 'package:dawr/features/organization/domain/queue_validation.dart';
 export 'package:dawr/features/organization/domain/staff_invite_validation.dart';
 export 'package:dawr/features/organization/presentation/admin_overview_screen.dart';
 export 'package:dawr/features/organization/presentation/create_organization_screen.dart';
+export 'package:dawr/features/organization/presentation/edit_organization_screen.dart';
 export 'package:dawr/features/organization/presentation/invite_join.dart';
 export 'package:dawr/features/organization/presentation/invite_joined_screen.dart';
 export 'package:dawr/features/organization/presentation/invite_staff_screen.dart';

@@ -577,6 +577,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                       orgId: orgId,
                       onOpenSettings: () => context.push(AppRoutes.settings),
                       // `go`, so a double tap cannot stack two screens.
+                      onEditVenue: () => context.go(AppRoutes.adminOrgEdit),
                       onOpenQueueDesk: (queueId) =>
                           context.go(AppRoutes.adminQueueDesk(queueId)),
                       onAddQueue: () => context.go(
@@ -592,6 +593,31 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                   },
                 ),
                 routes: [
+                  GoRoute(
+                    path: AppRoutes.adminOrgEditPattern,
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, _) => Consumer(
+                      builder: (context, widgetRef, _) {
+                        final session = widgetRef.watch(sessionStateProvider);
+                        final orgId = switch (session) {
+                          SessionAdmin(:final profile) => profile.orgId,
+                          _ => null,
+                        };
+                        if (orgId == null) {
+                          return const SizedBox.shrink();
+                        }
+                        return EditOrganizationScreen(
+                          orgId: orgId,
+                          onBack: () => context.canPop()
+                              ? context.pop()
+                              : context.go(AppRoutes.adminOverview),
+                          onSaved: () => context.canPop()
+                              ? context.pop()
+                              : context.go(AppRoutes.adminOverview),
+                        );
+                      },
+                    ),
+                  ),
                   GoRoute(
                     path: AppRoutes.adminQueuesPattern,
                     parentNavigatorKey: rootNavigatorKey,

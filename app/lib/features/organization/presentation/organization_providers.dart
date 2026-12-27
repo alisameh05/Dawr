@@ -202,3 +202,28 @@ final class QueueCodesCreatedNoticeController extends Notifier<String?> {
 
   void clear() => state = null;
 }
+
+/// One-time confirmation banner shown on Admin Overview after saving edits to
+/// the Organization (API-05).
+final organizationUpdatedNoticeProvider =
+    NotifierProvider<OrganizationUpdatedNoticeController, bool>(
+      OrganizationUpdatedNoticeController.new,
+    );
+
+final class OrganizationUpdatedNoticeController extends Notifier<bool> {
+  @override
+  bool build() {
+    // Reset whenever the signed-in user or Organization changes so a notice
+    // from one session never leaks into the next.
+    ref.watch(
+      sessionStateProvider.select(
+        (session) => (session.profile?.uid, session.profile?.orgId),
+      ),
+    );
+    return false;
+  }
+
+  void markUpdated() => state = true;
+
+  void clear() => state = false;
+}

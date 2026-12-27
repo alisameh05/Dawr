@@ -1550,5 +1550,26 @@
       "date": { "type": "String" }
     }
   },
-  "inviteStaffShareSubject": "Dawr staff invite"
+  "inviteStaffShareSubject": "Dawr staff invite",
+  "adminEditVenueAction": "Edit venue",
+  "editOrgTitle": "Edit venue",
+  "editOrgReviewTitle": "Review changes",
+  "editOrgReviewAction": "Review changes",
+  "editOrgSaveAction": "Save changes",
+  "editOrgSavingStatus": "Saving…",
+  "editOrgBackToEditAction": "Back to edit",
+  "editOrgBeforeLabel": "Before",
+  "editOrgAfterLabel": "After",
+  "editOrgUpdatedBadge": "Updated",
+  "editOrgNoValue": "Not set",
+  "editOrgNoChangesNote": "No changes yet. Update a name or category to review and save.",
+  "editOrgOfflineNote": "You’re offline. Connect to save changes. Your entries are kept here.",
+  "editOrgUncertainTitle": "Save not confirmed",
+  "editOrgUncertainBody": "The reply was interrupted. Check the live venue first before saving again — nothing is retried automatically.",
+  "editOrgCheckLiveAction": "Check venue",
+  "editOrgCheckingLive": "Checking venue…",
+  "editOrgCheckNotSaved": "These changes aren’t saved yet. Review them and save again when ready.",
+  "editOrgCheckFailed": "Couldn’t check the venue right now. Try again once connected.",
+  "editOrgAlreadyUpToDate": "These values are already saved.",
+  "editOrgSavedNotice": "Venue updated."
 }

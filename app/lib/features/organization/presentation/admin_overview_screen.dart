@@ -15,6 +15,7 @@ class AdminOverviewScreen extends ConsumerWidget {
   const AdminOverviewScreen({
     required this.orgId,
     required this.onOpenSettings,
+    required this.onEditVenue,
     required this.onOpenQueueDesk,
     required this.onAddQueue,
     required this.onManageQueues,
@@ -24,6 +25,7 @@ class AdminOverviewScreen extends ConsumerWidget {
 
   final String orgId;
   final VoidCallback onOpenSettings;
+  final VoidCallback onEditVenue;
   final void Function(String queueId) onOpenQueueDesk;
   final VoidCallback onAddQueue;
   final VoidCallback onManageQueues;
@@ -41,6 +43,17 @@ class AdminOverviewScreen extends ConsumerWidget {
     final orgAsync = ref.watch(organizationAndQueuesProvider(orgId));
     final guard = ref.watch(offlineGuardProvider);
     final isOffline = guard.isOffline;
+    final venueUpdated = ref.watch(organizationUpdatedNoticeProvider);
+
+    void clearNotices() {
+      ref.read(organizationUpdatedNoticeProvider.notifier).clear();
+      ref.read(queueDirectoryNoticeProvider.notifier).clear();
+    }
+
+    void openEditVenue() {
+      ref.read(organizationUpdatedNoticeProvider.notifier).clear();
+      onEditVenue();
+    }
 
     final venueName = switch (orgAsync) {
       AsyncData(:final value) => BilingualName(
@@ -59,7 +72,11 @@ class AdminOverviewScreen extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              _OverviewHeader(title: venueName, onOpenSettings: onOpenSettings),
+              _OverviewHeader(
+                title: venueName,
+                onOpenSettings: onOpenSettings,
+                onEditVenue: orgAsync.hasValue ? openEditVenue : null,
+              ),
               Padding(
                 padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
                 child: orgAsync.when(
@@ -81,13 +98,21 @@ class AdminOverviewScreen extends ConsumerWidget {
                       if (!ref.read(offlineGuardProvider).canMutate) {
                         return;
                       }
-                      ref.read(queueDirectoryNoticeProvider.notifier).clear();
+                      clearNotices();
                       onAddQueue();
                     }
 
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        if (venueUpdated) ...[
+                          InlineStatus(
+                            key: const Key('admin_overview_venue_updated'),
+                            text: messages.editOrgSavedNotice,
+                            isAlert: false,
+                          ),
+                          const SizedBox(height: PaperPassMetrics.md),
+                        ],
                         if (isOffline) ...[
                           InfoNote(
                             key: const Key('admin_overview_offline_note'),
@@ -118,11 +143,7 @@ class AdminOverviewScreen extends ConsumerWidget {
                                 key: const Key('admin_overview_manage_queues'),
                                 label: messages.adminManageQueuesAction,
                                 onPressed: () {
-                                  ref
-                                      .read(
-                                        queueDirectoryNoticeProvider.notifier,
-                                      )
-                                      .clear();
+                                  clearNotices();
                                   onManageQueues();
                                 },
                               ),
@@ -150,11 +171,14 @@ class AdminOverviewScreen extends ConsumerWidget {
                               in activeQueues.indexed) ...[
                             if (index > 0)
                               const SizedBox(height: PaperPassMetrics.sm),
-                            queueRowBuilder(
-                              context,
-                              queue,
-                              () => onOpenQueueDesk(queue.queueId),
-                            ),
+                            queueRowBuilder(context, queue, () {
+                              ref
+                                  .read(
+                                    organizationUpdatedNoticeProvider.notifier,
+                                  )
+                                  .clear();
+                              onOpenQueueDesk(queue.queueId);
+                            }),
                           ],
                         ],
                       ],
@@ -171,10 +195,15 @@ class AdminOverviewScreen extends ConsumerWidget {
 }
 
 class _OverviewHeader extends StatelessWidget {
-  const _OverviewHeader({required this.title, required this.onOpenSettings});
+  const _OverviewHeader({
+    required this.title,
+    required this.onOpenSettings,
+    required this.onEditVenue,
+  });
 
   final String title;
   final VoidCallback onOpenSettings;
+  final VoidCallback? onEditVenue;
 
   @override
   Widget build(BuildContext context) {
@@ -236,18 +265,40 @@ class _OverviewHeader extends StatelessWidget {
                   style: theme.textTheme.labelSmall,
                 ),
               ),
-              TextButton.icon(
-                onPressed: onOpenSettings,
-                icon: const Icon(Icons.settings_outlined, size: 20),
-                label: Text(messages.settingsTitle),
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.onSurface,
-                  minimumSize: const Size(
-                    PaperPassMetrics.minimumTarget,
-                    PaperPassMetrics.minimumTarget,
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: PaperPassMetrics.xs,
+                runSpacing: PaperPassMetrics.xs,
+                children: [
+                  if (onEditVenue != null)
+                    TextButton.icon(
+                      key: const Key('admin_overview_edit_venue'),
+                      onPressed: onEditVenue,
+                      icon: const Icon(Icons.edit_outlined, size: 20),
+                      label: Text(messages.adminEditVenueAction),
+                      style: TextButton.styleFrom(
+                        foregroundColor: scheme.onSurface,
+                        minimumSize: const Size(
+                          PaperPassMetrics.minimumTarget,
+                          PaperPassMetrics.minimumTarget,
+                        ),
+                        textStyle: theme.textTheme.labelLarge,
+                      ),
+                    ),
+                  TextButton.icon(
+                    onPressed: onOpenSettings,
+                    icon: const Icon(Icons.settings_outlined, size: 20),
+                    label: Text(messages.settingsTitle),
+                    style: TextButton.styleFrom(
+                      foregroundColor: scheme.onSurface,
+                      minimumSize: const Size(
+                        PaperPassMetrics.minimumTarget,
+                        PaperPassMetrics.minimumTarget,
+                      ),
+                      textStyle: theme.textTheme.labelLarge,
+                    ),
                   ),
-                  textStyle: theme.textTheme.labelLarge,
-                ),
+                ],
               ),
             ],
           ),

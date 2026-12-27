@@ -1238,5 +1238,26 @@
       "date": { "type": "String" }
     }
   },
-  "inviteStaffShareSubject": "دعوة موظف في دور"
+  "inviteStaffShareSubject": "دعوة موظف في دور",
+  "adminEditVenueAction": "تعديل المنشأة",
+  "editOrgTitle": "تعديل المنشأة",
+  "editOrgReviewTitle": "مراجعة التغييرات",
+  "editOrgReviewAction": "مراجعة التغييرات",
+  "editOrgSaveAction": "حفظ التغييرات",
+  "editOrgSavingStatus": "جارٍ الحفظ…",
+  "editOrgBackToEditAction": "العودة إلى التعديل",
+  "editOrgBeforeLabel": "قبل",
+  "editOrgAfterLabel": "بعد",
+  "editOrgUpdatedBadge": "محدّث",
+  "editOrgNoValue": "غير محدد",
+  "editOrgNoChangesNote": "لا توجد تغييرات بعد. عدّل الاسم أو الفئة للمراجعة والحفظ.",
+  "editOrgOfflineNote": "أنت غير متصل. اتصل بالإنترنت لحفظ التغييرات. تم الاحتفاظ بما أدخلته.",
+  "editOrgUncertainTitle": "لم يتم تأكيد الحفظ",
+  "editOrgUncertainBody": "انقطع الاتصال أثناء الرد. تحقق من بيانات المنشأة الحالية أولًا قبل الحفظ مجددًا — لا يُعاد الإرسال تلقائيًا.",
+  "editOrgCheckLiveAction": "التحقق من المنشأة",
+  "editOrgCheckingLive": "جارٍ التحقق من المنشأة…",
+  "editOrgCheckNotSaved": "لم تُحفظ هذه التغييرات بعد. راجعها واحفظها مجددًا عندما تكون جاهزًا.",
+  "editOrgCheckFailed": "تعذّر التحقق من المنشأة الآن. حاول مجددًا عند الاتصال.",
+  "editOrgAlreadyUpToDate": "هذه القيم محفوظة بالفعل.",
+  "editOrgSavedNotice": "تم تحديث بيانات المنشأة."
 }
