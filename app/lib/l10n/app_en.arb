@@ -1779,6 +1779,8 @@
   "posterCheckingLiveNote": "Checking the live code… Saving and sharing are disabled until confirmed.",
   "posterCheckFailedNote": "Couldn’t confirm the live code. Saving and sharing are disabled until the connection recovers.",
   "posterSavedOutdatedStatus": "The poster you saved has the previous code or details. Save again for the updated version.",
+  "posterSharedOutdatedStatus": "The poster you shared has the previous code or details. Share again to send the updated version.",
+  "posterShareUnknownOutdatedStatus": "Share result isn’t available. If it went through, it used the previous code or details — share again for the updated version.",
   "posterCodeChangedStatus": "The queue code changed to {code}. The proof was rebuilt and the old file was dropped.",
   "@posterCodeChangedStatus": {
     "placeholders": {

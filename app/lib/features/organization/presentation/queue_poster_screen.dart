@@ -390,8 +390,14 @@ class _QueuePosterScreenState extends ConsumerState<QueuePosterScreen> {
         );
     if (!mounted) return;
     if (generation != _exportGeneration) {
-      if (outcome == ShareOutcome.shared) {
-        _setStatus(messages.posterSavedOutdatedStatus, isAlert: true);
+      switch (outcome) {
+        case ShareOutcome.shared:
+          _setStatus(messages.posterSharedOutdatedStatus, isAlert: true);
+        case ShareOutcome.unknown:
+          _setStatus(messages.posterShareUnknownOutdatedStatus, isAlert: true);
+        case ShareOutcome.dismissed:
+        case ShareOutcome.failed:
+          break;
       }
       return;
     }

@@ -979,6 +979,69 @@ void main() {
               .onPressed,
           isNotNull,
         );
+        expect(
+          find.text(
+            'The poster you shared has the previous code or details. Share again to send the updated version.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'The poster you saved has the previous code or details. Save again for the updated version.',
+          ),
+          findsNothing,
+        );
+
+        // Repeat with ShareOutcome.unknown while code changes mid-share.
+        final unknownGate = Completer<void>();
+        exporter.shareOutcome = ShareOutcome.unknown;
+        exporter.shareGate = unknownGate;
+        await tester.ensureVisible(find.byKey(const Key('poster_share')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('poster_share')));
+        await tester.pump();
+        await tester.pump();
+        expect(exporter.shares, hasLength(2));
+
+        backend.regenerateQueueCode(
+          CallerIdentity(
+            uid: FakeBackend.primaryAdminUid,
+            role: CallerRole.serviceProvider,
+            displayName: 'Tariq Admin',
+            emailVerified: true,
+            lastAuthAt: now,
+          ),
+          orgId: FakeBackend.primaryOrgId,
+          queueId: FakeBackend.primaryQueueId,
+        );
+        await tester.pumpAndSettle();
+        unknownGate.complete();
+        await tester.pumpAndSettle();
+        expect(
+          find.text(
+            'Share result isn’t available. If it went through, it used the previous code or details — share again for the updated version.',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.text(
+            'The poster you saved has the previous code or details. Save again for the updated version.',
+          ),
+          findsNothing,
+        );
+
+        // Arabic wording is also share-specific and never mentions saving.
+        final arMessages = lookupAppLocalizations(const Locale('ar'));
+        expect(arMessages.posterSharedOutdatedStatus, contains('شارك'));
+        expect(arMessages.posterSharedOutdatedStatus, isNot(contains('حفظ')));
+        expect(
+          arMessages.posterShareUnknownOutdatedStatus,
+          contains('نتيجة المشاركة غير متاحة'),
+        );
+        expect(
+          arMessages.posterShareUnknownOutdatedStatus,
+          isNot(contains('حفظ')),
+        );
       },
     );
 
