@@ -190,7 +190,16 @@ final organizationUpdatedNoticeProvider =
 
 final class OrganizationUpdatedNoticeController extends Notifier<bool> {
   @override
-  bool build() => false;
+  bool build() {
+    // Reset whenever the signed-in user or Organization changes so a notice
+    // from one session never leaks into the next.
+    ref.watch(
+      sessionStateProvider.select(
+        (session) => (session.profile?.uid, session.profile?.orgId),
+      ),
+    );
+    return false;
+  }
 
   void markUpdated() => state = true;
 

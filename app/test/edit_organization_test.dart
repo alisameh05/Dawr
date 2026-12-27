@@ -514,6 +514,25 @@ void main() {
         await tapKey(tester, const Key('edit_org_save'));
         expect(find.byKey(const Key('edit_org_uncertain')), findsOneWidget);
 
+        // Before checking, the card keeps the original Before and submitted After.
+        final card = find.byKey(const Key('edit_org_change_nameEn'));
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.text(
+              '\u2068Engineering Student Affairs Office\u2069',
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: card,
+            matching: find.text('\u2068Applied Name\u2069'),
+          ),
+          findsOneWidget,
+        );
+
         // Live check detects the edit already applied and returns to Overview.
         await tapKey(tester, const Key('edit_org_check_live'));
         expect(find.byKey(const Key('admin_overview_screen')), findsOneWidget);
@@ -847,6 +866,105 @@ void main() {
             node.label,
         ];
         expect(liveLabels, [m.editOrgCheckFailed]);
+      },
+    );
+
+    testWidgets(
+      'already-saved message appears once and Save is disabled when live venue matches Review',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final hooks = FlakyOrganizationHooks();
+        final m = lookupAppLocalizations(const Locale('en'));
+
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: adminAuth(),
+          organizationRepositoryFor: (ref) => FlakyOrganizationRepository(
+            FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            ),
+            hooks,
+          ),
+        );
+        await openEditVenue(tester);
+
+        await enterField(tester, const Key('edit_org_name_en'), 'Synced Name');
+        await tapKey(tester, const Key('edit_org_review'));
+        expect(find.byKey(const Key('edit_org_review_view')), findsOneWidget);
+
+        // Another device applies the exact same English name.
+        backend.updateOrganization(
+          CallerIdentity(
+            uid: FakeBackend.primaryAdminUid,
+            role: CallerRole.serviceProvider,
+            displayName: 'Tariq Admin',
+            emailVerified: true,
+            lastAuthAt: now,
+          ),
+          orgId: FakeBackend.primaryOrgId,
+          nameEn: const FieldPatch.set('Synced Name'),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text(m.editOrgAlreadyUpToDate), findsOneWidget);
+        expect(isButtonEnabled(tester, const Key('edit_org_save')), isFalse);
+      },
+    );
+
+    testWidgets(
+      'Venue updated notice clears when signing out and signing back in',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final auth = FakeAuthRepository(clock: FixedClock(now));
+        final adminUser = await auth.signUpWithEmail(
+          email: 'admin_notice@example.com',
+          password: 'Password1!',
+        );
+        auth.markEmailVerified('admin_notice@example.com');
+        await auth.signInWithEmail(
+          email: 'admin_notice@example.com',
+          password: 'Password1!',
+        );
+        await auth.registerUser(
+          role: AccountRole.serviceProvider,
+          displayName: 'Tariq Admin',
+          language: 'en',
+        );
+        auth.updateMembership(
+          adminUser.uid,
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+          assignedQueueIds: const [],
+        );
+        final m = lookupAppLocalizations(const Locale('en'));
+
+        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+        await openEditVenue(tester);
+        await enterField(tester, const Key('edit_org_name_en'), 'Updated Name');
+        await tapKey(tester, const Key('edit_org_review'));
+        await tapKey(tester, const Key('edit_org_save'));
+        expect(
+          find.byKey(const Key('admin_overview_venue_updated')),
+          findsOneWidget,
+        );
+        expect(find.text(m.editOrgSavedNotice), findsOneWidget);
+
+        // Sign out and sign back in as an Admin on the same device.
+        await auth.signOut();
+        await tester.pumpAndSettle();
+        await auth.signInWithEmail(
+          email: 'admin_notice@example.com',
+          password: 'Password1!',
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('admin_overview_screen')), findsOneWidget);
+        expect(
+          find.byKey(const Key('admin_overview_venue_updated')),
+          findsNothing,
+        );
       },
     );
   });

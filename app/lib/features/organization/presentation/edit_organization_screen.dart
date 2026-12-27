@@ -53,6 +53,7 @@ class _EditOrganizationScreenState
 
   bool _initialized = false;
   Organization? _baseline;
+  Organization? _reviewBaseline;
   OrganizationCategory? _category;
   bool _categoryFocused = false;
   _EditStep _step = _EditStep.form;
@@ -72,6 +73,7 @@ class _EditOrganizationScreenState
     if (oldWidget.orgId != widget.orgId) {
       _initialized = false;
       _baseline = null;
+      _reviewBaseline = null;
       _category = null;
       _step = _EditStep.form;
       _fieldErrors = const {};
@@ -177,6 +179,7 @@ class _EditOrganizationScreenState
       setState(() {
         _step = _EditStep.form;
         _reviewChanges = null;
+        _reviewBaseline = null;
         _fieldErrors = {primaryField: const BothOrgNamesEmptyError()};
         _statusBanner = null;
         _statusIsAlert = false;
@@ -185,6 +188,7 @@ class _EditOrganizationScreenState
       return;
     }
     setState(() {
+      _reviewBaseline = liveOrg;
       _reviewChanges = updatedChanges;
       if (updatedChanges.isEmpty) {
         _statusBanner = messages.editOrgAlreadyUpToDate;
@@ -302,6 +306,7 @@ class _EditOrganizationScreenState
     FocusScope.of(context).unfocus();
     setState(() {
       _baseline = liveOrg;
+      _reviewBaseline = liveOrg;
       _reviewChanges = changes;
       _fieldErrors = const {};
       _serverFieldErrors = const {};
@@ -316,6 +321,7 @@ class _EditOrganizationScreenState
     if (_saving || _checkingLive) return;
     setState(() {
       _step = _EditStep.form;
+      _reviewBaseline = null;
       _unconfirmed = false;
       _statusBanner = null;
       _statusIsAlert = false;
@@ -442,6 +448,7 @@ class _EditOrganizationScreenState
         _checkingLive = false;
         _unconfirmed = false;
         if (pendingChanges != null) {
+          _reviewBaseline = liveOrg;
           _reviewChanges = _recomputeReviewChanges(liveOrg, pendingChanges);
         }
         _statusBanner = messages.editOrgCheckNotSaved;
@@ -526,7 +533,7 @@ class _EditOrganizationScreenState
 
               if (_step == _EditStep.review && _reviewChanges != null) {
                 return _ReviewChangesView(
-                  baseline: baseline,
+                  baseline: _reviewBaseline ?? baseline,
                   changes: _reviewChanges!,
                   isOffline: isOffline,
                   canMutate: canMutate,
@@ -804,7 +811,7 @@ class _ReviewChangesView extends StatelessWidget {
               before: beforeValue(field),
               after: afterValue(field),
             ),
-          if (changes.isEmpty)
+          if (changes.isEmpty && statusBanner == null)
             InfoNote(
               key: const Key('edit_org_review_empty'),
               icon: Icons.check_circle_outline_rounded,
