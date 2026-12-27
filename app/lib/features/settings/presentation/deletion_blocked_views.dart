@@ -47,13 +47,14 @@ class DeletionFactsView extends StatelessWidget {
   }
 }
 
-/// Explains to an Admin what has to happen first. Closing the Organization is
-/// not offered here, only named.
+/// Explains to an Admin what has to happen first, with a direct link to
+/// Organization deletion when [onDeleteOrganization] is provided.
 class DeletionOwnerView extends StatelessWidget {
   const DeletionOwnerView({
     required this.venue,
     required this.isNews,
     required this.onClose,
+    this.onDeleteOrganization,
     super.key,
   });
 
@@ -63,12 +64,14 @@ class DeletionOwnerView extends StatelessWidget {
   /// Whether this replaced another step, so the person has to hear why.
   final bool isNews;
   final VoidCallback onClose;
+  final VoidCallback? onDeleteOrganization;
 
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final format = PaperPassFormat(messages.localeName);
     final style = Theme.of(context).textTheme.bodyMedium;
+    final onDeleteOrganization = this.onDeleteOrganization;
     return DeletionPage(
       title: switch (venue) {
         final venue? => messages.deleteAccountOwnerTitle(venue),
@@ -98,6 +101,12 @@ class DeletionOwnerView extends StatelessWidget {
                 Expanded(child: Text(step, style: style)),
               ],
             ),
+          ),
+        if (onDeleteOrganization != null)
+          DawrPrimaryButton(
+            key: const Key('delete_account_owner_delete_org'),
+            label: messages.deleteAccountOwnerDeleteOrgAction,
+            onPressed: onDeleteOrganization,
           ),
       ],
     );

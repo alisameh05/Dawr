@@ -18,12 +18,24 @@ final class UpdateOrganizationCall {
   final OrganizationCategory? category;
 }
 
+/// Recorded API-06 call so tests can inspect deletion requests.
+final class DeleteOrganizationCall {
+  const DeleteOrganizationCall({
+    required this.orgId,
+    required this.confirmPhrase,
+  });
+
+  final String orgId;
+  final String confirmPhrase;
+}
+
 /// Shared hooks across provider rebuilds (for example when
 /// `SessionProviderNeedsOrg` transitions to `SessionStaff` after joining).
 final class FlakyOrganizationHooks {
   final List<String> redeemedCodes = [];
   final List<String> createRequestIds = [];
   final List<UpdateOrganizationCall> updateCalls = [];
+  final List<DeleteOrganizationCall> deleteCalls = [];
   Future<RedeemStaffInviteResult> Function(String code)? onRedeem;
   Future<Organization> Function({
     required String requestId,
@@ -39,6 +51,11 @@ final class FlakyOrganizationHooks {
     OrganizationCategory? category,
   })?
   onUpdateOrganization;
+  Future<DeleteOrganizationResult> Function({
+    required String orgId,
+    required String confirmPhrase,
+  })?
+  onDeleteOrganization;
   bool failNextQueuesStream = false;
 }
 
@@ -135,7 +152,16 @@ final class FlakyOrganizationRepository implements OrganizationRepository {
   Future<DeleteOrganizationResult> deleteOrganization({
     required String orgId,
     required String confirmPhrase,
-  }) => inner.deleteOrganization(orgId: orgId, confirmPhrase: confirmPhrase);
+  }) {
+    hooks.deleteCalls.add(
+      DeleteOrganizationCall(orgId: orgId, confirmPhrase: confirmPhrase),
+    );
+    final hook = hooks.onDeleteOrganization;
+    if (hook != null) {
+      return hook(orgId: orgId, confirmPhrase: confirmPhrase);
+    }
+    return inner.deleteOrganization(orgId: orgId, confirmPhrase: confirmPhrase);
+  }
 
   @override
   Future<CreateStaffInviteResult> createStaffInvite({

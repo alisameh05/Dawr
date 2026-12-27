@@ -1259,5 +1259,121 @@
   "editOrgCheckNotSaved": "لم تُحفظ هذه التغييرات بعد. راجعها واحفظها مجددًا عندما تكون جاهزًا.",
   "editOrgCheckFailed": "تعذّر التحقق من المنشأة الآن. حاول مجددًا عند الاتصال.",
   "editOrgAlreadyUpToDate": "هذه القيم محفوظة بالفعل.",
-  "editOrgSavedNotice": "تم تحديث بيانات المنشأة."
+  "editOrgSavedNotice": "تم تحديث بيانات المنشأة.",
+  "deleteAccountOwnerDeleteOrgAction": "حذف المنشأة",
+  "deleteOrgEntryAction": "حذف المنشأة",
+  "deleteOrgTitle": "حذف المنشأة",
+  "deleteOrgHeading": "حذف {venue}",
+  "@deleteOrgHeading": {
+    "placeholders": {
+      "venue": { "type": "String" }
+    }
+  },
+  "deleteOrgChecking": "جارٍ التحقق من الطوابير والزيارات…",
+  "deleteOrgReadFailed": "تعذّر التحقق من بيانات المنشأة الآن. حاول مجددًا للمتابعة.",
+  "deleteOrgNotClosedTitle": "أغلق جميع الطوابير أولًا",
+  "deleteOrgNotClosedBody": "يجب أن يكون كل طابور مغلقًا دون أي زيارات نشطة قبل حذف هذه المنشأة.",
+  "deleteOrgReopenedBody": "تم إيقاف الحذف لأن {queues} أُعيد فتحه. تم مسح عبارة التأكيد. أغلق جميع الطوابير وحاول مجددًا.",
+  "@deleteOrgReopenedBody": {
+    "placeholders": {
+      "queues": { "type": "String" }
+    }
+  },
+  "deleteOrgNotClosedServerBody": "تم إيقاف الحذف لأن طابورًا واحدًا على الأقل غير مغلق. تم مسح عبارة التأكيد. راجع الطوابير أدناه.",
+  "deleteOrgOpenDeskAction": "فتح المكتب",
+  "deleteOrgRefreshQueuesAction": "التحقق من الطوابير مجددًا",
+  "deleteOrgWaitingCount": "{count, plural, =0{لا يوجد منتظرون} =1{منتظر واحد} =2{منتظران} few{{countText} منتظرين} other{{countText} منتظرًا}}",
+  "@deleteOrgWaitingCount": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "deleteOrgActiveVisitNote": "زيارة نشطة في المكتب",
+  "deleteOrgSignInTitle": "سجّل الدخول مجددًا للمتابعة",
+  "deleteOrgSignInBody": "لحمايتك، يتطلب حذف المنشأة تسجيل الدخول خلال آخر {window}.",
+  "@deleteOrgSignInBody": {
+    "placeholders": {
+      "window": { "type": "String" }
+    }
+  },
+  "deleteOrgSignInDone": "تم تسجيل الدخول. اكتب {word} أدناه لتأكيد حذف هذه المنشأة.",
+  "@deleteOrgSignInDone": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+  "deleteOrgPermanent": "لا يمكن التراجع عن هذا الإجراء. ستتوقف جميع الطوابير وعضويات الموظفين والدعوات والرموز نهائيًا.",
+  "deleteOrgConsequenceQueues": "{count, plural, =0{لا توجد طوابير نشطة لأرشفتها.} =1{ستتم أرشفة طابور نشط واحد.} =2{ستتم أرشفة طابورين نشطين.} few{ستتم أرشفة {countText} طوابير نشطة.} other{ستتم أرشفة {countText} طابورًا نشطًا.}}",
+  "@deleteOrgConsequenceQueues": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "deleteOrgConsequenceStaff": "{count, plural, =0{لا يوجد موظفون لإزالتهم.} =1{سيفقد موظف واحد صلاحية الوصول فورًا.} =2{سيفقد موظفان صلاحية الوصول فورًا.} few{سيفقد {countText} موظفين صلاحية الوصول فورًا.} other{سيفقد {countText} موظفًا صلاحية الوصول فورًا.}}",
+  "@deleteOrgConsequenceStaff": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "deleteOrgConsequenceInvites": "{count, plural, =0{لا توجد دعوات معلّقة لإلغائها.} =1{سيتم إلغاء دعوة معلّقة واحدة.} =2{سيتم إلغاء دعوتين معلّقتين.} few{سيتم إلغاء {countText} دعوات معلّقة.} other{سيتم إلغاء {countText} دعوة معلّقة.}}",
+  "@deleteOrgConsequenceInvites": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "deleteOrgConsequenceInvitesGeneric": "سيتم إلغاء أي دعوات موظفين معلّقة.",
+  "deleteOrgConsequenceCodes": "ستتوقف جميع روابط QR ورموز الطوابير المكوّنة من ٦ أحرف فورًا.",
+  "deleteOrgConsequenceAccount": "سيبقى حسابك الشخصي نشطًا. يمكنك حذفه بعد ذلك.",
+  "deleteOrgConfirmLabel": "اكتب {word} للتأكيد",
+  "@deleteOrgConfirmLabel": {
+    "placeholders": {
+      "word": { "type": "String" }
+    }
+  },
+  "deleteOrgConfirmHint": "DELETE",
+  "deleteOrgConfirmAction": "حذف المنشأة",
+  "deleteOrgOffline": "أنت غير متصل. اتصل بالإنترنت لحذف هذه المنشأة.",
+  "deleteOrgPending": "جارٍ حذف المنشأة…",
+  "deleteOrgPendingBody": "تم قفل التنقّل حتى يكتمل الإجراء. سيبقى حسابك الشخصي نشطًا.",
+  "deleteOrgUnknownTitle": "لم يتم تأكيد الحذف",
+  "deleteOrgUnknownBody": "انقطع الاتصال بعد إرسال طلبك. لا يُعاد الإرسال تلقائيًا. تحقق من حالة المنشأة أولًا.",
+  "deleteOrgCheckAction": "التحقق من حالة المنشأة",
+  "deleteOrgCheckPending": "جارٍ التحقق من الحالة…",
+  "deleteOrgCheckFailed": "تعذّر التحقق من المنشأة الآن. حاول مجددًا عند الاتصال.",
+  "deleteOrgCheckOffline": "أنت غير متصل. اتصل بالإنترنت للتحقق مما إذا اكتمل الحذف.",
+  "deleteOrgStillExists": "المنشأة ما زالت نشطة. راجع التفاصيل وأكّد مجددًا إذا كنت ترغب في حذفها.",
+  "orgDeletedTitle": "تم حذف {venue}",
+  "@orgDeletedTitle": {
+    "placeholders": {
+      "venue": { "type": "String" }
+    }
+  },
+  "orgDeletedTitleUnnamed": "تم حذف المنشأة",
+  "orgDeletedBody": "اكتمل الحذف. سيبقى حسابك الشخصي نشطًا دون منشأة.",
+  "orgDeletedStaffCount": "{count, plural, =0{لم تتم إزالة أي موظفين.} =1{تمت إزالة موظف واحد.} =2{تمت إزالة موظفين.} few{تمت إزالة {countText} موظفين.} other{تمت إزالة {countText} موظفًا.}}",
+  "@orgDeletedStaffCount": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "orgDeletedStaffUnknown": "تمت إزالة جميع عضويات الموظفين.",
+  "orgDeletedQueueCount": "{count, plural, =0{لم تتم أرشفة أي طوابير نشطة.} =1{تمت أرشفة طابور واحد.} =2{تمت أرشفة طابورين.} few{تمت أرشفة {countText} طوابير.} other{تمت أرشفة {countText} طابورًا.}}",
+  "@orgDeletedQueueCount": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "orgDeletedQueueUnknown": "تمت أرشفة جميع الطوابير النشطة.",
+  "orgDeletedInvitesRevoked": "تم إلغاء جميع الدعوات المعلّقة وإيقاف الرموز.",
+  "orgDeletedAccountKept": "حسابك الشخصي نشط. يمكنك الآن حذفه أو إعداد مساحة عمل جديدة.",
+  "orgDeletedContinueAction": "العودة إلى إعداد مساحة العمل",
+  "orgDeletedDeleteAccountAction": "حذف حسابي",
+  "providerAccessEndedTitle": "انتهت صلاحية وصولك",
+  "providerAccessEndedBody": "لم تعد عضوًا في مساحة العمل تلك. يمكنك إنشاء منشأة أو الانضمام إلى منشأة بدعوة جديدة."
 }

@@ -31,12 +31,14 @@ class EditOrganizationScreen extends ConsumerStatefulWidget {
     required this.orgId,
     required this.onBack,
     required this.onSaved,
+    this.onDeleteOrganization,
     super.key,
   });
 
   final String orgId;
   final VoidCallback onBack;
   final VoidCallback onSaved;
+  final VoidCallback? onDeleteOrganization;
 
   @override
   ConsumerState<EditOrganizationScreen> createState() =>
@@ -643,6 +645,17 @@ class _EditOrganizationScreenState
                           ? () => _openReview(messages, liveOrg)
                           : null,
                     ),
+                    if (widget.onDeleteOrganization
+                        case final onDeleteOrganization?) ...[
+                      const SizedBox(height: PaperPassMetrics.sm),
+                      Divider(height: 1, color: scheme.outlineVariant),
+                      const SizedBox(height: PaperPassMetrics.xs),
+                      DawrSecondaryButton(
+                        key: const Key('edit_org_delete_venue'),
+                        label: messages.deleteOrgEntryAction,
+                        onPressed: isBusy ? null : onDeleteOrganization,
+                      ),
+                    ],
                   ],
                 ),
               );

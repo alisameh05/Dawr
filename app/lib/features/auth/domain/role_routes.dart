@@ -18,6 +18,7 @@ abstract final class AppRoutes {
   static const String providerOnboarding = '/provider/onboarding';
   static const String providerCreateOrg = '/provider/onboarding/create';
   static const String providerJoinInvite = '/provider/onboarding/join';
+  static const String providerOrgDeleted = '/provider/organization-deleted';
   static const String emailVerification = '/provider/verify-email';
 
   static const String customerHome = '/customer/home';
@@ -90,6 +91,8 @@ abstract final class AppRoutes {
   static const String adminOverview = '/admin/overview';
   static const String adminOrgEditPattern = 'edit';
   static const String adminOrgEdit = '$adminOverview/$adminOrgEditPattern';
+  static const String adminOrgDeletePattern = 'delete';
+  static const String adminOrgDelete = '$adminOverview/$adminOrgDeletePattern';
   static const String adminQueuesPattern = 'queues';
   static const String adminQueues = '$adminOverview/$adminQueuesPattern';
   static const String adminQueueNewPattern = 'new';
@@ -180,6 +183,7 @@ abstract final class AppRoutes {
   static const Set<String> _adminRoutes = {
     adminOverview,
     adminOrgEdit,
+    adminOrgDelete,
     adminQueues,
     adminQueueNew,
     adminTeam,
@@ -240,9 +244,12 @@ String? resolveRoleRedirect({
     SessionProviderNeedsOrg()
         when location == AppRoutes.providerOnboarding ||
             location == AppRoutes.providerCreateOrg ||
-            location == AppRoutes.providerJoinInvite =>
+            location == AppRoutes.providerJoinInvite ||
+            location == AppRoutes.providerOrgDeleted =>
       null,
-    SessionProviderUnverified() when location == AppRoutes.emailVerification =>
+    SessionProviderUnverified()
+        when location == AppRoutes.emailVerification ||
+            location == AppRoutes.providerOrgDeleted =>
       null,
     SessionStaff() when AppRoutes._staffRoutes.contains(location) => null,
     SessionAdmin()

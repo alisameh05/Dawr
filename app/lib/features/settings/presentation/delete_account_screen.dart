@@ -15,9 +15,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// Deletes the signed-in account (PRD R-02): what it changes, a recent sign-in,
 /// the typed confirmation and then the outcome.
 class DeleteAccountScreen extends ConsumerStatefulWidget {
-  const DeleteAccountScreen({required this.onClose, super.key});
+  const DeleteAccountScreen({
+    required this.onClose,
+    this.onDeleteOrganization,
+    super.key,
+  });
 
   final VoidCallback onClose;
+  final VoidCallback? onDeleteOrganization;
 
   @override
   ConsumerState<DeleteAccountScreen> createState() =>
@@ -175,6 +180,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen>
         venue: _venueName(messages, facts.value),
         isNews: _hasMoved,
         onClose: widget.onClose,
+        onDeleteOrganization: widget.onDeleteOrganization,
       );
     }
     // Nobody can sign in either until this is read, because canMutate is false.

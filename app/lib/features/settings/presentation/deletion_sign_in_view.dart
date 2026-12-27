@@ -7,7 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Asks the person to sign in again, the way they usually do, because API-03
-/// only accepts a recent sign-in (SC-03).
+/// and API-06 only accept a recent sign-in (SC-03).
 class DeletionSignInView extends ConsumerStatefulWidget {
   const DeletionSignInView({
     required this.usesPassword,
@@ -15,6 +15,10 @@ class DeletionSignInView extends ConsumerStatefulWidget {
     required this.isNews,
     required this.onSignedIn,
     required this.onClose,
+    this.title,
+    this.body,
+    this.appBarTitle,
+    this.scaffoldKey,
     super.key,
   });
 
@@ -30,6 +34,20 @@ class DeletionSignInView extends ConsumerStatefulWidget {
   /// Called even if this step is gone by then.
   final VoidCallback onSignedIn;
   final VoidCallback onClose;
+
+  /// Overrides the default account deletion title when reused by Organization
+  /// deletion.
+  final String? title;
+
+  /// Overrides the default account deletion body when reused by Organization
+  /// deletion.
+  final String? body;
+
+  /// Overrides the default app bar title when reused by Organization deletion.
+  final String? appBarTitle;
+
+  /// Overrides the default scaffold key when reused by Organization deletion.
+  final Key? scaffoldKey;
 
   @override
   ConsumerState<DeletionSignInView> createState() => _DeletionSignInViewState();
@@ -111,7 +129,9 @@ class _DeletionSignInViewState extends ConsumerState<DeletionSignInView> {
       final failure => (_failureCopy(messages, failure), true),
     };
     return DeletionPage(
-      title: messages.deleteAccountSignInTitle,
+      title: widget.title ?? messages.deleteAccountSignInTitle,
+      appBarTitle: widget.appBarTitle,
+      scaffoldKey: widget.scaffoldKey,
       onClose: widget.onClose,
       busy: _isBusy,
       children: [
@@ -123,9 +143,11 @@ class _DeletionSignInViewState extends ConsumerState<DeletionSignInView> {
             spacing: PaperPassMetrics.md,
             children: [
               InlineStatus(
-                text: messages.deleteAccountSignInBody(
-                  format.durationMinutes(recentSignInWindow.inMinutes),
-                ),
+                text:
+                    widget.body ??
+                    messages.deleteAccountSignInBody(
+                      format.durationMinutes(recentSignInWindow.inMinutes),
+                    ),
                 isAlert: false,
                 isAnnounced: isNews && status == null,
               ),

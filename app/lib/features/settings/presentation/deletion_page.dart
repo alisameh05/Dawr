@@ -8,12 +8,15 @@ typedef DeletionNotice = ({
   bool isAlert,
 });
 
-/// The frame every step of deleting an account shares. Each step is a page of
-/// its own, so it starts at its [title] and not where the last was scrolled to.
+/// The frame every step of deleting an account or Organization shares. Each step
+/// is a page of its own, so it starts at its [title] and not where the last was
+/// scrolled to.
 class DeletionPage extends StatelessWidget {
   const DeletionPage({
     required this.title,
     required this.children,
+    this.appBarTitle,
+    this.scaffoldKey,
     this.onClose,
     this.busy = false,
     super.key,
@@ -21,6 +24,12 @@ class DeletionPage extends StatelessWidget {
 
   final String title;
   final List<Widget> children;
+
+  /// Defaults to the account deletion title when omitted.
+  final String? appBarTitle;
+
+  /// Defaults to `Key('dawr_delete_account')` when omitted.
+  final Key? scaffoldKey;
 
   /// Null while the deletion can't be left, which hides Back and Cancel.
   final VoidCallback? onClose;
@@ -35,7 +44,7 @@ class DeletionPage extends StatelessWidget {
     return PopScope(
       canPop: onClose != null && !busy,
       child: Scaffold(
-        key: const Key('dawr_delete_account'),
+        key: scaffoldKey ?? const Key('dawr_delete_account'),
         appBar: AppBar(
           automaticallyImplyLeading: false,
           leading: onClose == null
@@ -45,7 +54,7 @@ class DeletionPage extends StatelessWidget {
                   tooltip: MaterialLocalizations.of(context).backButtonTooltip,
                   icon: const BackButtonIcon(),
                 ),
-          title: Text(messages.deleteAccountAction),
+          title: Text(appBarTitle ?? messages.deleteAccountAction),
         ),
         body: SafeArea(
           child: SingleChildScrollView(

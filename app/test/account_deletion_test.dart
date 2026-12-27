@@ -267,13 +267,7 @@ void main() {
       ];
       expect(tops, [...tops]..sort());
       expect(findField(confirmLabel), findsNothing);
-      expect(
-        find.byWidgetPredicate(
-          (widget) => widget is OutlinedButton || widget is FilledButton,
-        ),
-        findsOneWidget,
-        reason: 'only Cancel',
-      );
+      expect(find.text(en.deleteAccountOwnerDeleteOrgAction), findsOneWidget);
 
       await tapButton(tester, en.cancelAction);
       expect(find.text(en.settingsAppearance), findsOneWidget);

@@ -304,6 +304,7 @@ void main() {
         AppRoutes.providerOnboarding,
         [
           AppRoutes.providerOnboarding,
+          AppRoutes.providerOrgDeleted,
           AppRoutes.settings,
           AppRoutes.privacy,
           AppRoutes.deleteAccount,
@@ -318,6 +319,7 @@ void main() {
         AppRoutes.emailVerification,
         [
           AppRoutes.emailVerification,
+          AppRoutes.providerOrgDeleted,
           AppRoutes.settings,
           AppRoutes.privacy,
           AppRoutes.deleteAccount,
@@ -357,6 +359,7 @@ void main() {
         [
           AppRoutes.adminOverview,
           AppRoutes.adminOrgEdit,
+          AppRoutes.adminOrgDelete,
           AppRoutes.adminQueues,
           AppRoutes.adminQueueNew,
           AppRoutes.adminQueueEdit('que_certificates'),
@@ -384,6 +387,7 @@ void main() {
       AppRoutes.passwordReset,
       AppRoutes.sessionError,
       AppRoutes.providerOnboarding,
+      AppRoutes.providerOrgDeleted,
       AppRoutes.emailVerification,
       AppRoutes.customerHome,
       AppRoutes.customerScan,
@@ -398,6 +402,7 @@ void main() {
       AppRoutes.staffDesk,
       AppRoutes.adminOverview,
       AppRoutes.adminOrgEdit,
+      AppRoutes.adminOrgDelete,
       AppRoutes.adminQueues,
       AppRoutes.adminQueueNew,
       AppRoutes.adminQueueEdit('que_certificates'),

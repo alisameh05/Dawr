@@ -31,6 +31,16 @@ final _routerSessionProvider = Provider<SessionState>((ref) {
       session.profile?.uid == heldInviteSession.profile?.uid) {
     return heldInviteSession;
   }
+  final heldOrgDeletionSession = ref.watch(
+    organizationDeletionProvider.select((deletion) => deletion.heldSession),
+  );
+  if (heldOrgDeletionSession != null &&
+      session is! SessionLoading &&
+      session is! SessionSignedOut &&
+      session is! SessionCheckFailed &&
+      session.profile?.uid == heldOrgDeletionSession.profile?.uid) {
+    return heldOrgDeletionSession;
+  }
   // Watched whoever is signed in, so both are read as the app starts.
   final accessRead = ref.watch(
     notificationAccessProvider.select((access) => access.hasValue),
@@ -58,6 +68,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   bool hasChosenRole() => ref.read(registrationDraftProvider).role != null;
   bool hasReceipt() => ref.read(accountDeletionProvider) is DeletionReceipt;
   bool hasInviteReceipt() => ref.read(inviteJoinProvider) is InviteJoinReceipt;
+  bool hasOrgDeletedReceipt() =>
+      ref.read(organizationDeletionProvider) is OrganizationDeletionReceipt;
 
   /// Rebuilds the stack as [location] with Welcome beneath it.
   void openOverWelcome(String location) {
@@ -73,6 +85,34 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     if (next is SessionSignedOut && hasReceipt()) {
       router.go(AppRoutes.accountDeleted);
       return;
+    }
+    if (previous is SessionAdmin &&
+        (next is SessionProviderNeedsOrg ||
+            next is SessionProviderUnverified) &&
+        hasOrgDeletedReceipt()) {
+      rootNavigatorKey.currentState?.popUntil(
+        (route) => route.isFirst || route.settings is Page,
+      );
+      router.go(AppRoutes.providerOrgDeleted);
+      return;
+    }
+    final previousUid = previous?.profile?.uid;
+    final nextUid = next.profile?.uid;
+    if (previous is SessionStaff &&
+        next is SessionProviderNeedsOrg &&
+        previousUid != null &&
+        previousUid == nextUid) {
+      ref.read(accessEndedNoticeProvider.notifier).markEndedFor(nextUid!);
+    } else {
+      final noticeUid = ref.read(accessEndedNoticeProvider);
+      if (noticeUid != null &&
+          (next is SessionSignedOut ||
+              next is SessionStaff ||
+              next is SessionAdmin ||
+              next is SessionCustomer ||
+              nextUid != noticeUid)) {
+        ref.read(accessEndedNoticeProvider.notifier).clear();
+      }
     }
     if (previous is! SessionStaff &&
         next is SessionStaff &&
@@ -149,6 +189,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         return location == AppRoutes.deleteAccount
             ? null
             : AppRoutes.deleteAccount;
+      }
+      if (ref.read(organizationDeletionProvider).heldSession != null) {
+        return location == AppRoutes.adminOrgDelete
+            ? null
+            : AppRoutes.adminOrgDelete;
       }
       if (session is SessionLoading &&
           location != AppRoutes.launch &&
@@ -258,6 +303,23 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         ],
       ),
       GoRoute(
+        path: AppRoutes.providerOrgDeleted,
+        parentNavigatorKey: rootNavigatorKey,
+        redirect: (_, _) =>
+            hasOrgDeletedReceipt() ? null : AppRoutes.providerOnboarding,
+        onExit: (_, _) {
+          ref.read(organizationDeletionProvider.notifier).dismissReceipt();
+          return true;
+        },
+        builder: (context, _) => OrganizationDeletedScreen(
+          onContinue: () => context.go(AppRoutes.providerOnboarding),
+          onDeleteAccount: () {
+            context.go(AppRoutes.providerOnboarding);
+            unawaited(router.push(AppRoutes.deleteAccount));
+          },
+        ),
+      ),
+      GoRoute(
         path: AppRoutes.emailVerification,
         builder: (context, _) => EmailVerificationScreen(
           onOpenSettings: () => context.push(AppRoutes.settings),
@@ -281,6 +343,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               : context.go(
                   homeRouteForSession(ref.read(_routerSessionProvider)),
                 ),
+          onDeleteOrganization: () => context.push(AppRoutes.adminOrgDelete),
         ),
       ),
       GoRoute(
@@ -612,6 +675,67 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                               ? context.pop()
                               : context.go(AppRoutes.adminOverview),
                           onSaved: () => context.canPop()
+                              ? context.pop()
+                              : context.go(AppRoutes.adminOverview),
+                          onDeleteOrganization: () =>
+                              context.push(AppRoutes.adminOrgDelete),
+                        );
+                      },
+                    ),
+                  ),
+                  GoRoute(
+                    path: AppRoutes.adminOrgDeletePattern,
+                    parentNavigatorKey: rootNavigatorKey,
+                    builder: (context, _) => Consumer(
+                      builder: (context, widgetRef, _) {
+                        final session = widgetRef.watch(_routerSessionProvider);
+                        final orgId = switch (session) {
+                          SessionAdmin(:final profile) => profile.orgId,
+                          _ => null,
+                        };
+                        if (orgId == null) {
+                          return const SizedBox.shrink();
+                        }
+                        final orgData = widgetRef
+                            .watch(organizationAndQueuesProvider(orgId))
+                            .value;
+                        final activeQueues =
+                            orgData?.queues
+                                .where((q) => !q.archived)
+                                .toList() ??
+                            const <QueueConfig>[];
+                        final liveQueues = <String, OrgDeleteQueueState>{
+                          for (final queue in activeQueues)
+                            queue.queueId: () {
+                              final proj = widgetRef
+                                  .watch(
+                                    publicQueueProjectionProvider(
+                                      queue.queueId,
+                                    ),
+                                  )
+                                  .value;
+                              return (
+                                status: proj?.status ?? queue.status,
+                                waitingCount: proj?.waitingTicketIds.length,
+                                hasActiveTicket:
+                                    proj?.nowServingNumber != null ||
+                                    proj?.activeTicketStatus != null,
+                              );
+                            }(),
+                        };
+                        return DeleteOrganizationScreen(
+                          orgId: orgId,
+                          liveQueues: liveQueues,
+                          onRefreshQueues: () {
+                            for (final queue in activeQueues) {
+                              widgetRef.invalidate(
+                                publicQueueProjectionProvider(queue.queueId),
+                              );
+                            }
+                          },
+                          onOpenQueueDesk: (queueId) =>
+                              context.go(AppRoutes.adminQueueDesk(queueId)),
+                          onClose: () => context.canPop()
                               ? context.pop()
                               : context.go(AppRoutes.adminOverview),
                         );
