@@ -115,4 +115,31 @@ void main() {
       );
     }
   });
+
+  test('elapsed timers use floor seconds and Latin digits with H:MM:SS past an hour', () {
+    for (final language in ['en', 'ar']) {
+      final format = PaperPassFormat(language);
+      expect(format.elapsedTimer(const Duration(seconds: -5)), '00:00');
+      expect(format.elapsedTimer(Duration.zero), '00:00');
+      expect(format.elapsedTimer(const Duration(milliseconds: 999)), '00:00');
+      expect(format.elapsedTimer(const Duration(seconds: 1)), '00:01');
+      expect(
+        format.elapsedTimer(const Duration(minutes: 29, seconds: 59)),
+        '29:59',
+      );
+      expect(format.elapsedTimer(const Duration(minutes: 30)), '30:00');
+      expect(
+        format.elapsedTimer(const Duration(minutes: 59, seconds: 59)),
+        '59:59',
+      );
+      expect(
+        format.elapsedTimer(const Duration(hours: 1, minutes: 2, seconds: 5)),
+        '1:02:05',
+      );
+      expect(
+        format.isolatedElapsedTimer(const Duration(minutes: 4, seconds: 12)),
+        '\u206604:12\u2069',
+      );
+    }
+  });
 }

@@ -83,10 +83,20 @@ void main() {
               lessThanOrEqualTo(884),
             );
 
-            await tester.ensureVisible(
-              find.byKey(const Key('staff_action_close')),
-            );
-            await tester.tap(find.byKey(const Key('staff_action_close')));
+            final closeButton = find.byKey(const Key('staff_action_close'));
+            if (closeButton.evaluate().isEmpty) {
+              await tester.scrollUntilVisible(
+                closeButton,
+                200,
+                scrollable: find.descendant(
+                  of: find.byKey(const Key('staff_desk_list')),
+                  matching: find.byType(Scrollable),
+                ),
+              );
+              await tester.pumpAndSettle();
+            }
+            await tester.ensureVisible(closeButton);
+            await tester.tap(closeButton);
             await tester.pumpAndSettle();
             await tester.ensureVisible(
               find.byKey(const Key('staff_close_cancel')),

@@ -1435,5 +1435,49 @@
   "orgDeletedInvitesRevoked": "تم إلغاء جميع الدعوات المعلّقة وإيقاف الرموز.",
   "orgDeletedAccountKept": "حسابك الشخصي نشط. يمكنك الآن حذفه أو إعداد مساحة عمل جديدة.",
   "orgDeletedContinueAction": "العودة إلى إعداد مساحة العمل",
-  "orgDeletedDeleteAccountAction": "حذف حسابي"
+  "orgDeletedDeleteAccountAction": "حذف حسابي",
+  "staffActionStartSession": "بدء جلسة جديدة",
+  "deskSessionHeading": "الجلسة",
+  "deskSessionClosedNote": "يبدأ الترقيم من جديد عند {firstNumber} عند بدء جلسة جديدة.",
+  "@deskSessionClosedNote": {
+    "placeholders": {
+      "firstNumber": { "type": "String" }
+    }
+  },
+  "deskSessionCloseAndCancel": "إغلاق وإلغاء",
+  "deskWalkInsDisabledPaused": "إضافة الزوار متوقفة أثناء إيقاف الطابور مؤقتًا.",
+  "deskWalkInsDisabledDraining": "إضافة الزوار متوقفة أثناء إغلاق الطابور.",
+  "deskGraceRemainingLabel": "المهلة المتبقية",
+  "deskGraceChecking": "انتهت المهلة. جارٍ التحقق من الحالة…",
+  "deskServiceElapsedLabel": "مدة الخدمة",
+  "deskServiceReminder": "التذكرة {ticket} قيد الخدمة منذ أكثر من {minutes} دقيقة — اضغط إنهاء الخدمة عند الانتهاء.",
+  "@deskServiceReminder": {
+    "placeholders": {
+      "ticket": { "type": "String" },
+      "minutes": { "type": "String" }
+    }
+  },
+  "deskCompletedNotice": "تم إنهاء التذكرة {ticket} · مدة الخدمة {duration}.",
+  "@deskCompletedNotice": {
+    "placeholders": {
+      "ticket": { "type": "String" },
+      "duration": { "type": "String" }
+    }
+  },
+  "deskCompletedNoDurationNotice": "تم إنهاء التذكرة {ticket}.",
+  "@deskCompletedNoDurationNotice": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskConflictNotice": "لم يُطبَّق أي تغيير — تغيّرت المنصة من جهاز آخر. يُعرض الوضع الحالي.",
+  "deskUnconfirmedCallNext": "تعذّر التأكيد ما إذا كانت التذكرة التالية قد نُوديت. أعد المحاولة للتحقق بأمان.",
+  "deskUnconfirmedOtherAction": "تعذّر التأكيد ما إذا كان الإجراء قد تم. تحقق من الحالة المباشرة أولًا.",
+  "deskActionTryAgain": "إعادة المحاولة",
+  "deskActionCheckState": "التحقق من الحالة",
+  "deskStateCheckedNotice": "تم التحقق من الحالة المباشرة. لم يُعَد إرسال أي أمر.",
+  "deskOfflineActionsDisabled": "غير متصل — الإجراءات متوقفة حتى عودة الاتصال.",
+  "deskOfflineEmptyTitle": "اتصل بالإنترنت لتحميل المنصة",
+  "deskOfflineEmptyBody": "لا توجد بيانات محفوظة لهذه المنصة دون اتصال. اتصل بالإنترنت لرؤية المنتظرين.",
+  "deskOfflineRetry": "إعادة المحاولة"
 }

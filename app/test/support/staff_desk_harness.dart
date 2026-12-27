@@ -33,10 +33,12 @@ Future<StaffDeskApp> pumpStaffDesk(
   String language = 'en',
   Brightness brightness = Brightness.light,
   double textScale = 1,
+  Clock? clock,
   ConnectivitySource connectivity = const _Connected(),
   FlakyQueueOpsRepository? flaky,
   Size viewport = const Size(390, 884),
 }) async {
+  final effectiveClock = clock ?? FixedClock(staffDeskNow);
   final user = AuthUser(
     uid: 'staff_desk',
     email: 'staff_desk@example.com',
@@ -44,7 +46,7 @@ Future<StaffDeskApp> pumpStaffDesk(
     lastAuthAt: staffDeskNow,
   );
   final auth = FakeAuthRepository(
-    clock: FixedClock(staffDeskNow),
+    clock: effectiveClock,
     initialUser: user,
     initialProfile: UserAccount(
       uid: user.uid,
@@ -78,7 +80,7 @@ Future<StaffDeskApp> pumpStaffDesk(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+        clockProvider.overrideWithValue(effectiveClock),
         preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
         notificationPermissionProvider.overrideWithValue(
           FakeNotificationPermission(),

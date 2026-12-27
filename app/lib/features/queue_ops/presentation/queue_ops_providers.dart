@@ -1,4 +1,5 @@
 import 'package:dawr/core/domain/ticket_models.dart';
+import 'package:dawr/core/presentation/device_providers.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/core/presentation/offline_guard.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -56,6 +57,13 @@ const deskTicketStatuses = {
 typedef DeskTicketsKey = ({String orgId, String queueId, String sessionId});
 
 Duration? _manualRetry(int count, Object error) => null;
+
+/// Shared 1-second tick derived from [clockProvider] so desk timers stay
+/// deterministic in tests and never allocate their own unmanaged timers.
+final deskClockProvider = StreamProvider.autoDispose<DateTime>((ref) {
+  final clock = ref.watch(clockProvider);
+  return Stream.periodic(const Duration(seconds: 1), (_) => clock.now());
+});
 
 /// API-24 live public projection for one Queue (status and waiting count).
 final publicQueueProjectionProvider = StreamProvider.autoDispose

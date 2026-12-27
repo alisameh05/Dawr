@@ -6,6 +6,8 @@ import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/request_id_provider.dart';
 import 'package:dawr/features/organization/organization.dart';
+import 'package:dawr/features/queue_ops/domain/desk_timing.dart';
+import 'package:dawr/features/queue_ops/presentation/desk_session_card.dart';
 import 'package:dawr/features/queue_ops/presentation/queue_ops_providers.dart';
 import 'package:dawr/features/queue_ops/presentation/staff_action_dock.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -20,8 +22,13 @@ void dismissOpenOverlays(BuildContext context) {
   navigator.popUntil((route) => route.isFirst || route.settings is Page);
 }
 
-/// The shared live desk for one Queue (SPEC-3.1.7, SPEC-3.3.3): live Queue
-/// state, the Ticket at the desk, the waiting rows and the fixed action dock.
+enum _DeskNoticeAction { retryCallNext, checkLiveState }
+
+typedef _DeskNotice = ({String text, bool isError, _DeskNoticeAction? action});
+
+/// The shared live desk for one Queue (SPEC-3.1.7, SPEC-3.3.3, SPEC-3.3.13):
+/// live Queue state, active Ticket with timers and R-13 reminder, compact
+/// waiting rows, separate Session card and fixed action dock.
 /// Used identically by both Staff and Admins.
 class StaffQueuePanel extends ConsumerStatefulWidget {
   const StaffQueuePanel({
@@ -40,7 +47,7 @@ class StaffQueuePanel extends ConsumerStatefulWidget {
   /// (`not_found`), instead of an error: there is nothing to operate.
   final Widget notConnected;
 
-  /// Optional content scrolled after the waiting rows.
+  /// Optional content scrolled after the Session card.
   final Widget? footer;
 
   /// Notifies the host screen when live Queue access is lost (`true`) or
@@ -54,8 +61,9 @@ class StaffQueuePanel extends ConsumerStatefulWidget {
 
 class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
   /// `requestId` of a Call Next that may need a retry. It is kept only after a
-  /// failure whose outcome is unknown, so the retry returns the original
-  /// result (API-21); a fresh tap after any other outcome gets a new id.
+  /// failure whose outcome is unknown (or `conflict_retry`), so the retry
+  /// returns the original result (API-21); a fresh tap after any other outcome
+  /// gets a new id.
   String? _callNextRequestId;
 
   /// A Walk-in submission that failed with an unknown outcome, retried from
@@ -63,8 +71,15 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
   /// editing the label starts a new submission with a new id.
   ({String requestId, String label})? _walkInRetry;
 
+  /// Ticket IDs whose R-13 30-minute reminder has already been announced.
+  final _announcedReminderTicketIds = <String>{};
+
   bool _busy = false;
   bool _ticketAccessLost = false;
+  String? _activeSessionId;
+
+  /// Latest outcome, shown above the dock so nothing covers the dock itself.
+  _DeskNotice? _notice;
 
   @override
   void didUpdateWidget(StaffQueuePanel oldWidget) {
@@ -72,16 +87,20 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     if (oldWidget.orgId != widget.orgId ||
         oldWidget.queueId != widget.queueId) {
       _ticketAccessLost = false;
+      _callNextRequestId = null;
+      _walkInRetry = null;
+      _notice = null;
+      _activeSessionId = null;
     }
   }
 
-  /// Latest outcome, shown above the dock so nothing covers the dock itself.
-  ({String text, bool isError})? _notice;
-
-  /// Runs [command] with one action in flight, announcing a failure.
-  ///
-  /// Returns the failure, or `null` on success.
-  Future<Object?> _perform(Future<void> Function() command) async {
+  /// Runs [command] with one action in flight, mapping failures via [onFailure].
+  Future<Object?> _perform<T>({
+    required Future<T> Function() command,
+    void Function(T result)? onSuccess,
+    required _DeskNotice Function(AppLocalizations messages, Object failure)
+    onFailure,
+  }) async {
     if (_busy || !ref.read(queueOpsCanMutateProvider)) return null;
     final messages = AppLocalizations.of(context)!;
     setState(() {
@@ -90,11 +109,14 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     });
     Object? failed;
     try {
-      await command();
+      final result = await command();
+      if (mounted && onSuccess != null) {
+        onSuccess(result);
+      }
     } on Object catch (failure) {
       failed = failure;
       if (mounted) {
-        _notice = (text: _failureText(messages, failure), isError: true);
+        _notice = onFailure(messages, failure);
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -102,46 +124,150 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     return failed;
   }
 
+  _DeskNotice _mapNonCallNextFailure(
+    AppLocalizations messages,
+    Object failure,
+  ) {
+    if (isDeskStateConflict(failure)) {
+      return (text: messages.deskConflictNotice, isError: true, action: null);
+    }
+    if (isUnconfirmedDeskFailure(failure)) {
+      return (
+        text: messages.deskUnconfirmedOtherAction,
+        isError: true,
+        action: _DeskNoticeAction.checkLiveState,
+      );
+    }
+    return (text: _failureText(messages, failure), isError: true, action: null);
+  }
+
   Future<void> _advance(AdvanceAction action, {String? ticketId}) async {
     if (_busy || !ref.read(queueOpsCanMutateProvider)) return;
     if (action != AdvanceAction.callNext) {
-      await _perform(() async {
-        final repo = ref.read(queueOpsRepositoryProvider);
-        if (repo == null) return;
-        await repo.advanceTicket(
-          orgId: widget.orgId,
-          queueId: widget.queueId,
-          action: action,
-          ticketId: ticketId,
-        );
-      });
+      await _perform<AdvanceTicketResult?>(
+        command: () async {
+          final repo = ref.read(queueOpsRepositoryProvider);
+          if (repo == null) return null;
+          return repo.advanceTicket(
+            orgId: widget.orgId,
+            queueId: widget.queueId,
+            action: action,
+            ticketId: ticketId,
+          );
+        },
+        onSuccess: (result) {
+          if (action == AdvanceAction.complete && result != null) {
+            final messages = AppLocalizations.of(context)!;
+            final format = PaperPassFormat(messages.localeName);
+            final number = format.identifier(result.ticket.ticketNumber);
+            final seconds = result.ticket.serviceDurationSeconds;
+            _notice = (
+              text: seconds == null
+                  ? messages.deskCompletedNoDurationNotice(number)
+                  : messages.deskCompletedNotice(
+                      number,
+                      format.isolatedElapsedTimer(Duration(seconds: seconds)),
+                    ),
+              isError: false,
+              action: null,
+            );
+          }
+        },
+        onFailure: _mapNonCallNextFailure,
+      );
       return;
     }
+
     final requestId = _callNextRequestId ??= ref
         .read(requestIdGeneratorProvider)
         .next();
-    final failure = await _perform(() async {
-      final repo = ref.read(queueOpsRepositoryProvider);
-      if (repo == null) return;
-      await repo.advanceTicket(
-        orgId: widget.orgId,
-        queueId: widget.queueId,
-        action: action,
-        requestId: requestId,
-      );
-    });
-    if (failure == null || !_outcomeUnknown(failure)) _callNextRequestId = null;
+    final failure = await _perform<AdvanceTicketResult?>(
+      command: () async {
+        final repo = ref.read(queueOpsRepositoryProvider);
+        if (repo == null) return null;
+        return repo.advanceTicket(
+          orgId: widget.orgId,
+          queueId: widget.queueId,
+          action: action,
+          requestId: requestId,
+        );
+      },
+      onFailure: (messages, failure) {
+        if (isDeskStateConflict(failure)) {
+          return (
+            text: messages.deskConflictNotice,
+            isError: true,
+            action: null,
+          );
+        }
+        if (isUnconfirmedDeskFailure(failure)) {
+          return (
+            text: messages.deskUnconfirmedCallNext,
+            isError: true,
+            action: _DeskNoticeAction.retryCallNext,
+          );
+        }
+        return (
+          text: _failureText(messages, failure),
+          isError: true,
+          action: null,
+        );
+      },
+    );
+    if (failure == null || !isRetryableCallNextFailure(failure)) {
+      _callNextRequestId = null;
+    }
   }
 
-  Future<void> _transition(QueueTransitionAction action) => _perform(() async {
-    final repo = ref.read(queueOpsRepositoryProvider);
-    if (repo == null) return;
-    await repo.transitionQueueStatus(
-      orgId: widget.orgId,
-      queueId: widget.queueId,
-      action: action,
-    );
-  });
+  Future<void> _transition(QueueTransitionAction action) =>
+      _perform<QueueTransitionResult?>(
+        command: () async {
+          final repo = ref.read(queueOpsRepositoryProvider);
+          if (repo == null) return null;
+          return repo.transitionQueueStatus(
+            orgId: widget.orgId,
+            queueId: widget.queueId,
+            action: action,
+          );
+        },
+        onFailure: _mapNonCallNextFailure,
+      );
+
+  void _checkLiveState() {
+    final messages = AppLocalizations.of(context)!;
+    ref.read(offlineGuardProvider.notifier).refresh();
+    ref.invalidate(organizationAndQueuesProvider(widget.orgId));
+    if (_activeSessionId case final sessionId?) {
+      ref.invalidate(
+        deskTicketsProvider((
+          orgId: widget.orgId,
+          queueId: widget.queueId,
+          sessionId: sessionId,
+        )),
+      );
+    }
+    setState(() {
+      _notice = (
+        text: messages.deskStateCheckedNotice,
+        isError: false,
+        action: null,
+      );
+    });
+  }
+
+  void _refreshOffline() {
+    ref.read(offlineGuardProvider.notifier).refresh();
+    ref.invalidate(organizationAndQueuesProvider(widget.orgId));
+    if (_activeSessionId case final sessionId?) {
+      ref.invalidate(
+        deskTicketsProvider((
+          orgId: widget.orgId,
+          queueId: widget.queueId,
+          sessionId: sessionId,
+        )),
+      );
+    }
+  }
 
   Future<void> _addWalkIn() async {
     await showWalkInSheet(context, submit: _submitWalkIn);
@@ -180,12 +306,13 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
               format.identifier(ticket.ticketNumber),
             ),
             isError: false,
+            action: null,
           );
         });
       }
       return null;
     } on Object catch (failure) {
-      _walkInRetry = _outcomeUnknown(failure)
+      _walkInRetry = isRetryableCallNextFailure(failure)
           ? (requestId: requestId, label: label)
           : null;
       return _failureText(messages, failure);
@@ -215,9 +342,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     await _transition(action);
   }
 
+  void _markReminderAnnounced(String ticketId) {
+    _announcedReminderTicketIds.add(ticketId);
+  }
+
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
+    final isOffline = ref.watch(
+      offlineGuardProvider.select((state) => state.isOffline),
+    );
     ref.listen<AsyncValue<OrganizationAndQueues>>(
       organizationAndQueuesProvider(widget.orgId),
       (_, next) {
@@ -242,14 +376,18 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     );
     final queues = ref.watch(organizationAndQueuesProvider(widget.orgId));
     return queues.when(
-      loading: () => _DeskMessage(
-        child: Text(
-          messages.staffDeskLoading,
-          key: const Key('staff_desk_loading'),
-        ),
-      ),
+      loading: () => isOffline
+          ? _DeskOfflineEmpty(onRetry: _refreshOffline)
+          : _DeskMessage(
+              child: Text(
+                messages.staffDeskLoading,
+                key: const Key('staff_desk_loading'),
+              ),
+            ),
       error: (error, _) => _isAccessLost(error)
           ? widget.notConnected
+          : isOffline
+          ? _DeskOfflineEmpty(onRetry: _refreshOffline)
           : _DeskFailure(
               error: error,
               retry: () =>
@@ -263,7 +401,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
             )
             .firstOrNull;
         if (queue == null) return widget.notConnected;
-        return _buildDesk(context, data.organization, queue);
+        return _buildDesk(context, data.organization, queue, isOffline);
       },
     );
   }
@@ -272,8 +410,10 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     BuildContext context,
     Organization organization,
     QueueConfig queue,
+    bool isOffline,
   ) {
     final sessionId = queue.currentSessionId;
+    _activeSessionId = sessionId;
     final ticketsKey = sessionId == null
         ? null
         : (orgId: widget.orgId, queueId: widget.queueId, sessionId: sessionId);
@@ -298,14 +438,18 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         ? const AsyncData(<Ticket>[])
         : ref.watch(deskTicketsProvider(ticketsKey));
     return tickets.when(
-      loading: () => _DeskMessage(
-        child: Text(
-          AppLocalizations.of(context)!.staffDeskLoading,
-          key: const Key('staff_desk_loading'),
-        ),
-      ),
+      loading: () => isOffline
+          ? _DeskOfflineEmpty(onRetry: _refreshOffline)
+          : _DeskMessage(
+              child: Text(
+                AppLocalizations.of(context)!.staffDeskLoading,
+                key: const Key('staff_desk_loading'),
+              ),
+            ),
       error: (error, _) => _isAccessLost(error)
           ? widget.notConnected
+          : isOffline
+          ? _DeskOfflineEmpty(onRetry: _refreshOffline)
           : _DeskFailure(
               error: error,
               retry: () {
@@ -321,6 +465,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         busy: _busy,
         notice: _notice,
         footer: widget.footer,
+        announcedReminderTicketIds: _announcedReminderTicketIds,
+        onReminderAnnounced: _markReminderAnnounced,
         onCallNext: () => _advance(AdvanceAction.callNext),
         onStartServing: (ticket) =>
             _advance(AdvanceAction.startServing, ticketId: ticket.ticketId),
@@ -335,6 +481,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
           servingTicket: servingTicket,
           draining: queue.status == QueueStatus.draining,
         ),
+        onRetryCallNext: () => _advance(AdvanceAction.callNext),
+        onCheckLiveState: _checkLiveState,
       ),
     );
   }
@@ -348,6 +496,8 @@ class _DeskBody extends ConsumerWidget {
     required this.busy,
     required this.notice,
     required this.footer,
+    required this.announcedReminderTicketIds,
+    required this.onReminderAnnounced,
     required this.onCallNext,
     required this.onStartServing,
     required this.onComplete,
@@ -357,14 +507,18 @@ class _DeskBody extends ConsumerWidget {
     required this.onAddWalkIn,
     required this.onMarkAbsent,
     required this.onClose,
+    required this.onRetryCallNext,
+    required this.onCheckLiveState,
   });
 
   final Organization organization;
   final QueueConfig queue;
   final List<Ticket> tickets;
   final bool busy;
-  final ({String text, bool isError})? notice;
+  final _DeskNotice? notice;
   final Widget? footer;
+  final Set<String> announcedReminderTicketIds;
+  final ValueChanged<String> onReminderAnnounced;
   final VoidCallback onCallNext;
   final void Function(Ticket) onStartServing;
   final void Function(Ticket) onComplete;
@@ -374,13 +528,17 @@ class _DeskBody extends ConsumerWidget {
   final VoidCallback onAddWalkIn;
   final void Function(Ticket) onMarkAbsent;
   final void Function(bool servingTicket) onClose;
+  final VoidCallback onRetryCallNext;
+  final VoidCallback onCheckLiveState;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final format = PaperPassFormat(messages.localeName);
-    final canMutate = ref.watch(queueOpsCanMutateProvider) && !busy;
+    final offlineState = ref.watch(offlineGuardProvider);
+    final isOffline = offlineState.isOffline;
+    final canMutate = offlineState.canMutate && !busy;
 
     final active = tickets
         .where(
@@ -394,28 +552,48 @@ class _DeskBody extends ConsumerWidget {
         .toList();
     final status = queue.status;
 
-    final String? primaryLabel;
-    final VoidCallback? onPrimary;
-    if (status == QueueStatus.closed) {
-      primaryLabel = messages.staffActionOpenQueue;
-      onPrimary = onOpen;
-    } else if (active?.status == TicketStatus.serving) {
-      primaryLabel = messages.staffActionComplete;
-      onPrimary = () => onComplete(active!);
-    } else if (active?.status == TicketStatus.called) {
-      primaryLabel = messages.staffActionStartServing;
-      onPrimary = () => onStartServing(active!);
-    } else {
-      primaryLabel = messages.staffActionCallNext;
-      onPrimary = waiting.isEmpty ? null : onCallNext;
-    }
+    final needsClock =
+        active != null &&
+        ((active.status == TicketStatus.called &&
+                active.graceExpiresAt != null) ||
+            (active.status == TicketStatus.serving &&
+                active.servingStartedAt != null));
+    final initialNow = ref.read(clockProvider).now();
+    final now = needsClock
+        ? (ref.watch(deskClockProvider).value ?? initialNow)
+        : initialNow;
+    final reminderDue = active != null && isServingReminderDue(active, now);
+
+    final primarySpec = resolveDeskPrimaryAction(
+      status,
+      active,
+      waiting.isNotEmpty,
+    );
+    final (primaryLabel, onPrimary) = switch (primarySpec.kind) {
+      DeskPrimaryActionKind.startSession => (
+        messages.staffActionStartSession,
+        onOpen,
+      ),
+      DeskPrimaryActionKind.callNext => (
+        messages.staffActionCallNext,
+        primarySpec.enabled ? onCallNext : null,
+      ),
+      DeskPrimaryActionKind.startServing => (
+        messages.staffActionStartServing,
+        () => onStartServing(active!),
+      ),
+      DeskPrimaryActionKind.complete => (
+        messages.staffActionComplete,
+        () => onComplete(active!),
+      ),
+    };
 
     final secondary = <DockAction>[
-      if (status == QueueStatus.open)
+      if (status != QueueStatus.closed)
         (
           key: const Key('staff_action_walkin'),
           label: messages.staffActionAddWalkIn,
-          onPressed: onAddWalkIn,
+          onPressed: status == QueueStatus.open ? onAddWalkIn : null,
           destructive: false,
         ),
       if (active?.status == TicketStatus.called)
@@ -425,28 +603,15 @@ class _DeskBody extends ConsumerWidget {
           onPressed: () => onMarkAbsent(active!),
           destructive: false,
         ),
-      if (status == QueueStatus.open)
-        (
-          key: const Key('staff_action_pause'),
-          label: messages.staffActionPause,
-          onPressed: onPause,
-          destructive: false,
-        ),
-      if (status == QueueStatus.paused)
-        (
-          key: const Key('staff_action_resume'),
-          label: messages.staffActionResume,
-          onPressed: onResume,
-          destructive: false,
-        ),
-      if (status != QueueStatus.closed)
-        (
-          key: const Key('staff_action_close'),
-          label: messages.staffActionCloseQueue,
-          onPressed: () => onClose(active?.status == TicketStatus.serving),
-          destructive: true,
-        ),
     ];
+
+    final dockStatusNote = isOffline
+        ? messages.deskOfflineActionsDisabled
+        : status == QueueStatus.paused
+        ? messages.deskWalkInsDisabledPaused
+        : status == QueueStatus.draining
+        ? messages.deskWalkInsDisabledDraining
+        : null;
 
     return LayoutBuilder(
       builder: (context, constraints) => Column(
@@ -471,6 +636,16 @@ class _DeskBody extends ConsumerWidget {
                   alignment: AlignmentDirectional.centerStart,
                   child: QueueStatusRibbon(status),
                 ),
+                if (reminderDue) ...[
+                  const SizedBox(height: PaperPassMetrics.md),
+                  _DeskServiceReminderBanner(
+                    ticket: active,
+                    isAlreadyAnnounced: announcedReminderTicketIds.contains(
+                      active.ticketId,
+                    ),
+                    onAnnounced: () => onReminderAnnounced(active.ticketId),
+                  ),
+                ],
                 const SizedBox(height: PaperPassMetrics.md),
                 if (active == null)
                   _FreeDesk(next: waiting.firstOrNull, format: format)
@@ -478,6 +653,8 @@ class _DeskBody extends ConsumerWidget {
                   _ActiveTicket(
                     key: const Key('staff_active_ticket'),
                     ticket: active,
+                    queue: queue,
+                    now: now,
                     format: format,
                   ),
                 const SizedBox(height: PaperPassMetrics.lg),
@@ -494,6 +671,16 @@ class _DeskBody extends ConsumerWidget {
                   const _EmptyLine()
                 else
                   _WaitingLine(tickets: waiting, format: format),
+                const SizedBox(height: PaperPassMetrics.lg),
+                DeskSessionCard(
+                  queue: queue,
+                  servingTicket: active?.status == TicketStatus.serving,
+                  enabled: canMutate,
+                  isOffline: isOffline,
+                  onPause: onPause,
+                  onResume: onResume,
+                  onClose: onClose,
+                ),
                 if (footer != null) ...[
                   const SizedBox(height: PaperPassMetrics.lg),
                   footer!,
@@ -501,15 +688,93 @@ class _DeskBody extends ConsumerWidget {
               ],
             ),
           ),
-          if (notice case final notice?) _NoticeBanner(notice: notice),
+          if (notice case final notice?)
+            _NoticeBanner(
+              notice: notice,
+              canMutate: canMutate,
+              busy: busy,
+              onRetryCallNext: onRetryCallNext,
+              onCheckLiveState: onCheckLiveState,
+            ),
           StaffActionDock(
             primaryLabel: primaryLabel,
             onPrimary: onPrimary,
             secondary: secondary,
             enabled: canMutate,
+            statusNote: dockStatusNote,
             maxHeight: constraints.maxHeight * 0.45,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Non-blocking R-13 reminder shown at 30+ minutes of serving and announced
+/// once per Ticket.
+class _DeskServiceReminderBanner extends StatefulWidget {
+  const _DeskServiceReminderBanner({
+    required this.ticket,
+    required this.isAlreadyAnnounced,
+    required this.onAnnounced,
+  });
+
+  final Ticket ticket;
+  final bool isAlreadyAnnounced;
+  final VoidCallback onAnnounced;
+
+  @override
+  State<_DeskServiceReminderBanner> createState() =>
+      _DeskServiceReminderBannerState();
+}
+
+class _DeskServiceReminderBannerState
+    extends State<_DeskServiceReminderBanner> {
+  late bool _isNew = !widget.isAlreadyAnnounced;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isNew) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) widget.onAnnounced();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(_DeskServiceReminderBanner oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.ticket.ticketId != widget.ticket.ticketId) {
+      _isNew = !widget.isAlreadyAnnounced;
+      if (_isNew) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) widget.onAnnounced();
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final format = PaperPassFormat(messages.localeName);
+    final message = messages.deskServiceReminder(
+      format.identifier(widget.ticket.ticketNumber),
+      format.count(stuckServingReminderThreshold.inMinutes),
+    );
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+      child: StatusNews(
+        status: widget.ticket.ticketId,
+        isNew: _isNew,
+        builder: (_, isNews) => StatusBanner(
+          key: const Key('desk_service_reminder'),
+          message: message,
+          icon: Icons.schedule_rounded,
+          warning: true,
+          liveRegion: isNews,
+        ),
       ),
     );
   }
@@ -574,9 +839,17 @@ class _FreeDesk extends StatelessWidget {
 }
 
 class _ActiveTicket extends StatelessWidget {
-  const _ActiveTicket({required this.ticket, required this.format, super.key});
+  const _ActiveTicket({
+    required this.ticket,
+    required this.queue,
+    required this.now,
+    required this.format,
+    super.key,
+  });
 
   final Ticket ticket;
+  final QueueConfig queue;
+  final DateTime now;
   final PaperPassFormat format;
 
   @override
@@ -584,6 +857,8 @@ class _ActiveTicket extends StatelessWidget {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    final remaining = graceRemaining(ticket, now);
+    final elapsed = servingElapsed(ticket, now);
     return Semantics(
       container: true,
       child: _DeskCard(
@@ -614,6 +889,24 @@ class _ActiveTicket extends StatelessWidget {
                 ),
               ],
             ),
+            if (remaining != null) ...[
+              const SizedBox(height: PaperPassMetrics.sm),
+              Divider(height: 1, color: scheme.outlineVariant),
+              const SizedBox(height: PaperPassMetrics.sm),
+              _DeskGraceTimer(
+                ticket: ticket,
+                remaining: remaining,
+                window: Duration(minutes: queue.graceTimerMinutes),
+                now: now,
+                format: format,
+              ),
+            ],
+            if (elapsed != null) ...[
+              const SizedBox(height: PaperPassMetrics.sm),
+              Divider(height: 1, color: scheme.outlineVariant),
+              const SizedBox(height: PaperPassMetrics.sm),
+              _DeskServiceTimer(elapsed: elapsed, format: format),
+            ],
           ],
         ),
       ),
@@ -621,7 +914,183 @@ class _ActiveTicket extends StatelessWidget {
   }
 }
 
+/// Live Grace Time countdown on the desk (ticks are never announced).
+class _DeskGraceTimer extends StatelessWidget {
+  const _DeskGraceTimer({
+    required this.ticket,
+    required this.remaining,
+    required this.window,
+    required this.now,
+    required this.format,
+  });
+
+  final Ticket ticket;
+  final Duration remaining;
+  final Duration window;
+  final DateTime now;
+  final PaperPassFormat format;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final expired = isGraceExpired(ticket, now);
+    final timeText = format.countdown(remaining);
+    final fraction = graceFraction(ticket, now, window);
+    final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: PaperPassMetrics.sm,
+      children: [
+        Semantics(
+          container: true,
+          label: messages.deskGraceRemainingLabel,
+          value: timeText,
+          liveRegion: false,
+          excludeSemantics: true,
+          child: largeText
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: PaperPassMetrics.xs,
+                  children: [
+                    Text(
+                      messages.deskGraceRemainingLabel,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      timeText,
+                      key: const Key('desk_grace_timer'),
+                      textDirection: TextDirection.ltr,
+                      style: PaperPassTypography.identifier.copyWith(
+                        color: scheme.onSurface,
+                      ),
+                    ),
+                    LinearProgressIndicator(
+                      value: fraction,
+                      color: scheme.primary,
+                      backgroundColor: scheme.outlineVariant,
+                      minHeight: PaperPassMetrics.sm,
+                      borderRadius: BorderRadius.circular(
+                        PaperPassMetrics.fullRadius,
+                      ),
+                    ),
+                  ],
+                )
+              : Row(
+                  spacing: PaperPassMetrics.md,
+                  children: [
+                    SizedBox.square(
+                      dimension: 48,
+                      child: CircularProgressIndicator(
+                        value: fraction,
+                        color: scheme.primary,
+                        backgroundColor: scheme.outlineVariant,
+                        strokeWidth: 4,
+                        strokeCap: StrokeCap.round,
+                      ),
+                    ),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            messages.deskGraceRemainingLabel,
+                            style: theme.textTheme.bodySmall?.copyWith(
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          Text(
+                            timeText,
+                            key: const Key('desk_grace_timer'),
+                            textDirection: TextDirection.ltr,
+                            style: PaperPassTypography.identifier.copyWith(
+                              color: scheme.onSurface,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+        if (expired)
+          StatusNews(
+            status: ticket.ticketId,
+            builder: (_, isNews) => Semantics(
+              container: true,
+              liveRegion: isNews,
+              child: Text(
+                messages.deskGraceChecking,
+                key: const Key('desk_grace_checking'),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.extension<PaperPassColors>()!.onWarning,
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+/// Live elapsed service timer on the desk (ticks are never announced).
+class _DeskServiceTimer extends StatelessWidget {
+  const _DeskServiceTimer({required this.elapsed, required this.format});
+
+  final Duration elapsed;
+  final PaperPassFormat format;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final timeText = format.elapsedTimer(elapsed);
+
+    return Semantics(
+      container: true,
+      label: messages.deskServiceElapsedLabel,
+      value: timeText,
+      liveRegion: false,
+      excludeSemantics: true,
+      child: Row(
+        spacing: PaperPassMetrics.sm,
+        children: [
+          Icon(Icons.timer_outlined, size: 20, color: scheme.onSurfaceVariant),
+          Expanded(
+            child: Wrap(
+              spacing: PaperPassMetrics.sm,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  messages.deskServiceElapsedLabel,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+                Text(
+                  timeText,
+                  key: const Key('desk_service_timer'),
+                  textDirection: TextDirection.ltr,
+                  style: PaperPassTypography.identifier.copyWith(
+                    color: scheme.onSurface,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// The waiting Tickets in call order, one compact row each.
+/// Shows only the Ticket number and the name or label (plus walk-in/position).
 class _WaitingLine extends StatelessWidget {
   const _WaitingLine({required this.tickets, required this.format});
 
@@ -786,6 +1255,34 @@ class _EmptyLine extends StatelessWidget {
   }
 }
 
+class _DeskOfflineEmpty extends StatelessWidget {
+  const _DeskOfflineEmpty({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    return SingleChildScrollView(
+      key: const Key('desk_offline_empty'),
+      padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
+      child: TicketMessageState(
+        icon: Icons.cloud_off_outlined,
+        title: messages.deskOfflineEmptyTitle,
+        body: messages.deskOfflineEmptyBody,
+        announce: false,
+        actions: [
+          DawrSecondaryButton(
+            key: const Key('desk_offline_retry'),
+            label: messages.deskOfflineRetry,
+            onPressed: onRetry,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _DeskCard extends StatelessWidget {
   const _DeskCard({
     required this.child,
@@ -854,59 +1351,101 @@ bool _isAccessLost(Object error) =>
 
 /// Outcome of the last action, announced politely above the dock.
 class _NoticeBanner extends StatelessWidget {
-  const _NoticeBanner({required this.notice});
+  const _NoticeBanner({
+    required this.notice,
+    required this.canMutate,
+    required this.busy,
+    required this.onRetryCallNext,
+    required this.onCheckLiveState,
+  });
 
-  final ({String text, bool isError}) notice;
+  final _DeskNotice notice;
+  final bool canMutate;
+  final bool busy;
+  final VoidCallback onRetryCallNext;
+  final VoidCallback onCheckLiveState;
 
   @override
   Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
     final scheme = Theme.of(context).colorScheme;
     final color = notice.isError ? scheme.error : scheme.onSurface;
-    return Semantics(
-      // Errors use alert semantics; successes are a polite live region.
-      role: notice.isError ? SemanticsRole.alert : null,
-      liveRegion: !notice.isError,
-      container: true,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(
-          horizontal: PaperPassMetrics.pageMargin,
-          vertical: PaperPassMetrics.sm,
-        ),
-        child: Row(
-          children: [
-            Icon(
-              notice.isError
-                  ? Icons.error_outline_rounded
-                  : Icons.check_circle_outline_rounded,
-              color: color,
-              size: 20,
+    final action = notice.action;
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: PaperPassMetrics.pageMargin,
+        vertical: PaperPassMetrics.sm,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: PaperPassMetrics.xs,
+        children: [
+          Semantics(
+            // Errors use alert semantics; successes are a polite live region.
+            role: notice.isError ? SemanticsRole.alert : null,
+            liveRegion: !notice.isError,
+            container: true,
+            child: Row(
+              children: [
+                Icon(
+                  notice.isError
+                      ? Icons.error_outline_rounded
+                      : Icons.check_circle_outline_rounded,
+                  color: color,
+                  size: 20,
+                ),
+                const SizedBox(width: PaperPassMetrics.sm),
+                Expanded(
+                  child: Text(
+                    notice.text,
+                    key: const Key('staff_notice'),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: color),
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: PaperPassMetrics.sm),
-            Expanded(
-              child: Text(
-                notice.text,
-                key: const Key('staff_notice'),
-                style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: color),
+          ),
+          if (action == _DeskNoticeAction.retryCallNext)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('desk_retry_action'),
+                onPressed: canMutate ? onRetryCallNext : null,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: Text(messages.deskActionTryAgain),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    PaperPassMetrics.minimumTarget,
+                    PaperPassMetrics.minimumTarget,
+                  ),
+                  foregroundColor: scheme.onSurface,
+                ),
+              ),
+            )
+          else if (action == _DeskNoticeAction.checkLiveState)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                key: const Key('desk_check_state_action'),
+                onPressed: busy ? null : onCheckLiveState,
+                icon: const Icon(Icons.sync_rounded, size: 18),
+                label: Text(messages.deskActionCheckState),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(
+                    PaperPassMetrics.minimumTarget,
+                    PaperPassMetrics.minimumTarget,
+                  ),
+                  foregroundColor: scheme.onSurface,
+                ),
               ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
 }
-
-/// Whether the command may have been applied although no answer arrived, so a
-/// retry must reuse its `requestId` (API.md: `internal_error`,
-/// `service_unavailable` and `conflict_retry` are retryable).
-bool _outcomeUnknown(Object failure) => switch (failure) {
-  ApiFailure(:final errorCode) =>
-    errorCode == 'internal_error' ||
-        errorCode == 'service_unavailable' ||
-        errorCode == 'conflict_retry',
-  _ => true,
-};
 
 String _failureText(AppLocalizations messages, Object failure) =>
     failure is ApiFailure
