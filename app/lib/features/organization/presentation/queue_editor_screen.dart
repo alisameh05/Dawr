@@ -30,6 +30,7 @@ class QueueEditorScreen extends ConsumerStatefulWidget {
     required this.onBack,
     required this.onSaved,
     this.onFirstQueueCreated,
+    this.onOpenArchive,
     required this.onLimitRace,
     required this.unavailableFallback,
     this.countedTicketsBuilder,
@@ -44,6 +45,9 @@ class QueueEditorScreen extends ConsumerStatefulWidget {
   /// Called instead of [onSaved] when creating the Organization's first active
   /// Queue so the Admin lands directly on its QR and join code screen (R-06).
   final void Function(String queueId)? onFirstQueueCreated;
+
+  /// Opens the archive confirmation screen for the Queue being edited.
+  final void Function(String queueId)? onOpenArchive;
   final VoidCallback onLimitRace;
   final Widget unavailableFallback;
 
@@ -1176,6 +1180,22 @@ class _QueueEditorScreenState extends ConsumerState<QueueEditorScreen> {
                                     .onSurfaceVariant,
                               ),
                         ),
+                      if (liveQueue != null &&
+                          widget.onOpenArchive != null) ...[
+                        const Divider(),
+                        _ArchiveEntryCard(
+                          isClosed: liveQueue.status == QueueStatus.closed,
+                          canMutate: guard.canMutate && !isBusy,
+                          isOffline: guard.isOffline,
+                          onOpenArchive: () {
+                            if (!ref.read(offlineGuardProvider).canMutate) {
+                              return;
+                            }
+                            if (liveQueue.status != QueueStatus.closed) return;
+                            widget.onOpenArchive!(liveQueue.queueId);
+                          },
+                        ),
+                      ],
                     ],
                   ),
                 );
@@ -1694,6 +1714,77 @@ class _ReviewBody extends StatelessWidget {
         QueueField.graceTimerMinutes => messages.queueEditorGraceLabel,
         QueueField.capacityCap => messages.queueEditorCapacityHeading,
       };
+}
+
+class _ArchiveEntryCard extends StatelessWidget {
+  const _ArchiveEntryCard({
+    required this.isClosed,
+    required this.canMutate,
+    required this.isOffline,
+    required this.onOpenArchive,
+  });
+
+  final bool isClosed;
+  final bool canMutate;
+  final bool isOffline;
+  final VoidCallback onOpenArchive;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final enabled = isClosed && canMutate;
+
+    return DecoratedBox(
+      key: const Key('queue_editor_archive_card'),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(PaperPassMetrics.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: PaperPassMetrics.sm,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                messages.queueEditorArchiveHeading,
+                style: theme.textTheme.titleMedium,
+              ),
+            ),
+            Text(
+              messages.queueEditorArchiveBody,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+            if (!isClosed)
+              InfoNote(
+                key: const Key('queue_editor_archive_reason'),
+                icon: Icons.lock_outline_rounded,
+                text: messages.queueEditorArchiveNotClosedReason,
+              )
+            else if (isOffline)
+              InfoNote(
+                key: const Key('queue_editor_archive_reason'),
+                icon: Icons.cloud_off_outlined,
+                text: messages.queueEditorArchiveOfflineReason,
+                warning: true,
+              ),
+            DawrDestructiveButton(
+              key: const Key('queue_editor_archive_button'),
+              label: messages.queueEditorArchiveAction,
+              onPressed: enabled ? onOpenArchive : null,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _ReviewRow extends StatelessWidget {

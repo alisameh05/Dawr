@@ -94,6 +94,23 @@ final organizationAndQueuesProvider = StreamProvider.autoDispose
           .map((snapshot) => snapshot.data);
     }, retry: _manualRetry);
 
+/// API-25 live Organization and all Queues including archived ones
+/// (`includeArchived: true`, Admin only).
+final organizationAllQueuesProvider = StreamProvider.autoDispose
+    .family<OrganizationAndQueues, String>((ref, orgId) {
+      final repository = ref.watch(organizationRepositoryProvider);
+      if (repository == null) return const Stream.empty();
+      return ref
+          .read(offlineGuardProvider.notifier)
+          .watch(
+            () => repository.watchOrganizationAndQueues(
+              orgId,
+              includeArchived: true,
+            ),
+          )
+          .map((snapshot) => snapshot.data);
+    }, retry: _manualRetry);
+
 /// API-26 live Team (Admin only).
 final organizationTeamProvider = StreamProvider.autoDispose
     .family<OrganizationTeam, String>((ref, orgId) {
@@ -119,6 +136,12 @@ final class QueueDirectoryCreated extends QueueDirectoryNotice {
 
 final class QueueDirectorySaved extends QueueDirectoryNotice {
   const QueueDirectorySaved(this.queueName);
+
+  final String queueName;
+}
+
+final class QueueDirectoryArchived extends QueueDirectoryNotice {
+  const QueueDirectoryArchived(this.queueName);
 
   final String queueName;
 }

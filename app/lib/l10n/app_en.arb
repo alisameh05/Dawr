@@ -1244,5 +1244,128 @@
   "queueCodesOfflineNote": "Offline · Replacing codes is disabled until you reconnect. You can still view, copy, and save the current QR image.",
   "queueCodesOfflineUnconfirmedNote": "Offline · Connect to check the current codes. Both codes stay hidden and saving stays disabled until confirmed.",
   "queueCodesNeverAutoRepeat": "Dawr never repeats a replacement automatically.",
-  "queueCodesRoleNote": "Only admins can save the raw QR image or replace codes."
+  "queueCodesRoleNote": "Only admins can save the raw QR image or replace codes.",
+  "queueDirectoryLimitClosedSingle": "You already have 5 active queues. {name} is Closed. Review it to archive and free a slot.",
+  "@queueDirectoryLimitClosedSingle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueDirectoryLimitClosedMultiple": "You already have 5 active queues. Closed queues you can archive to free a slot: {names}.",
+  "@queueDirectoryLimitClosedMultiple": {
+    "placeholders": {
+      "names": { "type": "String" }
+    }
+  },
+  "queueDirectoryLimitNoneClosed": "You already have 5 active queues. Close a queue before archiving one to free a slot.",
+  "queueDirectoryReviewArchiveAction": "Review {name} to archive",
+  "@queueDirectoryReviewArchiveAction": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueDirectoryArchivedBanner": "{name} was archived. This freed one queue slot.",
+  "@queueDirectoryArchivedBanner": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueDirectoryArchivedHeading": "Archived queues",
+  "queueDirectoryArchivedCount": "{countText} archived",
+  "@queueDirectoryArchivedCount": {
+    "placeholders": {
+      "countText": { "type": "String" }
+    }
+  },
+  "queueDirectoryArchivedEmpty": "No archived queues yet.",
+  "queueDirectoryArchivedBadge": "Archived",
+  "queueDirectoryArchivedReadOnlyHint": "Read-only summary",
+  "queueDirectoryArchivedLoading": "Loading archived queues…",
+  "queueEditorArchiveHeading": "Archive queue",
+  "queueEditorArchiveBody": "Frees an active queue slot. The QR code and join code stop working for new visitors. Past analytics and ticket history are kept.",
+  "queueEditorArchiveAction": "Archive queue…",
+  "queueEditorArchiveNotClosedReason": "Close this queue and clear all active tickets before archiving.",
+  "queueEditorArchiveOfflineReason": "Connect to archive this queue.",
+  "queueArchiveTitle": "Confirm archive",
+  "queueArchiveBlockedTitle": "Archive blocked",
+  "queueArchiveLoading": "Loading queue…",
+  "queueArchiveHeading": "Archive {name}?",
+  "@queueArchiveHeading": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveZeroActive": "0 active tickets",
+  "queueArchiveSlotsLabel": "Active queues",
+  "queueArchiveSlotsChange": "{before} of {max} → {after} of {max}",
+  "@queueArchiveSlotsChange": {
+    "placeholders": {
+      "before": { "type": "String" },
+      "after": { "type": "String" },
+      "max": { "type": "String" }
+    }
+  },
+  "queueArchiveFreedSlot": "Frees one active queue slot immediately.",
+  "queueArchiveDeadCodes": "The QR code and join code stop working for new visitors.",
+  "queueArchiveKeptHistory": "Past analytics and ticket history are kept.",
+  "queueArchiveConfirmAction": "Archive {name}",
+  "@queueArchiveConfirmAction": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveKeepAction": "Keep {name}",
+  "@queueArchiveKeepAction": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveInProgress": "Archiving queue…",
+  "queueArchiveOfflineNote": "Offline · Archiving is disabled until you reconnect.",
+  "queueArchiveOfflineUnconfirmedNote": "Offline · Connect to check whether this queue was archived.",
+  "queueArchiveReopenedTitle": "{name} was reopened",
+  "@queueArchiveReopenedTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveReopenedBody": "Nothing changed. This queue is no longer Closed, so archiving was blocked so no tickets are disrupted.",
+  "queueArchiveRejectedPendingBody": "Nothing changed. The server blocked archiving because the queue state changed on another device. Refresh to see the current state.",
+  "queueArchiveNotClosedTitle": "Queue must be Closed to archive",
+  "queueArchiveNotClosedBody": "Nothing changed. Close {name} and clear any active tickets before archiving.",
+  "@queueArchiveNotClosedBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveCurrentCapacity": "Current capacity",
+  "queueArchiveRefreshAction": "Refresh queues",
+  "queueArchiveBackToQueues": "Back to queues",
+  "queueArchiveUncertainTitle": "Archive not confirmed",
+  "queueArchiveUncertainBody": "The connection was interrupted. {name} may or may not have been archived. Check the live state first.",
+  "@queueArchiveUncertainBody": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "queueArchiveNeverAutoRepeat": "Dawr never repeats an archive automatically.",
+  "queueArchiveCheckLiveAction": "Check live state",
+  "queueArchiveCheckingLive": "Checking live state…",
+  "queueArchiveCheckStillClosed": "Still active and Closed. Nothing changed.",
+  "queueArchiveCheckFailed": "Couldn’t check the live state. Try again once connected.",
+  "queueArchivedTitle": "Archived queue",
+  "queueArchivedLoading": "Loading archived queue…",
+  "queueArchivedReadOnlyBadge": "Read-only summary",
+  "queueArchivedLockedLabel": "Locked",
+  "queueArchivedCodesHeading": "Inactive codes",
+  "queueArchivedCodesInactiveBadge": "Inactive · not scannable",
+  "queueArchivedOldCodeLabel": "Old join code",
+  "queueArchivedOldCodeReadAloud": "Inactive join code, read aloud: {letters}",
+  "@queueArchivedOldCodeReadAloud": {
+    "placeholders": {
+      "letters": { "type": "String" }
+    }
+  },
+  "queueArchivedCodesBody": "These codes no longer work for new visitors. Take down any old signs.",
+  "queueArchivedHistoryNote": "Past analytics and ticket history are kept."
 }

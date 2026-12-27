@@ -8,9 +8,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Admin Queue directory showing active Queues with "N of 5 active", creation
-/// entry point (disabled at cap or offline with reason), and tap-to-edit rules.
-///
-/// Archiving (#126) lives in its own ticket.
+/// entry point (disabled at cap or offline with reason), tap-to-edit rules,
+/// archive suggestions when at the limit, and a separate read-only section
+/// listing archived Queues via `organizationAllQueuesProvider`
+/// (`includeArchived: true`).
 class QueueDirectoryScreen extends ConsumerWidget {
   const QueueDirectoryScreen({
     required this.orgId,
@@ -18,6 +19,9 @@ class QueueDirectoryScreen extends ConsumerWidget {
     required this.onAddQueue,
     required this.onEditQueue,
     this.onOpenCodes,
+    this.onReviewArchive,
+    this.onOpenArchived,
+    this.liveStatuses = const {},
     required this.queueStatusBuilder,
     super.key,
   });
@@ -27,6 +31,12 @@ class QueueDirectoryScreen extends ConsumerWidget {
   final VoidCallback onAddQueue;
   final void Function(String queueId) onEditQueue;
   final void Function(String queueId)? onOpenCodes;
+  final void Function(String queueId)? onReviewArchive;
+  final void Function(String queueId)? onOpenArchived;
+
+  /// Optional live Queue statuses from API-24 projections (keeps AD-11
+  /// acyclic); falls back to each [QueueConfig.status] when absent.
+  final Map<String, QueueStatus> liveStatuses;
 
   /// Builds the live status and waiting-count line for [queue] using the
   /// feature-composed API-24 projection stream (keeps AD-11 acyclic).
@@ -193,11 +203,25 @@ class QueueDirectoryScreen extends ConsumerWidget {
                                 onPressed: canAdd ? handleAddQueue : null,
                               ),
                               if (atLimit)
-                                InfoNote(
-                                  key: const Key('queue_directory_full_note'),
-                                  icon: Icons.info_outline_rounded,
-                                  text: messages.queueDirectoryLimitBody,
-                                  warning: true,
+                                _LimitArchiveCard(
+                                  closedQueues: [
+                                    for (final queue in activeQueues)
+                                      if ((liveStatuses[queue.queueId] ??
+                                              queue.status) ==
+                                          QueueStatus.closed)
+                                        queue,
+                                  ],
+                                  onReviewArchive: onReviewArchive == null
+                                      ? null
+                                      : (queueId) {
+                                          ref
+                                              .read(
+                                                queueDirectoryNoticeProvider
+                                                    .notifier,
+                                              )
+                                              .clear();
+                                          onReviewArchive!(queueId);
+                                        },
                                 )
                               else if (!guard.canMutate && !guard.isOffline)
                                 InfoNote(
@@ -235,6 +259,19 @@ class QueueDirectoryScreen extends ConsumerWidget {
                                     },
                             ),
                         ],
+                        _ArchivedQueuesSection(
+                          orgId: orgId,
+                          onOpenArchived: onOpenArchived == null
+                              ? null
+                              : (queueId) {
+                                  ref
+                                      .read(
+                                        queueDirectoryNoticeProvider.notifier,
+                                      )
+                                      .clear();
+                                  onOpenArchived!(queueId);
+                                },
+                        ),
                       ],
                     );
                   },
@@ -331,6 +368,11 @@ class _DirectoryNoticeBanner extends StatelessWidget {
       QueueDirectorySaved(:final queueName) => InlineStatus(
         key: const Key('queue_directory_saved_banner'),
         text: messages.queueDirectorySavedBanner(queueName),
+        isAlert: false,
+      ),
+      QueueDirectoryArchived(:final queueName) => InlineStatus(
+        key: const Key('queue_directory_archived_banner'),
+        text: messages.queueDirectoryArchivedBanner(queueName),
         isAlert: false,
       ),
       QueueDirectoryLimitRace() => DecoratedBox(
@@ -623,5 +665,337 @@ class _QueueDirectoryRowState extends State<_QueueDirectoryRow> {
         ),
       ],
     );
+  }
+}
+
+class _LimitArchiveCard extends StatelessWidget {
+  const _LimitArchiveCard({
+    required this.closedQueues,
+    required this.onReviewArchive,
+  });
+
+  final List<QueueConfig> closedQueues;
+  final void Function(String queueId)? onReviewArchive;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final colors = theme.extension<PaperPassColors>()!;
+
+    String nameOf(QueueConfig queue) => BilingualName(
+      arabic: queue.nameAr,
+      english: queue.nameEn,
+    ).resolveLocalized(messages);
+
+    final listSeparator = messages.localeName.startsWith('ar') ? '، ' : ', ';
+    final body = switch (closedQueues.length) {
+      0 => messages.queueDirectoryLimitNoneClosed,
+      1 => messages.queueDirectoryLimitClosedSingle(nameOf(closedQueues.first)),
+      _ => messages.queueDirectoryLimitClosedMultiple(
+        closedQueues.map(nameOf).join(listSeparator),
+      ),
+    };
+
+    return DecoratedBox(
+      key: const Key('queue_directory_full_note'),
+      decoration: BoxDecoration(
+        color: colors.warning,
+        borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+        border: Border.all(color: colors.onWarning.withValues(alpha: 0.3)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(PaperPassMetrics.md),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: PaperPassMetrics.sm,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: PaperPassMetrics.sm,
+              children: [
+                Icon(
+                  closedQueues.isEmpty
+                      ? Icons.info_outline_rounded
+                      : Icons.archive_outlined,
+                  color: colors.onWarning,
+                ),
+                Expanded(
+                  child: Text(
+                    body,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colors.onWarning,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (onReviewArchive != null)
+              for (final queue in closedQueues)
+                DawrSecondaryButton(
+                  key: Key('queue_directory_review_archive_${queue.queueId}'),
+                  label: messages.queueDirectoryReviewArchiveAction(
+                    nameOf(queue),
+                  ),
+                  onPressed: () => onReviewArchive!(queue.queueId),
+                ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ArchivedQueuesSection extends ConsumerWidget {
+  const _ArchivedQueuesSection({
+    required this.orgId,
+    required this.onOpenArchived,
+  });
+
+  final String orgId;
+  final void Function(String queueId)? onOpenArchived;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final format = PaperPassFormat(messages.localeName);
+    final allQueuesAsync = ref.watch(organizationAllQueuesProvider(orgId));
+
+    return Column(
+      key: const Key('queue_directory_archived_section'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      spacing: PaperPassMetrics.md,
+      children: [
+        const Divider(),
+        allQueuesAsync.when(
+          loading: () => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: PaperPassMetrics.sm,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  messages.queueDirectoryArchivedHeading,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              TicketSkeleton(label: messages.queueDirectoryArchivedLoading),
+            ],
+          ),
+          error: (error, _) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: PaperPassMetrics.sm,
+            children: [
+              Semantics(
+                header: true,
+                child: Text(
+                  messages.queueDirectoryArchivedHeading,
+                  style: theme.textTheme.titleMedium,
+                ),
+              ),
+              TicketRetry(
+                key: const Key('queue_directory_archived_error'),
+                message: failureCopy(messages, error),
+                retry: () =>
+                    ref.invalidate(organizationAllQueuesProvider(orgId)),
+              ),
+            ],
+          ),
+          data: (data) {
+            final archivedQueues = data.queues
+                .where((queue) => queue.archived)
+                .toList();
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              spacing: PaperPassMetrics.sm,
+              children: [
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: PaperPassMetrics.sm,
+                  runSpacing: PaperPassMetrics.xs,
+                  children: [
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        messages.queueDirectoryArchivedHeading,
+                        style: theme.textTheme.titleMedium,
+                      ),
+                    ),
+                    Container(
+                      key: const Key('queue_directory_archived_count'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: PaperPassMetrics.sm,
+                        vertical: PaperPassMetrics.xs,
+                      ),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainer,
+                        borderRadius: BorderRadius.circular(
+                          PaperPassMetrics.fullRadius,
+                        ),
+                        border: Border.all(color: scheme.outlineVariant),
+                      ),
+                      child: Text(
+                        messages.queueDirectoryArchivedCount(
+                          format.count(archivedQueues.length),
+                        ),
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                if (archivedQueues.isEmpty)
+                  InfoNote(
+                    key: const Key('queue_directory_archived_empty'),
+                    icon: Icons.archive_outlined,
+                    text: messages.queueDirectoryArchivedEmpty,
+                  )
+                else
+                  for (final queue in archivedQueues)
+                    _ArchivedQueueDirectoryRow(
+                      queue: queue,
+                      onTap: onOpenArchived == null
+                          ? null
+                          : () => onOpenArchived!(queue.queueId),
+                    ),
+              ],
+            );
+          },
+        ),
+      ],
+    );
+  }
+}
+
+class _ArchivedQueueDirectoryRow extends StatefulWidget {
+  const _ArchivedQueueDirectoryRow({required this.queue, required this.onTap});
+
+  final QueueConfig queue;
+  final VoidCallback? onTap;
+
+  @override
+  State<_ArchivedQueueDirectoryRow> createState() =>
+      _ArchivedQueueDirectoryRowState();
+}
+
+class _ArchivedQueueDirectoryRowState
+    extends State<_ArchivedQueueDirectoryRow> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final format = PaperPassFormat(messages.localeName);
+    final isRtl = Directionality.of(context) == TextDirection.rtl;
+    final queue = widget.queue;
+    final name = BilingualName(
+      arabic: queue.nameAr,
+      english: queue.nameEn,
+    ).resolveLocalized(messages);
+
+    final card = Material(
+      key: Key('directory_archived_queue_row_${queue.queueId}'),
+      color: scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: widget.onTap,
+        onFocusChange: (focused) {
+          if (_focused != focused) setState(() => _focused = focused);
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(
+            minHeight: PaperPassMetrics.minimumTarget,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(PaperPassMetrics.md),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              spacing: PaperPassMetrics.sm,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: PaperPassMetrics.xs,
+                    children: [
+                      Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: PaperPassMetrics.sm,
+                        runSpacing: PaperPassMetrics.xs,
+                        children: [
+                          Text(name, style: theme.textTheme.labelLarge),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: PaperPassMetrics.sm,
+                              vertical: PaperPassMetrics.xs,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.surface,
+                              borderRadius: BorderRadius.circular(
+                                PaperPassMetrics.smallRadius,
+                              ),
+                              border: Border.all(color: scheme.outlineVariant),
+                            ),
+                            child: Text(
+                              messages.queueDirectoryPrefixLabel(
+                                format.identifier(queue.prefix),
+                              ),
+                              style: theme.textTheme.labelSmall,
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: PaperPassMetrics.sm,
+                              vertical: PaperPassMetrics.xs,
+                            ),
+                            decoration: BoxDecoration(
+                              color: scheme.surface,
+                              borderRadius: BorderRadius.circular(
+                                PaperPassMetrics.fullRadius,
+                              ),
+                              border: Border.all(color: scheme.outlineVariant),
+                            ),
+                            child: Text(
+                              messages.queueDirectoryArchivedBadge,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      Text(
+                        messages.queueDirectoryArchivedReadOnlyHint,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                if (widget.onTap != null)
+                  Icon(
+                    isRtl
+                        ? Icons.chevron_left_rounded
+                        : Icons.chevron_right_rounded,
+                    color: scheme.onSurfaceVariant,
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return PaperPassTheme.focusRing(scheme.surface, card, focused: _focused);
   }
 }
