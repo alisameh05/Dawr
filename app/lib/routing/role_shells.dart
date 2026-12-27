@@ -98,9 +98,14 @@ class AdminShellScaffold extends StatelessWidget {
 /// Staff desk with no tab bar: Queue switcher and labeled Settings button
 /// only (DESIGN.md §10). Admin tabs never appear here.
 class StaffDeskScreen extends ConsumerStatefulWidget {
-  const StaffDeskScreen({required this.onOpenSettings, super.key});
+  const StaffDeskScreen({
+    required this.onOpenSettings,
+    this.onOpenPoster,
+    super.key,
+  });
 
   final VoidCallback onOpenSettings;
+  final void Function(String queueId)? onOpenPoster;
 
   @override
   ConsumerState<StaffDeskScreen> createState() => _StaffDeskScreenState();
@@ -425,6 +430,14 @@ class _StaffDeskScreenState extends ConsumerState<StaffDeskScreen> {
                       orgId: orgId,
                       queueId: activeQueueId,
                       notConnected: const QueueUnavailableView(),
+                      footer: widget.onOpenPoster == null
+                          ? null
+                          : DawrSecondaryButton(
+                              key: const Key('staff_open_poster'),
+                              label: messages.staffOpenPosterAction,
+                              onPressed: () =>
+                                  widget.onOpenPoster!(activeQueueId),
+                            ),
                     ),
             ),
           ],

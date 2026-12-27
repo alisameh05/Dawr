@@ -41,6 +41,7 @@ dependencies:
   intl: ^0.20.2
   mobile_scanner: 7.0.0
   package_info_plus: ^10.2.2
+  pdf: ^3.14.0
   permission_handler: ^13.1.1
   qr_flutter: ^4.1.0
   share_plus: ^13.3.1

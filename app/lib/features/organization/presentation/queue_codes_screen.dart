@@ -47,6 +47,7 @@ class QueueCodesScreen extends ConsumerStatefulWidget {
     required this.queueId,
     required this.onBack,
     required this.unavailableFallback,
+    this.onOpenPoster,
     this.renderQrPng,
     super.key,
   });
@@ -55,6 +56,7 @@ class QueueCodesScreen extends ConsumerStatefulWidget {
   final String queueId;
   final VoidCallback onBack;
   final Widget unavailableFallback;
+  final VoidCallback? onOpenPoster;
 
   /// Optional override for PNG rendering (defaults to [renderQueueQrPngBytes]).
   final Future<Uint8List> Function(String qrUrl)? renderQrPng;
@@ -607,6 +609,17 @@ class _QueueCodesScreenState extends ConsumerState<QueueCodesScreen> {
                                   ? () => _saveQrImage(queue, messages)
                                   : null,
                             ),
+                            if (widget.onOpenPoster != null)
+                              DawrSecondaryButton(
+                                key: const Key('queue_codes_open_poster'),
+                                label: messages.queueCodesOpenPosterAction,
+                                onPressed: !isBusy
+                                    ? () {
+                                        _clearCreatedNoticeIfNeeded();
+                                        widget.onOpenPoster!();
+                                      }
+                                    : null,
+                              ),
                             DecoratedBox(
                               decoration: BoxDecoration(
                                 color: scheme.surfaceContainer,
