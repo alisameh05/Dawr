@@ -1776,6 +1776,9 @@
   "posterEmptyBody": "A live confirmed QR and join code are needed before you can export a poster.",
   "posterReturnToCodesAction": "Return to queue codes",
   "posterOfflineNote": "Offline · Saving and sharing are disabled until the live code is confirmed online.",
+  "posterCheckingLiveNote": "Checking the live code… Saving and sharing are disabled until confirmed.",
+  "posterCheckFailedNote": "Couldn’t confirm the live code. Saving and sharing are disabled until the connection recovers.",
+  "posterSavedOutdatedStatus": "The poster you saved has the previous code or details. Save again for the updated version.",
   "posterCodeChangedStatus": "The queue code changed to {code}. The proof was rebuilt and the old file was dropped.",
   "@posterCodeChangedStatus": {
     "placeholders": {

@@ -943,7 +943,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                               onBack: () => context.canPop()
                                   ? context.pop()
                                   : context.go(AppRoutes.adminQueues),
-                              onOpenPoster: () => context.go(
+                              onOpenPoster: () => context.push(
                                 AppRoutes.adminQueuePoster(
                                   state.pathParameters['queueId']!,
                                 ),

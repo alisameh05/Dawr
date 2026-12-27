@@ -171,6 +171,7 @@ class _QueuePosterScreenState extends ConsumerState<QueuePosterScreen> {
     if (previous == null || previous == next) return;
 
     _exportGeneration++;
+    _working = false;
     _clearCacheAndTempFiles();
     _generateFailed = false;
     _statusIsAlert = false;
@@ -179,6 +180,12 @@ class _QueuePosterScreenState extends ConsumerState<QueuePosterScreen> {
         ? messages.posterCodeChangedStatus(format.identifier(next.fallbackCode))
         : messages.posterDetailsChangedStatus;
   }
+
+  QueueConfig _effectiveQueue(QueueConfig streamQueue) =>
+      applyConfirmedCodeOverride(
+        streamQueue,
+        ref.read(confirmedCodeOverridesProvider)[widget.queueId],
+      );
 
   Future<Uint8List?> _ensureExportBytes({
     required _PosterSignature signature,
@@ -212,7 +219,7 @@ class _QueuePosterScreenState extends ConsumerState<QueuePosterScreen> {
 
     var pdf = _cachedPdf;
     if (pdf == null) {
-      pdf = await (widget.buildPdf ?? wrapPosterPngInA4Pdf)(png);
+      pdf = await (widget.buildPdf ?? wrapPosterPngInA4PdfInBackground)(png);
       if (!mounted ||
           generation != _exportGeneration ||
           _lastSignature != signature) {
@@ -291,7 +298,13 @@ class _QueuePosterScreenState extends ConsumerState<QueuePosterScreen> {
           mimeType: mimeType,
           dialogTitle: messages.posterSaveDialogTitle,
         );
-    if (!mounted || generation != _exportGeneration) return;
+    if (!mounted) return;
+    if (generation != _exportGeneration) {
+      if (outcome == FileSaveOutcome.saved) {
+        _setStatus(messages.posterSavedOutdatedStatus, isAlert: true);
+      }
+      return;
+    }
     setState(() => _working = false);
     switch (outcome) {
       case FileSaveOutcome.saved:
@@ -375,7 +388,13 @@ class _QueuePosterScreenState extends ConsumerState<QueuePosterScreen> {
           mimeType: mimeType,
           title: messages.posterTitle,
         );
-    if (!mounted || generation != _exportGeneration) return;
+    if (!mounted) return;
+    if (generation != _exportGeneration) {
+      if (outcome == ShareOutcome.shared) {
+        _setStatus(messages.posterSavedOutdatedStatus, isAlert: true);
+      }
+      return;
+    }
     setState(() => _working = false);
     switch (outcome) {
       case ShareOutcome.shared:
@@ -441,26 +460,40 @@ class _QueuePosterScreenState extends ConsumerState<QueuePosterScreen> {
     final format = PaperPassFormat(messages.localeName);
     final guard = ref.watch(offlineGuardProvider);
     final orgAsync = ref.watch(organizationAndQueuesProvider(widget.orgId));
+    ref.watch(
+      confirmedCodeOverridesProvider.select((map) => map[widget.queueId]),
+    );
 
     // Track live code and name updates so cached files are dropped immediately
     // and the proof rebuilds automatically when anything changes on another
-    // device.
+    // device. Also drop any shared confirmed-code override once the live
+    // stream catches up or advances past it.
     ref.listen<AsyncValue<OrganizationAndQueues>>(
       organizationAndQueuesProvider(widget.orgId),
       (_, next) {
         if (next case AsyncData(:final value)) {
-          final liveQueue = value.queues
+          final streamQueue = value.queues
               .where(
                 (q) => q.queueId == widget.queueId && _isQueueAuthorized(q),
               )
               .firstOrNull;
-          if (liveQueue == null) {
+          final override = ref.read(
+            confirmedCodeOverridesProvider,
+          )[widget.queueId];
+          if (override != null &&
+              (streamQueue == null || !override.supersedes(streamQueue))) {
+            ref
+                .read(confirmedCodeOverridesProvider.notifier)
+                .clear(widget.queueId);
+          }
+          if (streamQueue == null) {
             if (_lastSignature != null) {
               _resetForQueue();
               if (mounted) setState(() {});
             }
             return;
           }
+          final liveQueue = _effectiveQueue(streamQueue);
           if (!_hasValidCodePair(liveQueue)) {
             _lastSignature = null;
             _clearCacheAndTempFiles();
@@ -528,12 +561,12 @@ class _QueuePosterScreenState extends ConsumerState<QueuePosterScreen> {
             ],
           ),
           data: (data) {
-            final queue = data.queues
+            final streamQueue = data.queues
                 .where(
                   (q) => q.queueId == widget.queueId && _isQueueAuthorized(q),
                 )
                 .firstOrNull;
-            if (queue == null) {
+            if (streamQueue == null) {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -550,6 +583,7 @@ class _QueuePosterScreenState extends ConsumerState<QueuePosterScreen> {
               );
             }
 
+            final queue = _effectiveQueue(streamQueue);
             final org = data.organization;
             final venueLabel = BilingualName(
               arabic: org.nameAr,
@@ -643,6 +677,17 @@ class _QueuePosterScreenState extends ConsumerState<QueuePosterScreen> {
                                 icon: Icons.cloud_off_outlined,
                                 text: messages.posterOfflineNote,
                                 warning: true,
+                              )
+                            else if (!guard.canMutate)
+                              InfoNote(
+                                key: const Key('poster_unconfirmed_note'),
+                                icon: guard.readFailed
+                                    ? Icons.error_outline_rounded
+                                    : Icons.sync_rounded,
+                                text: guard.readFailed
+                                    ? messages.posterCheckFailedNote
+                                    : messages.posterCheckingLiveNote,
+                                warning: guard.readFailed,
                               )
                             else
                               Wrap(
