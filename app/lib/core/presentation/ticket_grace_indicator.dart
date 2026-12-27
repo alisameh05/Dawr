@@ -37,16 +37,6 @@ class TicketGraceIndicator extends StatelessWidget {
         ? (microseconds / window.inMicroseconds).clamp(0.0, 1.0)
         : 0.0;
     final largeText = MediaQuery.textScalerOf(context).scale(16) >= 24;
-    final timer = Text(
-      time,
-      textDirection: TextDirection.ltr,
-      style: PaperPassTypography.identifier.copyWith(color: colors.onPass),
-    );
-    final caption = Text(
-      label,
-      textAlign: TextAlign.center,
-      style: theme.textTheme.bodySmall?.copyWith(color: colors.passMuted),
-    );
 
     // Only the stable instruction is live. TalkBack can query the current
     // remaining time without announcing a new value every second.
@@ -58,51 +48,136 @@ class TicketGraceIndicator extends StatelessWidget {
         else
           _TimeUp(onRefresh: onRefresh),
         const SizedBox(height: PaperPassMetrics.md),
-        Semantics(
+        GraceTimerGauge(
           label: label,
-          value: time,
-          liveRegion: false,
-          excludeSemantics: true,
-          child: Column(
-            children: [
-              if (largeText) ...[
-                caption,
-                const SizedBox(height: PaperPassMetrics.xs),
-                timer,
-                const SizedBox(height: PaperPassMetrics.sm),
-                LinearProgressIndicator(
-                  value: fraction,
-                  color: theme.colorScheme.primary,
-                  backgroundColor: colors.passDivider,
-                  minHeight: PaperPassMetrics.sm,
-                  borderRadius: BorderRadius.circular(
-                    PaperPassMetrics.fullRadius,
-                  ),
-                ),
-              ] else ...[
-                SizedBox.square(
-                  dimension: 88,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      CircularProgressIndicator(
-                        value: fraction,
-                        color: theme.colorScheme.primary,
-                        backgroundColor: colors.passDivider,
-                        strokeWidth: 6,
-                        strokeCap: StrokeCap.round,
-                      ),
-                      Center(child: timer),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: PaperPassMetrics.sm),
-                caption,
-              ],
-            ],
-          ),
+          timeText: time,
+          fraction: fraction,
+          foreground: colors.onPass,
+          muted: colors.passMuted,
+          trackColor: colors.passDivider,
+          largeText: largeText,
         ),
       ],
+    );
+  }
+}
+
+/// Shared Grace Time countdown gauge (DESIGN.md §9, C2): a circular ring at
+/// normal text size and a labeled linear progress bar at large text. Never
+/// announces individual ticks.
+class GraceTimerGauge extends StatelessWidget {
+  const GraceTimerGauge({
+    required this.label,
+    required this.timeText,
+    required this.fraction,
+    required this.foreground,
+    required this.muted,
+    required this.trackColor,
+    this.largeText,
+    this.timerKey,
+    this.ringSize = 88,
+    this.strokeWidth = 6,
+    this.showTimeInsideRing = true,
+    super.key,
+  });
+
+  final String label;
+  final String timeText;
+  final double fraction;
+  final Color foreground;
+  final Color muted;
+  final Color trackColor;
+  final bool? largeText;
+  final Key? timerKey;
+  final double ringSize;
+  final double strokeWidth;
+  final bool showTimeInsideRing;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isLarge =
+        largeText ?? MediaQuery.textScalerOf(context).scale(16) >= 24;
+    final timer = Text(
+      timeText,
+      key: timerKey,
+      textDirection: TextDirection.ltr,
+      style: PaperPassTypography.identifier.copyWith(color: foreground),
+    );
+    final caption = Text(
+      label,
+      textAlign: showTimeInsideRing && !isLarge
+          ? TextAlign.center
+          : TextAlign.start,
+      style: theme.textTheme.bodySmall?.copyWith(color: muted),
+    );
+
+    return Semantics(
+      container: true,
+      label: label,
+      value: timeText,
+      liveRegion: false,
+      excludeSemantics: true,
+      child: Column(
+        crossAxisAlignment: showTimeInsideRing && !isLarge
+            ? CrossAxisAlignment.center
+            : CrossAxisAlignment.start,
+        children: [
+          if (isLarge) ...[
+            caption,
+            const SizedBox(height: PaperPassMetrics.xs),
+            timer,
+            const SizedBox(height: PaperPassMetrics.sm),
+            LinearProgressIndicator(
+              value: fraction,
+              color: theme.colorScheme.primary,
+              backgroundColor: trackColor,
+              minHeight: PaperPassMetrics.sm,
+              borderRadius: BorderRadius.circular(PaperPassMetrics.fullRadius),
+            ),
+          ] else if (showTimeInsideRing) ...[
+            SizedBox.square(
+              dimension: ringSize,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  CircularProgressIndicator(
+                    value: fraction,
+                    color: theme.colorScheme.primary,
+                    backgroundColor: trackColor,
+                    strokeWidth: strokeWidth,
+                    strokeCap: StrokeCap.round,
+                  ),
+                  Center(child: timer),
+                ],
+              ),
+            ),
+            const SizedBox(height: PaperPassMetrics.sm),
+            caption,
+          ] else
+            Row(
+              spacing: PaperPassMetrics.md,
+              children: [
+                SizedBox.square(
+                  dimension: ringSize,
+                  child: CircularProgressIndicator(
+                    value: fraction,
+                    color: theme.colorScheme.primary,
+                    backgroundColor: trackColor,
+                    strokeWidth: strokeWidth,
+                    strokeCap: StrokeCap.round,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [caption, timer],
+                  ),
+                ),
+              ],
+            ),
+        ],
+      ),
     );
   }
 }

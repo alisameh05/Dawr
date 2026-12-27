@@ -10,9 +10,7 @@ import 'package:flutter/material.dart';
 class DeskSessionCard extends StatelessWidget {
   const DeskSessionCard({
     required this.queue,
-    required this.servingTicket,
     required this.enabled,
-    required this.isOffline,
     required this.onPause,
     required this.onResume,
     required this.onClose,
@@ -20,12 +18,10 @@ class DeskSessionCard extends StatelessWidget {
   });
 
   final QueueConfig queue;
-  final bool servingTicket;
   final bool enabled;
-  final bool isOffline;
   final VoidCallback onPause;
   final VoidCallback onResume;
-  final void Function(bool servingTicket) onClose;
+  final VoidCallback onClose;
 
   @override
   Widget build(BuildContext context) {
@@ -89,16 +85,9 @@ class DeskSessionCard extends StatelessWidget {
                       label: status == QueueStatus.draining
                           ? messages.deskSessionCloseAndCancel
                           : messages.staffActionCloseQueue,
-                      onPressed: enabled ? () => onClose(servingTicket) : null,
+                      onPressed: enabled ? onClose : null,
                     ),
                   ],
-                ),
-              if (isOffline && status != QueueStatus.closed)
-                Text(
-                  messages.deskOfflineActionsDisabled,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
-                  ),
                 ),
             ],
           ),

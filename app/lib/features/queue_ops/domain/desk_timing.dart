@@ -64,14 +64,13 @@ bool isServingReminderDue(Ticket ticket, DateTime now) {
 bool isDeskStateConflict(Object failure) =>
     failure is ApiFailure && deskStateConflictCodes.contains(failure.errorCode);
 
-/// Whether [failure] leaves it unknown if the command took effect.
-bool isUnconfirmedDeskFailure(Object failure) => isUnconfirmed(failure);
-
-/// Whether a failed `callNext` should preserve its `requestId` for retry.
+/// Whether a failed idempotent command (`callNext` or `addWalkInTicket`)
+/// should preserve its `requestId` for retry.
 ///
-/// Covers unconfirmed outcomes (API-21 idempotent replay) and `conflict_retry`
-/// (Firestore transaction contention where retrying with the same ID is safe).
-bool isRetryableCallNextFailure(Object failure) =>
+/// Covers unconfirmed outcomes (API-19/API-21 idempotent replay) and
+/// `conflict_retry` (Firestore transaction contention where retrying with the
+/// same ID is safe).
+bool shouldReuseRequestId(Object failure) =>
     isUnconfirmed(failure) ||
     (failure is ApiFailure && failure.errorCode == 'conflict_retry');
 

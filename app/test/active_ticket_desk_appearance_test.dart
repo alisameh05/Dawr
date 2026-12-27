@@ -88,6 +88,10 @@ void main() {
         ],
         announces: m.queueStatusOpen,
       );
+
+      // Reduced motion: transitioning from Called to Serving settles immediately.
+      await look.tap(tester, m.staffActionStartServing, settles: true);
+      expect(find.text(m.staffActionComplete), findsOneWidget);
     },
   );
 

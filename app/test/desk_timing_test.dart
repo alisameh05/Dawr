@@ -158,26 +158,22 @@ void main() {
       ]) {
         final failure = ApiFailure(errorCode: code);
         expect(isDeskStateConflict(failure), isTrue, reason: code);
-        expect(isUnconfirmedDeskFailure(failure), isFalse, reason: code);
-        expect(isRetryableCallNextFailure(failure), isFalse, reason: code);
+        expect(shouldReuseRequestId(failure), isFalse, reason: code);
       }
 
       for (final code in const ['internal_error', 'service_unavailable']) {
         final failure = ApiFailure(errorCode: code);
         expect(isDeskStateConflict(failure), isFalse, reason: code);
-        expect(isUnconfirmedDeskFailure(failure), isTrue, reason: code);
-        expect(isRetryableCallNextFailure(failure), isTrue, reason: code);
+        expect(shouldReuseRequestId(failure), isTrue, reason: code);
       }
 
       const conflictRetry = ApiFailure(errorCode: 'conflict_retry');
       expect(isDeskStateConflict(conflictRetry), isFalse);
-      expect(isUnconfirmedDeskFailure(conflictRetry), isFalse);
-      expect(isRetryableCallNextFailure(conflictRetry), isTrue);
+      expect(shouldReuseRequestId(conflictRetry), isTrue);
 
       final unexpected = StateError('boom');
       expect(isDeskStateConflict(unexpected), isFalse);
-      expect(isUnconfirmedDeskFailure(unexpected), isTrue);
-      expect(isRetryableCallNextFailure(unexpected), isTrue);
+      expect(shouldReuseRequestId(unexpected), isTrue);
     });
   });
 

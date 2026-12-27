@@ -499,7 +499,7 @@ void main() {
             isTrue,
           );
 
-          // Next tick updates the timer while keeping the same reminder text.
+          // Next tick drops liveRegion to false and keeps the same reminder text.
           clock.advance(const Duration(seconds: 1));
           await tester.pump(const Duration(seconds: 1));
           expect(
@@ -509,6 +509,13 @@ void main() {
             '30:01',
           );
           expect(find.text(reminderText), findsOneWidget);
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('desk_service_reminder')))
+                .flagsCollection
+                .isLiveRegion,
+            isFalse,
+          );
 
           // Complete first Ticket using the shared clock.
           await scrollAndTap(tester, primary);
@@ -524,6 +531,33 @@ void main() {
             findsOneWidget,
           );
           expect(find.byKey(const Key('desk_service_reminder')), findsNothing);
+
+          // Second Ticket announces its own R-13 reminder once at 30 minutes.
+          await scrollAndTap(tester, primary);
+          await scrollAndTap(tester, primary);
+          clock.advance(const Duration(minutes: 30));
+          await tester.pump(const Duration(seconds: 1));
+          final secondReminderText = messages.deskServiceReminder(
+            format.identifier('A-002'),
+            format.count(30),
+          );
+          expect(find.text(secondReminderText), findsOneWidget);
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('desk_service_reminder')))
+                .flagsCollection
+                .isLiveRegion,
+            isTrue,
+          );
+          clock.advance(const Duration(seconds: 1));
+          await tester.pump(const Duration(seconds: 1));
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('desk_service_reminder')))
+                .flagsCollection
+                .isLiveRegion,
+            isFalse,
+          );
           handle.dispose();
         },
       );
@@ -773,4 +807,48 @@ void main() {
     expect(find.text('Connect to load this desk'), findsOneWidget);
     expect(find.byKey(const Key('desk_offline_retry')), findsOneWidget);
   });
+
+  testWidgets(
+    'dock stays fixed while rows change and offline saved desk disables actions with sync time and reason',
+    (tester) async {
+      final connectivity = _SwitchConnectivity();
+      addTearDown(connectivity.close);
+      final app = await pumpStaffDesk(tester, connectivity: connectivity);
+      connectivity.emit(true);
+      await tester.pumpAndSettle();
+
+      final dockRectBefore = tester.getRect(find.byKey(dock));
+      final primaryRectBefore = tester.getRect(find.byKey(primary));
+      app.backend.joinQueue('cust_fix_1', 'One', FakeBackend.primaryCode);
+      app.backend.joinQueue('cust_fix_2', 'Two', FakeBackend.primaryCode);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(find.byKey(dock)), dockRectBefore);
+      expect(tester.getRect(find.byKey(primary)), primaryRectBefore);
+
+      // Go offline with saved desk data.
+      connectivity.emit(false);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('offline_banner')), findsOneWidget);
+      expect(find.textContaining('Last synced at'), findsOneWidget);
+      expect(find.text('One'), findsOneWidget);
+      expect(
+        find.text('Offline — actions are disabled until you reconnect.'),
+        findsOneWidget,
+      );
+      expect(enabled(tester, primary), isFalse);
+      expect(enabled(tester, const Key('staff_action_walkin')), isFalse);
+      await scrollAndTap(tester, const Key('staff_action_pause'));
+      expect(enabled(tester, const Key('staff_action_pause')), isFalse);
+      expect(enabled(tester, const Key('staff_action_close')), isFalse);
+
+      // Reconnecting refreshes live state without replaying taps.
+      app.backend.joinQueue('cust_fix_3', 'Three', FakeBackend.primaryCode);
+      connectivity.emit(true);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('offline_banner')), findsNothing);
+      expect(find.text('Three'), findsOneWidget);
+      expect(enabled(tester, primary), isTrue);
+      expect(find.byKey(const Key('staff_active_ticket')), findsNothing);
+    },
+  );
 }

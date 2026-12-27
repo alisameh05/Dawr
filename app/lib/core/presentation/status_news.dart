@@ -29,7 +29,11 @@ class _StatusNewsState extends State<StatusNews> {
   @override
   void didUpdateWidget(StatusNews oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.status != oldWidget.status) _isNews = true;
+    if (widget.status != oldWidget.status) {
+      _isNews = widget.isNew;
+    } else if (!widget.isNew) {
+      _isNews = false;
+    }
   }
 
   @override
