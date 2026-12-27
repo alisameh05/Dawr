@@ -8,11 +8,9 @@ import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Admin Team tab: displays Staff capacity ("N of 10 used"), active members,
-/// pending invites with confirmed revocation, and the entry to Invite Staff
-/// (R-04, API-08, API-26).
-///
-/// Reassigning Queues and removing members live in a separate ticket (#128).
+/// Admin Team tab: displays Staff capacity ("N of 10 used"), active members
+/// with Queue reassignment and removal, pending invites with confirmed
+/// revocation, and the entry to Invite Staff (R-04, API-08, API-10, API-26).
 class TeamScreen extends ConsumerStatefulWidget {
   const TeamScreen({
     required this.orgId,
@@ -29,11 +27,41 @@ class TeamScreen extends ConsumerStatefulWidget {
   ConsumerState<TeamScreen> createState() => _TeamScreenState();
 }
 
+sealed class _ActiveTeamSheet {
+  const _ActiveTeamSheet();
+}
+
+final class _RevokeSheetToken extends _ActiveTeamSheet {
+  const _RevokeSheetToken(this.inviteId);
+
+  final String inviteId;
+}
+
+final class _AssignSheetToken extends _ActiveTeamSheet {
+  const _AssignSheetToken({
+    required this.staffUid,
+    required this.initialQueueIds,
+  });
+
+  final String staffUid;
+  final List<String> initialQueueIds;
+}
+
+final class _RemoveSheetToken extends _ActiveTeamSheet {
+  const _RemoveSheetToken({
+    required this.staffUid,
+    required this.initialQueueIds,
+  });
+
+  final String staffUid;
+  final List<String> initialQueueIds;
+}
+
 class _TeamScreenState extends ConsumerState<TeamScreen> {
   final _pendingSectionKey = GlobalKey();
-  bool _revoking = false;
-  bool _revokeSheetOpen = false;
-  String? _revokeSheetInviteId;
+  bool _busy = false;
+  String? _busyText;
+  _ActiveTeamSheet? _activeSheet;
   String? _statusText;
   bool _statusIsAlert = false;
   bool _showRefreshAction = false;
@@ -42,9 +70,9 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
   void didUpdateWidget(TeamScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.orgId != widget.orgId) {
-      _revoking = false;
-      _revokeSheetOpen = false;
-      _revokeSheetInviteId = null;
+      _busy = false;
+      _busyText = null;
+      _activeSheet = null;
       _statusText = null;
       _statusIsAlert = false;
       _showRefreshAction = false;
@@ -75,21 +103,44 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     }
   }
 
+  void _closeActiveSheetWithStatus(String text) {
+    final navigator = Navigator.maybeOf(context);
+    if (navigator != null && navigator.mounted) {
+      navigator.popUntil((route) => route.isFirst || route.settings is Page);
+    }
+    setState(() {
+      _statusText = text;
+      _statusIsAlert = true;
+      _showRefreshAction = false;
+    });
+  }
+
+  void _showMemberChanged() {
+    final messages = AppLocalizations.of(context)!;
+    ref.invalidate(organizationAndQueuesProvider(widget.orgId));
+    ref.invalidate(organizationTeamProvider(widget.orgId));
+    setState(() {
+      _busy = false;
+      _busyText = null;
+      _statusText = messages.teamMemberChangedStatus;
+      _statusIsAlert = true;
+      _showRefreshAction = false;
+    });
+  }
+
   Future<void> _openRevokeSheet({
     required BuildContext context,
     required StaffInvite invite,
     required String queueNames,
     required int usedBefore,
   }) async {
-    if (_revokeSheetOpen ||
-        _revoking ||
+    if (_activeSheet != null ||
+        _busy ||
         !ref.read(offlineGuardProvider).canMutate) {
       return;
     }
-    setState(() {
-      _revokeSheetOpen = true;
-      _revokeSheetInviteId = invite.inviteId;
-    });
+    final sheetToken = _RevokeSheetToken(invite.inviteId);
+    setState(() => _activeSheet = sheetToken);
     final confirmed = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
@@ -101,13 +152,11 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
       ),
     );
     if (mounted) {
-      setState(() {
-        _revokeSheetOpen = false;
-        _revokeSheetInviteId = null;
-      });
-    } else {
-      _revokeSheetOpen = false;
-      _revokeSheetInviteId = null;
+      if (identical(_activeSheet, sheetToken)) {
+        setState(() => _activeSheet = null);
+      }
+    } else if (identical(_activeSheet, sheetToken)) {
+      _activeSheet = null;
     }
     if (confirmed == true && mounted) {
       final liveTeam = ref.read(organizationTeamProvider(widget.orgId)).value;
@@ -126,13 +175,14 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
   }
 
   Future<void> _revokeInvite(String inviteId) async {
-    if (_revoking || !ref.read(offlineGuardProvider).canMutate) return;
+    if (_busy || !ref.read(offlineGuardProvider).canMutate) return;
     final repo = ref.read(organizationRepositoryProvider);
     if (repo == null) return;
     final messages = AppLocalizations.of(context)!;
 
     setState(() {
-      _revoking = true;
+      _busy = true;
+      _busyText = messages.teamRevokingStatus;
       _statusText = null;
       _statusIsAlert = false;
       _showRefreshAction = false;
@@ -142,7 +192,8 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
       await repo.revokeStaffInvite(orgId: widget.orgId, inviteId: inviteId);
       if (!mounted) return;
       setState(() {
-        _revoking = false;
+        _busy = false;
+        _busyText = null;
         _statusText = messages.teamRevokedStatus;
         _statusIsAlert = false;
         _showRefreshAction = false;
@@ -153,7 +204,8 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
           error.errorCode == 'invite_invalid_or_expired') {
         ref.invalidate(organizationTeamProvider(widget.orgId));
         setState(() {
-          _revoking = false;
+          _busy = false;
+          _busyText = null;
           _statusText = messages.teamChangedStatus;
           _statusIsAlert = true;
           _showRefreshAction = false;
@@ -162,7 +214,8 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
       }
       if (isUnconfirmed(error)) {
         setState(() {
-          _revoking = false;
+          _busy = false;
+          _busyText = null;
           _statusText = messages.teamRevokeUnconfirmedStatus;
           _statusIsAlert = true;
           _showRefreshAction = true;
@@ -170,7 +223,239 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         return;
       }
       setState(() {
-        _revoking = false;
+        _busy = false;
+        _busyText = null;
+        _statusText = failureCopy(messages, error);
+        _statusIsAlert = true;
+        _showRefreshAction = true;
+      });
+    }
+  }
+
+  Future<void> _openAssignSheet({
+    required BuildContext context,
+    required StaffMember member,
+    required List<QueueConfig> activeQueues,
+  }) async {
+    if (_activeSheet != null ||
+        _busy ||
+        !ref.read(offlineGuardProvider).canMutate) {
+      return;
+    }
+    final initialQueueIds = List<String>.unmodifiable(member.assignedQueueIds);
+    final sheetToken = _AssignSheetToken(
+      staffUid: member.uid,
+      initialQueueIds: initialQueueIds,
+    );
+    setState(() => _activeSheet = sheetToken);
+    final selected = await showModalBottomSheet<List<String>>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _AssignQueuesSheet(
+        orgId: widget.orgId,
+        memberName: member.displayName,
+        initialQueueIds: initialQueueIds,
+        initialActiveQueues: activeQueues,
+      ),
+    );
+    if (mounted) {
+      if (identical(_activeSheet, sheetToken)) {
+        setState(() => _activeSheet = null);
+      }
+    } else if (identical(_activeSheet, sheetToken)) {
+      _activeSheet = null;
+    }
+    if (selected == null || !mounted) return;
+    final liveTeam = ref.read(organizationTeamProvider(widget.orgId)).value;
+    final liveMember = liveTeam?.staffMembers
+        .where((m) => m.uid == member.uid)
+        .firstOrNull;
+    if (liveTeam != null &&
+        (liveMember == null ||
+            !sameQueueSelection(
+              liveMember.assignedQueueIds,
+              initialQueueIds,
+            ))) {
+      _showMemberChanged();
+      return;
+    }
+    final currentQueues =
+        ref
+            .read(organizationAndQueuesProvider(widget.orgId))
+            .value
+            ?.queues
+            .where((q) => !q.archived)
+            .map((q) => q.queueId) ??
+        activeQueues.map((q) => q.queueId);
+    final check = validateStaffQueueAssignment(
+      selectedQueueIds: selected,
+      currentQueueIds: liveMember?.assignedQueueIds ?? initialQueueIds,
+      availableQueueIds: currentQueues,
+    );
+    if (!check.canSave) return;
+    await _assignQueues(
+      member: member,
+      assignedQueueIds: check.selectedQueueIds,
+    );
+  }
+
+  Future<void> _assignQueues({
+    required StaffMember member,
+    required List<String> assignedQueueIds,
+  }) async {
+    if (_busy || !ref.read(offlineGuardProvider).canMutate) return;
+    final repo = ref.read(organizationRepositoryProvider);
+    if (repo == null) return;
+    final messages = AppLocalizations.of(context)!;
+
+    setState(() {
+      _busy = true;
+      _busyText = messages.teamSavingStatus;
+      _statusText = null;
+      _statusIsAlert = false;
+      _showRefreshAction = false;
+    });
+
+    try {
+      await repo.assignStaffQueues(
+        orgId: widget.orgId,
+        staffUid: member.uid,
+        assignedQueueIds: assignedQueueIds,
+      );
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _busyText = null;
+        _statusText = messages.teamAssignedStatus(member.displayName);
+        _statusIsAlert = false;
+        _showRefreshAction = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      if (error is ApiFailure &&
+          (error.errorCode == 'not_found' ||
+              (error.errorCode == 'invalid_input' &&
+                  error.params['field'] == 'assignedQueueIds'))) {
+        _showMemberChanged();
+        return;
+      }
+      if (isUnconfirmed(error)) {
+        setState(() {
+          _busy = false;
+          _busyText = null;
+          _statusText = messages.teamAssignUnconfirmedStatus;
+          _statusIsAlert = true;
+          _showRefreshAction = true;
+        });
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _busyText = null;
+        _statusText = failureCopy(messages, error);
+        _statusIsAlert = true;
+        _showRefreshAction = true;
+      });
+    }
+  }
+
+  Future<void> _openRemoveSheet({
+    required BuildContext context,
+    required StaffMember member,
+    required String venueName,
+    required String queueNames,
+    required int usedBefore,
+  }) async {
+    if (_activeSheet != null ||
+        _busy ||
+        !ref.read(offlineGuardProvider).canMutate) {
+      return;
+    }
+    final initialQueueIds = List<String>.unmodifiable(member.assignedQueueIds);
+    final sheetToken = _RemoveSheetToken(
+      staffUid: member.uid,
+      initialQueueIds: initialQueueIds,
+    );
+    setState(() => _activeSheet = sheetToken);
+    final confirmed = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _RemoveMemberSheet(
+        memberName: member.displayName,
+        venueName: venueName,
+        queueNames: queueNames,
+        usedBefore: usedBefore,
+      ),
+    );
+    if (mounted) {
+      if (identical(_activeSheet, sheetToken)) {
+        setState(() => _activeSheet = null);
+      }
+    } else if (identical(_activeSheet, sheetToken)) {
+      _activeSheet = null;
+    }
+    if (confirmed != true || !mounted) return;
+    final liveTeam = ref.read(organizationTeamProvider(widget.orgId)).value;
+    final liveMember = liveTeam?.staffMembers
+        .where((m) => m.uid == member.uid)
+        .firstOrNull;
+    if (liveTeam != null &&
+        (liveMember == null ||
+            !sameQueueSelection(
+              liveMember.assignedQueueIds,
+              initialQueueIds,
+            ))) {
+      _showMemberChanged();
+      return;
+    }
+    await _removeMember(member);
+  }
+
+  Future<void> _removeMember(StaffMember member) async {
+    if (_busy || !ref.read(offlineGuardProvider).canMutate) return;
+    final repo = ref.read(organizationRepositoryProvider);
+    if (repo == null) return;
+    final messages = AppLocalizations.of(context)!;
+
+    setState(() {
+      _busy = true;
+      _busyText = messages.teamSavingStatus;
+      _statusText = null;
+      _statusIsAlert = false;
+      _showRefreshAction = false;
+    });
+
+    try {
+      await repo.removeStaffMember(orgId: widget.orgId, staffUid: member.uid);
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _busyText = null;
+        _statusText = messages.teamRemovedStatus(member.displayName);
+        _statusIsAlert = false;
+        _showRefreshAction = false;
+      });
+    } on Object catch (error) {
+      if (!mounted) return;
+      if (error is ApiFailure && error.errorCode == 'not_found') {
+        _showMemberChanged();
+        return;
+      }
+      if (isUnconfirmed(error)) {
+        setState(() {
+          _busy = false;
+          _busyText = null;
+          _statusText = messages.teamRemoveUnconfirmedStatus;
+          _statusIsAlert = true;
+          _showRefreshAction = true;
+        });
+        return;
+      }
+      setState(() {
+        _busy = false;
+        _busyText = null;
         _statusText = failureCopy(messages, error);
         _statusIsAlert = true;
         _showRefreshAction = true;
@@ -187,28 +472,34 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     final orgAsync = ref.watch(organizationAndQueuesProvider(widget.orgId));
     final teamAsync = ref.watch(organizationTeamProvider(widget.orgId));
 
-    // Close the revoke confirmation sheet immediately if the target invite
-    // disappeared (redeemed, expired, or revoked on another device).
+    // Close an open sheet immediately if its target changed or disappeared
+    // on another device.
     ref.listen<AsyncValue<OrganizationTeam>>(
       organizationTeamProvider(widget.orgId),
       (_, next) {
-        if (!_revokeSheetOpen || _revokeSheetInviteId == null) return;
+        final sheet = _activeSheet;
+        if (sheet == null || !mounted) return;
         if (next case AsyncData(:final value)) {
-          final stillPending = value.pendingInvites.any(
-            (i) => i.inviteId == _revokeSheetInviteId,
-          );
-          if (!stillPending && mounted) {
-            final navigator = Navigator.maybeOf(context);
-            if (navigator != null && navigator.mounted) {
-              navigator.popUntil(
-                (route) => route.isFirst || route.settings is Page,
+          switch (sheet) {
+            case _RevokeSheetToken(:final inviteId):
+              final stillPending = value.pendingInvites.any(
+                (i) => i.inviteId == inviteId,
               );
-            }
-            setState(() {
-              _statusText = messages.teamChangedStatus;
-              _statusIsAlert = true;
-              _showRefreshAction = false;
-            });
+              if (!stillPending) {
+                _closeActiveSheetWithStatus(messages.teamChangedStatus);
+              }
+            case _AssignSheetToken(:final staffUid, :final initialQueueIds) ||
+                _RemoveSheetToken(:final staffUid, :final initialQueueIds):
+              final liveMember = value.staffMembers
+                  .where((m) => m.uid == staffUid)
+                  .firstOrNull;
+              if (liveMember == null ||
+                  !sameQueueSelection(
+                    liveMember.assignedQueueIds,
+                    initialQueueIds,
+                  )) {
+                _closeActiveSheetWithStatus(messages.teamMemberChangedStatus);
+              }
           }
         }
       },
@@ -246,6 +537,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                   guard: guard,
                   orgAsync: orgAsync,
                   teamAsync: teamAsync,
+                  venueName: venueName ?? '',
                 ),
               ),
             ],
@@ -263,6 +555,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     required OfflineState guard,
     required AsyncValue<OrganizationAndQueues> orgAsync,
     required AsyncValue<OrganizationTeam> teamAsync,
+    required String venueName,
   }) {
     if (orgAsync.hasError) {
       return TicketRetry(
@@ -295,6 +588,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
     );
     final isFull = used >= StaffRuleLimits.maxStaff;
     final isEmpty = team.staffMembers.isEmpty && team.pendingInvites.isEmpty;
+    final canActOnRow = guard.canMutate && !_busy && _activeSheet == null;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -325,9 +619,10 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                 ),
             ],
           ),
-        if (_revoking)
+        if (_busy && _busyText != null)
           InlineStatus(
-            text: messages.teamRevokingStatus,
+            key: const Key('team_saving_status'),
+            text: _busyText!,
             isAlert: false,
             isAnnounced: false,
           ),
@@ -363,7 +658,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
         DawrPrimaryButton(
           key: const Key('team_invite_button'),
           label: messages.teamInviteAction,
-          onPressed: guard.canMutate && !isFull && !_revoking
+          onPressed: guard.canMutate && !isFull && !_busy
               ? () {
                   if (!ref.read(offlineGuardProvider).canMutate || isFull) {
                     return;
@@ -416,14 +711,32 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
             )
           else
             for (final member in team.staffMembers)
-              _StaffMemberCard(
-                key: ValueKey('team_member_${member.uid}'),
-                member: member,
-                queueNames: resolveActiveQueueNames(
-                  member.assignedQueueIds,
-                  activeQueues,
-                  messages,
-                ),
+              Builder(
+                builder: (context) {
+                  final memberQueues = resolveActiveQueueNames(
+                    member.assignedQueueIds,
+                    activeQueues,
+                    messages,
+                  );
+                  return _StaffMemberCard(
+                    key: ValueKey('team_member_${member.uid}'),
+                    member: member,
+                    queueNames: memberQueues,
+                    actionsEnabled: canActOnRow,
+                    onEditQueues: () => _openAssignSheet(
+                      context: context,
+                      member: member,
+                      activeQueues: activeQueues,
+                    ),
+                    onRemove: () => _openRemoveSheet(
+                      context: context,
+                      member: member,
+                      venueName: venueName,
+                      queueNames: memberQueues,
+                      usedBefore: used,
+                    ),
+                  );
+                },
               ),
           const SizedBox(height: PaperPassMetrics.xs),
           Semantics(
@@ -456,8 +769,7 @@ class _TeamScreenState extends ConsumerState<TeamScreen> {
                     key: ValueKey('team_invite_${invite.inviteId}'),
                     invite: invite,
                     queueNames: inviteQueues,
-                    revokeEnabled:
-                        guard.canMutate && !_revoking && !_revokeSheetOpen,
+                    revokeEnabled: canActOnRow,
                     onRevoke: () => _openRevokeSheet(
                       context: context,
                       invite: invite,
@@ -638,11 +950,17 @@ class _StaffMemberCard extends StatelessWidget {
   const _StaffMemberCard({
     required this.member,
     required this.queueNames,
+    required this.actionsEnabled,
+    required this.onEditQueues,
+    required this.onRemove,
     super.key,
   });
 
   final StaffMember member;
   final String queueNames;
+  final bool actionsEnabled;
+  final VoidCallback onEditQueues;
+  final VoidCallback onRemove;
 
   @override
   Widget build(BuildContext context) {
@@ -660,30 +978,46 @@ class _StaffMemberCard extends StatelessWidget {
       child: Padding(
         padding: const EdgeInsets.all(PaperPassMetrics.md),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          spacing: PaperPassMetrics.xs,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: PaperPassMetrics.sm,
           children: [
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: PaperPassMetrics.sm,
-              runSpacing: PaperPassMetrics.xs,
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: PaperPassMetrics.xs,
               children: [
-                Text(member.displayName, style: theme.textTheme.titleSmall),
-                _StatusPill(
-                  label: messages.teamActiveBadge,
-                  background: colors.success,
-                  foreground: colors.onSuccess,
+                Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: PaperPassMetrics.sm,
+                  runSpacing: PaperPassMetrics.xs,
+                  children: [
+                    Text(member.displayName, style: theme.textTheme.titleSmall),
+                    _StatusPill(
+                      label: messages.teamActiveBadge,
+                      background: colors.success,
+                      foreground: colors.onSuccess,
+                    ),
+                  ],
+                ),
+                Text(
+                  queueNames.isEmpty
+                      ? messages.teamNoAssignedQueues
+                      : messages.teamMemberQueues(queueNames),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
-            Text(
-              queueNames.isEmpty
-                  ? messages.teamNoAssignedQueues
-                  : messages.teamMemberQueues(queueNames),
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+            DawrSecondaryButton(
+              key: Key('team_assign_${member.uid}'),
+              label: messages.teamEditQueuesAction,
+              onPressed: actionsEnabled ? onEditQueues : null,
+            ),
+            DawrDestructiveButton(
+              key: Key('team_remove_${member.uid}'),
+              label: messages.teamRemoveAction,
+              onPressed: actionsEnabled ? onRemove : null,
             ),
           ],
         ),
@@ -906,6 +1240,351 @@ class _RevokeInviteSheet extends ConsumerWidget {
             DawrSecondaryButton(
               key: const Key('team_revoke_cancel'),
               label: messages.teamRevokeKeepAction,
+              onPressed: () => Navigator.of(context).pop(false),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AssignQueuesSheet extends ConsumerStatefulWidget {
+  const _AssignQueuesSheet({
+    required this.orgId,
+    required this.memberName,
+    required this.initialQueueIds,
+    required this.initialActiveQueues,
+  });
+
+  final String orgId;
+  final String memberName;
+  final List<String> initialQueueIds;
+  final List<QueueConfig> initialActiveQueues;
+
+  @override
+  ConsumerState<_AssignQueuesSheet> createState() => _AssignQueuesSheetState();
+}
+
+class _AssignQueuesSheetState extends ConsumerState<_AssignQueuesSheet> {
+  late final Set<String> _selectedQueueIds = {
+    for (final queue in widget.initialActiveQueues)
+      if (widget.initialQueueIds.contains(queue.queueId)) queue.queueId,
+  };
+  bool _interacted = false;
+
+  void _toggleQueue(String queueId) {
+    setState(() {
+      _interacted = true;
+      if (!_selectedQueueIds.remove(queueId)) {
+        _selectedQueueIds.add(queueId);
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final colors = theme.extension<PaperPassColors>()!;
+    final guard = ref.watch(offlineGuardProvider);
+    final orgData = ref
+        .watch(organizationAndQueuesProvider(widget.orgId))
+        .value;
+    final activeQueues = orgData == null
+        ? widget.initialActiveQueues
+        : orgData.queues.where((q) => !q.archived).toList();
+    final activeQueueIds = activeQueues.map((q) => q.queueId).toList();
+    final currentQueueNames = resolveActiveQueueNames(
+      widget.initialQueueIds,
+      activeQueues,
+      messages,
+    );
+    final validation = validateStaffQueueAssignment(
+      selectedQueueIds: _selectedQueueIds,
+      currentQueueIds: widget.initialQueueIds,
+      availableQueueIds: activeQueueIds,
+    );
+    final errorText = switch (validation.error) {
+      NoQueuesSelectedError() => messages.teamAssignErrorNoQueues,
+      TooManyQueuesSelectedError() => messages.inviteStaffErrorTooManyQueues,
+      _ => null,
+    };
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        key: const Key('team_assign_sheet'),
+        padding: EdgeInsets.fromLTRB(
+          PaperPassMetrics.pageMargin,
+          PaperPassMetrics.xs,
+          PaperPassMetrics.pageMargin,
+          PaperPassMetrics.lg + MediaQuery.viewInsetsOf(context).bottom,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: PaperPassMetrics.md,
+          children: [
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: PaperPassMetrics.xs,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    messages.teamAssignTitle,
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                ),
+                Text(
+                  currentQueueNames.isEmpty
+                      ? messages.teamAssignNoCurrentQueues(widget.memberName)
+                      : messages.teamAssignCurrentQueues(
+                          widget.memberName,
+                          currentQueueNames,
+                        ),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+            if (guard.isOffline)
+              InfoNote(
+                key: const Key('team_assign_sheet_offline'),
+                icon: Icons.cloud_off_outlined,
+                text: messages.teamOfflineNote,
+                warning: true,
+              ),
+            if (activeQueues.isEmpty)
+              InfoNote(
+                key: const Key('team_assign_no_queues'),
+                icon: Icons.info_outline_rounded,
+                text: messages.teamAssignNoActiveQueues,
+                warning: true,
+              )
+            else
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                spacing: PaperPassMetrics.sm,
+                children: [
+                  for (final queue in activeQueues)
+                    _buildQueueOption(
+                      queue: queue,
+                      messages: messages,
+                      theme: theme,
+                      scheme: scheme,
+                      colors: colors,
+                      enabled: guard.canMutate,
+                    ),
+                ],
+              ),
+            if (errorText != null && activeQueues.isNotEmpty)
+              InlineStatus(
+                key: const Key('team_assign_error'),
+                text: errorText,
+                isAlert: true,
+                isAnnounced: _interacted,
+              ),
+            DawrPrimaryButton(
+              key: const Key('team_assign_save'),
+              label: messages.teamAssignSaveAction,
+              onPressed: guard.canMutate && validation.canSave
+                  ? () {
+                      if (!ref.read(offlineGuardProvider).canMutate ||
+                          !validation.canSave) {
+                        return;
+                      }
+                      Navigator.of(context).pop(validation.selectedQueueIds);
+                    }
+                  : null,
+            ),
+            DawrSecondaryButton(
+              key: const Key('team_assign_cancel'),
+              label: messages.teamAssignCancelAction,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQueueOption({
+    required QueueConfig queue,
+    required AppLocalizations messages,
+    required ThemeData theme,
+    required ColorScheme scheme,
+    required PaperPassColors colors,
+    required bool enabled,
+  }) {
+    final isCurrentlyAssigned = widget.initialQueueIds.contains(queue.queueId);
+    final isSelected = _selectedQueueIds.contains(queue.queueId);
+    final diff = staffQueueDiffFor(
+      isCurrentlyAssigned: isCurrentlyAssigned,
+      isSelected: isSelected,
+    );
+    final queueName = BilingualName(
+      arabic: queue.nameAr,
+      english: queue.nameEn,
+    ).resolveLocalized(messages);
+    final pill = switch (diff) {
+      StaffQueueDiff.current => (
+        label: messages.teamAssignTagCurrent,
+        background: scheme.surface,
+        foreground: scheme.onSurfaceVariant,
+      ),
+      StaffQueueDiff.added => (
+        label: messages.teamAssignTagAdded,
+        background: colors.success,
+        foreground: colors.onSuccess,
+      ),
+      StaffQueueDiff.removed => (
+        label: messages.teamAssignTagRemoved,
+        background: colors.warning,
+        foreground: colors.onWarning,
+      ),
+      StaffQueueDiff.available => null,
+    };
+
+    return Material(
+      color: scheme.surfaceContainer,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+        side: BorderSide(
+          color: isSelected ? scheme.primary : scheme.outlineVariant,
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: CheckboxListTile(
+        key: Key('team_assign_queue_${queue.queueId}'),
+        value: isSelected,
+        onChanged: enabled ? (_) => _toggleQueue(queue.queueId) : null,
+        controlAffinity: ListTileControlAffinity.leading,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: PaperPassMetrics.sm,
+          vertical: PaperPassMetrics.xs,
+        ),
+        title: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: PaperPassMetrics.sm,
+          runSpacing: PaperPassMetrics.xs,
+          children: [
+            Text(queueName, style: theme.textTheme.labelLarge),
+            if (pill != null)
+              _StatusPill(
+                label: pill.label,
+                background: pill.background,
+                foreground: pill.foreground,
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RemoveMemberSheet extends ConsumerWidget {
+  const _RemoveMemberSheet({
+    required this.memberName,
+    required this.venueName,
+    required this.queueNames,
+    required this.usedBefore,
+  });
+
+  final String memberName;
+  final String venueName;
+  final String queueNames;
+  final int usedBefore;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final format = PaperPassFormat(messages.localeName);
+    final guard = ref.watch(offlineGuardProvider);
+    final usedAfter = usedBefore > 0 ? usedBefore - 1 : 0;
+
+    return SafeArea(
+      child: SingleChildScrollView(
+        key: const Key('team_remove_sheet'),
+        padding: const EdgeInsets.fromLTRB(
+          PaperPassMetrics.pageMargin,
+          PaperPassMetrics.xs,
+          PaperPassMetrics.pageMargin,
+          PaperPassMetrics.lg,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          spacing: PaperPassMetrics.md,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                messages.teamRemoveConfirmTitle(memberName),
+                style: theme.textTheme.headlineSmall,
+              ),
+            ),
+            if (guard.isOffline)
+              InfoNote(
+                key: const Key('team_remove_sheet_offline'),
+                icon: Icons.cloud_off_outlined,
+                text: messages.teamOfflineNote,
+                warning: true,
+              ),
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(
+                  PaperPassMetrics.largeRadius,
+                ),
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(PaperPassMetrics.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  spacing: PaperPassMetrics.sm,
+                  children: [
+                    Text(
+                      messages.teamRemoveConfirmBody(memberName, venueName),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    if (queueNames.isNotEmpty)
+                      Text(
+                        messages.teamRemoveQueuesLine(queueNames),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    Text(
+                      messages.teamRevokeSlotsChange(
+                        format.count(usedBefore),
+                        format.count(usedAfter),
+                        format.count(StaffRuleLimits.maxStaff),
+                      ),
+                      style: theme.textTheme.labelLarge,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            DawrDestructiveButton(
+              key: const Key('team_remove_confirm'),
+              label: messages.teamRemoveConfirmAction,
+              onPressed: guard.canMutate
+                  ? () {
+                      if (!ref.read(offlineGuardProvider).canMutate) return;
+                      Navigator.of(context).pop(true);
+                    }
+                  : null,
+            ),
+            DawrSecondaryButton(
+              key: const Key('team_remove_cancel'),
+              label: messages.teamRemoveKeepAction,
               onPressed: () => Navigator.of(context).pop(false),
             ),
           ],

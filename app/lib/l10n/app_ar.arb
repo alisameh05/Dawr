@@ -216,6 +216,8 @@
   "roleProviderLabel": "مقدّم خدمة",
   "providerOnboardingTitle": "جهّز مساحة عملك",
   "providerOnboardingBody": "اختر كيف تريد استخدام دور في مكانك.",
+  "providerAccessEndedTitle": "انتهى وصولك",
+  "providerAccessEndedBody": "لم تعد عضوًا في مساحة العمل هذه. يمكنك إنشاء منشأة أو الانضمام إلى منشأة بدعوة جديدة.",
   "createOrganizationAction": "إنشاء منشأة",
   "redeemInviteAction": "الانضمام برمز دعوة",
   "navCustomerHome": "الرئيسية",
@@ -1062,7 +1064,7 @@
   "devInviteEmailTimedOut": "انتهت مهلة البريد",
   "devInviteEmailUnrecorded": "أُرسل غير مسجّل",
   "teamLoading": "جارٍ تحميل الفريق…",
-  "teamOfflineNote": "غير متصل · دعوة الموظفين وإلغاء الدعوات معطّلان حتى تعاود الاتصال.",
+  "teamOfflineNote": "غير متصل · تعديلات الفريق معطّلة حتى تعاود الاتصال.",
   "teamPlacesUsed": "{used} من {max} مستخدمة",
   "@teamPlacesUsed": {
     "placeholders": {
@@ -1160,6 +1162,66 @@
   "teamRevokedStatus": "أُلغيت الدعوة. لم يعد كودها يعمل.",
   "teamChangedStatus": "تغيّرت هذه الدعوة في الأثناء. يُعرض الفريق الحالي الآن.",
   "teamRevokeUnconfirmedStatus": "تعذّر تأكيد إلغاء الدعوة. حدّث القائمة للتحقق من الفريق الحالي.",
+  "teamEditQueuesAction": "تعديل الطوابير",
+  "teamRemoveAction": "إزالة",
+  "teamAssignTitle": "تعديل الطوابير",
+  "teamAssignCurrentQueues": "{name} · الحالية: {queues}",
+  "@teamAssignCurrentQueues": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "queues": { "type": "String" }
+    }
+  },
+  "teamAssignNoCurrentQueues": "{name} · لا توجد طوابير نشطة مخصّصة",
+  "@teamAssignNoCurrentQueues": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "teamAssignTagCurrent": "حالي",
+  "teamAssignTagAdded": "مُضاف",
+  "teamAssignTagRemoved": "سيُزال",
+  "teamAssignErrorNoQueues": "اختر طابورًا واحدًا على الأقل.",
+  "teamAssignNoActiveQueues": "لا توجد طوابير نشطة متاحة. لإنهاء الوصول، أزل هذا العضو.",
+  "teamAssignSaveAction": "حفظ التغييرات",
+  "teamAssignCancelAction": "إلغاء",
+  "teamAssignedStatus": "تم تحديث طوابير {name}.",
+  "@teamAssignedStatus": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "teamAssignUnconfirmedStatus": "تعذّر تأكيد تحديث الطوابير. حدّث القائمة للتحقق من الفريق الحالي.",
+  "teamRemoveConfirmTitle": "إزالة {name}؟",
+  "@teamRemoveConfirmTitle": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "teamRemoveConfirmBody": "إزالة {name} من {venue} تنهي وصوله إلى مساحة العمل وجميع الطوابير المخصّصة له فورًا.",
+  "@teamRemoveConfirmBody": {
+    "placeholders": {
+      "name": { "type": "String" },
+      "venue": { "type": "String" }
+    }
+  },
+  "teamRemoveQueuesLine": "الطوابير المخصّصة: {queues}",
+  "@teamRemoveQueuesLine": {
+    "placeholders": {
+      "queues": { "type": "String" }
+    }
+  },
+  "teamRemoveConfirmAction": "إزالة العضو",
+  "teamRemoveKeepAction": "إبقاء العضو",
+  "teamRemovedStatus": "تمت إزالة {name}. انتهى وصوله وأصبح هناك مكان واحد متاح.",
+  "@teamRemovedStatus": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "teamRemoveUnconfirmedStatus": "تعذّر تأكيد إزالة هذا العضو. حدّث القائمة للتحقق من الفريق الحالي.",
+  "teamSavingStatus": "جارٍ تحديث الفريق…",
+  "teamMemberChangedStatus": "تغيّر وصول هذا العضو في الأثناء. يُعرض الفريق الحالي الآن.",
   "teamRefreshAction": "تحديث الفريق",
   "inviteStaffTitle": "دعوة موظف",
   "inviteStaffResultTitle": "تم إنشاء دعوة الموظف",

@@ -155,3 +155,75 @@ StaffInviteValidationResult validateStaffInviteDraft(
     ),
   );
 }
+
+/// Visual diff badge for one Queue row in the Assign Queues sheet (R-04).
+enum StaffQueueDiff { current, added, removed, available }
+
+/// Returns the diff label for [queueId] comparing the member's active
+/// assignment before and during editing.
+StaffQueueDiff staffQueueDiffFor({
+  required bool isCurrentlyAssigned,
+  required bool isSelected,
+}) => switch ((isCurrentlyAssigned, isSelected)) {
+  (true, true) => StaffQueueDiff.current,
+  (false, true) => StaffQueueDiff.added,
+  (true, false) => StaffQueueDiff.removed,
+  (false, false) => StaffQueueDiff.available,
+};
+
+/// Returns `true` when [a] and [b] contain the exact same set of Queue IDs,
+/// ignoring order and duplicates.
+bool sameQueueSelection(Iterable<String> a, Iterable<String> b) {
+  final setA = a.toSet();
+  final setB = b.toSet();
+  return setA.length == setB.length && setA.containsAll(setB);
+}
+
+/// Validation and change-detection result for API-10 `assignQueues`.
+final class StaffQueueAssignmentResult {
+  StaffQueueAssignmentResult({
+    required List<String> selectedQueueIds,
+    required this.error,
+    required this.hasChanges,
+  }) : selectedQueueIds = List.unmodifiable(selectedQueueIds);
+
+  final List<String> selectedQueueIds;
+  final StaffInviteFieldError? error;
+  final bool hasChanges;
+
+  bool get canSave => error == null && hasChanges;
+}
+
+/// Validates a Staff member's Queue reassignment against R-04 / story 50.
+///
+/// Only IDs present in [availableQueueIds] (non-archived Queues in the
+/// Organization) are kept, preserving the order of [availableQueueIds].
+/// Saving requires at least one selected Queue and a change relative to the
+/// member's currently assigned active Queues.
+StaffQueueAssignmentResult validateStaffQueueAssignment({
+  required Iterable<String> selectedQueueIds,
+  required Iterable<String> currentQueueIds,
+  required Iterable<String> availableQueueIds,
+}) {
+  final selectedSet = selectedQueueIds.toSet();
+  final currentSet = currentQueueIds.toSet();
+  final normalizedSelected = <String>[];
+  final normalizedCurrent = <String>[];
+  for (final queueId in availableQueueIds) {
+    if (selectedSet.contains(queueId)) normalizedSelected.add(queueId);
+    if (currentSet.contains(queueId)) normalizedCurrent.add(queueId);
+  }
+  final StaffInviteFieldError? error;
+  if (normalizedSelected.length < StaffRuleLimits.minQueuesPerInvite) {
+    error = const NoQueuesSelectedError();
+  } else if (normalizedSelected.length > StaffRuleLimits.maxQueuesPerStaff) {
+    error = const TooManyQueuesSelectedError();
+  } else {
+    error = null;
+  }
+  return StaffQueueAssignmentResult(
+    selectedQueueIds: normalizedSelected,
+    error: error,
+    hasChanges: !sameQueueSelection(normalizedSelected, normalizedCurrent),
+  );
+}

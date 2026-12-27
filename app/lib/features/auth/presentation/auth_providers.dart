@@ -131,3 +131,19 @@ Future<SessionState> accountSessionAfter(
     }
   }
 }
+
+/// In-memory `uid` of a Service Provider whose Organization membership ended
+/// during the current app session (R-04, story 53). Never persisted.
+final accessEndedNoticeProvider =
+    NotifierProvider<AccessEndedNoticeController, String?>(
+      AccessEndedNoticeController.new,
+    );
+
+final class AccessEndedNoticeController extends Notifier<String?> {
+  @override
+  String? build() => null;
+
+  void markEndedFor(String uid) => state = uid;
+
+  void clear() => state = null;
+}

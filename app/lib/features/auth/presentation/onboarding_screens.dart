@@ -1,4 +1,8 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/presentation/account_entry.dart';
+import 'package:dawr/features/auth/presentation/auth_providers.dart';
 import 'package:dawr/features/auth/presentation/auth_scaffold.dart';
 import 'package:dawr/features/auth/presentation/sign_out_button.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -23,12 +27,21 @@ class ProviderOnboardingScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final messages = AppLocalizations.of(context)!;
     final canMutate = ref.watch(offlineGuardProvider).canMutate;
+    final sessionUid = ref.watch(
+      sessionStateProvider.select((session) => session.profile?.uid),
+    );
+    final endedForUid = ref.watch(accessEndedNoticeProvider);
+    final showAccessEnded = endedForUid != null && endedForUid == sessionUid;
     return AuthScaffold(
       key: const Key('dawr_provider_onboarding'),
       title: messages.providerOnboardingTitle,
       body: messages.providerOnboardingBody,
       onOpenSettings: onOpenSettings,
       children: [
+        if (showAccessEnded) ...[
+          const _AccessEndedBanner(),
+          const SizedBox(height: PaperPassMetrics.md),
+        ],
         _WorkspaceCard(
           icon: Icons.domain_add_outlined,
           title: messages.createOrganizationTitle,
@@ -62,6 +75,67 @@ class ProviderOnboardingScreen extends ConsumerWidget {
         const SizedBox(height: PaperPassMetrics.lg),
         const SignOutButton(),
       ],
+    );
+  }
+}
+
+/// One-time in-session banner telling a removed Service Provider that their
+/// Organization membership ended and they can start again (R-04, story 53).
+class _AccessEndedBanner extends StatelessWidget {
+  const _AccessEndedBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return DecoratedBox(
+      key: const Key('provider_access_ended_banner'),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainer,
+        borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
+        border: Border.all(color: scheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(PaperPassMetrics.md),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: PaperPassMetrics.md,
+          children: [
+            IconBadge(
+              Icons.info_outline_rounded,
+              fill: scheme.surface,
+              foreground: scheme.onSurface,
+            ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: PaperPassMetrics.xs,
+                children: [
+                  Semantics(
+                    role: SemanticsRole.status,
+                    container: true,
+                    explicitChildNodes: true,
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        messages.providerAccessEndedTitle,
+                        style: theme.textTheme.titleSmall,
+                      ),
+                    ),
+                  ),
+                  Text(
+                    messages.providerAccessEndedBody,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
