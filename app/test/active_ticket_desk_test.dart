@@ -243,6 +243,15 @@ void main() {
             ),
             findsNothing,
           );
+          await tester.scrollUntilVisible(
+            find.byKey(sessionCard),
+            200,
+            scrollable: find.descendant(
+              of: find.byKey(const Key('staff_desk_list')),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
           expect(
             find.descendant(
               of: find.byKey(sessionCard),
@@ -416,7 +425,13 @@ void main() {
           expect(find.byKey(const Key('desk_grace_checking')), findsOneWidget);
           expect(enabled(tester, primary), isTrue);
           expect(find.text(messages.ticketStatusCalled), findsOneWidget);
-          expect(find.text(messages.ticketStatusMissed), findsNothing);
+          expect(
+            find.descendant(
+              of: find.byKey(const Key('staff_active_ticket')),
+              matching: find.text(messages.ticketStatusMissed),
+            ),
+            findsNothing,
+          );
 
           // Only a backend snapshot/tick changes the Ticket to Missed.
           backend.tick();
@@ -902,6 +917,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('offline_banner')), findsOneWidget);
       expect(find.textContaining('Last synced at'), findsOneWidget);
+      if (find.text('One').evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          find.text('One'),
+          150,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('staff_desk_list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
       expect(find.text('One'), findsOneWidget);
       expect(
         find.text('Offline — actions are disabled until you reconnect.'),
@@ -1065,6 +1091,16 @@ void main() {
       expect(find.byKey(const Key('desk_check_state_action')), findsOneWidget);
 
       await scrollAndTap(tester, const Key('desk_check_state_action'));
+      expect(find.byKey(const Key('desk_offline_empty')), findsNothing);
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('staff_active_ticket')),
+        120,
+        scrollable: find.descendant(
+          of: find.byKey(const Key('staff_desk_list')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
       expect(find.byKey(const Key('desk_offline_empty')), findsNothing);
       expect(

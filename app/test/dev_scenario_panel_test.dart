@@ -359,10 +359,37 @@ void main() {
 
     await _tapInPanel(tester, messages.staffActionCallNext);
     expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+    await tester.scrollUntilVisible(
+      onDesk(messages.staffWaitingHeading('0')),
+      150,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('staff_desk_list')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(onDesk(messages.staffWaitingHeading('0')), findsOneWidget);
     await _tapInPanel(tester, messages.devSkip);
+    await tester.scrollUntilVisible(
+      find.byKey(const Key('staff_no_active')),
+      -150,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('staff_desk_list')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(find.byKey(const Key('staff_no_active')), findsOneWidget);
     await _tapInPanel(tester, messages.staffActionPause);
+    await tester.scrollUntilVisible(
+      onDesk(messages.queueStatusPaused),
+      -150,
+      scrollable: find.descendant(
+        of: find.byKey(const Key('staff_desk_list')),
+        matching: find.byType(Scrollable),
+      ),
+    );
+    await tester.pumpAndSettle();
     expect(onDesk(messages.queueStatusPaused), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -244,6 +244,32 @@ void main() {
       ),
       findsOneWidget,
     );
+    if (find
+        .text(
+          look.pick(
+            en: 'Ready when the next visitor arrives',
+            ar: 'جاهز عند وصول الزائر التالي',
+          ),
+        )
+        .evaluate()
+        .isEmpty) {
+      await tester.scrollUntilVisible(
+        find.text(
+          look.pick(
+            en: 'Ready when the next visitor arrives',
+            ar: 'جاهز عند وصول الزائر التالي',
+          ),
+        ),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('staff_desk_list')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+    }
     expect(
       find.text(
         look.pick(
@@ -295,10 +321,24 @@ void main() {
     await tester.pumpAndSettle();
     backend.callNext(FakeBackend.primaryQueueId);
     await tester.pumpAndSettle();
+    final activeTicket = find.byKey(const Key('staff_active_ticket'));
+    if (activeTicket.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        activeTicket,
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const Key('staff_desk_list')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      await tester.pumpAndSettle();
+    }
     expect(
       tester.getSemantics(
         find.descendant(
-          of: find.byKey(const Key('staff_active_ticket')),
+          of: activeTicket,
           matching: find.textContaining('A-001'),
         ),
       ),

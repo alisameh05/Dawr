@@ -641,6 +641,7 @@ void main() {
         await pumpDawrApp(
           tester,
           initialLocation: AppRoutes.adminOrgEdit,
+          clock: FixedClock(now),
           backend: backend,
           authRepository: staffAuth(),
         );

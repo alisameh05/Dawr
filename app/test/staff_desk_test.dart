@@ -46,12 +46,15 @@ void main() {
           .onPressed !=
       null;
 
-  Future<void> tapKey(WidgetTester tester, Key key) async {
-    final finder = find.byKey(key);
+  Future<void> scrollTo(
+    WidgetTester tester,
+    Finder finder, {
+    double delta = 200,
+  }) async {
     if (finder.evaluate().isEmpty) {
       await tester.scrollUntilVisible(
         finder,
-        200,
+        delta,
         scrollable: find.descendant(
           of: find.byKey(const Key('staff_desk_list')),
           matching: find.byType(Scrollable),
@@ -59,6 +62,11 @@ void main() {
       );
       await tester.pumpAndSettle();
     }
+  }
+
+  Future<void> tapKey(WidgetTester tester, Key key) async {
+    final finder = find.byKey(key);
+    await scrollTo(tester, finder);
     await tester.ensureVisible(finder);
     await tester.pump();
     await tester.tap(finder);
@@ -106,6 +114,10 @@ void main() {
           expect(find.text(walkIn), findsOneWidget);
           expect(find.text('Mona'), findsOneWidget);
           expect(find.text(messages.staffWalkInBadge), findsOneWidget);
+          await scrollTo(
+            tester,
+            find.text(messages.staffWaitingHeading(format.count(1))),
+          );
           expect(
             find.text(messages.staffWaitingHeading(format.count(1))),
             findsOneWidget,
@@ -136,6 +148,10 @@ void main() {
             findsOneWidget,
           );
           expect(primaryLabel(tester), messages.staffActionStartServing);
+          await scrollTo(
+            tester,
+            find.text(messages.staffWaitingHeading(format.count(1))),
+          );
           expect(
             find.text(messages.staffWaitingHeading(format.count(1))),
             findsOneWidget,
@@ -244,6 +260,11 @@ void main() {
 
         await tapKey(tester, const Key('staff_close_cancel'));
         await tapKey(tester, const Key('staff_sheet_confirm'));
+        await scrollTo(
+          tester,
+          find.text(messages.queueStatusClosed),
+          delta: -200,
+        );
         expect(find.text(messages.queueStatusClosed), findsOneWidget);
         expect(find.byKey(const Key('staff_notice')), findsNothing);
       });
@@ -450,15 +471,25 @@ void main() {
           await tapKey(tester, const Key('staff_sheet_cancel'));
 
           expect(enabled(tester, primary), isFalse);
+          expect(enabled(tester, const Key('staff_action_walkin')), isFalse);
+          await scrollTo(tester, find.byKey(const Key('staff_action_pause')));
           for (final key in const [
-            Key('staff_action_walkin'),
             Key('staff_action_pause'),
             Key('staff_action_close'),
           ]) {
             expect(enabled(tester, key), isFalse, reason: '$key');
           }
           // Read-only information stays visible.
+          await scrollTo(
+            tester,
+            find.text(messages.queueStatusOpen),
+            delta: -200,
+          );
           expect(find.text(messages.queueStatusOpen), findsOneWidget);
+          await scrollTo(
+            tester,
+            find.text(messages.staffWaitingHeading(format.count(1))),
+          );
           expect(
             find.text(messages.staffWaitingHeading(format.count(1))),
             findsOneWidget,
@@ -497,6 +528,7 @@ void main() {
           primarySemantics.getSemanticsData().flagsCollection.isEnabled,
           Tristate.isTrue,
         );
+        await scrollTo(tester, find.byKey(const Key('staff_action_close')));
         expect(
           tester
               .getSemantics(find.byKey(const Key('staff_action_close')))
@@ -639,6 +671,13 @@ void main() {
         for (final key in const [
           Key('staff_primary_action'),
           Key('staff_action_walkin'),
+        ]) {
+          expect(enabled(tester, key), isFalse, reason: '$key');
+          await tester.tap(find.byKey(key));
+          await tester.pumpAndSettle();
+        }
+        await scrollTo(tester, find.byKey(const Key('staff_action_pause')));
+        for (final key in const [
           Key('staff_action_pause'),
           Key('staff_action_close'),
         ]) {
@@ -816,6 +855,7 @@ void main() {
       expect(find.byKey(const Key('offline_banner')), findsNothing);
       expect(container.read(offlineGuardProvider).canMutate, isFalse);
       expect(enabled(tester, const Key('staff_action_walkin')), isFalse);
+      await scrollTo(tester, find.byKey(const Key('staff_action_pause')));
       expect(enabled(tester, const Key('staff_action_pause')), isFalse);
       expect(enabled(tester, const Key('staff_action_close')), isFalse);
 

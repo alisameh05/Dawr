@@ -72,6 +72,20 @@ void main() {
             expect(tester.takeException(), isNull);
             expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
             expect(find.byKey(const Key('staff_action_dock')), findsOneWidget);
+            if (find
+                .byKey(const Key('staff_active_ticket'))
+                .evaluate()
+                .isEmpty) {
+              await tester.scrollUntilVisible(
+                find.byKey(const Key('staff_active_ticket')),
+                150,
+                scrollable: find.descendant(
+                  of: find.byKey(const Key('staff_desk_list')),
+                  matching: find.byType(Scrollable),
+                ),
+              );
+              await tester.pumpAndSettle();
+            }
             expect(
               find.byKey(const Key('staff_active_ticket')),
               findsOneWidget,
