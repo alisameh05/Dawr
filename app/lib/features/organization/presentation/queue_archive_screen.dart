@@ -69,6 +69,10 @@ class _QueueArchiveScreenState extends ConsumerState<QueueArchiveScreen> {
     }
   }
 
+  QueueConfig? _activeQueueById(Iterable<QueueConfig> queues) => queues
+      .where((q) => q.queueId == widget.queueId && !q.archived)
+      .firstOrNull;
+
   void _initializeIfNeeded(QueueConfig liveQueue) {
     if (_initialized) return;
     _initialized = true;
@@ -85,14 +89,21 @@ class _QueueArchiveScreenState extends ConsumerState<QueueArchiveScreen> {
     }
     final previous = _lastObservedStatus;
     _lastObservedStatus = liveQueue.status;
+    if (_archiving || _checkingLive || !mounted) return;
     if (_phase == _ArchivePhase.confirm &&
         previous == QueueStatus.closed &&
-        liveQueue.status != QueueStatus.closed &&
-        !_archiving &&
-        !_checkingLive &&
-        mounted) {
+        liveQueue.status != QueueStatus.closed) {
       setState(() {
         _phase = _ArchivePhase.reopened;
+        _statusText = null;
+        _statusIsAlert = false;
+      });
+    } else if ((_phase == _ArchivePhase.notClosed ||
+            _phase == _ArchivePhase.reopened) &&
+        previous != QueueStatus.closed &&
+        liveQueue.status == QueueStatus.closed) {
+      setState(() {
+        _phase = _ArchivePhase.confirm;
         _statusText = null;
         _statusIsAlert = false;
       });
@@ -113,10 +124,7 @@ class _QueueArchiveScreenState extends ConsumerState<QueueArchiveScreen> {
     final liveQueue = switch (ref.read(
       organizationAndQueuesProvider(widget.orgId),
     )) {
-      AsyncData(:final value) =>
-        value.queues
-            .where((q) => q.queueId == widget.queueId && !q.archived)
-            .firstOrNull,
+      AsyncData(:final value) => _activeQueueById(value.queues),
       _ => current,
     };
     if (liveQueue == null) return;
@@ -161,7 +169,6 @@ class _QueueArchiveScreenState extends ConsumerState<QueueArchiveScreen> {
           _statusText = null;
           _statusIsAlert = false;
         });
-        ref.invalidate(organizationAndQueuesProvider(widget.orgId));
         return;
       }
       setState(() {
@@ -260,9 +267,7 @@ class _QueueArchiveScreenState extends ConsumerState<QueueArchiveScreen> {
       organizationAndQueuesProvider(widget.orgId),
       (_, next) {
         if (next case AsyncData(:final value)) {
-          final liveQueue = value.queues
-              .where((q) => q.queueId == widget.queueId && !q.archived)
-              .firstOrNull;
+          final liveQueue = _activeQueueById(value.queues);
           if (liveQueue != null) {
             _handleLiveStatusChange(liveQueue);
           }
@@ -316,9 +321,7 @@ class _QueueArchiveScreenState extends ConsumerState<QueueArchiveScreen> {
               final activeQueues = data.queues
                   .where((queue) => !queue.archived)
                   .toList();
-              final queue = activeQueues
-                  .where((candidate) => candidate.queueId == widget.queueId)
-                  .firstOrNull;
+              final queue = _activeQueueById(activeQueues);
               final venueName = BilingualName(
                 arabic: data.organization.nameAr,
                 english: data.organization.nameEn,
@@ -723,11 +726,16 @@ class _BlockedBody extends StatelessWidget {
     final colors = theme.extension<PaperPassColors>()!;
     final format = PaperPassFormat(messages.localeName);
 
+    final streamStillClosed = queue.status == QueueStatus.closed;
     final title = reopened
-        ? messages.queueArchiveReopenedTitle(queueName)
+        ? (streamStillClosed
+              ? messages.queueArchiveBlockedTitle
+              : messages.queueArchiveReopenedTitle(queueName))
         : messages.queueArchiveNotClosedTitle;
     final body = reopened
-        ? messages.queueArchiveReopenedBody
+        ? (streamStillClosed
+              ? messages.queueArchiveRejectedPendingBody
+              : messages.queueArchiveReopenedBody)
         : messages.queueArchiveNotClosedBody(queueName);
 
     return Column(
@@ -821,7 +829,8 @@ class _BlockedBody extends StatelessWidget {
                   children: [
                     _PrefixPill(prefix: queue.prefix),
                     Text(queueName, style: theme.textTheme.labelLarge),
-                    QueueStatusRibbon(queue.status, announce: false),
+                    if (!(reopened && streamStillClosed))
+                      QueueStatusRibbon(queue.status, announce: false),
                   ],
                 ),
               ],

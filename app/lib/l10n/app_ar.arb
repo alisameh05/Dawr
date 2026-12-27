@@ -1018,6 +1018,7 @@
     }
   },
   "queueArchiveReopenedBody": "لم يتغير شيء. لم يعد هذا الطابور مغلقًا، لذلك أُوقفت الأرشفة حتى لا تتعطل أي تذاكر.",
+  "queueArchiveRejectedPendingBody": "لم يتغير شيء. أوقف الخادم الأرشفة لأن حالة الطابور تغيرت على جهاز آخر. حدّث القائمة لعرض الحالة الحالية.",
   "queueArchiveNotClosedTitle": "يجب أن يكون الطابور مغلقًا للأرشفة",
   "queueArchiveNotClosedBody": "لم يتغير شيء. أغلق {name} وأنهِ أي تذاكر نشطة قبل الأرشفة.",
   "@queueArchiveNotClosedBody": {

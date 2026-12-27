@@ -250,7 +250,7 @@ class QueueArchivedScreen extends ConsumerWidget {
                                       key: const Key('queue_archived_old_code'),
                                       style: PaperPassTypography.identifier
                                           .copyWith(
-                                            fontSize: 20,
+                                            fontSize: 18,
                                             color: scheme.onSurfaceVariant,
                                             decoration:
                                                 TextDecoration.lineThrough,

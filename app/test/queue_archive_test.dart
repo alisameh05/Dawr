@@ -237,6 +237,53 @@ void main() {
 
       expect(find.text(m.queueDirectoryLimitNoneClosed), findsOneWidget);
     });
+
+    testWidgets('uses Arabic comma when multiple Closed Queues are listed', (
+      tester,
+    ) async {
+      final backend = FakeBackend(clock: FixedClock(now));
+      final auth = FakeAuthRepository(
+        clock: FixedClock(now),
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeAdminProfile(language: 'ar'),
+      );
+      createClosedQueue(
+        backend,
+        index: 1,
+        nameEn: 'Lab',
+        nameAr: 'المعمل',
+        prefix: 'L',
+      );
+      createClosedQueue(
+        backend,
+        index: 2,
+        nameEn: 'Pharmacy',
+        nameAr: 'الصيدلية',
+        prefix: 'P',
+      );
+      final billing = createClosedQueue(
+        backend,
+        index: 3,
+        nameEn: 'Billing',
+        nameAr: 'الفواتير',
+        prefix: 'B',
+      );
+      openQueue(backend, billing.queueId);
+
+      await pumpDawrApp(
+        tester,
+        backend: backend,
+        authRepository: auth,
+        locales: const [Locale('ar')],
+        initialLocation: AppRoutes.adminQueues,
+      );
+
+      final m = lookupAppLocalizations(const Locale('ar'));
+      expect(
+        find.text(m.queueDirectoryLimitClosedMultiple('المعمل، الصيدلية')),
+        findsOneWidget,
+      );
+    });
   });
 
   group('Archive entry gating in QueueEditorScreen', () {
@@ -594,6 +641,7 @@ void main() {
             ),
             onArchive: (orgId, queueId) async {
               archiveCalls++;
+              openQueue(backend, queueId);
               throw const ApiFailure(errorCode: 'queues_not_closed');
             },
           ),
@@ -606,9 +654,92 @@ void main() {
         expect(find.byKey(const Key('queue_archive_blocked')), findsOneWidget);
         expect(find.text(m.queueArchiveReopenedTitle('Lab')), findsOneWidget);
         expect(find.text(m.queueArchiveReopenedBody), findsOneWidget);
+        expect(find.text(m.queueStatusOpen), findsOneWidget);
         expect(find.byKey(const Key('queue_archive_confirm')), findsNothing);
       },
     );
+
+    testWidgets(
+      'queues_not_closed with lagging Closed stream avoids contradictory copy',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        final lab = createClosedQueue(
+          backend,
+          index: 1,
+          nameEn: 'Lab',
+          nameAr: 'المعمل',
+          prefix: 'L',
+        );
+
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueArchive(lab.queueId),
+          organizationRepositoryFor: (ref) => _RecordingOrgRepo(
+            FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            ),
+            onArchive: (orgId, queueId) async {
+              throw const ApiFailure(errorCode: 'queues_not_closed');
+            },
+          ),
+        );
+
+        await tapKey(tester, const Key('queue_archive_confirm'));
+
+        final m = lookupAppLocalizations(const Locale('en'));
+        expect(find.byKey(const Key('queue_archive_blocked')), findsOneWidget);
+        expect(find.text(m.queueArchiveRejectedPendingBody), findsOneWidget);
+        expect(find.text(m.queueArchiveReopenedBody), findsNothing);
+        expect(find.text(m.queueStatusClosed), findsNothing);
+        expect(find.byKey(const Key('queue_archive_confirm')), findsNothing);
+      },
+    );
+
+    testWidgets('blocked Open Queue transitions to confirm once Closed live', (
+      tester,
+    ) async {
+      final backend = FakeBackend(clock: FixedClock(now));
+      final auth = FakeAuthRepository(
+        clock: FixedClock(now),
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeAdminProfile(),
+      );
+      final lab = createClosedQueue(
+        backend,
+        index: 1,
+        nameEn: 'Lab',
+        nameAr: 'المعمل',
+        prefix: 'L',
+      );
+      openQueue(backend, lab.queueId);
+
+      await pumpDawrApp(
+        tester,
+        backend: backend,
+        authRepository: auth,
+        initialLocation: AppRoutes.adminQueueArchive(lab.queueId),
+      );
+      expect(find.byKey(const Key('queue_archive_blocked')), findsOneWidget);
+
+      backend.transitionQueueStatus(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        queueId: lab.queueId,
+        action: QueueTransitionAction.closeCancel,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('queue_archive_confirm')), findsOneWidget);
+      expect(find.byKey(const Key('queue_archive_blocked')), findsNothing);
+    });
 
     testWidgets('opening archive route directly for an Open Queue is blocked', (
       tester,
@@ -713,6 +844,61 @@ void main() {
           find.text(m.queueDirectoryArchivedBanner('Lab')),
           findsOneWidget,
         );
+      },
+    );
+
+    testWidgets(
+      'unconfirmed live check reports still Closed and reopened outcomes',
+      (tester) async {
+        final backend = FakeBackend(clock: FixedClock(now));
+        final auth = FakeAuthRepository(
+          clock: FixedClock(now),
+          initialUser: makeUser(FakeBackend.primaryAdminUid),
+          initialProfile: makeAdminProfile(),
+        );
+        final lab = createClosedQueue(
+          backend,
+          index: 1,
+          nameEn: 'Lab',
+          nameAr: 'المعمل',
+          prefix: 'L',
+        );
+
+        await pumpDawrApp(
+          tester,
+          backend: backend,
+          authRepository: auth,
+          initialLocation: AppRoutes.adminQueueArchive(lab.queueId),
+          organizationRepositoryFor: (ref) => _RecordingOrgRepo(
+            FakeOrganizationRepository(
+              backend: ref.watch(fakeBackendProvider),
+              caller: ref.watch(providerCallerProvider)!,
+            ),
+            onArchive: (_, _) async =>
+                throw const ApiFailure(errorCode: 'service_unavailable'),
+          ),
+        );
+
+        await tapKey(tester, const Key('queue_archive_confirm'));
+        expect(
+          find.byKey(const Key('queue_archive_uncertain')),
+          findsOneWidget,
+        );
+
+        // First live check: still active and Closed -> returns to confirm.
+        await tapKey(tester, const Key('queue_archive_check_live'));
+        final m = lookupAppLocalizations(const Locale('en'));
+        expect(find.byKey(const Key('queue_archive_confirm')), findsOneWidget);
+        expect(find.text(m.queueArchiveCheckStillClosed), findsOneWidget);
+
+        // Unconfirmed again, then reopened before checking live state.
+        await tapKey(tester, const Key('queue_archive_confirm'));
+        openQueue(backend, lab.queueId);
+        await tester.pumpAndSettle();
+        await tapKey(tester, const Key('queue_archive_check_live'));
+        expect(find.byKey(const Key('queue_archive_blocked')), findsOneWidget);
+        expect(find.text(m.queueArchiveReopenedTitle('Lab')), findsOneWidget);
+        expect(find.text(m.queueStatusOpen), findsOneWidget);
       },
     );
 

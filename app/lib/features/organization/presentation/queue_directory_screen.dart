@@ -688,11 +688,12 @@ class _LimitArchiveCard extends StatelessWidget {
       english: queue.nameEn,
     ).resolveLocalized(messages);
 
+    final listSeparator = messages.localeName.startsWith('ar') ? '، ' : ', ';
     final body = switch (closedQueues.length) {
       0 => messages.queueDirectoryLimitNoneClosed,
       1 => messages.queueDirectoryLimitClosedSingle(nameOf(closedQueues.first)),
       _ => messages.queueDirectoryLimitClosedMultiple(
-        closedQueues.map(nameOf).join(', '),
+        closedQueues.map(nameOf).join(listSeparator),
       ),
     };
 

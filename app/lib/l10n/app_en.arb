@@ -1330,6 +1330,7 @@
     }
   },
   "queueArchiveReopenedBody": "Nothing changed. This queue is no longer Closed, so archiving was blocked so no tickets are disrupted.",
+  "queueArchiveRejectedPendingBody": "Nothing changed. The server blocked archiving because the queue state changed on another device. Refresh to see the current state.",
   "queueArchiveNotClosedTitle": "Queue must be Closed to archive",
   "queueArchiveNotClosedBody": "Nothing changed. Close {name} and clear any active tickets before archiving.",
   "@queueArchiveNotClosedBody": {

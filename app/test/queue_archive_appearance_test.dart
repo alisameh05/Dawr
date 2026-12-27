@@ -301,12 +301,28 @@ void main() {
       await expectLater(tester, meetsGuideline(textContrastGuideline));
       expect(tester.takeException(), isNull);
 
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pumpAndSettle();
-      backend.archiveQueue(
+      // Reopened race state at tablet width with long single-language name.
+      backend.transitionQueueStatus(
         caller,
         orgId: longOrg.orgId,
         queueId: queue.queueId,
+        action: QueueTransitionAction.open,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('queue_archive_blocked')), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      expect(tester.takeException(), isNull);
+
+      // Unconfirmed state at tablet width with long single-language name.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      backend.transitionQueueStatus(
+        caller,
+        orgId: longOrg.orgId,
+        queueId: queue.queueId,
+        action: QueueTransitionAction.closeCancel,
       );
       await pumpDawrApp(
         tester,
@@ -316,7 +332,105 @@ void main() {
         brightness: Brightness.dark,
         textScale: 2,
         viewport: const Size(840, 1180),
-        initialLocation: AppRoutes.adminQueueArchived(queue.queueId),
+        initialLocation: AppRoutes.adminQueueArchive(queue.queueId),
+        organizationRepositoryFor: (ref) => _FailingArchiveRepository(
+          FakeOrganizationRepository(
+            backend: ref.watch(fakeBackendProvider),
+            caller: ref.watch(providerCallerProvider)!,
+          ),
+        ),
+      );
+      await tester.ensureVisible(
+        find.byKey(const Key('queue_archive_confirm')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('queue_archive_confirm')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('queue_archive_uncertain')), findsOneWidget);
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      expect(tester.takeException(), isNull);
+
+      // Editor screen with archive entry card at tablet width.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await pumpDawrApp(
+        tester,
+        backend: backend,
+        authRepository: auth,
+        locales: const [Locale('ar')],
+        brightness: Brightness.dark,
+        textScale: 2,
+        viewport: const Size(840, 1180),
+        initialLocation: AppRoutes.adminQueueEdit(queue.queueId),
+      );
+      expect(
+        find.byKey(const Key('queue_editor_archive_card')),
+        findsOneWidget,
+      );
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      expect(tester.takeException(), isNull);
+
+      // Directory with at-limit card and archived section at tablet width.
+      final archivedCopy = backend.createQueue(
+        caller,
+        requestId: '00000000-0000-4000-8000-000000000320',
+        orgId: longOrg.orgId,
+        nameEn: 'Archived Long Single Language Service Desk',
+        nameAr: null,
+        prefix: 'Z',
+      );
+      backend.archiveQueue(
+        caller,
+        orgId: longOrg.orgId,
+        queueId: archivedCopy.queueId,
+      );
+      for (var i = 0; i < 4; i++) {
+        backend.createQueue(
+          caller,
+          requestId:
+              '00000000-0000-4000-8000-${(310 + i).toString().padLeft(12, '0')}',
+          orgId: longOrg.orgId,
+          nameEn: 'Extra Service Window $i',
+          nameAr: null,
+          prefix: String.fromCharCode(66 + i),
+        );
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await pumpDawrApp(
+        tester,
+        backend: backend,
+        authRepository: auth,
+        locales: const [Locale('ar')],
+        brightness: Brightness.dark,
+        textScale: 2,
+        viewport: const Size(840, 1180),
+        initialLocation: AppRoutes.adminQueues,
+      );
+      expect(
+        find.byKey(const Key('queue_directory_archived_section')),
+        findsOneWidget,
+      );
+      await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+      await expectLater(tester, meetsGuideline(textContrastGuideline));
+      expect(tester.takeException(), isNull);
+
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+      await pumpDawrApp(
+        tester,
+        backend: backend,
+        authRepository: auth,
+        locales: const [Locale('ar')],
+        brightness: Brightness.dark,
+        textScale: 2,
+        viewport: const Size(840, 1180),
+        initialLocation: AppRoutes.adminQueueArchived(archivedCopy.queueId),
       );
       expect(find.byKey(const Key('queue_archived_screen')), findsOneWidget);
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));

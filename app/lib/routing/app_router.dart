@@ -613,14 +613,11 @@ final appRouterProvider = Provider<GoRouter>((ref) {
                             for (final queue in orgData.queues)
                               if (!queue.archived)
                                 queue.queueId:
-                                    widgetRef
-                                        .watch(
-                                          publicQueueProjectionProvider(
-                                            queue.queueId,
-                                          ),
-                                        )
-                                        .value
-                                        ?.status ??
+                                    widgetRef.watch(
+                                      publicQueueProjectionProvider(
+                                        queue.queueId,
+                                      ).select((state) => state.value?.status),
+                                    ) ??
                                     queue.status,
                         };
                         return QueueDirectoryScreen(
