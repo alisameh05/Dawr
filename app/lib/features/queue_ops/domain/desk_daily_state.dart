@@ -9,6 +9,7 @@ const dailyCountsDebounce = Duration(milliseconds: 200);
 /// Why the active Ticket left the desk without an action on this device (#116).
 enum TicketLeftDeskReason {
   graceExpiredMissed,
+  markedMissedElsewhere,
   calledGone,
   autoClosedFourHourLimit,
   dailyReset,
@@ -106,24 +107,40 @@ TicketLeftDeskEvent? detectTicketLeftDesk({
   if (currentActive?.ticketId == prevActive.ticketId) return null;
   if (locallyActedTicketIds.contains(prevActive.ticketId)) return null;
 
+  final callStamp = prevActive.calledAt?.microsecondsSinceEpoch ?? 0;
+  final serveStamp = prevActive.servingStartedAt?.microsecondsSinceEpoch ?? 0;
+
   return switch (prevActive.status) {
-    // Row 1 & Row 2: Called Ticket moved to Missed, or vanished from the line.
-    TicketStatus.called =>
-      currentTickets.any(
-            (t) =>
-                t.ticketId == prevActive.ticketId &&
-                t.status == TicketStatus.missed,
-          )
-          ? TicketLeftDeskEvent(
-              eventKey: 'missed:${prevActive.ticketId}',
-              reason: TicketLeftDeskReason.graceExpiredMissed,
-              ticketNumber: prevActive.ticketNumber,
-            )
-          : TicketLeftDeskEvent(
-              eventKey: 'called_gone:${prevActive.ticketId}',
-              reason: TicketLeftDeskReason.calledGone,
-              ticketNumber: prevActive.ticketNumber,
-            ),
+    // Row 1 & Row 2: Called Ticket moved to Missed (Grace expiry vs early Skip
+    // on another device), or vanished from the line.
+    TicketStatus.called => switch (currentTickets
+        .where(
+          (t) =>
+              t.ticketId == prevActive.ticketId &&
+              t.status == TicketStatus.missed,
+        )
+        .firstOrNull) {
+      final missed? =>
+        prevActive.graceExpiresAt == null ||
+                !(missed.finalizedAt ?? now).isBefore(
+                  prevActive.graceExpiresAt!,
+                )
+            ? TicketLeftDeskEvent(
+                eventKey: 'missed:${prevActive.ticketId}:$callStamp',
+                reason: TicketLeftDeskReason.graceExpiredMissed,
+                ticketNumber: prevActive.ticketNumber,
+              )
+            : TicketLeftDeskEvent(
+                eventKey: 'missed_early:${prevActive.ticketId}:$callStamp',
+                reason: TicketLeftDeskReason.markedMissedElsewhere,
+                ticketNumber: prevActive.ticketNumber,
+              ),
+      null => TicketLeftDeskEvent(
+        eventKey: 'called_gone:${prevActive.ticketId}:$callStamp',
+        reason: TicketLeftDeskReason.calledGone,
+        ticketNumber: prevActive.ticketNumber,
+      ),
+    },
     // Row 3 & Row 5: Serving Ticket gone at/after 4 hours, or finished elsewhere.
     TicketStatus.serving =>
       prevActive.servingStartedAt != null &&
@@ -131,12 +148,12 @@ TicketLeftDeskEvent? detectTicketLeftDesk({
                 prevActive.servingStartedAt!.add(autoCloseThreshold),
               )
           ? TicketLeftDeskEvent(
-              eventKey: 'auto_closed:${prevActive.ticketId}',
+              eventKey: 'auto_closed:${prevActive.ticketId}:$serveStamp',
               reason: TicketLeftDeskReason.autoClosedFourHourLimit,
               ticketNumber: prevActive.ticketNumber,
             )
           : TicketLeftDeskEvent(
-              eventKey: 'finished_elsewhere:${prevActive.ticketId}',
+              eventKey: 'finished_elsewhere:${prevActive.ticketId}:$serveStamp',
               reason: TicketLeftDeskReason.servingFinishedElsewhere,
               ticketNumber: prevActive.ticketNumber,
             ),

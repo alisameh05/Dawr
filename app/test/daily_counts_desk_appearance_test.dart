@@ -220,6 +220,41 @@ void main() {
     },
   );
 
+  eachScreenVariant(
+    'Left-desk banner and daily-reset desk meet accessibility and layout checks',
+    (tester, look) async {
+      final clock = _MutableClock(DateTime.utc(2026, 12, 20, 21, 50));
+      final backend = FakeBackend(clock: clock);
+      backend
+        ..joinQueue('c1', 'Mona Hassan', FakeBackend.primaryCode)
+        ..advanceTicket(
+          adminCaller(FakeBackend.primaryOrgId),
+          orgId: FakeBackend.primaryOrgId,
+          queueId: FakeBackend.primaryQueueId,
+          action: AdvanceAction.callNext,
+          requestId: '00000000-0000-4000-8000-000000002010',
+        )
+        ..startServing(FakeBackend.primaryQueueId);
+
+      await look.pump(
+        tester,
+        clock: clock,
+        backend: backend,
+        authRepository: staffAuth(language: look.language),
+      );
+      final m = look.messages;
+
+      clock.advance(const Duration(minutes: 15));
+      backend.tick();
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('desk_left_banner')), findsOneWidget);
+      expect(find.text(m.deskLeftDailyReset), findsOneWidget);
+      expect(find.text(m.staffActionStartSession), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   for (final language in ['en', 'ar']) {
     for (final (label, orgId, queueId, expectedOrg) in [
       (

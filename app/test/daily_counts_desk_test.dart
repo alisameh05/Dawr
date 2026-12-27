@@ -223,6 +223,24 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  bool hasBannerLiveRegion(WidgetTester tester) => tester
+      .widgetList<Semantics>(
+        find.descendant(
+          of: find.byKey(const Key('desk_left_banner')),
+          matching: find.byType(Semantics),
+        ),
+      )
+      .any((s) => s.properties.liveRegion == true);
+
+  Future<void> waitForLeftBanner(WidgetTester tester) async {
+    for (var i = 0; i < 10; i++) {
+      await tester.pump();
+      if (find.byKey(const Key('desk_left_banner')).evaluate().isNotEmpty) {
+        break;
+      }
+    }
+  }
+
   for (final language in ['en', 'ar']) {
     final m = lookupAppLocalizations(Locale(language));
     final format = PaperPassFormat(language);
@@ -478,6 +496,7 @@ void main() {
       testWidgets('row 2: Called ticket canceled externally explains it left', (
         tester,
       ) async {
+        final handle = tester.ensureSemantics();
         final app = await pumpDesk(tester, language: language);
         final t1 = app.backend.joinQueue('c1', 'Mona', FakeBackend.primaryCode);
         app.backend.advanceTicket(
@@ -490,17 +509,22 @@ void main() {
         await tester.pumpAndSettle();
 
         app.backend.cancelTicket('c1', t1.ticketId);
-        await tester.pumpAndSettle();
+        await waitForLeftBanner(tester);
 
         expect(
           find.text(m.deskLeftCalledGone(format.identifier('A-001'))),
           findsOneWidget,
         );
+        expect(hasBannerLiveRegion(tester), isTrue);
+        await tester.pumpAndSettle();
+        expect(hasBannerLiveRegion(tester), isFalse);
+        handle.dispose();
       });
 
       testWidgets('row 3: 4-hour auto-close explains limit and averages note', (
         tester,
       ) async {
+        final handle = tester.ensureSemantics();
         final clock = _MutableClock(baseNow);
         final app = await pumpDesk(tester, language: language, clock: clock);
         app.backend.joinQueue('c1', 'Mona', FakeBackend.primaryCode);
@@ -516,7 +540,7 @@ void main() {
 
         clock.advance(const Duration(hours: 4));
         app.backend.tick();
-        await tester.pumpAndSettle();
+        await waitForLeftBanner(tester);
 
         expect(
           find.text(
@@ -524,11 +548,16 @@ void main() {
           ),
           findsOneWidget,
         );
+        expect(hasBannerLiveRegion(tester), isTrue);
+        await tester.pumpAndSettle();
+        expect(hasBannerLiveRegion(tester), isFalse);
+        handle.dispose();
       });
 
       testWidgets(
         'row 4: Cairo midnight reset shows reset message, Start new session, and no old ticket list',
         (tester) async {
+          final handle = tester.ensureSemantics();
           final clock = _MutableClock(DateTime.utc(2026, 12, 20, 21, 50));
           final app = await pumpDesk(tester, language: language, clock: clock);
           app.backend.joinQueue('c1', 'Mona', FakeBackend.primaryCode);
@@ -550,9 +579,12 @@ void main() {
           // Cross Cairo midnight (UTC+2 -> 22:00 UTC is 00:00 Cairo on 2026-12-21).
           clock.advance(const Duration(minutes: 15));
           app.backend.tick();
-          await tester.pumpAndSettle();
+          await waitForLeftBanner(tester);
 
           expect(find.text(m.deskLeftDailyReset), findsOneWidget);
+          expect(hasBannerLiveRegion(tester), isTrue);
+          await tester.pumpAndSettle();
+          expect(hasBannerLiveRegion(tester), isFalse);
           expect(find.text(m.staffActionStartSession), findsOneWidget);
           expect(find.byKey(Key('staff_waiting_${t2.ticketId}')), findsNothing);
           expect(find.text('Omar'), findsNothing);
@@ -568,12 +600,14 @@ void main() {
             await tester.pumpAndSettle();
           }
           expect(find.text(m.staffNoWaiting), findsOneWidget);
+          handle.dispose();
         },
       );
 
       testWidgets(
         'row 5: Serving ticket finished elsewhere says another device without naming anyone',
         (tester) async {
+          final handle = tester.ensureSemantics();
           final app = await pumpDesk(tester, language: language);
           app.backend.joinQueue('c1', 'Mona', FakeBackend.primaryCode);
           app.backend.advanceTicket(
@@ -587,12 +621,16 @@ void main() {
           await tester.pumpAndSettle();
 
           app.backend.complete(FakeBackend.primaryQueueId);
-          await tester.pumpAndSettle();
+          await waitForLeftBanner(tester);
 
           final text = m.deskLeftFinishedElsewhere(format.identifier('A-001'));
           expect(find.text(text), findsOneWidget);
+          expect(hasBannerLiveRegion(tester), isTrue);
+          await tester.pumpAndSettle();
+          expect(hasBannerLiveRegion(tester), isFalse);
           expect(text.toLowerCase(), isNot(contains('admin')));
           expect(text.toLowerCase(), isNot(contains('staff')));
+          handle.dispose();
         },
       );
     });
@@ -754,6 +792,194 @@ void main() {
         ),
         findsOneWidget,
       );
+    },
+  );
+
+  testWidgets(
+    'left-desk banner stays visible and announces when scrolled down (AIR-154-001)',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final clock = _MutableClock(baseNow);
+      final app = await pumpDesk(tester, clock: clock);
+      for (var i = 1; i <= 20; i++) {
+        app.backend.joinQueue('w_$i', 'Visitor $i', FakeBackend.primaryCode);
+      }
+      app.backend.advanceTicket(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000001060',
+      );
+      await tester.pumpAndSettle();
+
+      await tester.scrollUntilVisible(
+        find.byKey(const Key('desk_session_card')),
+        300,
+        scrollable: find.descendant(
+          of: find.byKey(const Key('staff_desk_list')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      clock.advance(const Duration(minutes: 4));
+      app.backend.tick();
+      await waitForLeftBanner(tester);
+
+      final m = lookupAppLocalizations(const Locale('en'));
+      expect(find.byKey(const Key('desk_left_banner')), findsOneWidget);
+      expect(
+        find.text(
+          m.deskLeftGraceExpired(
+            const PaperPassFormat('en').identifier('A-001'),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(hasBannerLiveRegion(tester), isTrue);
+      await tester.pumpAndSettle();
+      expect(hasBannerLiveRegion(tester), isFalse);
+      handle.dispose();
+    },
+  );
+
+  testWidgets(
+    'in-flight read from before midnight never overwrites Today counts (AIR-154-002)',
+    (tester) async {
+      final clock = _MutableClock(DateTime.utc(2026, 12, 20, 21, 55));
+      final gate = Completer<void>();
+      final spy = _SpyAnalyticsRepository()..gate = gate;
+      await pumpDesk(tester, clock: clock, spy: spy);
+
+      clock.advance(const Duration(minutes: 10));
+      spy.gate = null;
+      spy.nextError = const ApiFailure(errorCode: 'service_unavailable');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      expect(countValue(tester, 'desk_count_served'), '—');
+      expect(countValue(tester, 'desk_count_missed'), '—');
+      expect(countValue(tester, 'desk_count_canceled'), '—');
+    },
+  );
+
+  testWidgets(
+    'second Grace expiry after recall announces again (AIR-154-003)',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final clock = _MutableClock(baseNow);
+      final app = await pumpDesk(tester, clock: clock);
+      final t1 = app.backend.joinQueue('c1', 'Mona', FakeBackend.primaryCode);
+      app.backend.advanceTicket(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000001061',
+      );
+      await tester.pumpAndSettle();
+
+      clock.advance(const Duration(minutes: 4));
+      app.backend.tick();
+      await waitForLeftBanner(tester);
+      expect(hasBannerLiveRegion(tester), isTrue);
+      await tester.pumpAndSettle();
+      expect(hasBannerLiveRegion(tester), isFalse);
+
+      app.backend.recall(t1.ticketId);
+      await tester.pumpAndSettle();
+      clock.advance(const Duration(minutes: 4));
+      app.backend.tick();
+      await waitForLeftBanner(tester);
+      expect(hasBannerLiveRegion(tester), isTrue);
+      await tester.pumpAndSettle();
+      expect(hasBannerLiveRegion(tester), isFalse);
+      handle.dispose();
+    },
+  );
+
+  testWidgets(
+    'early Skip on another device reports marked missed instead of Grace expiry (AIR-154-004)',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final clock = _MutableClock(baseNow);
+      final app = await pumpDesk(tester, clock: clock);
+      app.backend.joinQueue('c1', 'Mona', FakeBackend.primaryCode);
+      app.backend.advanceTicket(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000001062',
+      );
+      await tester.pumpAndSettle();
+
+      clock.advance(const Duration(seconds: 20));
+      app.backend.skip(FakeBackend.primaryQueueId);
+      await waitForLeftBanner(tester);
+
+      final m = lookupAppLocalizations(const Locale('en'));
+      expect(
+        find.text(
+          m.deskLeftMarkedMissedElsewhere(
+            const PaperPassFormat('en').identifier('A-001'),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          m.deskLeftGraceExpired(
+            const PaperPassFormat('en').identifier('A-001'),
+          ),
+        ),
+        findsNothing,
+      );
+      expect(hasBannerLiveRegion(tester), isTrue);
+      await tester.pumpAndSettle();
+      expect(hasBannerLiveRegion(tester), isFalse);
+      handle.dispose();
+    },
+  );
+
+  testWidgets(
+    'resuming app across Cairo midnight re-reads API-29 for the new day (AIR-154-005)',
+    (tester) async {
+      final clock = _MutableClock(DateTime.utc(2026, 12, 20, 21, 55));
+      final spy = _SpyAnalyticsRepository();
+      await pumpDesk(tester, clock: clock, spy: spy);
+      expect(spy.queries.last.startDateCairo, '2026-12-20');
+
+      clock.advance(const Duration(minutes: 10));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+
+      expect(spy.queries.last.startDateCairo, '2026-12-21');
+      expect(spy.queries.last.endDateCairo, '2026-12-21');
+    },
+  );
+
+  testWidgets(
+    'counts recover when Staff Queue assignment is restored after forbidden_org_access (AIR-154-005)',
+    (tester) async {
+      final spy = _SpyAnalyticsRepository()
+        ..nextError = const ApiFailure(errorCode: 'forbidden_org_access');
+      final app = await pumpDesk(tester, spy: spy);
+      expect(find.byKey(const Key('desk_daily_counts')), findsNothing);
+
+      app.backend.assignStaffQueues(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        staffUid: FakeBackend.demoStaffUid,
+        assignedQueueIds: const [FakeBackend.primaryQueueId],
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('desk_daily_counts')), findsOneWidget);
+      expect(countValue(tester, 'desk_count_served'), '6');
     },
   );
 }

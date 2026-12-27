@@ -33,6 +33,7 @@ void main() {
     required String number,
     required TicketStatus status,
     DateTime? calledAt,
+    DateTime? graceExpiresAt,
     DateTime? servingStartedAt,
     DateTime? finalizedAt,
   }) => Ticket(
@@ -52,6 +53,7 @@ void main() {
     status: status,
     joinedAt: base.subtract(const Duration(minutes: 10)),
     calledAt: calledAt,
+    graceExpiresAt: graceExpiresAt,
     servingStartedAt: servingStartedAt,
     finalizedAt: finalizedAt,
   );
@@ -86,12 +88,110 @@ void main() {
       );
       expect(
         event,
-        const TicketLeftDeskEvent(
-          eventKey: 'missed:tkt_1',
+        TicketLeftDeskEvent(
+          eventKey: 'missed:tkt_1:${base.microsecondsSinceEpoch}',
           reason: TicketLeftDeskReason.graceExpiredMissed,
           ticketNumber: 'A-001',
         ),
       );
+    });
+
+    test('early Skip before Grace expiry reports markedMissedElsewhere instead of Grace expiry', () {
+      final called = makeTicket(
+        id: 'tkt_early',
+        number: 'A-001',
+        status: TicketStatus.called,
+        calledAt: base,
+        graceExpiresAt: base.add(const Duration(minutes: 3)),
+      );
+      final missedEarly = makeTicket(
+        id: 'tkt_early',
+        number: 'A-001',
+        status: TicketStatus.missed,
+        calledAt: base,
+        finalizedAt: base.add(const Duration(seconds: 30)),
+      );
+      final event = detectTicketLeftDesk(
+        previous: DeskTicketSnapshot(
+          queueStatus: QueueStatus.open,
+          active: called,
+          waitingCount: 1,
+          cairoDate: '2026-12-20',
+        ),
+        queue: makeQueue(),
+        currentTickets: [missedEarly],
+        todayCairo: '2026-12-20',
+        now: base.add(const Duration(seconds: 30)),
+        locallyActedTicketIds: const {},
+      );
+      expect(
+        event,
+        TicketLeftDeskEvent(
+          eventKey: 'missed_early:tkt_early:${base.microsecondsSinceEpoch}',
+          reason: TicketLeftDeskReason.markedMissedElsewhere,
+          ticketNumber: 'A-001',
+        ),
+      );
+    });
+
+    test('second Grace expiry after recall produces a new eventKey', () {
+      final firstCallAt = base;
+      final secondCallAt = base.add(const Duration(minutes: 5));
+      final firstEvent = detectTicketLeftDesk(
+        previous: DeskTicketSnapshot(
+          queueStatus: QueueStatus.open,
+          active: makeTicket(
+            id: 'tkt_r',
+            number: 'A-001',
+            status: TicketStatus.called,
+            calledAt: firstCallAt,
+            graceExpiresAt: firstCallAt.add(const Duration(minutes: 3)),
+          ),
+          waitingCount: 0,
+          cairoDate: '2026-12-20',
+        ),
+        queue: makeQueue(),
+        currentTickets: [
+          makeTicket(
+            id: 'tkt_r',
+            number: 'A-001',
+            status: TicketStatus.missed,
+            calledAt: firstCallAt,
+            finalizedAt: firstCallAt.add(const Duration(minutes: 3)),
+          ),
+        ],
+        todayCairo: '2026-12-20',
+        now: firstCallAt.add(const Duration(minutes: 3)),
+        locallyActedTicketIds: const {},
+      );
+      final secondEvent = detectTicketLeftDesk(
+        previous: DeskTicketSnapshot(
+          queueStatus: QueueStatus.open,
+          active: makeTicket(
+            id: 'tkt_r',
+            number: 'A-001',
+            status: TicketStatus.called,
+            calledAt: secondCallAt,
+            graceExpiresAt: secondCallAt.add(const Duration(minutes: 3)),
+          ),
+          waitingCount: 0,
+          cairoDate: '2026-12-20',
+        ),
+        queue: makeQueue(),
+        currentTickets: [
+          makeTicket(
+            id: 'tkt_r',
+            number: 'A-001',
+            status: TicketStatus.missed,
+            calledAt: secondCallAt,
+            finalizedAt: secondCallAt.add(const Duration(minutes: 3)),
+          ),
+        ],
+        todayCairo: '2026-12-20',
+        now: secondCallAt.add(const Duration(minutes: 3)),
+        locallyActedTicketIds: const {},
+      );
+      expect(secondEvent?.eventKey, isNot(firstEvent?.eventKey));
     });
 
     test('row 2: Called ticket gone reports calledGone', () {
@@ -116,8 +216,8 @@ void main() {
       );
       expect(
         event,
-        const TicketLeftDeskEvent(
-          eventKey: 'called_gone:tkt_2',
+        TicketLeftDeskEvent(
+          eventKey: 'called_gone:tkt_2:${base.microsecondsSinceEpoch}',
           reason: TicketLeftDeskReason.calledGone,
           ticketNumber: 'A-002',
         ),
@@ -147,8 +247,8 @@ void main() {
       );
       expect(
         exactBoundary,
-        const TicketLeftDeskEvent(
-          eventKey: 'auto_closed:tkt_3',
+        TicketLeftDeskEvent(
+          eventKey: 'auto_closed:tkt_3:${base.microsecondsSinceEpoch}',
           reason: TicketLeftDeskReason.autoClosedFourHourLimit,
           ticketNumber: 'A-003',
         ),
@@ -238,8 +338,8 @@ void main() {
       );
       expect(
         event,
-        const TicketLeftDeskEvent(
-          eventKey: 'finished_elsewhere:tkt_5',
+        TicketLeftDeskEvent(
+          eventKey: 'finished_elsewhere:tkt_5:${base.microsecondsSinceEpoch}',
           reason: TicketLeftDeskReason.servingFinishedElsewhere,
           ticketNumber: 'A-005',
         ),

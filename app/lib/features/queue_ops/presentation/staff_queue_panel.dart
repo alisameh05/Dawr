@@ -158,23 +158,23 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     }
   }
 
-  void _resetDailyCounts() {
+  void _resetCountsReadState() {
     _countsGeneration++;
     _countsDebounce?.cancel();
     _countsDebounce = null;
     _countsInFlight = false;
     _countsDirty = false;
+  }
+
+  void _resetDailyCounts() {
+    _resetCountsReadState();
     _countsCairoDate = null;
     _lastTicketsRef = null;
     _dailyCounts = const DailyCountsLoading();
   }
 
   void _handleCairoDateChange(String todayCairo) {
-    _countsGeneration++;
-    _countsDebounce?.cancel();
-    _countsDebounce = null;
-    _countsInFlight = false;
-    _countsDirty = false;
+    _resetCountsReadState();
     _countsCairoDate = todayCairo;
     setState(() => _dailyCounts = const DailyCountsLoading());
     _scheduleDailyCountsRead(immediate: true);
@@ -220,6 +220,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         endDateCairo: requestDate,
       );
       if (!mounted || generation != _countsGeneration) return;
+      final currentCairo = CairoTime.dateString(ref.read(clockProvider).now());
+      if (currentCairo != requestDate) {
+        // Midnight rolled over while yesterday's read was in flight; discard
+        // yesterday's totals and re-read for today immediately.
+        _countsCairoDate = currentCairo;
+        _countsDirty = true;
+        immediateFollowUp = true;
+        setState(() => _dailyCounts = const DailyCountsLoading());
+        return;
+      }
       final summary = AnalyticsSummary.fromStats(stats);
       _countsAccessLost = false;
       setState(() {
@@ -382,6 +392,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
             _leftDeskEvent = null;
           }
           if (pendingDateChanged) {
+            _resetCountsReadState();
             _dailyCounts = const DailyCountsLoading();
           }
         });
@@ -1047,6 +1058,35 @@ class _DeskBody extends ConsumerWidget {
                 ),
               ),
             ),
+          if (leftDeskEvent case final event?)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: constraints.maxHeight * 0.25,
+              ),
+              child: SingleChildScrollView(
+                primary: false,
+                child: _AnnounceOnce(
+                  statusKey: event.eventKey,
+                  isAlreadyAnnounced: announcedLeftDeskKeys.contains(
+                    event.eventKey,
+                  ),
+                  onAnnounced: () => onLeftDeskAnnounced(event.eventKey),
+                  builder: (_, isNews) => StatusBanner(
+                    key: const Key('desk_left_banner'),
+                    message: _leftDeskMessage(messages, format, event),
+                    icon: Icons.info_outline_rounded,
+                    warning:
+                        event.reason ==
+                            TicketLeftDeskReason.autoClosedFourHourLimit ||
+                        event.reason ==
+                            TicketLeftDeskReason.graceExpiredMissed ||
+                        event.reason ==
+                            TicketLeftDeskReason.markedMissedElsewhere,
+                    liveRegion: isNews,
+                  ),
+                ),
+              ),
+            ),
           Expanded(
             child: ListView(
               key: const Key('staff_desk_list'),
@@ -1072,27 +1112,6 @@ class _DeskBody extends ConsumerWidget {
                   state: dailyCounts,
                   onRetry: onRetryDailyCounts,
                 ),
-                if (leftDeskEvent case final event?) ...[
-                  const SizedBox(height: PaperPassMetrics.md),
-                  _AnnounceOnce(
-                    statusKey: event.eventKey,
-                    isAlreadyAnnounced: announcedLeftDeskKeys.contains(
-                      event.eventKey,
-                    ),
-                    onAnnounced: () => onLeftDeskAnnounced(event.eventKey),
-                    builder: (_, isNews) => StatusBanner(
-                      key: const Key('desk_left_banner'),
-                      message: _leftDeskMessage(messages, format, event),
-                      icon: Icons.info_outline_rounded,
-                      warning:
-                          event.reason ==
-                              TicketLeftDeskReason.autoClosedFourHourLimit ||
-                          event.reason ==
-                              TicketLeftDeskReason.graceExpiredMissed,
-                      liveRegion: isNews,
-                    ),
-                  ),
-                ],
                 const SizedBox(height: PaperPassMetrics.md),
                 if (active == null)
                   _FreeDesk(next: waiting.firstOrNull, format: format)
@@ -1853,6 +1872,8 @@ String _leftDeskMessage(
     TicketLeftDeskReason.graceExpiredMissed => messages.deskLeftGraceExpired(
       ticket,
     ),
+    TicketLeftDeskReason.markedMissedElsewhere =>
+      messages.deskLeftMarkedMissedElsewhere(ticket),
     TicketLeftDeskReason.calledGone => messages.deskLeftCalledGone(ticket),
     TicketLeftDeskReason.autoClosedFourHourLimit => messages.deskLeftAutoClosed(
       ticket,

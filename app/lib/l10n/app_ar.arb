@@ -1543,6 +1543,12 @@
       "ticket": { "type": "String" }
     }
   },
+  "deskLeftMarkedMissedElsewhere": "تم تسجيل التذكرة {ticket} كفائتة على جهاز آخر. لم يُنادَ أحد تلقائيًا.",
+  "@deskLeftMarkedMissedElsewhere": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
   "deskLeftCalledGone": "التذكرة {ticket} لم تعد في الطابور.",
   "@deskLeftCalledGone": {
     "placeholders": {

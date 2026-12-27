@@ -1855,6 +1855,12 @@
       "ticket": { "type": "String" }
     }
   },
+  "deskLeftMarkedMissedElsewhere": "Ticket {ticket} was marked missed on another device. Nobody was called automatically.",
+  "@deskLeftMarkedMissedElsewhere": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
   "deskLeftCalledGone": "Ticket {ticket} is no longer in line.",
   "@deskLeftCalledGone": {
     "placeholders": {
