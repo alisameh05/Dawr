@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:dawr/core/domain/error_presenter.dart';
+import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 
 /// Rows of the closing table in SPEC-3.3 (#116).
@@ -76,6 +77,22 @@ int remainingInLineCount(Ticket? active, Iterable<Ticket> waiting) =>
 const sessionStateConflictCodes = {
   'invalid_queue_transition',
   'serving_ticket_active',
+};
+
+/// Whether [status] allows attempting [action] per API-20.
+bool queueStatusAllowsAction(
+  QueueStatus status,
+  QueueTransitionAction action,
+) => switch (action) {
+  QueueTransitionAction.open => status == QueueStatus.closed,
+  QueueTransitionAction.pause => status == QueueStatus.open,
+  QueueTransitionAction.resume => status == QueueStatus.paused,
+  QueueTransitionAction.closeDrain =>
+    status == QueueStatus.open || status == QueueStatus.paused,
+  QueueTransitionAction.closeCancel =>
+    status == QueueStatus.open ||
+        status == QueueStatus.paused ||
+        status == QueueStatus.draining,
 };
 
 /// Whether [failure] rejected a session command because the Queue state changed.

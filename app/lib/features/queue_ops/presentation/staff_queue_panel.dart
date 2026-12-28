@@ -704,6 +704,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     Object failure, {
     required bool isCallNext,
     QueueStatus? currentQueueStatus,
+    QueueTransitionAction? attemptedTransitionAction,
   }) {
     if (isSessionStateConflict(failure)) {
       final apiFailure = failure as ApiFailure;
@@ -719,10 +720,18 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
               localizedQueueStatus(messages, currentQueueStatus),
             )
           : messages.errorInvalidQueueTransition;
+      final alreadyConflicting =
+          currentQueueStatus != null &&
+          attemptedTransitionAction != null &&
+          !queueStatusAllowsAction(
+            currentQueueStatus,
+            attemptedTransitionAction,
+          );
       return _DeskNotice(
         text: text,
         isError: true,
-        liveSessionConflict: currentQueueStatus != null,
+        statusScoped: alreadyConflicting ? currentQueueStatus : null,
+        liveSessionConflict: currentQueueStatus != null && !alreadyConflicting,
         conflictInitialStatus: currentQueueStatus,
       );
     }
@@ -930,6 +939,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
             failure,
             isCallNext: false,
             currentQueueStatus: _currentQueueStatus(),
+            attemptedTransitionAction: action,
           );
         },
       );

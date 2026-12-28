@@ -1017,10 +1017,22 @@ class _AffectedTicketRow extends StatelessWidget {
                     ),
                   ),
                   if (ticket.status == TicketStatus.called)
-                    Text(
-                      messages.ticketStatusCalled,
-                      style: theme.textTheme.labelSmall?.copyWith(
+                    DecoratedBox(
+                      decoration: BoxDecoration(
                         color: scheme.primary,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: PaperPassMetrics.sm,
+                          vertical: 2,
+                        ),
+                        child: Text(
+                          messages.ticketStatusCalled,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onPrimary,
+                          ),
+                        ),
                       ),
                     ),
                   if (ticket.isWalkIn)

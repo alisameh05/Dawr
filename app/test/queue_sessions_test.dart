@@ -2771,4 +2771,104 @@ void main() {
       handle.dispose();
     },
   );
+
+  testWidgets(
+    'AIR-156-002 conflict notice clears on next status change when snapshot arrived before error reply',
+    (tester) async {
+      final spy = _InterceptQueueOpsRepository();
+      final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+      addTearDown(backend.close);
+      final user = AuthUser(
+        uid: 'staff_desk',
+        email: 'staff_desk@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            fakeBackendProvider.overrideWithValue(backend),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            queueOpsRepositoryProvider.overrideWith(
+              (ref) => spy
+                ..bind(
+                  FakeQueueOpsRepository(
+                    backend: ref.watch(fakeBackendProvider),
+                    caller: ref.watch(providerCallerProvider)!,
+                  ),
+                ),
+            ),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Another device pauses before our pause reply returns invalid_queue_transition.
+      spy.beforeTransition = (action) {
+        if (action == QueueTransitionAction.pause) {
+          backend.transitionQueueStatus(
+            admin,
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            action: QueueTransitionAction.pause,
+          );
+        }
+      };
+      await tapKey(tester, const Key('staff_action_pause'));
+      await tester.ensureVisible(
+        find.byKey(const Key('session_pause_confirm')),
+      );
+      await tester.tap(find.byKey(const Key('session_pause_confirm')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text(messages.sessionConflictNotice(messages.queueStatusPaused)),
+        findsOneWidget,
+      );
+
+      // Remote resume to Open must clear the conflict notice, NOT rewrite it to Open.
+      backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.resume,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('staff_notice')), findsNothing);
+      expect(
+        find.text(messages.sessionConflictNotice(messages.queueStatusOpen)),
+        findsNothing,
+      );
+    },
+  );
 }

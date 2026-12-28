@@ -105,7 +105,8 @@ void main() {
       );
       await look.tap(tester, m.sessionStartConfirmAction, settles: true);
 
-      // Add a walk-in and an app Ticket -> test Close choice, Cancel confirm, and Receipt.
+      // Add a walk-in and an app Ticket, call the walk-in -> test Close
+      // choice, Cancel confirm, and Receipt with a Called row for contrast.
       backend.addWalkInTicket(
         adminCaller(),
         requestId: '00000000-0000-4000-8000-000000000601',
@@ -114,6 +115,13 @@ void main() {
         walkInLabel: 'Mona Walk-in',
       );
       backend.joinQueue('cust_app_s', 'Omar App', FakeBackend.primaryCode);
+      backend.advanceTicket(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000000609',
+      );
       await tester.pumpAndSettle();
 
       await scrollTo(tester, const Key('staff_action_close'));
