@@ -251,6 +251,7 @@ final class _InterceptQueueOpsRepository implements QueueOpsRepository {
   int? overrideCanceledCount;
   void Function(QueueTransitionAction action)? beforeTransition;
   Completer<void>? completeReplyGate;
+  Completer<void>? closeDrainReplyGate;
 
   @override
   Future<Ticket> addWalkInTicket({
@@ -305,6 +306,12 @@ final class _InterceptQueueOpsRepository implements QueueOpsRepository {
       queueId: queueId,
       action: action,
     );
+    if (action == QueueTransitionAction.closeDrain &&
+        closeDrainReplyGate != null) {
+      final gate = closeDrainReplyGate!;
+      closeDrainReplyGate = null;
+      await gate.future;
+    }
     if (transitionLostResponses.isNotEmpty) {
       throw transitionLostResponses.removeAt(0);
     }
@@ -2669,6 +2676,95 @@ void main() {
         find.byKey(const Key('staff_desk_list')),
         const Offset(0, 500),
       );
+      await tester.pumpAndSettle();
+      expect(liveRegionLabels(), [messages.deskClosedBecauseEmpty]);
+
+      handle.dispose();
+    },
+  );
+
+  testWidgets(
+    'AIR-156-009 Close now keeps status ribbon silent when Closed snapshot beats reply',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+      addTearDown(backend.close);
+      final spy = _InterceptQueueOpsRepository();
+      final user = AuthUser(
+        uid: 'staff_desk',
+        email: 'staff_desk@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            fakeBackendProvider.overrideWithValue(backend),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            queueOpsRepositoryProvider.overrideWith(
+              (ref) => spy
+                ..bind(
+                  FakeQueueOpsRepository(
+                    backend: ref.watch(fakeBackendProvider),
+                    caller: ref.watch(providerCallerProvider)!,
+                  ),
+                ),
+            ),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      List<String> liveRegionLabels() => [
+        for (final node
+            in find.semantics
+                .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                .evaluate())
+          node.label,
+      ];
+
+      // Hold the closeDrain reply while the Closed snapshot renders first.
+      final gate = Completer<void>();
+      spy.closeDrainReplyGate = gate;
+      await tapKey(tester, const Key('staff_action_close'));
+      await tester.ensureVisible(find.byKey(const Key('staff_sheet_confirm')));
+      await tester.tap(find.byKey(const Key('staff_sheet_confirm')));
+      await tester.pumpAndSettle();
+
+      // Ribbon must NOT announce Closed while the local closeDrain is in flight.
+      expect(liveRegionLabels(), isNot(contains(messages.queueStatusClosed)));
+
+      // Release the reply; deskClosedBecauseEmpty is the only closing live region.
+      gate.complete();
       await tester.pumpAndSettle();
       expect(liveRegionLabels(), [messages.deskClosedBecauseEmpty]);
 

@@ -203,6 +203,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   bool _awaitingOrgRefreshForLiveCheck = false;
   bool _suppressDrainAutoClose = false;
   bool _pendingDrainAutoClosed = false;
+  bool _closeDrainInFlight = false;
   bool _pendingClearStaleStatusNotice = false;
   List<Ticket>? _pendingReceiptWalkIns;
   DeskListTab _selectedTab = DeskListTab.waiting;
@@ -259,6 +260,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _awaitingOrgRefreshForLiveCheck = false;
       _suppressDrainAutoClose = false;
       _pendingDrainAutoClosed = false;
+      _closeDrainInFlight = false;
       _pendingClearStaleStatusNotice = false;
       _pendingReceiptWalkIns = null;
       _unconfirmedCancelWalkIns = null;
@@ -876,51 +878,64 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     if (action == QueueTransitionAction.closeCancel) {
       _suppressDrainAutoClose = true;
     }
+    final isLocalCloseDrain = action == QueueTransitionAction.closeDrain;
+    if (isLocalCloseDrain) {
+      _closeDrainInFlight = true;
+    }
     QueueTransitionResult? succeededResult;
-    final failure = await _perform<QueueTransitionResult?>(
-      command: () async {
-        final repo = ref.read(queueOpsRepositoryProvider);
-        if (repo == null) return null;
-        return repo.transitionQueueStatus(
-          orgId: widget.orgId,
-          queueId: widget.queueId,
-          action: action,
-        );
-      },
-      onSuccess: (result) {
-        succeededResult = result;
-        _callNextRequestId = null;
-        if (action == QueueTransitionAction.open) {
-          _leftDeskEvent = null;
-          _suppressDrainAutoClose = false;
-          _unconfirmedCancelWalkIns = null;
-        } else if (action == QueueTransitionAction.closeCancel) {
-          _unconfirmedCancelWalkIns = null;
-        } else if (action == QueueTransitionAction.closeDrain &&
-            result?.status == QueueStatus.closed) {
-          _unconfirmedCancelWalkIns = null;
-          _suppressDrainAutoClose = true;
-          final messages = AppLocalizations.of(context)!;
-          _notice = _DeskNotice(
-            text: messages.deskClosedBecauseEmpty,
-            isError: false,
-            statusScoped: QueueStatus.closed,
-            awaitStatusMatch: _currentQueueStatus() != QueueStatus.closed,
+    final Object? failure;
+    try {
+      failure = await _perform<QueueTransitionResult?>(
+        command: () async {
+          final repo = ref.read(queueOpsRepositoryProvider);
+          if (repo == null) return null;
+          return repo.transitionQueueStatus(
+            orgId: widget.orgId,
+            queueId: widget.queueId,
+            action: action,
           );
-        } else {
-          // pause, resume, or closeDrain -> draining proves an earlier
-          // unconfirmed closeCancel was not applied (AIR-156-006).
-          _unconfirmedCancelWalkIns = null;
-          _suppressDrainAutoClose = false;
-        }
-      },
-      onFailure: (messages, failure) => _mapDeskFailure(
-        messages,
-        failure,
-        isCallNext: false,
-        currentQueueStatus: _currentQueueStatus(),
-      ),
-    );
+        },
+        onSuccess: (result) {
+          if (isLocalCloseDrain) _closeDrainInFlight = false;
+          succeededResult = result;
+          _callNextRequestId = null;
+          if (action == QueueTransitionAction.open) {
+            _leftDeskEvent = null;
+            _suppressDrainAutoClose = false;
+            _unconfirmedCancelWalkIns = null;
+          } else if (action == QueueTransitionAction.closeCancel) {
+            _unconfirmedCancelWalkIns = null;
+          } else if (action == QueueTransitionAction.closeDrain &&
+              result?.status == QueueStatus.closed) {
+            _unconfirmedCancelWalkIns = null;
+            _suppressDrainAutoClose = true;
+            final messages = AppLocalizations.of(context)!;
+            _notice = _DeskNotice(
+              text: messages.deskClosedBecauseEmpty,
+              isError: false,
+              statusScoped: QueueStatus.closed,
+              awaitStatusMatch: _currentQueueStatus() != QueueStatus.closed,
+            );
+          } else {
+            // pause, resume, or closeDrain -> draining proves an earlier
+            // unconfirmed closeCancel was not applied (AIR-156-006).
+            _unconfirmedCancelWalkIns = null;
+            _suppressDrainAutoClose = false;
+          }
+        },
+        onFailure: (messages, failure) {
+          if (isLocalCloseDrain) _closeDrainInFlight = false;
+          return _mapDeskFailure(
+            messages,
+            failure,
+            isCallNext: false,
+            currentQueueStatus: _currentQueueStatus(),
+          );
+        },
+      );
+    } finally {
+      if (isLocalCloseDrain) _closeDrainInFlight = false;
+    }
     final priorPendingCancel = action == QueueTransitionAction.closeCancel
         ? _unconfirmedCancelWalkIns
         : null;
@@ -1489,6 +1504,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         _observeDeskSnapshot(queue: queue, tickets: list);
         final announceStatusRibbon =
             !_pendingDrainAutoClosed &&
+            !(_closeDrainInFlight && queue.status == QueueStatus.closed) &&
             !(_notice != null &&
                 !_notice!.isError &&
                 _notice!.statusScoped == queue.status);
