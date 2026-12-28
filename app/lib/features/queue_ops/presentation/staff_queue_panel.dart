@@ -197,6 +197,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   bool _busy = false;
   bool _ticketAccessLost = false;
   bool _checkingLiveState = false;
+  bool _awaitingOrgRefreshForLiveCheck = false;
   bool _suppressDrainAutoClose = false;
   bool _pendingDrainAutoClosed = false;
   bool _pendingClearStaleStatusNotice = false;
@@ -238,6 +239,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _busy = false;
       _ticketAccessLost = false;
       _checkingLiveState = false;
+      _awaitingOrgRefreshForLiveCheck = false;
       _suppressDrainAutoClose = false;
       _pendingDrainAutoClosed = false;
       _pendingClearStaleStatusNotice = false;
@@ -695,6 +697,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
           _callNextRequestId = null;
           if (action == AdvanceAction.complete && result != null) {
             final messages = AppLocalizations.of(context)!;
+            if (result.queueStatus == QueueStatus.closed) {
+              _suppressDrainAutoClose = true;
+              _notice = _DeskNotice(
+                text: messages.deskClosedBecauseEmpty,
+                isError: false,
+                statusScoped: QueueStatus.closed,
+                awaitStatusMatch: _currentQueueStatus() != QueueStatus.closed,
+              );
+              return;
+            }
             final format = PaperPassFormat(messages.localeName);
             final number = format.identifier(result.ticket.ticketNumber);
             final seconds = result.ticket.serviceDurationSeconds;
@@ -794,7 +806,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
             text: messages.deskClosedBecauseEmpty,
             isError: false,
             statusScoped: QueueStatus.closed,
-            awaitStatusMatch: true,
+            awaitStatusMatch: _currentQueueStatus() != QueueStatus.closed,
           );
         }
       },
@@ -840,8 +852,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         _ => null,
       };
 
-  void _completeLiveStateCheck(AppLocalizations messages) {
-    final currentStatus = _currentQueueStatus();
+  QueueStatus? _queueStatusFrom(OrganizationAndQueues value) => value.queues
+      .where((q) => q.queueId == widget.queueId && !q.archived)
+      .firstOrNull
+      ?.status;
+
+  void _completeLiveStateCheck(
+    AppLocalizations messages, {
+    QueueStatus? observedStatus,
+  }) {
+    final currentStatus = observedStatus ?? _currentQueueStatus();
     if (currentStatus == QueueStatus.draining) {
       _suppressDrainAutoClose = false;
     }
@@ -851,6 +871,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     }
     setState(() {
       _checkingLiveState = false;
+      _awaitingOrgRefreshForLiveCheck = false;
       _notice = _DeskNotice(
         text: messages.deskStateCheckedNotice,
         isError: false,
@@ -879,11 +900,15 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       ref.read(offlineGuardProvider.notifier).refresh();
       return;
     }
-    setState(() => _checkingLiveState = true);
+    final awaitOrgSnapshot = _unconfirmedCancelWalkIns != null;
+    setState(() {
+      _checkingLiveState = true;
+      _awaitingOrgRefreshForLiveCheck = awaitOrgSnapshot;
+    });
     // Re-attach existing live reads while retaining last known snapshots;
     // never invalidate them here or a failing refresh wipes the desk.
     ref.read(offlineGuardProvider.notifier).refresh();
-    if (mounted && _checkingLiveState) {
+    if (mounted && _checkingLiveState && !_awaitingOrgRefreshForLiveCheck) {
       final after = ref.read(offlineGuardProvider);
       if (after.canMutate) {
         _completeLiveStateCheck(AppLocalizations.of(context)!);
@@ -1063,6 +1088,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   }
 
   Future<void> _startSession() async {
+    final pendingCancel = _unconfirmedCancelWalkIns;
+    if (pendingCancel != null && _currentQueueStatus() == QueueStatus.closed) {
+      _unconfirmedCancelWalkIns = null;
+      await showCancelReceiptSheet(
+        context,
+        canceledTicketCount: null,
+        confirmedWalkIns: pendingCancel.walkIns,
+      );
+      return;
+    }
     final confirmed = await showStartSessionSheet(
       context,
       orgId: widget.orgId,
@@ -1145,10 +1180,13 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         }
       }
       if (!_checkingLiveState || !mounted) return;
-      if (next.canMutate) {
+      if (next.canMutate && !_awaitingOrgRefreshForLiveCheck) {
         _completeLiveStateCheck(AppLocalizations.of(context)!);
       } else if (next.readFailed) {
-        setState(() => _checkingLiveState = false);
+        setState(() {
+          _checkingLiveState = false;
+          _awaitingOrgRefreshForLiveCheck = false;
+        });
       }
     });
     ref.listen<AsyncValue<OrganizationAndQueues>>(
@@ -1170,6 +1208,27 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
             !_ticketAccessLost &&
             mounted) {
           widget.onAccessChanged?.call(false);
+        }
+        if (_awaitingOrgRefreshForLiveCheck && mounted) {
+          switch (next) {
+            case AsyncData(:final value):
+              final observedStatus = _queueStatusFrom(value);
+              if (ref.read(offlineGuardProvider).canMutate) {
+                _completeLiveStateCheck(
+                  AppLocalizations.of(context)!,
+                  observedStatus: observedStatus,
+                );
+              } else {
+                _awaitingOrgRefreshForLiveCheck = false;
+              }
+            case AsyncError():
+              setState(() {
+                _checkingLiveState = false;
+                _awaitingOrgRefreshForLiveCheck = false;
+              });
+            case AsyncLoading():
+              break;
+          }
         }
       },
     );
