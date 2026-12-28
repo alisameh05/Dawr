@@ -5,9 +5,12 @@ import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/field_patch.dart';
+import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/organization/data/fake_organization_repository.dart';
 import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
 import 'package:dawr/features/queue_ops/queue_ops.dart';
@@ -20,6 +23,185 @@ import 'support/app_harness.dart';
 import 'support/fake_device_permissions.dart';
 import 'support/flaky_queue_ops_repository.dart';
 import 'support/staff_desk_harness.dart';
+
+final class _DelayedOrgRepository implements OrganizationRepository {
+  _DelayedOrgRepository(FakeBackend backend, CallerIdentity caller)
+    : _inner = FakeOrganizationRepository(backend: backend, caller: caller);
+
+  final FakeOrganizationRepository _inner;
+  bool holdSnapshots = false;
+  LiveSnapshot<OrganizationAndQueues>? _held;
+  final _controllers =
+      <StreamController<LiveSnapshot<OrganizationAndQueues>>>[];
+
+  @override
+  Stream<LiveSnapshot<OrganizationAndQueues>> watchOrganizationAndQueues(
+    String orgId, {
+    bool includeArchived = false,
+  }) {
+    final controller =
+        StreamController<LiveSnapshot<OrganizationAndQueues>>.broadcast();
+    _controllers.add(controller);
+    final sub = _inner
+        .watchOrganizationAndQueues(orgId, includeArchived: includeArchived)
+        .listen((snapshot) {
+          if (holdSnapshots) {
+            _held = snapshot;
+          } else {
+            controller.add(snapshot);
+          }
+        }, onError: controller.addError);
+    controller.onCancel = () async {
+      _controllers.remove(controller);
+      await sub.cancel();
+    };
+    return controller.stream;
+  }
+
+  void releaseHeld() {
+    holdSnapshots = false;
+    final held = _held;
+    _held = null;
+    if (held == null) return;
+    for (final c in List.of(_controllers)) {
+      if (!c.isClosed) c.add(held);
+    }
+  }
+
+  @override
+  Future<Organization> createOrganization({
+    required String requestId,
+    String? nameAr,
+    String? nameEn,
+    required OrganizationCategory category,
+  }) => _inner.createOrganization(
+    requestId: requestId,
+    nameAr: nameAr,
+    nameEn: nameEn,
+    category: category,
+  );
+
+  @override
+  Future<Organization> updateOrganization({
+    required String orgId,
+    FieldPatch<String?> nameAr = const FieldPatch.keep(),
+    FieldPatch<String?> nameEn = const FieldPatch.keep(),
+    OrganizationCategory? category,
+  }) => _inner.updateOrganization(
+    orgId: orgId,
+    nameAr: nameAr,
+    nameEn: nameEn,
+    category: category,
+  );
+
+  @override
+  Future<DeleteOrganizationResult> deleteOrganization({
+    required String orgId,
+    required String confirmPhrase,
+  }) => _inner.deleteOrganization(orgId: orgId, confirmPhrase: confirmPhrase);
+
+  @override
+  Future<CreateStaffInviteResult> createStaffInvite({
+    required String requestId,
+    required String orgId,
+    required List<String> assignedQueueIds,
+    String? email,
+  }) => _inner.createStaffInvite(
+    requestId: requestId,
+    orgId: orgId,
+    assignedQueueIds: assignedQueueIds,
+    email: email,
+  );
+
+  @override
+  Future<void> revokeStaffInvite({
+    required String orgId,
+    required String inviteId,
+  }) => _inner.revokeStaffInvite(orgId: orgId, inviteId: inviteId);
+
+  @override
+  Future<RedeemStaffInviteResult> redeemStaffInvite(String inviteCode) =>
+      _inner.redeemStaffInvite(inviteCode);
+
+  @override
+  Future<StaffMember> assignStaffQueues({
+    required String orgId,
+    required String staffUid,
+    required List<String> assignedQueueIds,
+  }) => _inner.assignStaffQueues(
+    orgId: orgId,
+    staffUid: staffUid,
+    assignedQueueIds: assignedQueueIds,
+  );
+
+  @override
+  Future<void> removeStaffMember({
+    required String orgId,
+    required String staffUid,
+  }) => _inner.removeStaffMember(orgId: orgId, staffUid: staffUid);
+
+  @override
+  Future<QueueConfig> createQueue({
+    required String requestId,
+    required String orgId,
+    String? nameAr,
+    String? nameEn,
+    String? prefix,
+    int? defaultServiceMinutes,
+    int? alertThreshold,
+    int? graceTimerMinutes,
+    int? capacityCap,
+  }) => _inner.createQueue(
+    requestId: requestId,
+    orgId: orgId,
+    nameAr: nameAr,
+    nameEn: nameEn,
+    prefix: prefix,
+    defaultServiceMinutes: defaultServiceMinutes,
+    alertThreshold: alertThreshold,
+    graceTimerMinutes: graceTimerMinutes,
+    capacityCap: capacityCap,
+  );
+
+  @override
+  Future<QueueConfig> updateQueueConfig({
+    required String orgId,
+    required String queueId,
+    FieldPatch<String?> nameAr = const FieldPatch.keep(),
+    FieldPatch<String?> nameEn = const FieldPatch.keep(),
+    String? prefix,
+    int? defaultServiceMinutes,
+    int? alertThreshold,
+    int? graceTimerMinutes,
+    FieldPatch<int?> capacityCap = const FieldPatch.keep(),
+  }) => _inner.updateQueueConfig(
+    orgId: orgId,
+    queueId: queueId,
+    nameAr: nameAr,
+    nameEn: nameEn,
+    prefix: prefix,
+    defaultServiceMinutes: defaultServiceMinutes,
+    alertThreshold: alertThreshold,
+    graceTimerMinutes: graceTimerMinutes,
+    capacityCap: capacityCap,
+  );
+
+  @override
+  Future<RegenerateQueueCodeResult> regenerateQueueCode({
+    required String orgId,
+    required String queueId,
+  }) => _inner.regenerateQueueCode(orgId: orgId, queueId: queueId);
+
+  @override
+  Future<ArchiveQueueResult> archiveQueue({
+    required String orgId,
+    required String queueId,
+  }) => _inner.archiveQueue(orgId: orgId, queueId: queueId);
+
+  @override
+  Stream<LiveSnapshot<OrganizationTeam>> watchOrganizationTeam(String orgId) =>
+      _inner.watchOrganizationTeam(orgId);
+}
 
 final class _AlwaysOnline implements ConnectivitySource {
   const _AlwaysOnline();
@@ -1092,14 +1274,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(messages.deskClosedBecauseEmpty), findsNothing);
 
-      // Conflict notice naming Open clears when another caller pauses.
+      // Conflict notice updates when the real Paused snapshot arrives, then
+      // clears on the subsequent remote Resume back to Open.
       flaky.rejections.add(
         const ApiFailure(errorCode: 'invalid_queue_transition'),
       );
       await tapKey(tester, const Key('staff_action_pause'));
       await tapKey(tester, const Key('session_pause_confirm'));
-      final conflict = messages.sessionConflictNotice(messages.queueStatusOpen);
-      expect(find.text(conflict), findsOneWidget);
+      expect(
+        find.text(messages.sessionConflictNotice(messages.queueStatusOpen)),
+        findsOneWidget,
+      );
 
       app.backend.transitionQueueStatus(
         admin,
@@ -1108,7 +1293,209 @@ void main() {
         action: QueueTransitionAction.pause,
       );
       await tester.pumpAndSettle();
-      expect(find.text(conflict), findsNothing);
+      final pausedConflict = messages.sessionConflictNotice(
+        messages.queueStatusPaused,
+      );
+      expect(find.text(pausedConflict), findsOneWidget);
+
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.resume,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(pausedConflict), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AIR-156-001 delayed Closed snapshot after unconfirmed Cancel remaining still shows walk-ins on live check',
+    (tester) async {
+      final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+      addTearDown(backend.close);
+      final flaky = FlakyQueueOpsRepository();
+      late _DelayedOrgRepository delayedOrg;
+      final user = AuthUser(
+        uid: 'staff_desk',
+        email: 'staff_desk@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            fakeBackendProvider.overrideWithValue(backend),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            organizationRepositoryProvider.overrideWith(
+              (ref) => delayedOrg = _DelayedOrgRepository(
+                ref.watch(fakeBackendProvider),
+                ref.watch(providerCallerProvider)!,
+              ),
+            ),
+            queueOpsRepositoryProvider.overrideWith(
+              (ref) => flaky
+                ..bind(
+                  FakeQueueOpsRepository(
+                    backend: ref.watch(fakeBackendProvider),
+                    caller: ref.watch(providerCallerProvider)!,
+                  ),
+                ),
+            ),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final walkIn = backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000951',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Delayed Walk-in',
+      );
+      await tester.pumpAndSettle();
+
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+
+      // Hold back the Closed snapshot while closeCancel applies and loses reply.
+      delayedOrg.holdSnapshots = true;
+      flaky.lostResponses.add(
+        const ApiFailure(errorCode: 'service_unavailable'),
+      );
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      // Pump extra frames while desk still shows Open for the same session.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+
+      // Now deliver the Closed snapshot and check live state.
+      delayedOrg.releaseHeld();
+      await tester.pumpAndSettle();
+      await tapKey(tester, const Key('desk_check_state_action'));
+
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(messages.sessionCancelReceiptCountUnknown),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(Key('cancel_receipt_walkin_${walkIn.ticketId}')),
+        findsOneWidget,
+      );
+      expect(find.text('Delayed Walk-in'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AIR-156-004 delayed Closed snapshot after Close now keeps deskClosedBecauseEmpty visible until remote reopen',
+    (tester) async {
+      final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+      addTearDown(backend.close);
+      late _DelayedOrgRepository delayedOrg;
+      final user = AuthUser(
+        uid: 'staff_desk',
+        email: 'staff_desk@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            fakeBackendProvider.overrideWithValue(backend),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            organizationRepositoryProvider.overrideWith(
+              (ref) => delayedOrg = _DelayedOrgRepository(
+                ref.watch(fakeBackendProvider),
+                ref.watch(providerCallerProvider)!,
+              ),
+            ),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tapKey(tester, const Key('staff_action_close'));
+      delayedOrg.holdSnapshots = true;
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tester.pump();
+      expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
+
+      delayedOrg.releaseHeld();
+      await tester.pumpAndSettle();
+      expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
+
+      backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.open,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(messages.deskClosedBecauseEmpty), findsNothing);
     },
   );
 

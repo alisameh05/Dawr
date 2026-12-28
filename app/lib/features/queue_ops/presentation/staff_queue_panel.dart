@@ -35,6 +35,9 @@ final class _DeskNotice {
     required this.isError,
     this.action,
     this.statusScoped,
+    this.awaitStatusMatch = false,
+    this.liveSessionConflict = false,
+    this.conflictInitialStatus,
   });
 
   final String text;
@@ -42,8 +45,68 @@ final class _DeskNotice {
   final _DeskNoticeAction? action;
 
   /// When set, this notice describes a specific live [QueueStatus] and is
-  /// cleared automatically as soon as the observed status changes.
+  /// cleared automatically once the observed status changes away from it.
   final QueueStatus? statusScoped;
+
+  /// Delays clearing [statusScoped] until the live stream has observed
+  /// [statusScoped] at least once (handles replies arriving before snapshots).
+  final bool awaitStatusMatch;
+
+  /// When true, the displayed text is rendered live from the current
+  /// [QueueStatus] so a delayed snapshot corrects the conflict message instead
+  /// of deleting it.
+  final bool liveSessionConflict;
+
+  /// Cached status at the time a [liveSessionConflict] reply arrived.
+  final QueueStatus? conflictInitialStatus;
+
+  _DeskNotice copyWith({QueueStatus? statusScoped, bool? awaitStatusMatch}) =>
+      _DeskNotice(
+        text: text,
+        isError: isError,
+        action: action,
+        statusScoped: statusScoped ?? this.statusScoped,
+        awaitStatusMatch: awaitStatusMatch ?? this.awaitStatusMatch,
+        liveSessionConflict: liveSessionConflict,
+        conflictInitialStatus: conflictInitialStatus,
+      );
+}
+
+({bool clear, _DeskNotice? updated}) _computeStatusNoticeUpdate({
+  required _DeskNotice? notice,
+  required QueueStatus liveStatus,
+  required bool drainAutoClosed,
+}) {
+  if (notice == null || drainAutoClosed) {
+    return (clear: false, updated: null);
+  }
+  if (notice.liveSessionConflict) {
+    if (notice.statusScoped == null) {
+      if (liveStatus != notice.conflictInitialStatus) {
+        return (
+          clear: false,
+          updated: notice.copyWith(statusScoped: liveStatus),
+        );
+      }
+      return (clear: false, updated: null);
+    }
+    if (liveStatus != notice.statusScoped) {
+      return (clear: true, updated: null);
+    }
+    return (clear: false, updated: null);
+  }
+  final scoped = notice.statusScoped;
+  if (scoped == null) return (clear: false, updated: null);
+  if (notice.awaitStatusMatch) {
+    if (liveStatus == scoped) {
+      return (clear: false, updated: notice.copyWith(awaitStatusMatch: false));
+    }
+    return (clear: false, updated: null);
+  }
+  if (liveStatus != scoped) {
+    return (clear: true, updated: null);
+  }
+  return (clear: false, updated: null);
 }
 
 /// The shared live desk for one Queue (SPEC-3.1.7, SPEC-3.3.3, SPEC-3.3.13):
@@ -407,21 +470,32 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         nextLeftEvent?.reason != TicketLeftDeskReason.dailyReset &&
         !_suppressDrainAutoClose;
 
-    final clearStaleStatusNotice =
-        !drainAutoClosed &&
-        _notice?.statusScoped != null &&
-        _notice!.statusScoped != queue.status;
+    final currentNotice = _notice;
+    final statusNoticeUpdate = _computeStatusNoticeUpdate(
+      notice: currentNotice,
+      liveStatus: queue.status,
+      drainAutoClosed: drainAutoClosed,
+    );
+    final clearStaleStatusNotice = statusNoticeUpdate.clear;
+    final updateNotice = statusNoticeUpdate.updated != null;
 
     final shouldUpdateState =
         nextLeftEvent != null ||
         clearLeftEvent ||
         dateChanged ||
         drainAutoClosed ||
-        clearStaleStatusNotice;
+        clearStaleStatusNotice ||
+        updateNotice;
 
     if (queue.status == QueueStatus.open) {
       _suppressDrainAutoClose = false;
-      _unconfirmedCancelWalkIns = null;
+      // Preserve unconfirmed walk-ins while the same session is still cached
+      // as Open (delayed Closed snapshot); drop only when a different session
+      // actually opens (AIR-156-001).
+      if (_unconfirmedCancelWalkIns != null &&
+          queue.currentSessionId != _unconfirmedCancelWalkIns!.sessionId) {
+        _unconfirmedCancelWalkIns = null;
+      }
     }
 
     if (!shouldUpdateState && !isFirstRead && !ticketsChanged) return;
@@ -461,16 +535,24 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _pendingImmediateCountsRead = false;
       _pendingDebouncedCountsRead = false;
       if (!mounted) return;
+      final liveStatus = _previousSnapshot?.queueStatus;
+      final postFrameNoticeUpdate = liveStatus == null
+          ? (clear: false, updated: null)
+          : _computeStatusNoticeUpdate(
+              notice: _notice,
+              liveStatus: liveStatus,
+              drainAutoClosed: pendingDrainClosed,
+            );
       final shouldClearStale =
-          pendingClearStaleNotice &&
-          !pendingDrainClosed &&
-          _notice?.statusScoped != null &&
-          _notice!.statusScoped != _previousSnapshot?.queueStatus;
+          (pendingClearStaleNotice || postFrameNoticeUpdate.clear) &&
+          postFrameNoticeUpdate.clear;
+      final updatedNotice = postFrameNoticeUpdate.updated;
       if (leftEvent != null ||
           clearLeft ||
           pendingDateChanged ||
           pendingDrainClosed ||
-          shouldClearStale) {
+          shouldClearStale ||
+          updatedNotice != null) {
         final messages = AppLocalizations.of(context)!;
         setState(() {
           if (leftEvent != null) {
@@ -484,6 +566,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
               isError: false,
               statusScoped: QueueStatus.closed,
             );
+          } else if (updatedNotice != null) {
+            _notice = updatedNotice;
           } else if (shouldClearStale) {
             _notice = null;
           }
@@ -545,9 +629,14 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   }) {
     if (isSessionStateConflict(failure)) {
       final apiFailure = failure as ApiFailure;
-      final text = apiFailure.errorCode == 'serving_ticket_active'
-          ? messages.sessionConflictServingActive
-          : currentQueueStatus != null
+      if (apiFailure.errorCode == 'serving_ticket_active') {
+        return _DeskNotice(
+          text: messages.sessionConflictServingActive,
+          isError: true,
+          statusScoped: currentQueueStatus,
+        );
+      }
+      final text = currentQueueStatus != null
           ? messages.sessionConflictNotice(
               localizedQueueStatus(messages, currentQueueStatus),
             )
@@ -555,7 +644,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       return _DeskNotice(
         text: text,
         isError: true,
-        statusScoped: currentQueueStatus,
+        liveSessionConflict: currentQueueStatus != null,
+        conflictInitialStatus: currentQueueStatus,
       );
     }
     if (isDeskStateConflict(failure)) {
@@ -704,6 +794,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
             text: messages.deskClosedBecauseEmpty,
             isError: false,
             statusScoped: QueueStatus.closed,
+            awaitStatusMatch: true,
           );
         }
       },
@@ -1497,7 +1588,19 @@ class _DeskBody extends ConsumerWidget {
             ),
           if (notice case final notice?)
             _NoticeBanner(
-              notice: notice,
+              notice: notice.liveSessionConflict
+                  ? _DeskNotice(
+                      text: messages.sessionConflictNotice(
+                        localizedQueueStatus(messages, status),
+                      ),
+                      isError: notice.isError,
+                      action: notice.action,
+                      statusScoped: notice.statusScoped,
+                      awaitStatusMatch: notice.awaitStatusMatch,
+                      liveSessionConflict: true,
+                      conflictInitialStatus: notice.conflictInitialStatus,
+                    )
+                  : notice,
               canMutate: canMutate,
               busy: busy,
               checkingLiveState: checkingLiveState,
