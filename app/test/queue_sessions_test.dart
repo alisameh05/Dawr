@@ -930,6 +930,14 @@ void main() {
             find.byKey(const Key('staff_cancel_serving_blocked')),
             findsOneWidget,
           );
+          expect(
+            find.byKey(const Key('staff_cancel_line_changed')),
+            findsNothing,
+          );
+          expect(
+            find.byKey(const Key('staff_cancel_review_updated')),
+            findsNothing,
+          );
           expect(isEnabled(tester, const Key('staff_cancel_confirm')), isFalse);
         },
       );

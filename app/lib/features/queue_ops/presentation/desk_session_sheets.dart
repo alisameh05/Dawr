@@ -501,13 +501,12 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
     }
 
     if (_confirmingCancel) {
-      final isEmptyWithoutServing = affected.isEmpty && !servingTicket;
       final currentSignature = cancelLineSignature(affected);
       final reviewed = _reviewedSignature ?? currentSignature;
       final lineChanged = currentSignature != reviewed;
       final announceLineChange =
           lineChanged &&
-          !isEmptyWithoutServing &&
+          affected.isNotEmpty &&
           _announcedChangedSignature != currentSignature;
       if (announceLineChange) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -872,7 +871,7 @@ class _CancelConfirmContent extends StatelessWidget {
                         warning: true,
                         liveRegion: true,
                       ),
-                    if (lineChanged && !isEmptyWithoutServing)
+                    if (lineChanged && affected.isNotEmpty)
                       Semantics(
                         role: announceLineChange ? SemanticsRole.alert : null,
                         container: true,
@@ -935,7 +934,7 @@ class _CancelConfirmContent extends StatelessWidget {
               ),
             ),
             const SizedBox(height: PaperPassMetrics.md),
-            if (lineChanged && !isEmptyWithoutServing) ...[
+            if (lineChanged && affected.isNotEmpty) ...[
               DawrSecondaryButton(
                 key: const Key('staff_cancel_review_updated'),
                 label: messages.sessionCancelReviewUpdatedAction,
