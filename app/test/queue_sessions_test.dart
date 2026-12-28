@@ -31,6 +31,7 @@ final class _DelayedOrgRepository implements OrganizationRepository {
   final FakeOrganizationRepository _inner;
   bool holdSnapshots = false;
   LiveSnapshot<OrganizationAndQueues>? _held;
+  LiveSnapshot<OrganizationAndQueues>? _lastServer;
   final _controllers =
       <StreamController<LiveSnapshot<OrganizationAndQueues>>>[];
 
@@ -48,6 +49,7 @@ final class _DelayedOrgRepository implements OrganizationRepository {
           if (holdSnapshots) {
             _held = snapshot;
           } else {
+            _lastServer = snapshot;
             controller.add(snapshot);
           }
         }, onError: controller.addError);
@@ -58,11 +60,27 @@ final class _DelayedOrgRepository implements OrganizationRepository {
     return controller.stream;
   }
 
+  /// Re-emits the last server value as a cache snapshot while holding server
+  /// updates, simulating cache-before-server delivery during a refresh.
+  void emitCachedLast() {
+    final last = _lastServer;
+    if (last == null) return;
+    final cached = LiveSnapshot<OrganizationAndQueues>(
+      last.data,
+      isFromCache: true,
+      serverAttempted: false,
+    );
+    for (final c in List.of(_controllers)) {
+      if (!c.isClosed) c.add(cached);
+    }
+  }
+
   void releaseHeld() {
     holdSnapshots = false;
     final held = _held;
     _held = null;
     if (held == null) return;
+    _lastServer = held;
     for (final c in List.of(_controllers)) {
       if (!c.isClosed) c.add(held);
     }
@@ -1797,6 +1815,323 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
       expect(find.textContaining('Completed A-001'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AIR-156-001 cached Open snapshot before server Closed during live check still opens receipt',
+    (tester) async {
+      final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+      addTearDown(backend.close);
+      final flaky = FlakyQueueOpsRepository();
+      late _DelayedOrgRepository delayedOrg;
+      final user = AuthUser(
+        uid: 'staff_desk',
+        email: 'staff_desk@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            fakeBackendProvider.overrideWithValue(backend),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            organizationRepositoryProvider.overrideWith(
+              (ref) => delayedOrg = _DelayedOrgRepository(
+                ref.watch(fakeBackendProvider),
+                ref.watch(providerCallerProvider)!,
+              ),
+            ),
+            queueOpsRepositoryProvider.overrideWith(
+              (ref) => flaky
+                ..bind(
+                  FakeQueueOpsRepository(
+                    backend: ref.watch(fakeBackendProvider),
+                    caller: ref.watch(providerCallerProvider)!,
+                  ),
+                ),
+            ),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final walkIn = backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000981',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Cached-first Walk-in',
+      );
+      await tester.pumpAndSettle();
+
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+
+      delayedOrg.holdSnapshots = true;
+      flaky.lostResponses.add(
+        const ApiFailure(errorCode: 'service_unavailable'),
+      );
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+
+      await tapKey(tester, const Key('desk_check_state_action'));
+      // Emit a cached Open snapshot before the server Closed snapshot arrives.
+      delayedOrg.emitCachedLast();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsNothing,
+      );
+
+      // Now deliver the server Closed snapshot LAST.
+      delayedOrg.releaseHeld();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(Key('cancel_receipt_walkin_${walkIn.ticketId}')),
+        findsOneWidget,
+      );
+      expect(find.text('Cached-first Walk-in'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AIR-156-001 repeated closeCancel rejected with invalid_queue_transition preserves pending walk-ins',
+    (tester) async {
+      final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+      addTearDown(backend.close);
+      final flaky = FlakyQueueOpsRepository();
+      final user = AuthUser(
+        uid: 'staff_desk',
+        email: 'staff_desk@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            fakeBackendProvider.overrideWithValue(backend),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            organizationRepositoryProvider.overrideWith(
+              (ref) => _DelayedOrgRepository(
+                ref.watch(fakeBackendProvider),
+                ref.watch(providerCallerProvider)!,
+              ),
+            ),
+            queueOpsRepositoryProvider.overrideWith(
+              (ref) => flaky
+                ..bind(
+                  FakeQueueOpsRepository(
+                    backend: ref.watch(fakeBackendProvider),
+                    caller: ref.watch(providerCallerProvider)!,
+                  ),
+                ),
+            ),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final walkIn = backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000982',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Repeat-cancel Walk-in',
+      );
+      await tester.pumpAndSettle();
+
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+
+      // First cancel loses its reply before the desk gets the Closed snapshot.
+      flaky.rejections.add(const ApiFailure(errorCode: 'service_unavailable'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+
+      // Repeated closeCancel is rejected with invalid_queue_transition
+      // (as when the first cancel had already closed the Queue on the server).
+      // Earlier pending walk-ins must be preserved.
+      flaky.rejections.add(
+        const ApiFailure(errorCode: 'invalid_queue_transition'),
+      );
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+
+      // Now close happens on server and Staff tap Start new session -> receipt shows.
+      backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeCancel,
+      );
+      await tester.pumpAndSettle();
+      await tapKey(tester, primary);
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(Key('cancel_receipt_walkin_${walkIn.ticketId}')),
+        findsOneWidget,
+      );
+      expect(find.text('Repeat-cancel Walk-in'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AIR-156-001 remote new session opened before check shows pending walk-in receipt instead of dropping it',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      final walkIn = app.backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000983',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Remote-reopen Walk-in',
+      );
+      await tester.pumpAndSettle();
+
+      flaky.lostResponses.add(
+        const ApiFailure(errorCode: 'service_unavailable'),
+      );
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+
+      // Another device opens a new session before Staff tap Check live state.
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.open,
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(messages.sessionCancelReceiptCountUnknown),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(Key('cancel_receipt_walkin_${walkIn.ticketId}')),
+        findsOneWidget,
+      );
+      expect(find.text('Remote-reopen Walk-in'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AIR-156-006 serving after unconfirmed Cancel remaining clears pending walk-ins so Start new session does not show a cancel receipt',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      app.backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000984',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Served Walk-in',
+      );
+      await tester.pumpAndSettle();
+
+      // Reject before reaching backend so the walk-in is still in line.
+      flaky.rejections.add(const ApiFailure(errorCode: 'service_unavailable'));
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+
+      // Keep serving the walk-in, then close the empty Queue normally.
+      await tapKey(tester, primary); // Call next
+      await tapKey(tester, primary); // Start serving
+      await tapKey(tester, primary); // Complete
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_sheet_confirm')); // Close now
+
+      // Start new session must open the Start confirmation, NOT a cancel receipt.
+      await tapKey(tester, primary);
+      expect(find.byKey(const Key('session_start_sheet')), findsOneWidget);
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsNothing,
+      );
     },
   );
 }

@@ -201,6 +201,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   bool _suppressDrainAutoClose = false;
   bool _pendingDrainAutoClosed = false;
   bool _pendingClearStaleStatusNotice = false;
+  List<Ticket>? _pendingReceiptWalkIns;
 
   /// Walk-ins captured when confirming `closeCancel` if the reply was lost
   /// (AIR-156-001), preserved until a live check settles the outcome.
@@ -243,6 +244,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _suppressDrainAutoClose = false;
       _pendingDrainAutoClosed = false;
       _pendingClearStaleStatusNotice = false;
+      _pendingReceiptWalkIns = null;
       _unconfirmedCancelWalkIns = null;
       _callNextRequestId = null;
       _walkInSheetToken++;
@@ -481,24 +483,30 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     final clearStaleStatusNotice = statusNoticeUpdate.clear;
     final updateNotice = statusNoticeUpdate.updated != null;
 
+    var queuePendingReceipt = false;
+    if (queue.status == QueueStatus.open) {
+      _suppressDrainAutoClose = false;
+      // Preserve unconfirmed walk-ins while the same session is still cached
+      // as Open (delayed Closed snapshot). If a different session opened on
+      // another device, the prior session closed, so surface the receipt once
+      // instead of dropping it (AIR-156-001).
+      final pendingCancel = _unconfirmedCancelWalkIns;
+      if (pendingCancel != null &&
+          queue.currentSessionId != pendingCancel.sessionId) {
+        _unconfirmedCancelWalkIns = null;
+        _pendingReceiptWalkIns = pendingCancel.walkIns;
+        queuePendingReceipt = true;
+      }
+    }
+
     final shouldUpdateState =
         nextLeftEvent != null ||
         clearLeftEvent ||
         dateChanged ||
         drainAutoClosed ||
         clearStaleStatusNotice ||
-        updateNotice;
-
-    if (queue.status == QueueStatus.open) {
-      _suppressDrainAutoClose = false;
-      // Preserve unconfirmed walk-ins while the same session is still cached
-      // as Open (delayed Closed snapshot); drop only when a different session
-      // actually opens (AIR-156-001).
-      if (_unconfirmedCancelWalkIns != null &&
-          queue.currentSessionId != _unconfirmedCancelWalkIns!.sessionId) {
-        _unconfirmedCancelWalkIns = null;
-      }
-    }
+        updateNotice ||
+        queuePendingReceipt;
 
     if (!shouldUpdateState && !isFirstRead && !ticketsChanged) return;
 
@@ -527,6 +535,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       final pendingDateChanged = _pendingDateChanged;
       final pendingDrainClosed = _pendingDrainAutoClosed;
       final pendingClearStaleNotice = _pendingClearStaleStatusNotice;
+      final pendingReceiptWalkIns = _pendingReceiptWalkIns;
       final immediateRead = _pendingImmediateCountsRead;
       final debouncedRead = _pendingDebouncedCountsRead;
       _pendingLeftEvent = null;
@@ -534,6 +543,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _pendingDateChanged = false;
       _pendingDrainAutoClosed = false;
       _pendingClearStaleStatusNotice = false;
+      _pendingReceiptWalkIns = null;
       _pendingImmediateCountsRead = false;
       _pendingDebouncedCountsRead = false;
       if (!mounted) return;
@@ -583,6 +593,15 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         _scheduleDailyCountsRead(immediate: true);
       } else if (debouncedRead) {
         _scheduleDailyCountsRead();
+      }
+      if (pendingReceiptWalkIns != null && mounted) {
+        unawaited(
+          showCancelReceiptSheet(
+            context,
+            canceledTicketCount: null,
+            confirmedWalkIns: pendingReceiptWalkIns,
+          ),
+        );
       }
     });
   }
@@ -695,6 +714,12 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         },
         onSuccess: (result) {
           _callNextRequestId = null;
+          // Any successful Ticket action in the same session proves an earlier
+          // unconfirmed closeCancel was not applied (AIR-156-006).
+          _unconfirmedCancelWalkIns = null;
+          if (result?.queueStatus != QueueStatus.closed) {
+            _suppressDrainAutoClose = false;
+          }
           if (action == AdvanceAction.complete && result != null) {
             final messages = AppLocalizations.of(context)!;
             if (result.queueStatus == QueueStatus.closed) {
@@ -745,6 +770,12 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
           action: action,
           requestId: requestId,
         );
+      },
+      onSuccess: (result) {
+        _unconfirmedCancelWalkIns = null;
+        if (result?.queueStatus != QueueStatus.closed) {
+          _suppressDrainAutoClose = false;
+        }
       },
       onFailure: (messages, failure) =>
           _mapDeskFailure(messages, failure, isCallNext: true),
@@ -800,6 +831,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
           _unconfirmedCancelWalkIns = null;
         } else if (action == QueueTransitionAction.closeDrain &&
             result?.status == QueueStatus.closed) {
+          _unconfirmedCancelWalkIns = null;
           _suppressDrainAutoClose = true;
           final messages = AppLocalizations.of(context)!;
           _notice = _DeskNotice(
@@ -808,6 +840,11 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
             statusScoped: QueueStatus.closed,
             awaitStatusMatch: _currentQueueStatus() != QueueStatus.closed,
           );
+        } else {
+          // pause, resume, or closeDrain -> draining proves an earlier
+          // unconfirmed closeCancel was not applied (AIR-156-006).
+          _unconfirmedCancelWalkIns = null;
+          _suppressDrainAutoClose = false;
         }
       },
       onFailure: (messages, failure) => _mapDeskFailure(
@@ -823,6 +860,11 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
           sessionId: cancelSessionId,
           walkIns: confirmedWalkIns,
         );
+      } else if (failure is ApiFailure &&
+          failure.errorCode == 'invalid_queue_transition') {
+        // A repeated closeCancel can be rejected with invalid_queue_transition
+        // precisely because the first unconfirmed cancel already closed the
+        // Queue; preserve any earlier pending walk-ins (AIR-156-001).
       } else {
         _suppressDrainAutoClose = false;
         _unconfirmedCancelWalkIns = null;
@@ -1180,8 +1222,20 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         }
       }
       if (!_checkingLiveState || !mounted) return;
-      if (next.canMutate && !_awaitingOrgRefreshForLiveCheck) {
-        _completeLiveStateCheck(AppLocalizations.of(context)!);
+      if (next.canMutate) {
+        if (!_awaitingOrgRefreshForLiveCheck) {
+          _completeLiveStateCheck(AppLocalizations.of(context)!);
+        } else {
+          // OfflineGuard publishes canMutate just before forwarding the
+          // refreshed Organization snapshot via output.add (AIR-156-001).
+          // Finish on the next frame so any queued server snapshot lands first.
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || !_checkingLiveState) return;
+            if (ref.read(offlineGuardProvider).canMutate) {
+              _completeLiveStateCheck(AppLocalizations.of(context)!);
+            }
+          });
+        }
       } else if (next.readFailed) {
         setState(() {
           _checkingLiveState = false;
@@ -1212,14 +1266,15 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         if (_awaitingOrgRefreshForLiveCheck && mounted) {
           switch (next) {
             case AsyncData(:final value):
-              final observedStatus = _queueStatusFrom(value);
+              // Only settle on a server snapshot (canMutate == true). Cached
+              // snapshots arrive while canMutate is still false and must NOT
+              // clear the wait (AIR-156-001).
               if (ref.read(offlineGuardProvider).canMutate) {
+                final observedStatus = _queueStatusFrom(value);
                 _completeLiveStateCheck(
                   AppLocalizations.of(context)!,
                   observedStatus: observedStatus,
                 );
-              } else {
-                _awaitingOrgRefreshForLiveCheck = false;
               }
             case AsyncError():
               setState(() {
