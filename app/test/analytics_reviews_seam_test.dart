@@ -351,18 +351,37 @@ void main() {
       await tester.pumpAndSettle();
 
       // Error state keeps date filters visible and does NOT show empty state.
+      final semantics = tester.ensureSemantics();
       expect(find.byKey(const Key('analytics_range_today')), findsOneWidget);
       expect(find.byKey(const Key('analytics_empty')), findsNothing);
+      const errorMessage =
+          'The service is temporarily unavailable. Check your connection and try again shortly.';
+      expect(find.text(errorMessage), findsOneWidget);
       expect(
-        find.text(
-          'The service is temporarily unavailable. Check your connection and try again shortly.',
-        ),
-        findsOneWidget,
+        [
+          for (final node
+              in find.semantics
+                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                  .evaluate())
+            node.label,
+        ],
+        [errorMessage],
       );
 
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('analytics_empty')), findsOneWidget);
+      expect(
+        [
+          for (final node
+              in find.semantics
+                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                  .evaluate())
+            node.label,
+        ],
+        ['No completed activity in this period yet.'],
+      );
+      semantics.dispose();
 
       // Reviews error -> inline retry -> distinct empty state.
       await tester.tap(find.byKey(const Key('dawr_nav_tab_3')));
@@ -560,6 +579,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('History only'), findsWidgets);
+      final semantics = tester.ensureSemantics();
       await scrollAndTap(
         tester,
         find.byKey(
@@ -571,6 +591,17 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const Key('analytics_empty')), findsOneWidget);
+      expect(
+        [
+          for (final node
+              in find.semantics
+                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                  .evaluate())
+            node.label,
+        ],
+        ['No completed activity in this period yet.'],
+      );
+      semantics.dispose();
 
       // Switch to Last 7 days -> archived history appears and filter stays set.
       await scrollAndTap(tester, find.byKey(const Key('analytics_range_7d')));
@@ -840,11 +871,23 @@ void main() {
       await tester.pumpAndSettle();
 
       // Stats succeed, queue list failed -> retry visible, filter disabled,
-      // comparison hidden (no unnamed rows).
+      // comparison hidden (no unnamed rows). Error note is announced.
+      final semantics = tester.ensureSemantics();
       expect(
         find.byKey(const Key('analytics_queue_list_error')),
         findsOneWidget,
       );
+      expect(
+        find.semantics
+            .byPredicate(
+              (node) =>
+                  node.flagsCollection.isLiveRegion &&
+                  node.label.contains("Couldn't load the queue list."),
+            )
+            .evaluate(),
+        hasLength(1),
+      );
+      semantics.dispose();
       expect(
         find.byKey(const Key('analytics_queue_list_retry')),
         findsOneWidget,

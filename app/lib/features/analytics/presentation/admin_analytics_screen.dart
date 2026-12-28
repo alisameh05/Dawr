@@ -535,11 +535,14 @@ class _AdminAnalyticsScreenState extends ConsumerState<AdminAnalyticsScreen>
                         ),
                         if (orgAsync.hasError) ...[
                           const SizedBox(height: PaperPassMetrics.sm),
-                          InfoNote(
+                          InlineStatus(
                             key: const Key('analytics_queue_list_error'),
-                            icon: Icons.info_outline_rounded,
+                            isAlert: true,
                             text: messages.analyticsQueueListError,
-                            action: TextButton(
+                          ),
+                          Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: TextButton(
                               key: const Key('analytics_queue_list_retry'),
                               onPressed: () => ref.invalidate(
                                 organizationAllQueuesProvider(widget.orgId),
@@ -632,10 +635,13 @@ class _AdminAnalyticsScreenState extends ConsumerState<AdminAnalyticsScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              messages.analyticsEmpty,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurface,
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                messages.analyticsEmpty,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: scheme.onSurface,
+                ),
               ),
             ),
             const SizedBox(height: PaperPassMetrics.xs),
