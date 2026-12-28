@@ -2249,4 +2249,193 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'AIR-156-006 missed last Called walk-in of a draining Queue after unapplied Cancel remaining shows deskClosedBecauseEmpty and no cancel receipt',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      final walkIn = app.backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000995',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Missed Walk-in',
+      );
+      app.backend.advanceTicket(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000000996',
+      );
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeDrain,
+      );
+      await tester.pumpAndSettle();
+
+      // Reject closeCancel before it reaches the backend (Queue stays Draining).
+      flaky.rejections.add(const ApiFailure(errorCode: 'service_unavailable'));
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+
+      // Another caller skips the last Called walk-in -> Missed and Queue Closed.
+      app.backend.advanceTicket(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.skip,
+        ticketId: walkIn.ticketId,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
+      // Start new session must open the Start confirmation, NOT a cancel receipt.
+      await tapKey(tester, primary);
+      expect(find.byKey(const Key('session_start_sheet')), findsOneWidget);
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'AIR-156-007 confirming Start, Pause, and Close now never flashes unavailable warning during exit animation',
+    (tester) async {
+      await pumpStaffDesk(tester);
+      tester.binding.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
+      addTearDown(
+        tester.binding.platformDispatcher.clearAccessibilityFeaturesTestValue,
+      );
+
+      // Pause confirmation exit frames.
+      await tapKey(tester, const Key('staff_action_pause'));
+      await tester.tap(find.byKey(const Key('session_pause_confirm')));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(
+          find.byKey(const Key('session_pause_unavailable')),
+          findsNothing,
+        );
+      }
+      await tester.pumpAndSettle();
+
+      // Resume directly, then Close now exit frames.
+      await tapKey(tester, const Key('staff_action_resume'));
+      await tapKey(tester, const Key('staff_action_close'));
+      await tester.tap(find.byKey(const Key('staff_sheet_confirm')));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(
+          find.byKey(const Key('session_close_unavailable')),
+          findsNothing,
+        );
+      }
+      await tester.pumpAndSettle();
+
+      // Start new session exit frames.
+      await tapKey(tester, primary);
+      await tester.tap(find.byKey(const Key('session_start_confirm')));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 30));
+        expect(
+          find.byKey(const Key('session_start_unavailable')),
+          findsNothing,
+        );
+      }
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'AIR-156-008 announces drain auto-close once and each cancel line change alert once',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final app = await pumpStaffDesk(tester);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      // Drain finishing announces deskClosedBecauseEmpty once as a live region.
+      app.backend.joinQueue('cust_ann_d', 'Mona', FakeBackend.primaryCode);
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeDrain,
+      );
+      await tester.pumpAndSettle();
+      await tapKey(tester, primary);
+      await tapKey(tester, primary);
+      await tapKey(tester, primary);
+      final closedLiveRegions = find.semantics
+          .byPredicate(
+            (node) =>
+                node.flagsCollection.isLiveRegion &&
+                node.label.contains(messages.deskClosedBecauseEmpty),
+          )
+          .evaluate();
+      expect(closedLiveRegions, hasLength(1));
+
+      // Reopen and verify line-changed alert fires once per change, not on rebuilds.
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.open,
+      );
+      app.backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000997',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Guest 1',
+      );
+      await tester.pumpAndSettle();
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+
+      bool isAlert(Widget w) =>
+          w is Semantics && w.properties.role == SemanticsRole.alert;
+
+      // Change 1: alert is present on first frame, then cleared after post-frame.
+      app.backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000998',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Guest 2',
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byWidgetPredicate(isAlert), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byWidgetPredicate(isAlert), findsNothing);
+
+      // Change 2: alert fires once again, then clears.
+      app.backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000999',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Guest 3',
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byWidgetPredicate(isAlert), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.byWidgetPredicate(isAlert), findsNothing);
+
+      handle.dispose();
+    },
+  );
 }

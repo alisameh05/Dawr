@@ -395,6 +395,29 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     final now = ref.read(clockProvider).now();
     final todayCairo = CairoTime.dateString(now);
 
+    // Check for missed pending walk-ins BEFORE detectTicketLeftDesk and
+    // drainAutoClosed so normal missed/auto-close notices fire if an
+    // unconfirmed closeCancel was never applied (AIR-156-006).
+    final pendingCancelBeforeChecks = _unconfirmedCancelWalkIns;
+    if (pendingCancelBeforeChecks != null &&
+        (pendingCancelBeforeChecks.sessionId == queue.currentSessionId ||
+            pendingCancelBeforeChecks.sessionId == previous?.sessionId)) {
+      final pendingIds = {
+        for (final walkIn in pendingCancelBeforeChecks.walkIns) walkIn.ticketId,
+      };
+      final missedPendingIds = [
+        for (final ticket in tickets)
+          if (pendingIds.contains(ticket.ticketId) &&
+              ticket.status == TicketStatus.missed)
+            ticket.ticketId,
+      ];
+      if (missedPendingIds.isNotEmpty) {
+        _unconfirmedCancelWalkIns = null;
+        _suppressDrainAutoClose = false;
+        _locallyActedTicketIds.removeAll(missedPendingIds);
+      }
+    }
+
     // If a Ticket returns to active (e.g. recalled after a local Skip), stop
     // suppressing future left-desk explanations for it.
     if (active != null && active.ticketId != previous?.active?.ticketId) {

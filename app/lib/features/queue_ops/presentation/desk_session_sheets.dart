@@ -64,22 +64,30 @@ Future<bool> showStartSessionSheet(
   return confirmed ?? false;
 }
 
-class _StartSessionSheet extends ConsumerWidget {
+class _StartSessionSheet extends ConsumerStatefulWidget {
   const _StartSessionSheet({required this.orgId, required this.queueId});
 
   final String orgId;
   final String queueId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_StartSessionSheet> createState() => _StartSessionSheetState();
+}
+
+class _StartSessionSheetState extends ConsumerState<_StartSessionSheet> {
+  bool _confirmed = false;
+
+  @override
+  Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final format = PaperPassFormat(messages.localeName);
     final canMutate = ref.watch(queueOpsCanMutateProvider);
-    final orgAsync = ref.watch(organizationAndQueuesProvider(orgId));
-    final queue = _findLiveQueue(orgAsync, queueId);
+    final orgAsync = ref.watch(organizationAndQueuesProvider(widget.orgId));
+    final queue = _findLiveQueue(orgAsync, widget.queueId);
     final isLoading = orgAsync.isLoading && queue == null;
-    final unavailable = queue != null && queue.status != QueueStatus.closed;
+    final unavailable =
+        !_confirmed && queue != null && queue.status != QueueStatus.closed;
     final firstNumber = queue == null
         ? format.identifier('A-001')
         : format.identifier('${queue.prefix}-001');
@@ -146,9 +154,13 @@ class _StartSessionSheet extends ConsumerWidget {
             DawrPrimaryButton(
               key: const Key('session_start_confirm'),
               label: messages.sessionStartConfirmAction,
-              onPressed: canMutate && queue != null && !unavailable
+              onPressed:
+                  !_confirmed && canMutate && queue != null && !unavailable
                   ? () {
-                      if (!ref.read(queueOpsCanMutateProvider)) return;
+                      if (_confirmed || !ref.read(queueOpsCanMutateProvider)) {
+                        return;
+                      }
+                      setState(() => _confirmed = true);
                       Navigator.of(context).pop(true);
                     }
                   : null,
@@ -182,21 +194,29 @@ Future<bool> showPauseSessionSheet(
   return confirmed ?? false;
 }
 
-class _PauseSessionSheet extends ConsumerWidget {
+class _PauseSessionSheet extends ConsumerStatefulWidget {
   const _PauseSessionSheet({required this.orgId, required this.queueId});
 
   final String orgId;
   final String queueId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PauseSessionSheet> createState() => _PauseSessionSheetState();
+}
+
+class _PauseSessionSheetState extends ConsumerState<_PauseSessionSheet> {
+  bool _confirmed = false;
+
+  @override
+  Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final canMutate = ref.watch(queueOpsCanMutateProvider);
-    final orgAsync = ref.watch(organizationAndQueuesProvider(orgId));
-    final queue = _findLiveQueue(orgAsync, queueId);
+    final orgAsync = ref.watch(organizationAndQueuesProvider(widget.orgId));
+    final queue = _findLiveQueue(orgAsync, widget.queueId);
     final isLoading = orgAsync.isLoading && queue == null;
-    final unavailable = queue != null && queue.status != QueueStatus.open;
+    final unavailable =
+        !_confirmed && queue != null && queue.status != QueueStatus.open;
 
     return SafeArea(
       top: false,
@@ -260,9 +280,13 @@ class _PauseSessionSheet extends ConsumerWidget {
             DawrPrimaryButton(
               key: const Key('session_pause_confirm'),
               label: messages.sessionPauseConfirmAction,
-              onPressed: canMutate && queue != null && !unavailable
+              onPressed:
+                  !_confirmed && canMutate && queue != null && !unavailable
                   ? () {
-                      if (!ref.read(queueOpsCanMutateProvider)) return;
+                      if (_confirmed || !ref.read(queueOpsCanMutateProvider)) {
+                        return;
+                      }
+                      setState(() => _confirmed = true);
                       Navigator.of(context).pop(true);
                     }
                   : null,
@@ -306,6 +330,8 @@ class _CloseQueueSheet extends ConsumerStatefulWidget {
 class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
   QueueTransitionAction? _choice;
   bool _confirmingCancel = false;
+  bool _confirmed = false;
+  Widget? _frozenExitChild;
 
   /// Signature of the affected Tickets that the user last reviewed in Step 2.
   String? _reviewedSignature;
@@ -316,6 +342,15 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
 
   @override
   Widget build(BuildContext context) {
+    if (_confirmed && _frozenExitChild != null) {
+      return _frozenExitChild!;
+    }
+    final content = _buildLiveContent(context);
+    _frozenExitChild = content;
+    return content;
+  }
+
+  Widget _buildLiveContent(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final canMutate = ref.watch(queueOpsCanMutateProvider);
@@ -497,11 +532,14 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
           final confirmedWalkIns = liveAffected
               .where((t) => t.isWalkIn)
               .toList(growable: false);
+          if (_confirmed) return;
+          setState(() => _confirmed = true);
           Navigator.of(context)
               .pop(CloseQueueCancel(confirmedWalkIns: confirmedWalkIns));
         },
         onCloseEmpty: () {
-          if (!ref.read(queueOpsCanMutateProvider)) return;
+          if (_confirmed || !ref.read(queueOpsCanMutateProvider)) return;
+          setState(() => _confirmed = true);
           Navigator.of(context).pop(const CloseQueueDrain());
         },
         onBack: () => setState(() {
@@ -568,7 +606,11 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
                 label: messages.sessionCloseNowAction,
                 onPressed: canMutate
                     ? () {
-                        if (!ref.read(queueOpsCanMutateProvider)) return;
+                        if (_confirmed ||
+                            !ref.read(queueOpsCanMutateProvider)) {
+                          return;
+                        }
+                        setState(() => _confirmed = true);
                         Navigator.of(context).pop(const CloseQueueDrain());
                       }
                     : null,
@@ -692,6 +734,8 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
                   ? () {
                       if (!ref.read(queueOpsCanMutateProvider)) return;
                       if (isDrainingEmpty) {
+                        if (_confirmed) return;
+                        setState(() => _confirmed = true);
                         Navigator.of(context).pop(const CloseQueueDrain());
                         return;
                       }
@@ -703,6 +747,8 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
                         });
                         return;
                       }
+                      if (_confirmed) return;
+                      setState(() => _confirmed = true);
                       Navigator.of(context).pop(const CloseQueueDrain());
                     }
                   : null,

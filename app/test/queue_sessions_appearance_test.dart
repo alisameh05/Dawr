@@ -78,7 +78,6 @@ void main() {
       await look.expectSound(
         tester,
         shows: [m.sessionPauseConfirmTitle, m.sessionPauseConfirmBody],
-        announces: null,
       );
       await look.tap(tester, m.staffSheetCancel, settles: true);
 
@@ -92,7 +91,6 @@ void main() {
           m.sessionCloseEmptyBody,
           m.sessionCloseNowAction,
         ],
-        announces: null,
       );
       await look.tap(tester, m.sessionCloseNowAction, settles: true);
 
@@ -104,7 +102,6 @@ void main() {
           m.sessionStartConfirmTitle,
           m.sessionStartConfirmBody(format.identifier('A-001')),
         ],
-        announces: null,
       );
       await look.tap(tester, m.sessionStartConfirmAction, settles: true);
 
@@ -124,7 +121,6 @@ void main() {
       await look.expectSound(
         tester,
         shows: [m.staffCloseDrainTitle, m.staffCloseCancelTitle],
-        announces: null,
       );
       await look.tap(tester, m.staffCloseCancelTitle, settles: true);
       await look.tap(tester, m.sessionCloseContinueCancel, settles: true);
@@ -137,7 +133,6 @@ void main() {
           format.identifier('A-002'),
           'Mona Walk-in',
         ],
-        announces: null,
       );
 
       await look.tap(
@@ -153,7 +148,6 @@ void main() {
           m.sessionCancelReceiptWalkInsHeading,
           'Mona Walk-in',
         ],
-        announces: null,
       );
       await look.tap(tester, m.sessionCancelReceiptDone, settles: true);
     },
@@ -202,6 +196,8 @@ void main() {
       await look.expectSound(
         tester,
         shows: [m.deskDrainingRemaining(1, format.count(1))],
+        // Both QueueStatusRibbon (Draining) and TicketStatusBadge (Serving)
+        // live regions mount together on this initial desk snapshot.
         announces: null,
       );
       await scrollTo(tester, const Key('staff_action_close'));
@@ -209,7 +205,6 @@ void main() {
       await look.expectSound(
         tester,
         shows: [m.sessionCloseCancelBlockedWhileDraining],
-        announces: null,
       );
     },
   );
@@ -261,13 +256,16 @@ void main() {
           authRepository: auth,
           initialLocation: AppRoutes.adminQueueDesk(queueId),
         );
-        await look.expectSound(tester, shows: [expectedOrg], announces: null);
+        await look.expectSound(
+          tester,
+          shows: [expectedOrg],
+          announces: look.messages.queueStatusOpen,
+        );
         await scrollTo(tester, const Key('staff_action_close'));
         await look.tap(tester, look.messages.staffActionCloseQueue);
         await look.expectSound(
           tester,
           shows: [look.messages.sessionCloseEmptyTitle],
-          announces: null,
         );
       });
     }
@@ -301,7 +299,6 @@ void main() {
       await look.expectSound(
         tester,
         shows: [look.messages.sessionCancelConfirmTitle, 'Tablet Guest'],
-        announces: null,
       );
     });
   }
