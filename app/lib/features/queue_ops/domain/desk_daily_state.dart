@@ -50,6 +50,7 @@ final class DeskTicketSnapshot {
     required this.active,
     required this.waitingCount,
     required this.cairoDate,
+    this.sessionId,
   });
 
   final QueueStatus queueStatus;
@@ -58,9 +59,12 @@ final class DeskTicketSnapshot {
 
   /// Cairo date when this Queue was last observed open, paused or draining
   /// (or the current date once closed). Preserving the pre-midnight date while
-  /// an open Queue awaits the EV-02 sweep ensures Row 4 (`dailyReset`) still
+  /// the same session awaits the EV-02 sweep ensures Row 4 (`dailyReset`) still
   /// fires when the close snapshot arrives after midnight.
   final String cairoDate;
+
+  /// Active session ID when the snapshot was captured, or `null` when closed.
+  final String? sessionId;
 }
 
 /// Returns the single Called or Serving Ticket in [tickets], if any.

@@ -982,4 +982,76 @@ void main() {
       expect(countValue(tester, 'desk_count_served'), '6');
     },
   );
+
+  testWidgets(
+    'left-desk banner stays visible when another device finishes A and calls B together (AIR-154-006)',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final app = await pumpDesk(tester);
+      app.backend.joinQueue('c1', 'Mona', FakeBackend.primaryCode);
+      app.backend.joinQueue('c2', 'Omar', FakeBackend.primaryCode);
+      app.backend.advanceTicket(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000001063',
+      );
+      app.backend.startServing(FakeBackend.primaryQueueId);
+      await tester.pumpAndSettle();
+
+      // Finish A-001 and call A-002 with no pump between them.
+      app.backend.complete(FakeBackend.primaryQueueId);
+      app.backend.advanceTicket(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000001064',
+      );
+      await waitForLeftBanner(tester);
+
+      final m = lookupAppLocalizations(const Locale('en'));
+      final expected = m.deskLeftFinishedElsewhere(
+        const PaperPassFormat('en').identifier('A-001'),
+      );
+      expect(find.text(expected), findsOneWidget);
+      expect(hasBannerLiveRegion(tester), isTrue);
+
+      await tester.pumpAndSettle();
+      // A-002 is now active, and the explanation for A-001 remains visible
+      // without re-announcing.
+      expect(find.text(expected), findsOneWidget);
+      expect(hasBannerLiveRegion(tester), isFalse);
+      handle.dispose();
+    },
+  );
+
+  testWidgets(
+    'normal close after a missed Cairo midnight reset is not reported as daily reset (AIR-154-007)',
+    (tester) async {
+      final clock = _MutableClock(DateTime.utc(2026, 12, 20, 21, 50));
+      final app = await pumpDesk(tester, clock: clock);
+      await tester.pumpAndSettle();
+
+      // Cross Cairo midnight, reset yesterday's session and start today's
+      // session before this device sees the Closed state.
+      clock.advance(const Duration(minutes: 15));
+      app.backend.runDailyReset();
+      app.backend.setQueueStatus(FakeBackend.primaryQueueId, QueueStatus.open);
+      await tester.pumpAndSettle();
+
+      // Now close today's session normally.
+      app.backend.transitionQueueStatus(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeCancel,
+      );
+      await tester.pumpAndSettle();
+
+      final m = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(m.deskLeftDailyReset), findsNothing);
+    },
+  );
 }

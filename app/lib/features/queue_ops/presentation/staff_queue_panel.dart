@@ -315,19 +315,21 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       if (detected != null) {
         nextLeftEvent = detected;
       } else if (_leftDeskEvent != null &&
-          (active != null ||
+          ((active != null && active.ticketId != previous.active?.ticketId) ||
               (previous.queueStatus == QueueStatus.closed &&
                   queue.status == QueueStatus.open))) {
         clearLeftEvent = true;
       }
     }
 
-    // Preserve the pre-midnight date while an open/paused/draining Queue waits
-    // for the EV-02 sweep to close it, so Row 4 (dailyReset) still fires once
-    // the closed snapshot arrives after midnight.
+    // Preserve the pre-midnight date while the same open/paused/draining
+    // session waits for the EV-02 sweep to close it, so Row 4 (dailyReset)
+    // still fires once the closed snapshot arrives after midnight.
     final snapshotDate =
         previous != null &&
             queue.status != QueueStatus.closed &&
+            queue.currentSessionId != null &&
+            queue.currentSessionId == previous.sessionId &&
             todayCairo.compareTo(previous.cairoDate) > 0
         ? previous.cairoDate
         : todayCairo;
@@ -337,6 +339,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       active: active,
       waitingCount: waitingCount,
       cairoDate: snapshotDate,
+      sessionId: queue.currentSessionId,
     );
 
     final isFirstRead = _countsCairoDate == null;
