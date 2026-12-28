@@ -2309,6 +2309,185 @@ void main() {
   );
 
   testWidgets(
+    'AIR-156-006 missed last Called app Ticket of a draining Queue after unapplied Cancel remaining shows deskClosedBecauseEmpty and no cancel receipt',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      final joined = app.backend.joinQueue(
+        'cust_missed_app',
+        'Youssef App',
+        FakeBackend.primaryCode,
+      );
+      app.backend.advanceTicket(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-0000000009a1',
+      );
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeDrain,
+      );
+      await tester.pumpAndSettle();
+
+      // Reject closeCancel before it reaches the backend (Queue stays Draining).
+      flaky.rejections.add(const ApiFailure(errorCode: 'service_unavailable'));
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+
+      // Another caller skips the last Called app Ticket -> Missed and Queue Closed.
+      app.backend.advanceTicket(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.skip,
+        ticketId: joined.ticketId,
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
+      // Start new session must open the Start confirmation, NOT a cancel receipt.
+      await tapKey(tester, primary);
+      expect(find.byKey(const Key('session_start_sheet')), findsOneWidget);
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'AIR-156-006 missed last Called Ticket arriving with Closed status during Check live state shows deskClosedBecauseEmpty and no cancel receipt',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      late _DelayedOrgRepository delayedOrg;
+      final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+      final user = AuthUser(
+        uid: FakeBackend.demoStaffUid,
+        email: 'staff@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            fakeBackendProvider.overrideWithValue(backend),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            organizationRepositoryProvider.overrideWith(
+              (ref) => delayedOrg = _DelayedOrgRepository(
+                ref.watch(fakeBackendProvider),
+                ref.watch(providerCallerProvider)!,
+              ),
+            ),
+            queueOpsRepositoryProvider.overrideWith(
+              (ref) => flaky
+                ..bind(
+                  FakeQueueOpsRepository(
+                    backend: ref.watch(fakeBackendProvider),
+                    caller: ref.watch(providerCallerProvider)!,
+                  ),
+                ),
+            ),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final walkIn = backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-0000000009a2',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Late-missed Walk-in',
+      );
+      backend.advanceTicket(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-0000000009a3',
+      );
+      backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeDrain,
+      );
+      await tester.pumpAndSettle();
+
+      // Reject closeCancel before it reaches the backend, while holding org snapshots.
+      delayedOrg.holdSnapshots = true;
+      flaky.rejections.add(const ApiFailure(errorCode: 'service_unavailable'));
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+
+      // Ticket is skipped while org snapshot is still held as Draining.
+      backend.advanceTicket(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.skip,
+        ticketId: walkIn.ticketId,
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // Staff taps Check live state, and the held Closed snapshot lands.
+      await tapKey(tester, const Key('desk_check_state_action'));
+      delayedOrg.releaseHeld();
+      await tester.pumpAndSettle();
+
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsNothing,
+      );
+      expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
+      await tapKey(tester, primary);
+      expect(find.byKey(const Key('session_start_sheet')), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'AIR-156-007 confirming Start, Pause, and Close now never flashes unavailable warning during exit animation',
     (tester) async {
       await pumpStaffDesk(tester);
@@ -2434,6 +2613,64 @@ void main() {
       expect(find.byWidgetPredicate(isAlert), findsOneWidget);
       await tester.pumpAndSettle();
       expect(find.byWidgetPredicate(isAlert), findsNothing);
+
+      handle.dispose();
+    },
+  );
+
+  testWidgets(
+    'AIR-156-009 closing because empty announces only deskClosedBecauseEmpty without doubling QueueStatusRibbon',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final app = await pumpStaffDesk(tester);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      List<String> liveRegionLabels() => [
+        for (final node
+            in find.semantics
+                .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                .evaluate())
+          node.label,
+      ];
+
+      // 1. Completing the last Ticket in a draining Queue announces only once.
+      app.backend.joinQueue('cust_ann_last', 'Salma', FakeBackend.primaryCode);
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeDrain,
+      );
+      await tester.pumpAndSettle();
+      await tapKey(tester, primary); // Call next
+      await tapKey(tester, primary); // Start serving
+      await tapKey(tester, primary); // Complete
+      await tester.pumpAndSettle();
+      // Scroll back to top so QueueStatusRibbon is mounted on screen.
+      await tester.drag(
+        find.byKey(const Key('staff_desk_list')),
+        const Offset(0, 500),
+      );
+      await tester.pumpAndSettle();
+      expect(liveRegionLabels(), [messages.deskClosedBecauseEmpty]);
+
+      // 2. Reopen and close empty via Close now: announces only once.
+      await tapKey(tester, primary);
+      await tester.ensureVisible(
+        find.byKey(const Key('session_start_confirm')),
+      );
+      await tester.tap(find.byKey(const Key('session_start_confirm')));
+      await tester.pumpAndSettle();
+      await tapKey(tester, const Key('staff_action_close'));
+      await tester.ensureVisible(find.byKey(const Key('staff_sheet_confirm')));
+      await tester.tap(find.byKey(const Key('staff_sheet_confirm')));
+      await tester.pumpAndSettle();
+      await tester.drag(
+        find.byKey(const Key('staff_desk_list')),
+        const Offset(0, 500),
+      );
+      await tester.pumpAndSettle();
+      expect(liveRegionLabels(), [messages.deskClosedBecauseEmpty]);
 
       handle.dispose();
     },

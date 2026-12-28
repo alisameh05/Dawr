@@ -203,9 +203,21 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   bool _pendingClearStaleStatusNotice = false;
   List<Ticket>? _pendingReceiptWalkIns;
 
-  /// Walk-ins captured when confirming `closeCancel` if the reply was lost
-  /// (AIR-156-001), preserved until a live check settles the outcome.
-  ({String? sessionId, List<Ticket> walkIns})? _unconfirmedCancelWalkIns;
+  /// Affected Ticket IDs and walk-ins captured when confirming `closeCancel`
+  /// if the reply was lost (AIR-156-001, AIR-156-006), preserved until a live
+  /// check settles the outcome.
+  ({String? sessionId, List<Ticket> walkIns, Set<String> affectedTicketIds})?
+  _unconfirmedCancelWalkIns;
+
+  List<String> _missedPendingCancelIds(
+    Set<String> affectedTicketIds,
+    List<Ticket> tickets,
+  ) => [
+    for (final ticket in tickets)
+      if (affectedTicketIds.contains(ticket.ticketId) &&
+          ticket.status == TicketStatus.missed)
+        ticket.ticketId,
+  ];
 
   /// Latest outcome, shown above the dock so nothing covers the dock itself.
   _DeskNotice? _notice;
@@ -395,22 +407,17 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     final now = ref.read(clockProvider).now();
     final todayCairo = CairoTime.dateString(now);
 
-    // Check for missed pending walk-ins BEFORE detectTicketLeftDesk and
+    // Check for missed pending affected Tickets BEFORE detectTicketLeftDesk and
     // drainAutoClosed so normal missed/auto-close notices fire if an
     // unconfirmed closeCancel was never applied (AIR-156-006).
     final pendingCancelBeforeChecks = _unconfirmedCancelWalkIns;
     if (pendingCancelBeforeChecks != null &&
         (pendingCancelBeforeChecks.sessionId == queue.currentSessionId ||
             pendingCancelBeforeChecks.sessionId == previous?.sessionId)) {
-      final pendingIds = {
-        for (final walkIn in pendingCancelBeforeChecks.walkIns) walkIn.ticketId,
-      };
-      final missedPendingIds = [
-        for (final ticket in tickets)
-          if (pendingIds.contains(ticket.ticketId) &&
-              ticket.status == TicketStatus.missed)
-            ticket.ticketId,
-      ];
+      final missedPendingIds = _missedPendingCancelIds(
+        pendingCancelBeforeChecks.affectedTicketIds,
+        tickets,
+      );
       if (missedPendingIds.isNotEmpty) {
         _unconfirmedCancelWalkIns = null;
         _suppressDrainAutoClose = false;
@@ -845,6 +852,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   Future<void> _transition(
     QueueTransitionAction action, {
     List<Ticket> confirmedWalkIns = const [],
+    Set<String> affectedTicketIds = const {},
   }) async {
     final activeId = action == QueueTransitionAction.closeCancel
         ? _previousSnapshot?.active?.ticketId
@@ -909,6 +917,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         _unconfirmedCancelWalkIns = (
           sessionId: cancelSessionId,
           walkIns: confirmedWalkIns,
+          affectedTicketIds: {...affectedTicketIds, ?activeId},
         );
       } else if (failure is ApiFailure &&
           failure.errorCode == 'invalid_queue_transition' &&
@@ -979,10 +988,37 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _suppressDrainAutoClose = false;
     }
     final pendingCancel = _unconfirmedCancelWalkIns;
-    if (pendingCancel != null && currentStatus != null) {
+    final pendingSessionId = pendingCancel?.sessionId;
+    final pendingTickets = pendingCancel == null || pendingSessionId == null
+        ? const <Ticket>[]
+        : (ref
+                  .read(
+                    deskTicketsProvider((
+                      orgId: widget.orgId,
+                      queueId: widget.queueId,
+                      sessionId: pendingSessionId,
+                    )),
+                  )
+                  .value ??
+              const <Ticket>[]);
+    final missedPendingIds = pendingCancel == null
+        ? const <String>[]
+        : _missedPendingCancelIds(
+            pendingCancel.affectedTicketIds,
+            pendingTickets,
+          );
+    final cancelNotApplied = missedPendingIds.isNotEmpty;
+    final wasDrainingBeforeClose =
+        _previousSnapshot?.queueStatus == QueueStatus.draining;
+    if (cancelNotApplied) {
+      _unconfirmedCancelWalkIns = null;
+      _suppressDrainAutoClose = false;
+      _locallyActedTicketIds.removeAll(missedPendingIds);
+    } else if (pendingCancel != null && currentStatus != null) {
       _unconfirmedCancelWalkIns = null;
     }
     final showPendingReceipt =
+        !cancelNotApplied &&
         pendingCancel != null &&
         (currentStatus == QueueStatus.closed ||
             (currentSessionId != null &&
@@ -990,10 +1026,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     setState(() {
       _checkingLiveState = false;
       _awaitingOrgRefreshForLiveCheck = false;
-      _notice = _DeskNotice(
-        text: messages.deskStateCheckedNotice,
-        isError: false,
-      );
+      _notice =
+          cancelNotApplied &&
+              currentStatus == QueueStatus.closed &&
+              wasDrainingBeforeClose
+          ? _DeskNotice(
+              text: messages.deskClosedBecauseEmpty,
+              isError: false,
+              statusScoped: QueueStatus.closed,
+            )
+          : _DeskNotice(text: messages.deskStateCheckedNotice, isError: false);
     });
     if (showPendingReceipt) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1245,10 +1287,11 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     switch (result) {
       case CloseQueueDrain():
         await _transition(QueueTransitionAction.closeDrain);
-      case CloseQueueCancel(:final confirmedWalkIns):
+      case CloseQueueCancel(:final confirmedWalkIns, :final affectedTicketIds):
         await _transition(
           QueueTransitionAction.closeCancel,
           confirmedWalkIns: confirmedWalkIns,
+          affectedTicketIds: affectedTicketIds,
         );
     }
   }
@@ -1432,6 +1475,11 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       }),
       data: (list) {
         _observeDeskSnapshot(queue: queue, tickets: list);
+        final announceStatusRibbon =
+            !_pendingDrainAutoClosed &&
+            !(_notice != null &&
+                !_notice!.isError &&
+                _notice!.statusScoped == queue.status);
         return _DeskBody(
           organization: organization,
           queue: queue,
@@ -1444,6 +1492,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
           busy: _busy,
           checkingLiveState: _checkingLiveState,
           notice: _notice,
+          announceStatusRibbon: announceStatusRibbon,
           footer: widget.footer,
           announcedReminderTicketIds: _announcedReminderTicketIds,
           onReminderAnnounced: _markReminderAnnounced,
@@ -1481,6 +1530,7 @@ class _DeskBody extends ConsumerWidget {
     required this.busy,
     required this.checkingLiveState,
     required this.notice,
+    required this.announceStatusRibbon,
     required this.footer,
     required this.announcedReminderTicketIds,
     required this.onReminderAnnounced,
@@ -1510,6 +1560,7 @@ class _DeskBody extends ConsumerWidget {
   final bool busy;
   final bool checkingLiveState;
   final _DeskNotice? notice;
+  final bool announceStatusRibbon;
   final Widget? footer;
   final Set<String> announcedReminderTicketIds;
   final ValueChanged<String> onReminderAnnounced;
@@ -1720,7 +1771,10 @@ class _DeskBody extends ConsumerWidget {
                 const SizedBox(height: PaperPassMetrics.sm),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: QueueStatusRibbon(status),
+                  child: QueueStatusRibbon(
+                    status,
+                    announce: announceStatusRibbon,
+                  ),
                 ),
                 const SizedBox(height: PaperPassMetrics.md),
                 DeskDailyCounts(

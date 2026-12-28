@@ -192,12 +192,34 @@ void main() {
         backend: backend,
         authRepository: staffAuth(language: look.language),
       );
+      // Both QueueStatusRibbon (Draining) and TicketStatusBadge (Serving,
+      // merged into the active Ticket semantics node) mount together as live
+      // regions on this initial desk snapshot.
+      final initialLiveLabels = [
+        for (final node
+            in find.semantics
+                .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                .evaluate())
+          node.label,
+      ];
+      expect(initialLiveLabels, contains(m.queueStatusDraining));
+      if (look.textScale == 1) {
+        expect(
+          initialLiveLabels.any(
+            (label) => label.contains(m.ticketStatusServing),
+          ),
+          isTrue,
+        );
+        expect(initialLiveLabels, hasLength(2));
+      } else {
+        // At 2x text scale the active Ticket card starts below the fold.
+        expect(initialLiveLabels, [m.queueStatusDraining]);
+      }
       await scrollTo(tester, const Key('desk_drain_progress'));
       await look.expectSound(
         tester,
         shows: [m.deskDrainingRemaining(1, format.count(1))],
-        // Both QueueStatusRibbon (Draining) and TicketStatusBadge (Serving)
-        // live regions mount together on this initial desk snapshot.
+        // Both live regions mounted on the initial desk snapshot above.
         announces: null,
       );
       await scrollTo(tester, const Key('staff_action_close'));

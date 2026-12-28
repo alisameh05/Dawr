@@ -21,11 +21,16 @@ final class CloseQueueDrain extends CloseQueueSheetResult {
   const CloseQueueDrain();
 }
 
-/// Close via `closeCancel`, carrying the walk-ins visible on screen when confirmed.
+/// Close via `closeCancel`, carrying the affected Ticket IDs and the walk-ins
+/// visible on screen when confirmed.
 final class CloseQueueCancel extends CloseQueueSheetResult {
-  const CloseQueueCancel({required this.confirmedWalkIns});
+  const CloseQueueCancel({
+    required this.confirmedWalkIns,
+    this.affectedTicketIds = const {},
+  });
 
   final List<Ticket> confirmedWalkIns;
+  final Set<String> affectedTicketIds;
 }
 
 /// Localized status label for a [QueueStatus] value.
@@ -532,10 +537,15 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
           final confirmedWalkIns = liveAffected
               .where((t) => t.isWalkIn)
               .toList(growable: false);
+          final affectedTicketIds = {for (final t in liveAffected) t.ticketId};
           if (_confirmed) return;
           setState(() => _confirmed = true);
-          Navigator.of(context)
-              .pop(CloseQueueCancel(confirmedWalkIns: confirmedWalkIns));
+          Navigator.of(context).pop(
+            CloseQueueCancel(
+              confirmedWalkIns: confirmedWalkIns,
+              affectedTicketIds: affectedTicketIds,
+            ),
+          );
         },
         onCloseEmpty: () {
           if (_confirmed || !ref.read(queueOpsCanMutateProvider)) return;
