@@ -113,6 +113,7 @@ void main() {
           // A Walk-in joins the same sequence as app Tickets (API-19).
           await addWalkIn(tester, 'Mona');
           final walkIn = format.identifier('A-001');
+          await scrollTo(tester, find.text(walkIn));
           expect(find.text(walkIn), findsOneWidget);
           expect(find.text('Mona'), findsOneWidget);
           expect(find.text(messages.staffWalkInBadge), findsOneWidget);
