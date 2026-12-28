@@ -1783,7 +1783,7 @@
   "walkInBlockedPaused": "Walk-ins are blocked while this queue is paused. Resume the queue to issue new numbers.",
   "walkInBlockedDraining": "Walk-ins are blocked while this queue is closing. Existing tickets keep their place.",
   "walkInBlockedClosed": "Walk-ins are blocked while this queue is closed. Start a new session to issue numbers.",
-  "walkInBlockedFull": "This queue is full ({counted} of {cap} places). New walk-ins and app joins are blocked until someone finishes or an Admin raises the cap. Every current place is kept.",
+  "walkInBlockedFull": "This queue has reached its session limit ({counted} of {cap} places). New walk-ins and app joins are blocked until an Admin raises the cap, a ticket is canceled or a new session starts. Every current place is kept.",
   "@walkInBlockedFull": {
     "placeholders": {
       "counted": { "type": "String" },
@@ -1882,6 +1882,47 @@
     "placeholders": {
       "names": { "type": "String" },
       "letters": { "type": "String" }
+    }
+  },
+  "deskDailyCountsHeading": "Today",
+  "deskCountWaiting": "Waiting",
+  "deskCountServed": "Served",
+  "deskCountMissed": "Missed",
+  "deskCountCanceled": "Canceled",
+  "deskDailyCountsLoading": "Loading today’s counts…",
+  "deskDailyCountsStale": "Counts may be outdated.",
+  "deskDailyCountsUnavailable": "Couldn’t load today’s counts.",
+  "deskDailyCountsRetry": "Retry",
+  "deskLeftGraceExpired": "Grace time ended for {ticket}. Nobody was called automatically.",
+  "@deskLeftGraceExpired": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskLeftMarkedMissedElsewhere": "Ticket {ticket} was marked missed on another device. Nobody was called automatically.",
+  "@deskLeftMarkedMissedElsewhere": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskLeftCalledGone": "Ticket {ticket} is no longer in line.",
+  "@deskLeftCalledGone": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskLeftAutoClosed": "Ticket {ticket} was closed automatically at the {hours}-hour limit. Not counted in averages.",
+  "@deskLeftAutoClosed": {
+    "placeholders": {
+      "ticket": { "type": "String" },
+      "hours": { "type": "String" }
+    }
+  },
+  "deskLeftDailyReset": "Closed at the daily reset. Start a new session to begin today’s line.",
+  "deskLeftFinishedElsewhere": "Ticket {ticket} was finished on another device.",
+  "@deskLeftFinishedElsewhere": {
+    "placeholders": {
+      "ticket": { "type": "String" }
     }
   }
 }

@@ -670,11 +670,24 @@ void main() {
 
         await pumpDawrApp(
           tester,
+          clock: FixedClock(now),
           backend: backend,
           authRepository: auth,
           initialLocation: AppRoutes.staffDesk,
         );
 
+        final posterBtn = find.byKey(const Key('staff_open_poster'));
+        if (posterBtn.evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            posterBtn,
+            200,
+            scrollable: find.descendant(
+              of: find.byKey(const Key('staff_desk_list')),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
         await tapKey(tester, const Key('staff_open_poster'));
         expect(find.byKey(const Key('poster_screen')), findsOneWidget);
         expect(find.byKey(const Key('poster_staff_note')), findsOneWidget);

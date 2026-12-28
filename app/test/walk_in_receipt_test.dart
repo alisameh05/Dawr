@@ -27,6 +27,7 @@ final class _ControllableQueueOpsRepository implements QueueOpsRepository {
   final List<Completer<void>> pendingGates = [];
   int projectionWatchCount = 0;
   int failProjectionTimes = 0;
+  final projectionErrorController = StreamController<Object>.broadcast();
 
   @override
   Future<Ticket> addWalkInTicket({
@@ -87,7 +88,18 @@ final class _ControllableQueueOpsRepository implements QueueOpsRepository {
       failProjectionTimes--;
       return Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
     }
-    return _inner.watchPublicQueueProjection(queueId);
+    return Stream.multi((controller) {
+      final dataSub = _inner
+          .watchPublicQueueProjection(queueId)
+          .listen(controller.add, onError: controller.addError);
+      final errSub = projectionErrorController.stream.listen(
+        controller.addError,
+      );
+      controller.onCancel = () async {
+        await dataSub.cancel();
+        await errSub.cancel();
+      };
+    }, isBroadcast: true);
   }
 
   @override
@@ -844,6 +856,88 @@ void main() {
       expect(isEnabled(tester, const Key('staff_primary_action')), isTrue);
       expect(isEnabled(tester, const Key('staff_action_walkin')), isTrue);
       expect(flakyRepo.projectionWatchCount, greaterThanOrEqualTo(2));
+    },
+  );
+
+  testWidgets(
+    'completing a ticket does not free a session cap place; raising the cap re-enables issuing',
+    (tester) async {
+      final app = await pumpDesk(
+        tester,
+        seed: (backend) {
+          backend.updateQueueConfig(
+            adminCaller(),
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            capacityCap: const FieldPatch.set(10),
+          );
+          for (var i = 0; i < 10; i++) {
+            backend.joinQueue('c$i', 'Guest $i', FakeBackend.primaryCode);
+          }
+        },
+      );
+      final m = app.messages;
+      final f = app.format;
+
+      // Call Next -> Start Serving -> Complete one Ticket.
+      await tapKey(tester, const Key('staff_primary_action'));
+      await tapKey(tester, const Key('staff_primary_action'));
+      await tapKey(tester, const Key('staff_primary_action'));
+
+      // Reopen walk-in sheet: still full at 10 of 10 places.
+      await tapKey(tester, const Key('staff_action_walkin'));
+      expect(
+        find.text(m.walkInBlockedFull(f.count(10), f.count(10))),
+        findsOneWidget,
+      );
+      expect(
+        m.walkInBlockedFull(f.count(10), f.count(10)),
+        isNot(contains('finishes')),
+      );
+      expect(isEnabled(tester, const Key('staff_walkin_submit')), isFalse);
+
+      // Admin raises cap -> issuing becomes enabled again.
+      app.backend.updateQueueConfig(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        capacityCap: const FieldPatch.set(12),
+      );
+      await tester.pumpAndSettle();
+      expect(isEnabled(tester, const Key('staff_walkin_submit')), isTrue);
+    },
+  );
+
+  testWidgets(
+    'failed status read while the walk-in sheet is open shows status error and retry, not offline',
+    (tester) async {
+      final app = await pumpDesk(tester);
+      addTearDown(app.repo.projectionErrorController.close);
+      final m = app.messages;
+
+      await tapKey(tester, const Key('staff_action_walkin'));
+      expect(isEnabled(tester, const Key('staff_walkin_submit')), isTrue);
+
+      // Non-transient read error while connectivity stays online.
+      app.repo.projectionErrorController.add(
+        const ApiFailure(errorCode: 'internal_error'),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('staff_walkin_offline_note')), findsNothing);
+      expect(
+        find.byKey(const Key('staff_walkin_projection_error')),
+        findsOneWidget,
+      );
+      expect(find.text(m.adminQueueStatusUnavailable), findsWidgets);
+      expect(isEnabled(tester, const Key('staff_walkin_submit')), isFalse);
+
+      await tapKey(tester, const Key('staff_walkin_projection_retry'));
+      expect(
+        find.byKey(const Key('staff_walkin_projection_error')),
+        findsNothing,
+      );
+      expect(isEnabled(tester, const Key('staff_walkin_submit')), isTrue);
     },
   );
 }

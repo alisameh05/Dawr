@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/cairo_time.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/device_providers.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
@@ -47,11 +48,14 @@ final class StaffSelectedQueue extends Notifier<String?> {
   void select(String? queueId) => state = queueId;
 }
 
-/// Statuses the desk lists; Completed and Canceled Tickets leave the session.
+/// Active and missed Tickets for the current Queue session (API-27).
+/// Including `missed` lets the desk distinguish Grace expiry from a Called
+/// Ticket leaving the line without opening a second stream (R-12, R-15).
 const deskTicketStatuses = {
   TicketStatus.waiting,
   TicketStatus.called,
   TicketStatus.serving,
+  TicketStatus.missed,
 };
 
 typedef DeskTicketsKey = ({String orgId, String queueId, String sessionId});
@@ -63,6 +67,16 @@ Duration? _manualRetry(int count, Object error) => null;
 final deskClockProvider = StreamProvider.autoDispose<DateTime>((ref) {
   final clock = ref.watch(clockProvider);
   return Stream.periodic(const Duration(seconds: 1), (_) => clock.now());
+});
+
+/// Today's `Africa/Cairo` calendar date (`YYYY-MM-DD`), updated with the
+/// shared desk clock so daily counts and midnight resets roll over promptly.
+final deskCairoDateProvider = Provider.autoDispose<String>((ref) {
+  final clock = ref.watch(clockProvider);
+  final initial = CairoTime.dateString(clock.now());
+  return ref
+      .watch(deskClockProvider)
+      .maybeWhen(data: CairoTime.dateString, orElse: () => initial);
 });
 
 /// API-24 live public projection for one Queue (status and waiting count).

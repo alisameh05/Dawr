@@ -711,6 +711,7 @@ void main() {
         );
         await pumpDawrApp(
           tester,
+          clock: FixedClock(now),
           backend: backend,
           authRepository: auth,
           initialLocation: AppRoutes.staffDesk,
@@ -722,6 +723,17 @@ void main() {
           findsWidgets,
         );
         expect(find.text('Salma First'), findsOneWidget);
+        if (find.text('Youssef Waiting').evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            find.text('Youssef Waiting'),
+            150,
+            scrollable: find.descendant(
+              of: find.byKey(const Key('staff_desk_list')),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
         expect(find.text('Youssef Waiting'), findsOneWidget);
 
         // Open Walk-in sheet.
@@ -765,6 +777,7 @@ void main() {
         );
         await pumpDawrApp(
           tester,
+          clock: FixedClock(now),
           backend: backend,
           authRepository: auth,
           initialLocation: AppRoutes.staffDesk,
@@ -842,12 +855,24 @@ void main() {
         );
         await pumpDawrApp(
           tester,
+          clock: FixedClock(now),
           backend: backend,
           authRepository: auth,
           initialLocation: AppRoutes.staffDesk,
         );
 
         expect(find.text('Salma First'), findsOneWidget);
+        if (find.byKey(const Key('staff_action_close')).evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            find.byKey(const Key('staff_action_close')),
+            150,
+            scrollable: find.descendant(
+              of: find.byKey(const Key('staff_desk_list')),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
         await tapKey(tester, const Key('staff_action_close'));
         expect(find.byKey(const Key('staff_close_sheet')), findsOneWidget);
 
@@ -886,6 +911,7 @@ void main() {
         );
         await pumpDawrApp(
           tester,
+          clock: FixedClock(now),
           backend: backend,
           authRepository: auth,
           initialLocation: AppRoutes.staffDesk,
@@ -1115,6 +1141,7 @@ void main() {
         );
         await pumpDawrApp(
           tester,
+          clock: FixedClock(now),
           backend: backend,
           authRepository: auth,
           initialLocation: AppRoutes.staffDesk,

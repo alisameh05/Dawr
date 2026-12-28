@@ -305,9 +305,12 @@ class _WalkInSheetState extends ConsumerState<_WalkInSheet> {
   Widget build(BuildContext context) {
     final receipt = _receipt;
     if (receipt != null) {
-      return _WalkInReceiptView(
-        ticket: receipt,
-        onDone: () => Navigator.of(context).pop(),
+      return KeyedSubtree(
+        key: const Key('staff_walkin_sheet'),
+        child: _WalkInReceiptView(
+          ticket: receipt,
+          onDone: () => Navigator.of(context).pop(),
+        ),
       );
     }
 
@@ -315,10 +318,13 @@ class _WalkInSheetState extends ConsumerState<_WalkInSheet> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final format = PaperPassFormat(messages.localeName);
-    final online = ref.watch(queueOpsCanMutateProvider);
-    final projection = ref
-        .watch(publicQueueProjectionProvider(widget.queueId))
-        .value;
+    final offlineState = ref.watch(offlineGuardProvider);
+    final isOffline = offlineState.isOffline;
+    final online = offlineState.canMutate;
+    final projectionAsync = ref.watch(
+      publicQueueProjectionProvider(widget.queueId),
+    );
+    final projection = projectionAsync.value;
     final live = _resolveLiveState(projection);
     final blockReason = live.blockReason;
     final canSubmit =
@@ -336,133 +342,163 @@ class _WalkInSheetState extends ConsumerState<_WalkInSheet> {
             format.count(live.capacityCap!),
           );
 
-    return SingleChildScrollView(
+    return KeyedSubtree(
       key: const Key('staff_walkin_sheet'),
-      padding: EdgeInsets.only(
-        left: PaperPassMetrics.pageMargin,
-        right: PaperPassMetrics.pageMargin,
-        bottom: MediaQuery.viewInsetsOf(context).bottom + PaperPassMetrics.lg,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Semantics(
-            header: true,
-            child: Text(
-              messages.staffWalkInTitle,
-              style: theme.textTheme.titleMedium,
-            ),
-          ),
-          const SizedBox(height: PaperPassMetrics.md),
-          DecoratedBox(
-            key: const Key('staff_walkin_status_summary'),
-            decoration: BoxDecoration(
-              color: scheme.surfaceContainer,
-              borderRadius: BorderRadius.circular(PaperPassMetrics.largeRadius),
-              border: Border.all(color: scheme.outlineVariant),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.all(PaperPassMetrics.md),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: PaperPassMetrics.sm,
-                children: [
-                  QueueStatusRibbon(live.status, announce: false),
-                  Wrap(
-                    spacing: PaperPassMetrics.md,
-                    runSpacing: PaperPassMetrics.xs,
-                    children: [
-                      Text(
-                        messages.walkInWaitingCount(
-                          format.count(live.waitingCount),
-                        ),
-                        key: const Key('staff_walkin_waiting_count'),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurface,
-                        ),
-                      ),
-                      Text(
-                        capacityText,
-                        key: const Key('staff_walkin_capacity'),
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
+      child: SingleChildScrollView(
+        key: const Key('staff_walkin_form_scroll'),
+        padding: EdgeInsets.only(
+          left: PaperPassMetrics.pageMargin,
+          right: PaperPassMetrics.pageMargin,
+          bottom: MediaQuery.viewInsetsOf(context).bottom + PaperPassMetrics.lg,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Semantics(
+              header: true,
+              child: Text(
+                messages.staffWalkInTitle,
+                style: theme.textTheme.titleMedium,
               ),
             ),
-          ),
-          if (blockReason != null) ...[
-            const SizedBox(height: PaperPassMetrics.sm),
-            _WalkInBlockBanner(
-              reason: blockReason,
-              countedCount: live.countedCount,
-              capacityCap: live.capacityCap,
-            ),
-          ],
-          if (!online) ...[
-            const SizedBox(height: PaperPassMetrics.sm),
-            InfoNote(
-              key: const Key('staff_walkin_offline_note'),
-              icon: Icons.cloud_off_outlined,
-              text: messages.deskOfflineActionsDisabled,
-              warning: true,
-            ),
-          ],
-          const SizedBox(height: PaperPassMetrics.md),
-          TextField(
-            key: const Key('staff_walkin_label'),
-            controller: _controller,
-            enabled: !_sending,
-            maxLength: walkInLabelMaxLength,
-            inputFormatters: [
-              LengthLimitingTextInputFormatter(walkInLabelMaxLength),
-            ],
-            onChanged: _handleLabelChanged,
-            onSubmitted: canSubmit ? (_) => _send() : null,
-            textInputAction: TextInputAction.done,
-            decoration: InputDecoration(
-              labelText: messages.staffWalkInLabelField,
-            ),
-          ),
-          const SizedBox(height: PaperPassMetrics.xs),
-          Text(
-            _sending ? messages.walkInIssuingHint : messages.staffWalkInHint,
-            key: _sending ? const Key('staff_walkin_issuing_hint') : null,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(height: PaperPassMetrics.sm),
-          if (_error case final error?) ...[
-            Semantics(
-              role: SemanticsRole.alert,
-              container: true,
-              child: Text(
-                error,
-                key: const Key('staff_walkin_error'),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: scheme.error,
+            const SizedBox(height: PaperPassMetrics.md),
+            DecoratedBox(
+              key: const Key('staff_walkin_status_summary'),
+              decoration: BoxDecoration(
+                color: scheme.surfaceContainer,
+                borderRadius: BorderRadius.circular(
+                  PaperPassMetrics.largeRadius,
+                ),
+                border: Border.all(color: scheme.outlineVariant),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(PaperPassMetrics.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: PaperPassMetrics.sm,
+                  children: [
+                    QueueStatusRibbon(live.status, announce: false),
+                    Wrap(
+                      spacing: PaperPassMetrics.md,
+                      runSpacing: PaperPassMetrics.xs,
+                      children: [
+                        Text(
+                          messages.walkInWaitingCount(
+                            format.count(live.waitingCount),
+                          ),
+                          key: const Key('staff_walkin_waiting_count'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurface,
+                          ),
+                        ),
+                        Text(
+                          capacityText,
+                          key: const Key('staff_walkin_capacity'),
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ),
+            if (blockReason != null) ...[
+              const SizedBox(height: PaperPassMetrics.sm),
+              _WalkInBlockBanner(
+                reason: blockReason,
+                countedCount: live.countedCount,
+                capacityCap: live.capacityCap,
+              ),
+            ],
+            if (isOffline) ...[
+              const SizedBox(height: PaperPassMetrics.sm),
+              InfoNote(
+                key: const Key('staff_walkin_offline_note'),
+                icon: Icons.cloud_off_outlined,
+                text: messages.deskOfflineActionsDisabled,
+                warning: true,
+              ),
+            ] else if (projectionAsync.hasError) ...[
+              const SizedBox(height: PaperPassMetrics.sm),
+              InfoNote(
+                key: const Key('staff_walkin_projection_error'),
+                icon: Icons.error_outline_rounded,
+                text: messages.adminQueueStatusUnavailable,
+                warning: true,
+                action: TextButton.icon(
+                  key: const Key('staff_walkin_projection_retry'),
+                  onPressed: () => ref.invalidate(
+                    publicQueueProjectionProvider(widget.queueId),
+                  ),
+                  icon: const Icon(Icons.refresh_rounded, size: 18),
+                  label: Text(messages.ticketRetry),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(
+                      PaperPassMetrics.minimumTarget,
+                      PaperPassMetrics.minimumTarget,
+                    ),
+                    foregroundColor: Theme.of(context)
+                        .extension<PaperPassColors>()!
+                        .onWarning,
+                  ),
+                ),
+              ),
+            ],
+            const SizedBox(height: PaperPassMetrics.md),
+            TextField(
+              key: const Key('staff_walkin_label'),
+              controller: _controller,
+              enabled: !_sending,
+              maxLength: walkInLabelMaxLength,
+              inputFormatters: [
+                LengthLimitingTextInputFormatter(walkInLabelMaxLength),
+              ],
+              onChanged: _handleLabelChanged,
+              onSubmitted: canSubmit ? (_) => _send() : null,
+              textInputAction: TextInputAction.done,
+              decoration: InputDecoration(
+                labelText: messages.staffWalkInLabelField,
+              ),
+            ),
+            const SizedBox(height: PaperPassMetrics.xs),
+            Text(
+              _sending ? messages.walkInIssuingHint : messages.staffWalkInHint,
+              key: _sending ? const Key('staff_walkin_issuing_hint') : null,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
             const SizedBox(height: PaperPassMetrics.sm),
+            if (_error case final error?) ...[
+              Semantics(
+                role: SemanticsRole.alert,
+                container: true,
+                child: Text(
+                  error,
+                  key: const Key('staff_walkin_error'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: scheme.error,
+                  ),
+                ),
+              ),
+              const SizedBox(height: PaperPassMetrics.sm),
+            ],
+            const SizedBox(height: PaperPassMetrics.md),
+            DawrPrimaryButton(
+              key: const Key('staff_walkin_submit'),
+              label: submitLabel,
+              onPressed: canSubmit ? _send : null,
+            ),
+            const SizedBox(height: PaperPassMetrics.sm),
+            DawrSecondaryButton(
+              key: const Key('staff_sheet_cancel'),
+              label: messages.staffSheetCancel,
+              onPressed: () => Navigator.of(context).pop(),
+            ),
           ],
-          const SizedBox(height: PaperPassMetrics.md),
-          DawrPrimaryButton(
-            key: const Key('staff_walkin_submit'),
-            label: submitLabel,
-            onPressed: canSubmit ? _send : null,
-          ),
-          const SizedBox(height: PaperPassMetrics.sm),
-          DawrSecondaryButton(
-            key: const Key('staff_sheet_cancel'),
-            label: messages.staffSheetCancel,
-            onPressed: () => Navigator.of(context).pop(),
-          ),
-        ],
+        ),
       ),
     );
   }
@@ -537,7 +573,7 @@ class _WalkInReceiptView extends StatelessWidget {
     final hasLabel = label != null && label.isNotEmpty;
 
     return SingleChildScrollView(
-      key: const Key('staff_walkin_sheet'),
+      key: const Key('staff_walkin_receipt_scroll'),
       padding: const EdgeInsets.fromLTRB(
         PaperPassMetrics.pageMargin,
         0,

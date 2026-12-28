@@ -54,7 +54,12 @@ void main() {
         language: look.language,
         orgId: FakeBackend.primaryOrgId,
       );
-      await look.pump(tester, backend: backend, authRepository: auth);
+      await look.pump(
+        tester,
+        clock: FixedClock(now),
+        backend: backend,
+        authRepository: auth,
+      );
       final m = look.messages;
 
       await look.expectSound(
@@ -78,7 +83,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(queueRow);
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 40));
+      // Split the 40 ms reduced-motion budget into two frames so the desk's
+      // initial counts read finishes without exceeding the original window.
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump(const Duration(milliseconds: 20));
       expect(tester.hasRunningAnimations, isFalse);
       await tester.pumpAndSettle();
 

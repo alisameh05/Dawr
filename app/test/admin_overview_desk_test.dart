@@ -77,9 +77,22 @@ void main() {
   );
 
   Future<void> tapKey(WidgetTester tester, Key key) async {
-    await tester.ensureVisible(find.byKey(key));
+    final finder = find.byKey(key);
+    if (finder.evaluate().isEmpty &&
+        find.byKey(const Key('staff_desk_list')).evaluate().isNotEmpty) {
+      await tester.scrollUntilVisible(
+        finder,
+        200,
+        scrollable: find.descendant(
+          of: find.byKey(const Key('staff_desk_list')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(finder);
     await tester.pump();
-    await tester.tap(find.byKey(key));
+    await tester.tap(finder);
     await tester.pumpAndSettle();
   }
 
@@ -279,7 +292,12 @@ void main() {
           initialUser: makeUser(FakeBackend.primaryAdminUid),
           initialProfile: makeAdminProfile(),
         );
-        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+        await pumpDawrApp(
+          tester,
+          clock: FixedClock(now),
+          backend: backend,
+          authRepository: auth,
+        );
 
         await tapKey(
           tester,
@@ -326,12 +344,39 @@ void main() {
 
         // Pause -> Resume -> Close.
         await tapKey(tester, const Key('staff_action_pause'));
+        await tester.scrollUntilVisible(
+          find.text('Paused'),
+          -200,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('staff_desk_list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pumpAndSettle();
         expect(find.text('Paused'), findsOneWidget);
         await tapKey(tester, const Key('staff_action_resume'));
+        await tester.scrollUntilVisible(
+          find.text('Open'),
+          -200,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('staff_desk_list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pumpAndSettle();
         expect(find.text('Open'), findsOneWidget);
         await tapKey(tester, const Key('staff_action_close'));
         await tapKey(tester, const Key('staff_close_drain'));
         await tapKey(tester, const Key('staff_sheet_confirm'));
+        await tester.scrollUntilVisible(
+          find.text('Closed'),
+          -200,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('staff_desk_list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pumpAndSettle();
         expect(find.text('Closed'), findsOneWidget);
 
         // Back returns to Overview with the tab bar visible.
@@ -391,7 +436,12 @@ void main() {
           initialUser: makeUser(FakeBackend.demoStaffUid),
           initialProfile: makeStaffProfile(assignedQueueIds: const []),
         );
-        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+        await pumpDawrApp(
+          tester,
+          clock: FixedClock(now),
+          backend: backend,
+          authRepository: auth,
+        );
 
         expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
         expect(
@@ -447,8 +497,24 @@ void main() {
             assignedQueueIds: const [FakeBackend.primaryQueueId],
           ),
         );
-        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+        await pumpDawrApp(
+          tester,
+          clock: FixedClock(now),
+          backend: backend,
+          authRepository: auth,
+        );
 
+        if (find.text('Secret Visitor').evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            find.text('Secret Visitor'),
+            150,
+            scrollable: find.descendant(
+              of: find.byKey(const Key('staff_desk_list')),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
         expect(find.text('Secret Visitor'), findsOneWidget);
         await tapKey(tester, const Key('staff_action_walkin'));
         expect(find.byKey(const Key('staff_walkin_sheet')), findsOneWidget);
@@ -489,8 +555,24 @@ void main() {
             ],
           ),
         );
-        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+        await pumpDawrApp(
+          tester,
+          clock: FixedClock(now),
+          backend: backend,
+          authRepository: auth,
+        );
 
+        if (find.text('Secret Visitor').evaluate().isEmpty) {
+          await tester.scrollUntilVisible(
+            find.text('Secret Visitor'),
+            150,
+            scrollable: find.descendant(
+              of: find.byKey(const Key('staff_desk_list')),
+              matching: find.byType(Scrollable),
+            ),
+          );
+          await tester.pumpAndSettle();
+        }
         expect(find.text('Secret Visitor'), findsOneWidget);
         await tapKey(tester, const Key('staff_action_walkin'));
         expect(find.byKey(const Key('staff_walkin_sheet')), findsOneWidget);
@@ -518,7 +600,12 @@ void main() {
           initialUser: makeUser(FakeBackend.primaryAdminUid),
           initialProfile: makeAdminProfile(),
         );
-        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+        await pumpDawrApp(
+          tester,
+          clock: FixedClock(now),
+          backend: backend,
+          authRepository: auth,
+        );
 
         await tapKey(
           tester,
@@ -563,7 +650,12 @@ void main() {
           initialUser: makeUser(FakeBackend.primaryAdminUid),
           initialProfile: makeAdminProfile(),
         );
-        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+        await pumpDawrApp(
+          tester,
+          clock: FixedClock(now),
+          backend: backend,
+          authRepository: auth,
+        );
 
         await tapKey(
           tester,
@@ -716,7 +808,12 @@ void main() {
             assignedQueueIds: const [FakeBackend.primaryQueueId],
           ),
         );
-        await pumpDawrApp(tester, backend: backend, authRepository: auth);
+        await pumpDawrApp(
+          tester,
+          clock: FixedClock(now),
+          backend: backend,
+          authRepository: auth,
+        );
 
         // Admin assigns a second Queue during the active session.
         backend.assignStaffQueues(

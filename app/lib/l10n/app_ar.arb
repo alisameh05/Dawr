@@ -1471,7 +1471,7 @@
   "walkInBlockedPaused": "إضافة الزوار متوقفة أثناء إيقاف الطابور مؤقتًا. استأنف الطابور لإصدار أرقام جديدة.",
   "walkInBlockedDraining": "إضافة الزوار متوقفة أثناء إغلاق الطابور. تحتفظ التذاكر الحالية بأماكنها.",
   "walkInBlockedClosed": "إضافة الزوار متوقفة لأن الطابور مغلق. ابدأ جلسة جديدة لإصدار الأرقام.",
-  "walkInBlockedFull": "هذا الطابور ممتلئ ({counted} من {cap} مكانًا). يتوقف انضمام الزوار والتطبيق حتى ينتهي أحد الأدوار أو يرفع المشرف السعة. تبقى جميع الأماكن الحالية محفوظة.",
+  "walkInBlockedFull": "بلغ هذا الطابور الحد الأقصى للجلسة ({counted} من {cap} مكانًا). يتوقف انضمام الزوار والتطبيق حتى يرفع المشرف السعة أو تُلغى تذكرة أو تبدأ جلسة جديدة. تبقى جميع الأماكن الحالية محفوظة.",
   "@walkInBlockedFull": {
     "placeholders": {
       "counted": { "type": "String" },
@@ -1570,6 +1570,47 @@
     "placeholders": {
       "names": { "type": "String" },
       "letters": { "type": "String" }
+    }
+  },
+  "deskDailyCountsHeading": "اليوم",
+  "deskCountWaiting": "منتظر",
+  "deskCountServed": "تمت خدمتهم",
+  "deskCountMissed": "فاتتهم أدوارهم",
+  "deskCountCanceled": "ملغاة",
+  "deskDailyCountsLoading": "جارٍ تحميل أرقام اليوم…",
+  "deskDailyCountsStale": "قد تكون الأرقام غير محدّثة.",
+  "deskDailyCountsUnavailable": "تعذّر تحميل أرقام اليوم.",
+  "deskDailyCountsRetry": "إعادة المحاولة",
+  "deskLeftGraceExpired": "انتهت مهلة {ticket}. لم يُنادَ أحد تلقائيًا.",
+  "@deskLeftGraceExpired": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskLeftMarkedMissedElsewhere": "تم تسجيل التذكرة {ticket} كفائتة على جهاز آخر. لم يُنادَ أحد تلقائيًا.",
+  "@deskLeftMarkedMissedElsewhere": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskLeftCalledGone": "التذكرة {ticket} لم تعد في الطابور.",
+  "@deskLeftCalledGone": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskLeftAutoClosed": "أُغلقت التذكرة {ticket} تلقائيًا بعد بلوغ حد {hours} ساعات. لا تُحتسب في المتوسطات.",
+  "@deskLeftAutoClosed": {
+    "placeholders": {
+      "ticket": { "type": "String" },
+      "hours": { "type": "String" }
+    }
+  },
+  "deskLeftDailyReset": "أُغلق الطابور عند إعادة الضبط اليومية. ابدأ جلسة جديدة لبدء طابور اليوم.",
+  "deskLeftFinishedElsewhere": "تم إنهاء التذكرة {ticket} على جهاز آخر.",
+  "@deskLeftFinishedElsewhere": {
+    "placeholders": {
+      "ticket": { "type": "String" }
     }
   }
 }
