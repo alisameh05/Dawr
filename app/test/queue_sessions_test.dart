@@ -2014,7 +2014,7 @@ void main() {
 
       // Repeated closeCancel is rejected with invalid_queue_transition
       // (as when the first cancel had already closed the Queue on the server).
-      // Earlier pending walk-ins must be preserved.
+      // The receipt must open immediately with no conflict notice.
       flaky.rejections.add(
         const ApiFailure(errorCode: 'invalid_queue_transition'),
       );
@@ -2023,15 +2023,6 @@ void main() {
       await tapKey(tester, const Key('staff_sheet_confirm'));
       await tapKey(tester, const Key('staff_cancel_confirm'));
 
-      // Now close happens on server and Staff tap Start new session -> receipt shows.
-      backend.transitionQueueStatus(
-        admin,
-        orgId: FakeBackend.primaryOrgId,
-        queueId: FakeBackend.primaryQueueId,
-        action: QueueTransitionAction.closeCancel,
-      );
-      await tester.pumpAndSettle();
-      await tapKey(tester, primary);
       expect(
         find.byKey(const Key('session_cancel_receipt_sheet')),
         findsOneWidget,
@@ -2040,7 +2031,14 @@ void main() {
         find.byKey(Key('cancel_receipt_walkin_${walkIn.ticketId}')),
         findsOneWidget,
       );
-      expect(find.text('Repeat-cancel Walk-in'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('session_cancel_receipt_sheet')),
+          matching: find.text('Repeat-cancel Walk-in'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('staff_notice')), findsNothing);
     },
   );
 
@@ -2124,6 +2122,123 @@ void main() {
       await tapKey(tester, primary); // Complete
       await tapKey(tester, const Key('staff_action_close'));
       await tapKey(tester, const Key('staff_sheet_confirm')); // Close now
+
+      // Start new session must open the Start confirmation, NOT a cancel receipt.
+      await tapKey(tester, primary);
+      expect(find.byKey(const Key('session_start_sheet')), findsOneWidget);
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsNothing,
+      );
+    },
+  );
+
+  testWidgets(
+    'AIR-156-003 marking the last Called ticket absent after unapplied Cancel remaining still shows deskClosedBecauseEmpty',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      app.backend.joinQueue('cust_skip_last', 'Omar', FakeBackend.primaryCode);
+      app.backend.advanceTicket(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000000991',
+      );
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeDrain,
+      );
+      await tester.pumpAndSettle();
+
+      // Reject closeCancel before it reaches the backend (Queue stays Draining).
+      flaky.rejections.add(const ApiFailure(errorCode: 'service_unavailable'));
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+
+      // Mark the last Called ticket absent -> Queue closes and shows why.
+      await tapKey(tester, const Key('staff_action_absent'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await scrollTo(
+        tester,
+        find.text(messages.queueStatusClosed),
+        delta: -200,
+      );
+      expect(find.text(messages.queueStatusClosed), findsOneWidget);
+      expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AIR-156-006 remote serving and close after unapplied Cancel remaining clears pending walk-ins',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      final walkIn = app.backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000992',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Remotely-served Walk-in',
+      );
+      await tester.pumpAndSettle();
+
+      // Reject closeCancel before reaching the backend.
+      flaky.rejections.add(const ApiFailure(errorCode: 'service_unavailable'));
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+
+      // Another caller calls, serves, completes the walk-in, and closes empty.
+      app.backend.advanceTicket(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.callNext,
+        requestId: '00000000-0000-4000-8000-000000000993',
+      );
+      await tester.pumpAndSettle();
+      app.backend.advanceTicket(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.startServing,
+        ticketId: walkIn.ticketId,
+      );
+      await tester.pumpAndSettle();
+      app.backend.advanceTicket(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: AdvanceAction.complete,
+        ticketId: walkIn.ticketId,
+      );
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeDrain,
+      );
+      await tester.pumpAndSettle();
+
+      // Check live state must NOT show a cancel receipt.
+      await tapKey(tester, const Key('desk_check_state_action'));
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsNothing,
+      );
 
       // Start new session must open the Start confirmation, NOT a cancel receipt.
       await tapKey(tester, primary);
