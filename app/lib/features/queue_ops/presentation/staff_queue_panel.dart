@@ -8,9 +8,11 @@ import 'package:dawr/core/presentation/request_id_provider.dart';
 import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/domain/desk_daily_state.dart';
+import 'package:dawr/features/queue_ops/domain/desk_session_state.dart';
 import 'package:dawr/features/queue_ops/domain/desk_timing.dart';
 import 'package:dawr/features/queue_ops/presentation/desk_daily_counts.dart';
 import 'package:dawr/features/queue_ops/presentation/desk_session_card.dart';
+import 'package:dawr/features/queue_ops/presentation/desk_session_sheets.dart';
 import 'package:dawr/features/queue_ops/presentation/queue_ops_providers.dart';
 import 'package:dawr/features/queue_ops/presentation/staff_action_dock.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -108,6 +110,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   bool _busy = false;
   bool _ticketAccessLost = false;
   bool _checkingLiveState = false;
+  bool _suppressDrainAutoClose = false;
+  bool _pendingDrainAutoClosed = false;
 
   /// Latest outcome, shown above the dock so nothing covers the dock itself.
   _DeskNotice? _notice;
@@ -139,8 +143,11 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.orgId != widget.orgId ||
         oldWidget.queueId != widget.queueId) {
+      _busy = false;
       _ticketAccessLost = false;
       _checkingLiveState = false;
+      _suppressDrainAutoClose = false;
+      _pendingDrainAutoClosed = false;
       _callNextRequestId = null;
       _walkInRetry = null;
       _notice = null;
@@ -360,7 +367,25 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     }
 
     final shouldUpdateState =
-        nextLeftEvent != null || clearLeftEvent || dateChanged;
+        nextLeftEvent != null ||
+        clearLeftEvent ||
+        dateChanged ||
+        (previous != null &&
+            previous.queueStatus == QueueStatus.draining &&
+            queue.status == QueueStatus.closed &&
+            nextLeftEvent?.reason != TicketLeftDeskReason.dailyReset &&
+            !_suppressDrainAutoClose);
+
+    final drainAutoClosed =
+        previous != null &&
+        previous.queueStatus == QueueStatus.draining &&
+        queue.status == QueueStatus.closed &&
+        nextLeftEvent?.reason != TicketLeftDeskReason.dailyReset &&
+        !_suppressDrainAutoClose;
+
+    if (queue.status == QueueStatus.open) {
+      _suppressDrainAutoClose = false;
+    }
 
     if (!shouldUpdateState && !isFirstRead && !ticketsChanged) return;
 
@@ -371,6 +396,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _pendingLeftEvent = null;
       _pendingClearLeftEvent = true;
     }
+    if (drainAutoClosed) _pendingDrainAutoClosed = true;
     if (dateChanged) _pendingDateChanged = true;
     if (isFirstRead || dateChanged) {
       _pendingImmediateCountsRead = true;
@@ -385,20 +411,33 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       final leftEvent = _pendingLeftEvent;
       final clearLeft = _pendingClearLeftEvent;
       final pendingDateChanged = _pendingDateChanged;
+      final pendingDrainClosed = _pendingDrainAutoClosed;
       final immediateRead = _pendingImmediateCountsRead;
       final debouncedRead = _pendingDebouncedCountsRead;
       _pendingLeftEvent = null;
       _pendingClearLeftEvent = false;
       _pendingDateChanged = false;
+      _pendingDrainAutoClosed = false;
       _pendingImmediateCountsRead = false;
       _pendingDebouncedCountsRead = false;
       if (!mounted) return;
-      if (leftEvent != null || clearLeft || pendingDateChanged) {
+      if (leftEvent != null ||
+          clearLeft ||
+          pendingDateChanged ||
+          pendingDrainClosed) {
+        final messages = AppLocalizations.of(context)!;
         setState(() {
           if (leftEvent != null) {
             _leftDeskEvent = leftEvent;
           } else if (clearLeft) {
             _leftDeskEvent = null;
+          }
+          if (pendingDrainClosed) {
+            _notice = (
+              text: messages.deskClosedBecauseEmpty,
+              isError: false,
+              action: null,
+            );
           }
           if (pendingDateChanged) {
             _resetCountsReadState();
@@ -454,7 +493,19 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     AppLocalizations messages,
     Object failure, {
     required bool isCallNext,
+    QueueStatus? currentQueueStatus,
   }) {
+    if (isSessionStateConflict(failure)) {
+      final apiFailure = failure as ApiFailure;
+      final text = apiFailure.errorCode == 'serving_ticket_active'
+          ? messages.sessionConflictServingActive
+          : currentQueueStatus != null
+          ? messages.sessionConflictNotice(
+              localizedQueueStatus(messages, currentQueueStatus),
+            )
+          : messages.errorInvalidQueueTransition;
+      return (text: text, isError: true, action: null);
+    }
     if (isDeskStateConflict(failure)) {
       return (text: messages.deskConflictNotice, isError: true, action: null);
     }
@@ -550,11 +601,28 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     }
   }
 
-  Future<void> _transition(QueueTransitionAction action) async {
+  QueueStatus? _currentQueueStatus() =>
+      switch (ref.read(organizationAndQueuesProvider(widget.orgId))) {
+        AsyncData(:final value) =>
+          value.queues
+              .where((q) => q.queueId == widget.queueId && !q.archived)
+              .firstOrNull
+              ?.status,
+        _ => null,
+      };
+
+  Future<void> _transition(
+    QueueTransitionAction action, {
+    List<Ticket> confirmedWalkIns = const [],
+  }) async {
     final activeId = action == QueueTransitionAction.closeCancel
         ? _previousSnapshot?.active?.ticketId
         : null;
     if (activeId != null) _locallyActedTicketIds.add(activeId);
+    if (action == QueueTransitionAction.closeCancel) {
+      _suppressDrainAutoClose = true;
+    }
+    QueueTransitionResult? succeededResult;
     final failure = await _perform<QueueTransitionResult?>(
       command: () async {
         final repo = ref.read(queueOpsRepositoryProvider);
@@ -565,17 +633,46 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
           action: action,
         );
       },
-      onSuccess: (_) {
+      onSuccess: (result) {
+        succeededResult = result;
         _callNextRequestId = null;
         if (action == QueueTransitionAction.open) {
           _leftDeskEvent = null;
+          _suppressDrainAutoClose = false;
+        } else if (action == QueueTransitionAction.closeDrain &&
+            result?.status == QueueStatus.closed) {
+          _suppressDrainAutoClose = true;
+          final messages = AppLocalizations.of(context)!;
+          _notice = (
+            text: messages.deskClosedBecauseEmpty,
+            isError: false,
+            action: null,
+          );
         }
       },
-      onFailure: (messages, failure) =>
-          _mapDeskFailure(messages, failure, isCallNext: false),
+      onFailure: (messages, failure) => _mapDeskFailure(
+        messages,
+        failure,
+        isCallNext: false,
+        currentQueueStatus: _currentQueueStatus(),
+      ),
     );
+    if (action == QueueTransitionAction.closeCancel &&
+        failure != null &&
+        !isUnconfirmed(failure)) {
+      _suppressDrainAutoClose = false;
+    }
     if (activeId != null && failure != null && !isUnconfirmed(failure)) {
       _locallyActedTicketIds.remove(activeId);
+    }
+    if (action == QueueTransitionAction.closeCancel &&
+        succeededResult != null &&
+        mounted) {
+      await showCancelReceiptSheet(
+        context,
+        canceledTicketCount: succeededResult!.canceledTicketCount,
+        confirmedWalkIns: confirmedWalkIns,
+      );
     }
   }
 
@@ -700,17 +797,42 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     await _advance(AdvanceAction.skip, ticketId: ticket.ticketId);
   }
 
-  Future<void> _closeQueue({
-    required bool servingTicket,
-    required bool draining,
-  }) async {
-    final action = await showCloseQueueSheet(
+  Future<void> _startSession() async {
+    final confirmed = await showStartSessionSheet(
       context,
-      servingTicket: servingTicket,
-      draining: draining,
+      orgId: widget.orgId,
+      queueId: widget.queueId,
     );
-    if (action == null || !mounted) return;
-    await _transition(action);
+    if (!confirmed || !mounted) return;
+    await _transition(QueueTransitionAction.open);
+  }
+
+  Future<void> _pauseSession() async {
+    final confirmed = await showPauseSessionSheet(
+      context,
+      orgId: widget.orgId,
+      queueId: widget.queueId,
+    );
+    if (!confirmed || !mounted) return;
+    await _transition(QueueTransitionAction.pause);
+  }
+
+  Future<void> _closeQueue() async {
+    final result = await showCloseQueueSheet(
+      context,
+      orgId: widget.orgId,
+      queueId: widget.queueId,
+    );
+    if (result == null || !mounted) return;
+    switch (result) {
+      case CloseQueueDrain():
+        await _transition(QueueTransitionAction.closeDrain);
+      case CloseQueueCancel(:final confirmedWalkIns):
+        await _transition(
+          QueueTransitionAction.closeCancel,
+          confirmedWalkIns: confirmedWalkIns,
+        );
+    }
   }
 
   void _markReminderAnnounced(String ticketId) {
@@ -879,15 +1001,12 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
               _advance(AdvanceAction.startServing, ticketId: ticket.ticketId),
           onComplete: (ticket) =>
               _advance(AdvanceAction.complete, ticketId: ticket.ticketId),
-          onOpen: () => _transition(QueueTransitionAction.open),
-          onPause: () => _transition(QueueTransitionAction.pause),
+          onOpen: _startSession,
+          onPause: _pauseSession,
           onResume: () => _transition(QueueTransitionAction.resume),
           onAddWalkIn: _addWalkIn,
           onMarkAbsent: _markAbsent,
-          onClose: (servingTicket) => _closeQueue(
-            servingTicket: servingTicket,
-            draining: queue.status == QueueStatus.draining,
-          ),
+          onClose: _closeQueue,
           onRetryCallNext: () => _advance(AdvanceAction.callNext),
           onCheckLiveState: _checkLiveState,
         );
@@ -951,7 +1070,7 @@ class _DeskBody extends ConsumerWidget {
   final VoidCallback onResume;
   final VoidCallback onAddWalkIn;
   final void Function(Ticket) onMarkAbsent;
-  final void Function(bool servingTicket) onClose;
+  final VoidCallback onClose;
   final VoidCallback onRetryCallNext;
   final VoidCallback onCheckLiveState;
 
@@ -1150,10 +1269,10 @@ class _DeskBody extends ConsumerWidget {
                 DeskSessionCard(
                   queue: queue,
                   enabled: canMutate,
+                  remainingCount: remainingInLineCount(active, waiting),
                   onPause: onPause,
                   onResume: onResume,
-                  onClose: () =>
-                      onClose(active?.status == TicketStatus.serving),
+                  onClose: onClose,
                 ),
                 if (footer != null) ...[
                   const SizedBox(height: PaperPassMetrics.lg),

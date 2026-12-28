@@ -1568,5 +1568,76 @@
     "placeholders": {
       "ticket": { "type": "String" }
     }
+  },
+  "sessionStartConfirmTitle": "بدء جلسة جديدة؟",
+  "sessionStartConfirmBody": "يُفتح الطابور للانضمام والتذاكر الحضورية. يبدأ ترقيم التذاكر من جديد عند {firstNumber}.",
+  "@sessionStartConfirmBody": {
+    "placeholders": {
+      "firstNumber": { "type": "String" }
+    }
+  },
+  "sessionStartConfirmAction": "بدء جلسة جديدة",
+  "sessionPauseConfirmTitle": "إيقاف هذا الطابور مؤقتًا؟",
+  "sessionPauseConfirmBody": "يُمنع الانضمام الجديد والتذاكر الحضورية. يمكنك الاستمرار في مناداة وخدمة من في الطابور.",
+  "sessionPauseConfirmAction": "إيقاف الطابور مؤقتًا",
+  "sessionCloseEmptyTitle": "إغلاق هذا الطابور الآن؟",
+  "sessionCloseEmptyBody": "لا يوجد أحد في الانتظار أو الخدمة، لذلك سيُغلق الطابور فورًا.",
+  "sessionCloseNowAction": "إغلاق الآن",
+  "sessionCloseContinueCancel": "المتابعة للإلغاء",
+  "sessionCloseDrainingOnly": "هذا الطابور في مرحلة الإنهاء بالفعل. ألغِ التذاكر المتبقية لإغلاقه الآن.",
+  "sessionCloseCancelBlockedWhileDraining": "هذا الطابور في مرحلة الإنهاء. أكمل خدمة التذكرة الحالية قبل إلغاء المتبقي.",
+  "sessionCloseOfflineNote": "غير متصل — إجراءات الجلسة معطّلة حتى يعود الاتصال.",
+  "sessionCancelConfirmTitle": "إلغاء التذاكر المتبقية؟",
+  "sessionCancelConfirmBody": "{count, plural, zero{لن تُلغى أي تذاكر منتظرة أو تم النداء عليها.} one{ستُلغى تذكرة واحدة ويُغلق الطابور.} two{ستُلغى تذكرتان ويُغلق الطابور.} few{ستُلغى {countText} تذاكر ويُغلق الطابور.} many{ستُلغى {countText} تذكرة ويُغلق الطابور.} other{ستُلغى {countText} تذكرة ويُغلق الطابور.}}",
+  "@sessionCancelConfirmBody": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "sessionCancelListHeading": "التذاكر المتأثرة",
+  "sessionCancelLineChanged": "تغيّر الطابور أثناء فتح هذا التأكيد. راجع القائمة المحدّثة للتأكيد مجددًا.",
+  "sessionCancelReviewUpdatedAction": "راجعتُ القائمة المحدّثة",
+  "sessionCancelConfirmAction": "{count, plural, zero{إغلاق الطابور} one{إلغاء تذكرة واحدة وإغلاق} two{إلغاء تذكرتين وإغلاق} few{إلغاء {countText} تذاكر وإغلاق} many{إلغاء {countText} تذكرة وإغلاق} other{إلغاء {countText} تذكرة وإغلاق}}",
+  "@sessionCancelConfirmAction": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "sessionCancelNoTicketsLeft": "لم يبقَ أحد في الطابور. أغلق الطابور الآن بدلًا من ذلك.",
+  "sessionCancelBackAction": "رجوع",
+  "sessionCancelReceiptTitle": "تم إغلاق الطابور",
+  "sessionCancelReceiptCount": "{count, plural, zero{لم تُلغَ أي تذاكر.} one{أُلغيت تذكرة واحدة.} two{أُلغيت تذكرتان.} few{أُلغيت {countText} تذاكر.} many{أُلغيت {countText} تذكرة.} other{أُلغيت {countText} تذكرة.}}",
+  "@sessionCancelReceiptCount": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "sessionCancelReceiptWalkInsHeading": "الزوار الحضوريون لإبلاغهم شخصيًا",
+  "sessionCancelReceiptWalkInsCaption": "الذين ظهروا على الشاشة عند التأكيد.",
+  "sessionCancelReceiptNoWalkIns": "لم يكن هناك زوار حضوريون على الشاشة عند التأكيد.",
+  "sessionCancelReceiptDone": "تم",
+  "deskDrainingRemaining": "{count, plural, zero{جارٍ الإغلاق الآن… لم يبقَ أحد في الطابور.} one{شخص واحد متبقٍ. سيُغلق الطابور تلقائيًا عندما لا يبقى أحد.} two{شخصان متبقيان. سيُغلق الطابور تلقائيًا عندما لا يبقى أحد.} few{{countText} أشخاص متبقين. سيُغلق الطابور تلقائيًا عندما لا يبقى أحد.} many{{countText} شخصًا متبقين. سيُغلق الطابور تلقائيًا عندما لا يبقى أحد.} other{{countText} شخص متبقٍ. سيُغلق الطابور تلقائيًا عندما لا يبقى أحد.}}",
+  "@deskDrainingRemaining": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "deskClosedBecauseEmpty": "أُغلق الطابور — لم يبقَ أحد في الطابور.",
+  "sessionConflictNotice": "لم يُطبَّق أي تغيير — حالة الطابور الآن: {status}.",
+  "@sessionConflictNotice": {
+    "placeholders": {
+      "status": { "type": "String" }
+    }
+  },
+  "sessionConflictServingActive": "لم يُطبَّق أي تغيير — توجد تذكرة قيد الخدمة حاليًا. أكملها قبل الإلغاء.",
+  "sessionSheetUnavailable": "لم يعد هذا الإجراء متاحًا — حالة الطابور الآن: {status}.",
+  "@sessionSheetUnavailable": {
+    "placeholders": {
+      "status": { "type": "String" }
+    }
   }
 }

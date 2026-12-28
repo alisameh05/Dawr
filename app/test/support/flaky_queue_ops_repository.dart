@@ -69,13 +69,16 @@ final class FlakyQueueOpsRepository implements QueueOpsRepository {
     required String orgId,
     required String queueId,
     required QueueTransitionAction action,
-  }) {
+  }) async {
     transitionCalls++;
-    return _inner.transitionQueueStatus(
+    if (rejections.isNotEmpty) throw rejections.removeAt(0);
+    final result = await _inner.transitionQueueStatus(
       orgId: orgId,
       queueId: queueId,
       action: action,
     );
+    if (lostResponses.isNotEmpty) throw lostResponses.removeAt(0);
+    return result;
   }
 
   @override

@@ -195,6 +195,16 @@ void main() {
           await tapKey(tester, const Key('staff_close_cancel'));
           expect(enabled(tester, const Key('staff_sheet_confirm')), isTrue);
           await tapKey(tester, const Key('staff_sheet_confirm'));
+          expect(
+            find.byKey(const Key('staff_cancel_confirm_sheet')),
+            findsOneWidget,
+          );
+          await tapKey(tester, const Key('staff_cancel_confirm'));
+          expect(
+            find.byKey(const Key('session_cancel_receipt_sheet')),
+            findsOneWidget,
+          );
+          await tapKey(tester, const Key('session_cancel_receipt_done'));
 
           expect(find.byKey(const Key('staff_close_sheet')), findsNothing);
           if (find.text(messages.queueStatusClosed).evaluate().isEmpty) {
@@ -260,6 +270,8 @@ void main() {
 
         await tapKey(tester, const Key('staff_close_cancel'));
         await tapKey(tester, const Key('staff_sheet_confirm'));
+        await tapKey(tester, const Key('staff_cancel_confirm'));
+        await tapKey(tester, const Key('session_cancel_receipt_done'));
         await scrollTo(
           tester,
           find.text(messages.queueStatusClosed),
@@ -718,6 +730,7 @@ void main() {
       // Paused Queue: Resume.
       await tapKey(tester, primary);
       await tapKey(tester, const Key('staff_action_pause'));
+      await tapKey(tester, const Key('session_pause_confirm'));
       expect(find.byKey(const Key('staff_action_resume')), findsOneWidget);
       await expectZeroDispatchedAcrossOffline(() async {
         expect(enabled(tester, const Key('staff_action_resume')), isFalse);
@@ -727,7 +740,6 @@ void main() {
 
       // Closed Queue: Start new session.
       await tapKey(tester, const Key('staff_action_close'));
-      await tapKey(tester, const Key('staff_close_drain'));
       await tapKey(tester, const Key('staff_sheet_confirm'));
       expect(primaryLabel(tester), 'Start new session');
       await expectZeroDispatchedAcrossOffline(() async {

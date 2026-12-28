@@ -2,10 +2,12 @@
 library;
 
 export 'package:dawr/features/queue_ops/domain/desk_daily_state.dart';
+export 'package:dawr/features/queue_ops/domain/desk_session_state.dart';
 export 'package:dawr/features/queue_ops/domain/desk_timing.dart';
 export 'package:dawr/features/queue_ops/domain/queue_ops_repository.dart';
 export 'package:dawr/features/queue_ops/presentation/desk_daily_counts.dart';
 export 'package:dawr/features/queue_ops/presentation/desk_session_card.dart';
+export 'package:dawr/features/queue_ops/presentation/desk_session_sheets.dart';
 export 'package:dawr/features/queue_ops/presentation/queue_ops_providers.dart';
 export 'package:dawr/features/queue_ops/presentation/queue_overview_row.dart';
 export 'package:dawr/features/queue_ops/presentation/queue_unavailable_view.dart';

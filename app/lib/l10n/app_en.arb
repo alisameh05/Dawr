@@ -1880,5 +1880,76 @@
     "placeholders": {
       "ticket": { "type": "String" }
     }
+  },
+  "sessionStartConfirmTitle": "Start a new session?",
+  "sessionStartConfirmBody": "The queue opens for joins and walk-ins. Ticket numbering restarts at {firstNumber}.",
+  "@sessionStartConfirmBody": {
+    "placeholders": {
+      "firstNumber": { "type": "String" }
+    }
+  },
+  "sessionStartConfirmAction": "Start new session",
+  "sessionPauseConfirmTitle": "Pause this queue?",
+  "sessionPauseConfirmBody": "New joins and walk-ins are blocked. You can keep calling and serving people already in line.",
+  "sessionPauseConfirmAction": "Pause queue",
+  "sessionCloseEmptyTitle": "Close this queue now?",
+  "sessionCloseEmptyBody": "Nobody is waiting or being served, so the queue closes immediately.",
+  "sessionCloseNowAction": "Close now",
+  "sessionCloseContinueCancel": "Continue to cancel",
+  "sessionCloseDrainingOnly": "This queue is already draining. Cancel remaining tickets to close it now.",
+  "sessionCloseCancelBlockedWhileDraining": "This queue is draining. Complete the ticket being served before canceling the rest.",
+  "sessionCloseOfflineNote": "Offline — session actions are disabled until you reconnect.",
+  "sessionCancelConfirmTitle": "Cancel remaining tickets?",
+  "sessionCancelConfirmBody": "{count, plural, =0{No waiting or called tickets will be canceled.} =1{{countText} ticket will be canceled and the queue will close.} other{{countText} tickets will be canceled and the queue will close.}}",
+  "@sessionCancelConfirmBody": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "sessionCancelListHeading": "Affected tickets",
+  "sessionCancelLineChanged": "The line changed while this confirmation was open. Review the updated list to confirm again.",
+  "sessionCancelReviewUpdatedAction": "I reviewed the updated list",
+  "sessionCancelConfirmAction": "{count, plural, =0{Close queue} =1{Cancel {countText} ticket & close} other{Cancel {countText} tickets & close}}",
+  "@sessionCancelConfirmAction": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "sessionCancelNoTicketsLeft": "Nobody is left in line. Close the queue now instead.",
+  "sessionCancelBackAction": "Back",
+  "sessionCancelReceiptTitle": "Queue closed",
+  "sessionCancelReceiptCount": "{count, plural, =0{No tickets were canceled.} =1{{countText} ticket was canceled.} other{{countText} tickets were canceled.}}",
+  "@sessionCancelReceiptCount": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "sessionCancelReceiptWalkInsHeading": "Walk-ins to tell in person",
+  "sessionCancelReceiptWalkInsCaption": "On screen when you confirmed.",
+  "sessionCancelReceiptNoWalkIns": "No walk-ins were on screen when you confirmed.",
+  "sessionCancelReceiptDone": "Done",
+  "deskDrainingRemaining": "{count, plural, =0{Closing now… nobody is left in line.} =1{{countText} person left. The queue closes automatically when nobody is left.} other{{countText} people left. The queue closes automatically when nobody is left.}}",
+  "@deskDrainingRemaining": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "deskClosedBecauseEmpty": "Queue closed — nobody is left in line.",
+  "sessionConflictNotice": "Nothing was applied — the queue is now {status}.",
+  "@sessionConflictNotice": {
+    "placeholders": {
+      "status": { "type": "String" }
+    }
+  },
+  "sessionConflictServingActive": "Nothing was applied — a ticket is currently being served. Complete it before canceling.",
+  "sessionSheetUnavailable": "This action is no longer available — the queue is now {status}.",
+  "@sessionSheetUnavailable": {
+    "placeholders": {
+      "status": { "type": "String" }
+    }
   }
 }

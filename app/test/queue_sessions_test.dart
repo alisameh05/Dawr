@@ -1,0 +1,1029 @@
+import 'dart:async';
+import 'dart:ui' show SemanticsRole, Tristate;
+
+import 'package:dawr/app.dart';
+import 'package:dawr/core/core.dart';
+import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/queue_ops_models.dart';
+import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/organization/organization.dart';
+import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
+import 'package:dawr/features/queue_ops/queue_ops.dart';
+import 'package:dawr/l10n/generated/app_localizations.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'support/app_harness.dart';
+import 'support/fake_device_permissions.dart';
+import 'support/flaky_queue_ops_repository.dart';
+import 'support/staff_desk_harness.dart';
+
+final class _AlwaysOnline implements ConnectivitySource {
+  const _AlwaysOnline();
+
+  @override
+  Stream<bool> watchOnline() => Stream.value(true);
+}
+
+final class _SwitchConnectivity implements ConnectivitySource {
+  final changes = StreamController<bool>.broadcast();
+
+  void emit(bool online) => changes.add(online);
+
+  Future<void> close() => changes.close();
+
+  @override
+  Stream<bool> watchOnline() => changes.stream;
+}
+
+final class _InterceptQueueOpsRepository implements QueueOpsRepository {
+  late QueueOpsRepository _inner;
+
+  void bind(QueueOpsRepository inner) => _inner = inner;
+
+  int transitionCalls = 0;
+  final transitionActions = <QueueTransitionAction>[];
+  final transitionRejections = <Object>[];
+  final transitionLostResponses = <Object>[];
+  int? overrideCanceledCount;
+  void Function(QueueTransitionAction action)? beforeTransition;
+
+  @override
+  Future<Ticket> addWalkInTicket({
+    required String requestId,
+    required String orgId,
+    required String queueId,
+    String? walkInLabel,
+  }) => _inner.addWalkInTicket(
+    requestId: requestId,
+    orgId: orgId,
+    queueId: queueId,
+    walkInLabel: walkInLabel,
+  );
+
+  @override
+  Future<AdvanceTicketResult> advanceTicket({
+    required String orgId,
+    required String queueId,
+    required AdvanceAction action,
+    String? requestId,
+    String? ticketId,
+  }) => _inner.advanceTicket(
+    orgId: orgId,
+    queueId: queueId,
+    action: action,
+    requestId: requestId,
+    ticketId: ticketId,
+  );
+
+  @override
+  Future<QueueTransitionResult> transitionQueueStatus({
+    required String orgId,
+    required String queueId,
+    required QueueTransitionAction action,
+  }) async {
+    transitionCalls++;
+    transitionActions.add(action);
+    beforeTransition?.call(action);
+    if (transitionRejections.isNotEmpty) {
+      throw transitionRejections.removeAt(0);
+    }
+    final result = await _inner.transitionQueueStatus(
+      orgId: orgId,
+      queueId: queueId,
+      action: action,
+    );
+    if (transitionLostResponses.isNotEmpty) {
+      throw transitionLostResponses.removeAt(0);
+    }
+    if (overrideCanceledCount != null &&
+        action == QueueTransitionAction.closeCancel) {
+      final count = overrideCanceledCount!;
+      overrideCanceledCount = null;
+      return QueueTransitionResult(
+        queueId: result.queueId,
+        status: result.status,
+        sessionId: result.sessionId,
+        canceledTicketCount: count,
+        updatedAt: result.updatedAt,
+      );
+    }
+    return result;
+  }
+
+  @override
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  ) => _inner.watchPublicQueueProjection(queueId);
+
+  @override
+  Stream<LiveSnapshot<List<Ticket>>> watchActiveSessionTickets({
+    required String orgId,
+    required String queueId,
+    required String sessionId,
+    required Set<TicketStatus> statuses,
+  }) => _inner.watchActiveSessionTickets(
+    orgId: orgId,
+    queueId: queueId,
+    sessionId: sessionId,
+    statuses: statuses,
+  );
+}
+
+void main() {
+  const primary = Key('staff_primary_action');
+
+  final admin = CallerIdentity(
+    uid: FakeBackend.primaryAdminUid,
+    role: CallerRole.serviceProvider,
+    displayName: 'Admin',
+    emailVerified: true,
+    lastAuthAt: staffDeskNow,
+  );
+
+  bool isEnabled(WidgetTester tester, Key key) =>
+      tester
+          .widget<ButtonStyleButton>(
+            find.descendant(
+              of: find.byKey(key),
+              matching: find.byWidgetPredicate((w) => w is ButtonStyleButton),
+            ),
+          )
+          .onPressed !=
+      null;
+
+  Future<void> scrollTo(
+    WidgetTester tester,
+    Finder finder, {
+    double delta = 200,
+  }) async {
+    if (finder.evaluate().isEmpty) {
+      await tester.scrollUntilVisible(
+        finder,
+        delta,
+        scrollable: find.descendant(
+          of: find.byKey(const Key('staff_desk_list')),
+          matching: find.byType(Scrollable),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+  }
+
+  Future<void> tapKey(WidgetTester tester, Key key) async {
+    final finder = find.byKey(key);
+    await scrollTo(tester, finder);
+    await tester.ensureVisible(finder);
+    await tester.pump();
+    await tester.tap(finder);
+    await tester.pumpAndSettle();
+  }
+
+  for (final language in ['en', 'ar']) {
+    final messages = lookupAppLocalizations(Locale(language));
+    final format = PaperPassFormat(language);
+
+    group('Queue sessions and closing ($language)', () {
+      testWidgets(
+        'Start new session and Pause ask first; Resume does not; numbering restarts',
+        (tester) async {
+          final app = await pumpStaffDesk(tester, language: language);
+          app.backend.joinQueue(
+            'cust_pause_1',
+            'Laila',
+            FakeBackend.primaryCode,
+          );
+          await tester.pumpAndSettle();
+
+          // Pause asks first; canceling keeps the Queue Open.
+          await tapKey(tester, const Key('staff_action_pause'));
+          expect(find.byKey(const Key('session_pause_sheet')), findsOneWidget);
+          expect(find.text(messages.sessionPauseConfirmTitle), findsOneWidget);
+          expect(find.text(messages.sessionPauseConfirmBody), findsOneWidget);
+          await tapKey(tester, const Key('staff_sheet_cancel'));
+          expect(find.byKey(const Key('session_pause_sheet')), findsNothing);
+          await scrollTo(
+            tester,
+            find.text(messages.queueStatusOpen),
+            delta: -200,
+          );
+          expect(find.text(messages.queueStatusOpen), findsOneWidget);
+
+          // Confirming Pause blocks joins and walk-ins while allowing calls.
+          await tapKey(tester, const Key('staff_action_pause'));
+          await tapKey(tester, const Key('session_pause_confirm'));
+          expect(find.byKey(const Key('session_pause_sheet')), findsNothing);
+          await scrollTo(
+            tester,
+            find.text(messages.queueStatusPaused),
+            delta: -200,
+          );
+          expect(find.text(messages.queueStatusPaused), findsOneWidget);
+          expect(isEnabled(tester, const Key('staff_action_walkin')), isFalse);
+          expect(
+            () => app.backend.joinQueue(
+              'cust_blocked',
+              'Blocked',
+              FakeBackend.primaryCode,
+            ),
+            throwsA(
+              isA<ApiFailure>().having(
+                (e) => e.errorCode,
+                'errorCode',
+                'queue_paused',
+              ),
+            ),
+          );
+          // Staff can keep calling while paused.
+          expect(isEnabled(tester, primary), isTrue);
+          await tapKey(tester, primary);
+          expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+
+          // Resume does NOT ask first.
+          await tapKey(tester, const Key('staff_action_resume'));
+          expect(find.byKey(const Key('session_pause_sheet')), findsNothing);
+          expect(find.byKey(const Key('session_start_sheet')), findsNothing);
+          await scrollTo(
+            tester,
+            find.text(messages.queueStatusOpen),
+            delta: -200,
+          );
+          expect(find.text(messages.queueStatusOpen), findsOneWidget);
+
+          // Start serving, complete, close empty queue via Close now.
+          await tapKey(tester, primary);
+          await tapKey(tester, primary);
+          await tapKey(tester, const Key('staff_action_close'));
+          expect(
+            find.byKey(const Key('staff_close_empty_body')),
+            findsOneWidget,
+          );
+          await tapKey(tester, const Key('staff_sheet_confirm'));
+          await scrollTo(
+            tester,
+            find.text(messages.queueStatusClosed),
+            delta: -200,
+          );
+          expect(find.text(messages.queueStatusClosed), findsOneWidget);
+
+          // Start new session asks first and states that numbering restarts.
+          await tapKey(tester, primary);
+          expect(find.byKey(const Key('session_start_sheet')), findsOneWidget);
+          expect(find.text(messages.sessionStartConfirmTitle), findsOneWidget);
+          expect(
+            find.text(
+              messages.sessionStartConfirmBody(format.identifier('A-001')),
+            ),
+            findsOneWidget,
+          );
+          await tapKey(tester, const Key('staff_sheet_cancel'));
+          expect(find.text(messages.queueStatusClosed), findsOneWidget);
+
+          await tapKey(tester, primary);
+          await tapKey(tester, const Key('session_start_confirm'));
+          await scrollTo(
+            tester,
+            find.text(messages.queueStatusOpen),
+            delta: -200,
+          );
+          expect(find.text(messages.queueStatusOpen), findsOneWidget);
+          final nextTicket = app.backend.joinQueue(
+            'cust_restarted',
+            'Restarted',
+            FakeBackend.primaryCode,
+          );
+          expect(nextTicket.ticketNumber, 'A-001');
+        },
+      );
+
+      testWidgets(
+        'closing table row 1 (empty): offers Close now with no choice cards and closes immediately',
+        (tester) async {
+          await pumpStaffDesk(tester, language: language);
+
+          await tapKey(tester, const Key('staff_action_close'));
+          expect(find.byKey(const Key('staff_close_sheet')), findsOneWidget);
+          expect(find.text(messages.sessionCloseEmptyTitle), findsOneWidget);
+          expect(find.text(messages.sessionCloseEmptyBody), findsOneWidget);
+          expect(find.byKey(const Key('staff_close_drain')), findsNothing);
+          expect(find.byKey(const Key('staff_close_cancel')), findsNothing);
+
+          await tapKey(tester, const Key('staff_sheet_confirm'));
+          expect(find.byKey(const Key('staff_close_sheet')), findsNothing);
+          expect(
+            find.byKey(const Key('session_cancel_receipt_sheet')),
+            findsNothing,
+          );
+          await scrollTo(
+            tester,
+            find.text(messages.queueStatusClosed),
+            delta: -200,
+          );
+          expect(find.text(messages.queueStatusClosed), findsOneWidget);
+          expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'closing table row 2 (waiting/called only): offers Finish remaining and Cancel remaining with second confirmation and receipt',
+        (tester) async {
+          final app = await pumpStaffDesk(tester, language: language);
+          app.backend.joinQueue('cust_c1', 'Nadia', FakeBackend.primaryCode);
+          final walkIn = app.backend.addWalkInTicket(
+            admin,
+            requestId: '00000000-0000-4000-8000-000000000801',
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            walkInLabel: 'Tariq Walk-in',
+          );
+          app.backend.advanceTicket(
+            admin,
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            action: AdvanceAction.callNext,
+            requestId: '00000000-0000-4000-8000-000000000802',
+          );
+          await tester.pumpAndSettle();
+
+          await tapKey(tester, const Key('staff_action_close'));
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('staff_close_drain')))
+                .getSemanticsData()
+                .flagsCollection
+                .isEnabled,
+            Tristate.isTrue,
+          );
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('staff_close_cancel')))
+                .getSemanticsData()
+                .flagsCollection
+                .isEnabled,
+            Tristate.isTrue,
+          );
+
+          await tapKey(tester, const Key('staff_close_cancel'));
+          await tapKey(tester, const Key('staff_sheet_confirm'));
+
+          // Second confirmation lists affected Tickets (Called + Waiting), no PII.
+          final cancelSheet = find.byKey(
+            const Key('staff_cancel_confirm_sheet'),
+          );
+          expect(cancelSheet, findsOneWidget);
+          expect(
+            find.descendant(
+              of: cancelSheet,
+              matching: find.text(format.identifier('A-001')),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: cancelSheet,
+              matching: find.text(format.identifier('A-002')),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: cancelSheet,
+              matching: find.text('Tariq Walk-in'),
+            ),
+            findsOneWidget,
+          );
+          expect(find.textContaining('cust_c1'), findsNothing);
+          expect(find.textContaining('@'), findsNothing);
+
+          await tapKey(tester, const Key('staff_cancel_confirm'));
+
+          // Receipt shows canceledTicketCount and confirmed walk-ins only.
+          final receiptSheet = find.byKey(
+            const Key('session_cancel_receipt_sheet'),
+          );
+          expect(receiptSheet, findsOneWidget);
+          expect(
+            find.text(messages.sessionCancelReceiptCount(2, format.count(2))),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(Key('cancel_receipt_walkin_${walkIn.ticketId}')),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(
+              of: receiptSheet,
+              matching: find.text('Tariq Walk-in'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.descendant(of: receiptSheet, matching: find.text('Nadia')),
+            findsNothing,
+          );
+
+          // Must say NOTHING about alerts delivered.
+          final receiptTexts = tester
+              .widgetList<Text>(
+                find.descendant(
+                  of: find.byKey(const Key('session_cancel_receipt_sheet')),
+                  matching: find.byType(Text),
+                ),
+              )
+              .map((w) => (w.data ?? '').toLowerCase())
+              .join(' ');
+          for (final forbidden in const [
+            'alert',
+            'notification',
+            'push',
+            'sent',
+            'delivered',
+            'تنبيه',
+            'إشعار',
+            'أُرسل',
+          ]) {
+            expect(receiptTexts, isNot(contains(forbidden)), reason: forbidden);
+          }
+
+          await tapKey(tester, const Key('session_cancel_receipt_done'));
+          expect(
+            find.byKey(const Key('session_cancel_receipt_sheet')),
+            findsNothing,
+          );
+          await scrollTo(
+            tester,
+            find.text(messages.queueStatusClosed),
+            delta: -200,
+          );
+          expect(find.text(messages.queueStatusClosed), findsOneWidget);
+          expect(find.text(messages.deskClosedBecauseEmpty), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'closing table row 3 (someone Serving): offers Finish remaining and blocks Cancel remaining until Complete',
+        (tester) async {
+          final app = await pumpStaffDesk(tester, language: language);
+          final first = app.backend.addWalkInTicket(
+            admin,
+            requestId: '00000000-0000-4000-8000-000000000803',
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            walkInLabel: 'Serving guest',
+          );
+          app.backend.addWalkInTicket(
+            admin,
+            requestId: '00000000-0000-4000-8000-000000000804',
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            walkInLabel: 'Waiting guest',
+          );
+          app.backend.advanceTicket(
+            admin,
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            action: AdvanceAction.callNext,
+            requestId: '00000000-0000-4000-8000-000000000805',
+          );
+          app.backend.advanceTicket(
+            admin,
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            action: AdvanceAction.startServing,
+            ticketId: first.ticketId,
+          );
+          await tester.pumpAndSettle();
+
+          await tapKey(tester, const Key('staff_action_close'));
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('staff_close_drain')))
+                .getSemanticsData()
+                .flagsCollection
+                .isEnabled,
+            Tristate.isTrue,
+          );
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('staff_close_cancel')))
+                .getSemanticsData()
+                .flagsCollection
+                .isEnabled,
+            Tristate.isFalse,
+          );
+          expect(find.text(messages.staffCloseCancelBlocked), findsOneWidget);
+
+          // Finish remaining enters Draining and shows remaining count (2 people).
+          await tapKey(tester, const Key('staff_close_drain'));
+          await tapKey(tester, const Key('staff_sheet_confirm'));
+          await scrollTo(tester, find.byKey(const Key('desk_drain_progress')));
+          expect(
+            find.text(messages.deskDrainingRemaining(2, format.count(2))),
+            findsOneWidget,
+          );
+
+          // While Draining AND Serving, both cards in Close sheet are disabled.
+          await tapKey(tester, const Key('staff_action_close'));
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('staff_close_drain')))
+                .getSemanticsData()
+                .flagsCollection
+                .isEnabled,
+            Tristate.isFalse,
+          );
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('staff_close_cancel')))
+                .getSemanticsData()
+                .flagsCollection
+                .isEnabled,
+            Tristate.isFalse,
+          );
+          expect(
+            find.text(messages.sessionCloseCancelBlockedWhileDraining),
+            findsOneWidget,
+          );
+          await tapKey(tester, const Key('staff_sheet_cancel'));
+
+          // Complete the Serving ticket -> remaining drops to 1, cancel unblocks.
+          await tapKey(tester, primary);
+          await scrollTo(tester, find.byKey(const Key('desk_drain_progress')));
+          expect(
+            find.text(messages.deskDrainingRemaining(1, format.count(1))),
+            findsOneWidget,
+          );
+          await tapKey(tester, const Key('staff_action_close'));
+          expect(
+            tester
+                .getSemantics(find.byKey(const Key('staff_close_cancel')))
+                .getSemanticsData()
+                .flagsCollection
+                .isEnabled,
+            Tristate.isTrue,
+          );
+        },
+      );
+
+      testWidgets(
+        'closing table row 4 (already draining): offers Cancel remaining only and announces auto-close when last person finishes',
+        (tester) async {
+          final app = await pumpStaffDesk(tester, language: language);
+          app.backend.joinQueue('cust_d1', 'Yara', FakeBackend.primaryCode);
+          app.backend.transitionQueueStatus(
+            admin,
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            action: QueueTransitionAction.closeDrain,
+          );
+          await tester.pumpAndSettle();
+
+          await scrollTo(tester, find.byKey(const Key('desk_drain_progress')));
+          expect(
+            find.text(messages.deskDrainingRemaining(1, format.count(1))),
+            findsOneWidget,
+          );
+
+          // Call -> Start serving -> Complete last person -> closes automatically.
+          await tapKey(tester, primary);
+          await tapKey(tester, primary);
+          await tapKey(tester, primary);
+          await scrollTo(
+            tester,
+            find.text(messages.queueStatusClosed),
+            delta: -200,
+          );
+          expect(find.text(messages.queueStatusClosed), findsOneWidget);
+          expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
+        },
+      );
+
+      testWidgets(
+        'line changing while Cancel remaining confirmation is open updates the list and requires confirming again',
+        (tester) async {
+          final app = await pumpStaffDesk(tester, language: language);
+          app.backend.addWalkInTicket(
+            admin,
+            requestId: '00000000-0000-4000-8000-000000000811',
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            walkInLabel: 'First walk-in',
+          );
+          await tester.pumpAndSettle();
+
+          await tapKey(tester, const Key('staff_action_close'));
+          await tapKey(tester, const Key('staff_close_cancel'));
+          await tapKey(tester, const Key('staff_sheet_confirm'));
+
+          final cancelSheet = find.byKey(
+            const Key('staff_cancel_confirm_sheet'),
+          );
+          expect(
+            find.descendant(
+              of: cancelSheet,
+              matching: find.text('First walk-in'),
+            ),
+            findsOneWidget,
+          );
+          expect(isEnabled(tester, const Key('staff_cancel_confirm')), isTrue);
+
+          // A second person joins while the confirmation sheet is open.
+          final lateJoin = app.backend.addWalkInTicket(
+            admin,
+            requestId: '00000000-0000-4000-8000-000000000812',
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            walkInLabel: 'Second walk-in',
+          );
+          await tester.pumpAndSettle();
+
+          // List updates, warning shows, destructive button disables until reviewed.
+          expect(
+            find.descendant(
+              of: cancelSheet,
+              matching: find.text('Second walk-in'),
+            ),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('staff_cancel_line_changed')),
+            findsOneWidget,
+          );
+          expect(find.text(messages.sessionCancelLineChanged), findsOneWidget);
+          expect(isEnabled(tester, const Key('staff_cancel_confirm')), isFalse);
+
+          // Reviewing the updated list re-enables confirm.
+          await tapKey(tester, const Key('staff_cancel_review_updated'));
+          expect(
+            find.byKey(const Key('staff_cancel_line_changed')),
+            findsNothing,
+          );
+          expect(isEnabled(tester, const Key('staff_cancel_confirm')), isTrue);
+
+          // Confirm cancels both and shows both walk-ins in the receipt.
+          await tapKey(tester, const Key('staff_cancel_confirm'));
+          expect(
+            find.text(messages.sessionCancelReceiptCount(2, format.count(2))),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(Key('cancel_receipt_walkin_${lateJoin.ticketId}')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'line becoming Serving while Cancel remaining confirmation is open blocks confirm',
+        (tester) async {
+          final app = await pumpStaffDesk(tester, language: language);
+          final first = app.backend.addWalkInTicket(
+            admin,
+            requestId: '00000000-0000-4000-8000-000000000821',
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            walkInLabel: 'Guest',
+          );
+          await tester.pumpAndSettle();
+
+          await tapKey(tester, const Key('staff_action_close'));
+          await tapKey(tester, const Key('staff_close_cancel'));
+          await tapKey(tester, const Key('staff_sheet_confirm'));
+          expect(isEnabled(tester, const Key('staff_cancel_confirm')), isTrue);
+
+          app.backend.advanceTicket(
+            admin,
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            action: AdvanceAction.callNext,
+            requestId: '00000000-0000-4000-8000-000000000822',
+          );
+          app.backend.advanceTicket(
+            admin,
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            action: AdvanceAction.startServing,
+            ticketId: first.ticketId,
+          );
+          await tester.pumpAndSettle();
+
+          expect(
+            find.byKey(const Key('staff_cancel_serving_blocked')),
+            findsOneWidget,
+          );
+          expect(isEnabled(tester, const Key('staff_cancel_confirm')), isFalse);
+        },
+      );
+
+      testWidgets(
+        'receipt shows server canceledTicketCount and only the walk-ins on screen when confirmed',
+        (tester) async {
+          final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+          addTearDown(backend.close);
+          final spy = _InterceptQueueOpsRepository();
+          final user = AuthUser(
+            uid: 'staff_desk',
+            email: 'staff_desk@example.com',
+            emailVerified: true,
+            lastAuthAt: staffDeskNow,
+          );
+          final auth = FakeAuthRepository(
+            clock: FixedClock(staffDeskNow),
+            initialUser: user,
+            initialProfile: UserAccount(
+              uid: user.uid,
+              role: AccountRole.serviceProvider,
+              displayName: 'Nour Hassan',
+              language: language,
+              orgId: FakeBackend.primaryOrgId,
+              memberRole: MemberRole.staff,
+              assignedQueueIds: const [FakeBackend.primaryQueueId],
+              hasFcmToken: false,
+              createdAt: staffDeskNow,
+              updatedAt: staffDeskNow,
+            ),
+          );
+          addTearDown(auth.dispose);
+
+          final platform = tester.binding.platformDispatcher;
+          platform.localesTestValue = [Locale(language)];
+          platform.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          tester.view.devicePixelRatio = 1;
+          tester.view.physicalSize = const Size(390, 884);
+          addTearDown(platform.clearLocalesTestValue);
+          addTearDown(platform.clearAccessibilityFeaturesTestValue);
+          addTearDown(tester.view.resetDevicePixelRatio);
+          addTearDown(tester.view.resetPhysicalSize);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+                fakeBackendProvider.overrideWithValue(backend),
+                preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+                notificationPermissionProvider.overrideWithValue(
+                  FakeNotificationPermission(),
+                ),
+                buildInformationProvider.overrideWithValue(
+                  const BuildInformation(number: 1),
+                ),
+                authRepositoryProvider.overrideWithValue(auth),
+                connectivitySourceProvider.overrideWithValue(
+                  const _AlwaysOnline(),
+                ),
+                queueOpsRepositoryProvider.overrideWith(
+                  (ref) => spy
+                    ..bind(
+                      FakeQueueOpsRepository(
+                        backend: ref.watch(fakeBackendProvider),
+                        caller: ref.watch(providerCallerProvider)!,
+                      ),
+                    ),
+                ),
+              ],
+              child: const DawrApp(),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          final visibleWalkIn = backend.addWalkInTicket(
+            admin,
+            requestId: '00000000-0000-4000-8000-000000000841',
+            orgId: FakeBackend.primaryOrgId,
+            queueId: FakeBackend.primaryQueueId,
+            walkInLabel: 'Visible Walk-in',
+          );
+          backend.joinQueue('cust_r1', 'App user', FakeBackend.primaryCode);
+          await tester.pumpAndSettle();
+
+          await tapKey(tester, const Key('staff_action_close'));
+          await tapKey(tester, const Key('staff_close_cancel'));
+          await tapKey(tester, const Key('staff_sheet_confirm'));
+
+          // Simulate a late walk-in joining right after confirmation on server:
+          // server reports canceledTicketCount == 3, while the receipt lists
+          // only the walk-in that was on screen when confirmed.
+          spy.beforeTransition = (action) {
+            if (action == QueueTransitionAction.closeCancel) {
+              backend.addWalkInTicket(
+                admin,
+                requestId: '00000000-0000-4000-8000-000000000842',
+                orgId: FakeBackend.primaryOrgId,
+                queueId: FakeBackend.primaryQueueId,
+                walkInLabel: 'After-confirm Walk-in',
+              );
+            }
+          };
+          await tapKey(tester, const Key('staff_cancel_confirm'));
+
+          expect(spy.transitionCalls, 1);
+          expect(
+            find.text(messages.sessionCancelReceiptCount(3, format.count(3))),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(Key('cancel_receipt_walkin_${visibleWalkIn.ticketId}')),
+            findsOneWidget,
+          );
+          expect(find.text('After-confirm Walk-in'), findsNothing);
+        },
+      );
+
+      testWidgets(
+        'receipt shows empty walk-ins note when only app Customers were confirmed',
+        (tester) async {
+          final app = await pumpStaffDesk(tester, language: language);
+          app.backend.joinQueue('cust_r2', 'App user', FakeBackend.primaryCode);
+          await tester.pumpAndSettle();
+
+          await tapKey(tester, const Key('staff_action_close'));
+          await tapKey(tester, const Key('staff_close_cancel'));
+          await tapKey(tester, const Key('staff_sheet_confirm'));
+          await tapKey(tester, const Key('staff_cancel_confirm'));
+
+          expect(
+            find.text(messages.sessionCancelReceiptCount(1, format.count(1))),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('cancel_receipt_no_walkins')),
+            findsOneWidget,
+          );
+        },
+      );
+
+      testWidgets(
+        'omits Open since, Paused since, and yesterday session details',
+        (tester) async {
+          await pumpStaffDesk(tester, language: language);
+          expect(find.textContaining('Open since'), findsNothing);
+          expect(find.textContaining('Paused since'), findsNothing);
+          expect(find.textContaining('مفتوح منذ'), findsNothing);
+          expect(find.textContaining('متوقف منذ'), findsNothing);
+          expect(find.textContaining('yesterday'), findsNothing);
+          expect(find.textContaining('الأمس'), findsNothing);
+
+          await tapKey(tester, const Key('staff_action_pause'));
+          await tapKey(tester, const Key('session_pause_confirm'));
+          expect(find.textContaining('Paused since'), findsNothing);
+          expect(find.textContaining('متوقف منذ'), findsNothing);
+        },
+      );
+    });
+  }
+
+  testWidgets(
+    'session changed on another device says nothing was applied and shows current status without naming anyone',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      // Pause externally while local Pause confirm sheet triggers invalid_queue_transition.
+      flaky.rejections.add(
+        const ApiFailure(errorCode: 'invalid_queue_transition'),
+      );
+      await tapKey(tester, const Key('staff_action_pause'));
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.pause,
+      );
+      await tester.pumpAndSettle();
+
+      // Sheet itself reflects the live status change and disables confirm.
+      expect(
+        find.byKey(const Key('session_pause_unavailable')),
+        findsOneWidget,
+      );
+      expect(isEnabled(tester, const Key('session_pause_confirm')), isFalse);
+      await tapKey(tester, const Key('staff_sheet_cancel'));
+
+      // Also verify backend rejection surfaces neutral status notice without actor names.
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.resume,
+      );
+      await tester.pumpAndSettle();
+      await tapKey(tester, const Key('staff_action_pause'));
+      await tapKey(tester, const Key('session_pause_confirm'));
+
+      final notice = messages.sessionConflictNotice(messages.queueStatusOpen);
+      expect(find.text(notice), findsOneWidget);
+      expect(find.byKey(const Key('desk_retry_action')), findsNothing);
+      final lower = notice.toLowerCase();
+      expect(lower, isNot(contains('admin')));
+      expect(lower, isNot(contains('staff')));
+      expect(lower, isNot(contains('device')));
+
+      // serving_ticket_active rejection shows neutral message without retry.
+      app.backend.joinQueue('cust_srv', 'Guest', FakeBackend.primaryCode);
+      await tester.pumpAndSettle();
+      flaky.rejections.add(
+        const ApiFailure(errorCode: 'serving_ticket_active'),
+      );
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      expect(find.text(messages.sessionConflictServingActive), findsOneWidget);
+      expect(find.byKey(const Key('desk_retry_action')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'unconfirmed session transition offers Check live state and never retries automatically',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final flaky = FlakyQueueOpsRepository();
+      await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      flaky.lostResponses.add(
+        const ApiFailure(errorCode: 'service_unavailable'),
+      );
+      final before = flaky.transitionCalls;
+      await tapKey(tester, const Key('staff_action_pause'));
+      await tapKey(tester, const Key('session_pause_confirm'));
+
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+      expect(find.byKey(const Key('desk_check_state_action')), findsOneWidget);
+      expect(find.byKey(const Key('desk_retry_action')), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is Semantics && w.properties.role == SemanticsRole.alert,
+        ),
+        findsOneWidget,
+      );
+
+      await tapKey(tester, const Key('desk_check_state_action'));
+      expect(flaky.transitionCalls, before + 1);
+      expect(find.text(messages.deskStateCheckedNotice), findsOneWidget);
+      handle.dispose();
+    },
+  );
+
+  testWidgets('every session action inside open sheets is disabled offline', (
+    tester,
+  ) async {
+    final connectivity = _SwitchConnectivity();
+    addTearDown(connectivity.changes.close);
+    final flaky = FlakyQueueOpsRepository();
+    final app = await pumpStaffDesk(
+      tester,
+      connectivity: connectivity,
+      flaky: flaky,
+    );
+    connectivity.emit(true);
+    await tester.pumpAndSettle();
+    app.backend.addWalkInTicket(
+      admin,
+      requestId: '00000000-0000-4000-8000-000000000831',
+      orgId: FakeBackend.primaryOrgId,
+      queueId: FakeBackend.primaryQueueId,
+      walkInLabel: 'Offline guest',
+    );
+    await tester.pumpAndSettle();
+
+    // Pause confirm sheet offline.
+    await tapKey(tester, const Key('staff_action_pause'));
+    expect(isEnabled(tester, const Key('session_pause_confirm')), isTrue);
+    connectivity.emit(false);
+    await tester.pumpAndSettle();
+    expect(isEnabled(tester, const Key('session_pause_confirm')), isFalse);
+    expect(find.byKey(const Key('session_sheet_offline_note')), findsOneWidget);
+    await tapKey(tester, const Key('staff_sheet_cancel'));
+
+    // Cancel confirm sheet offline + line change review button offline.
+    connectivity.emit(true);
+    await tester.pumpAndSettle();
+    await tapKey(tester, const Key('staff_action_close'));
+    await tapKey(tester, const Key('staff_close_cancel'));
+    await tapKey(tester, const Key('staff_sheet_confirm'));
+    app.backend.addWalkInTicket(
+      admin,
+      requestId: '00000000-0000-4000-8000-000000000832',
+      orgId: FakeBackend.primaryOrgId,
+      queueId: FakeBackend.primaryQueueId,
+      walkInLabel: 'Late guest',
+    );
+    await tester.pumpAndSettle();
+    expect(isEnabled(tester, const Key('staff_cancel_review_updated')), isTrue);
+    connectivity.emit(false);
+    await tester.pumpAndSettle();
+    expect(
+      isEnabled(tester, const Key('staff_cancel_review_updated')),
+      isFalse,
+    );
+    expect(isEnabled(tester, const Key('staff_cancel_confirm')), isFalse);
+    expect(flaky.transitionCalls, 0);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

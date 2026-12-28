@@ -4,9 +4,6 @@ import 'package:flutter/material.dart';
 
 /// Session controls kept in the scrolling desk content, away from the fixed
 /// primary action dock (DESIGN.md §9, SPEC-3.3 #116).
-///
-/// Later desk tickets (#134) extend this card with session confirmation and
-/// closing receipt flows without touching the action dock.
 class DeskSessionCard extends StatelessWidget {
   const DeskSessionCard({
     required this.queue,
@@ -14,6 +11,7 @@ class DeskSessionCard extends StatelessWidget {
     required this.onPause,
     required this.onResume,
     required this.onClose,
+    this.remainingCount,
     super.key,
   });
 
@@ -23,6 +21,9 @@ class DeskSessionCard extends StatelessWidget {
   final VoidCallback onResume;
   final VoidCallback onClose;
 
+  /// People still in line (active Ticket + Waiting Tickets), shown while draining.
+  final int? remainingCount;
+
   @override
   Widget build(BuildContext context) {
     final messages = AppLocalizations.of(context)!;
@@ -30,6 +31,7 @@ class DeskSessionCard extends StatelessWidget {
     final scheme = theme.colorScheme;
     final format = PaperPassFormat(messages.localeName);
     final status = queue.status;
+    final remaining = remainingCount;
 
     return Semantics(
       container: true,
@@ -63,7 +65,18 @@ class DeskSessionCard extends StatelessWidget {
                     color: scheme.onSurfaceVariant,
                   ),
                 )
-              else
+              else ...[
+                if (status == QueueStatus.draining && remaining != null)
+                  StatusBanner(
+                    key: const Key('desk_drain_progress'),
+                    message: messages.deskDrainingRemaining(
+                      remaining,
+                      format.count(remaining),
+                    ),
+                    icon: Icons.hourglass_bottom_rounded,
+                    warning: false,
+                    liveRegion: false,
+                  ),
                 Wrap(
                   spacing: PaperPassMetrics.sm,
                   runSpacing: PaperPassMetrics.sm,
@@ -89,6 +102,7 @@ class DeskSessionCard extends StatelessWidget {
                     ),
                   ],
                 ),
+              ],
             ],
           ),
         ),
