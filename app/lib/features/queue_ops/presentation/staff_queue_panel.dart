@@ -89,8 +89,9 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   /// Ticket IDs whose R-13 30-minute reminder has already been announced.
   final _announcedReminderTicketIds = <String>{};
 
-  /// Ticket IDs whose zero-grace checking notice has already been announced.
-  final _announcedGraceExpiredTicketIds = <String>{};
+  /// Call-scoped keys (`ticketId:calledAt`) whose zero-grace checking notice
+  /// has already been announced, so a recalled Ticket announces expiry again.
+  final _announcedGraceExpiredKeys = <String>{};
 
   /// Left-desk explanation keys that have already been announced once.
   final _announcedLeftDeskKeys = <String>{};
@@ -827,8 +828,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     _announcedReminderTicketIds.add(ticketId);
   }
 
-  void _markGraceExpiredAnnounced(String ticketId) {
-    _announcedGraceExpiredTicketIds.add(ticketId);
+  void _markGraceExpiredAnnounced(String callKey) {
+    _announcedGraceExpiredKeys.add(callKey);
   }
 
   Widget _offlineOrLoading(BuildContext context, bool isOffline) => isOffline
@@ -985,7 +986,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
           footer: widget.footer,
           announcedReminderTicketIds: _announcedReminderTicketIds,
           onReminderAnnounced: _markReminderAnnounced,
-          announcedGraceExpiredTicketIds: _announcedGraceExpiredTicketIds,
+          announcedGraceExpiredKeys: _announcedGraceExpiredKeys,
           onGraceExpiredAnnounced: _markGraceExpiredAnnounced,
           onCallNext: () => _advance(AdvanceAction.callNext),
           onStartServing: (ticket) =>
@@ -1029,7 +1030,7 @@ class _DeskBody extends ConsumerWidget {
     required this.footer,
     required this.announcedReminderTicketIds,
     required this.onReminderAnnounced,
-    required this.announcedGraceExpiredTicketIds,
+    required this.announcedGraceExpiredKeys,
     required this.onGraceExpiredAnnounced,
     required this.onCallNext,
     required this.onStartServing,
@@ -1061,7 +1062,7 @@ class _DeskBody extends ConsumerWidget {
   final Widget? footer;
   final Set<String> announcedReminderTicketIds;
   final ValueChanged<String> onReminderAnnounced;
-  final Set<String> announcedGraceExpiredTicketIds;
+  final Set<String> announcedGraceExpiredKeys;
   final ValueChanged<String> onGraceExpiredAnnounced;
   final VoidCallback onCallNext;
   final void Function(Ticket) onStartServing;
@@ -1293,10 +1294,11 @@ class _DeskBody extends ConsumerWidget {
                     queue: queue,
                     now: now,
                     format: format,
-                    isGraceExpiredAnnounced: announcedGraceExpiredTicketIds
-                        .contains(active.ticketId),
+                    isGraceExpiredAnnounced: announcedGraceExpiredKeys.contains(
+                      _graceExpiredKey(active),
+                    ),
                     onGraceExpiredAnnounced: () =>
-                        onGraceExpiredAnnounced(active.ticketId),
+                        onGraceExpiredAnnounced(_graceExpiredKey(active)),
                   ),
                 const SizedBox(height: PaperPassMetrics.lg),
                 DeskListTabs(
@@ -1609,7 +1611,7 @@ class _DeskGraceTimer extends StatelessWidget {
         ),
         if (expired)
           _AnnounceOnce(
-            statusKey: ticket.ticketId,
+            statusKey: _graceExpiredKey(ticket),
             isAlreadyAnnounced: isExpiredAnnounced,
             onAnnounced: onExpiredAnnounced,
             builder: (_, isNews) => Semantics(
@@ -1899,6 +1901,9 @@ class _DeskCard extends StatelessWidget {
     );
   }
 }
+
+String _graceExpiredKey(Ticket ticket) =>
+    '${ticket.ticketId}:${ticket.calledAt?.microsecondsSinceEpoch ?? 0}';
 
 String? _labelOf(Ticket ticket) {
   final label = ticket.displayLabel?.trim();

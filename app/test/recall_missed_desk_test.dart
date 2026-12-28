@@ -669,6 +669,210 @@ void main() {
         expect(find.byKey(const Key('desk_missed_empty')), findsNothing);
         expect(find.text(messages.staffNoWaiting), findsOneWidget);
       });
+
+      testWidgets(
+        'announces grace expiry again after recalling a missed Ticket',
+        (tester) async {
+          final handle = tester.ensureSemantics();
+          final clock = _MutableClock(base);
+          final ticketsStream =
+              StreamController<LiveSnapshot<List<Ticket>>>.broadcast();
+          addTearDown(ticketsStream.close);
+          var emittedInitial = false;
+          final backend = FakeBackend(clock: clock);
+          final user = AuthUser(
+            uid: FakeBackend.demoStaffUid,
+            email: 'staff@example.com',
+            emailVerified: true,
+            lastAuthAt: base,
+          );
+          final auth = FakeAuthRepository(
+            clock: clock,
+            initialUser: user,
+            initialProfile: UserAccount(
+              uid: user.uid,
+              role: AccountRole.serviceProvider,
+              displayName: 'Nour Hassan',
+              language: language,
+              orgId: FakeBackend.primaryOrgId,
+              memberRole: MemberRole.staff,
+              assignedQueueIds: const [FakeBackend.primaryQueueId],
+              hasFcmToken: false,
+              createdAt: base,
+              updatedAt: base,
+            ),
+          );
+          final firstCalled = backend
+              .joinQueue('c1', 'Mona Hassan', FakeBackend.primaryCode)
+              .copyWith(
+                status: TicketStatus.called,
+                calledAt: base,
+                graceExpiresAt: base.add(const Duration(minutes: 3)),
+              );
+          final missedTicket = firstCalled.copyWith(
+            status: TicketStatus.missed,
+            finalizedAt: base.add(const Duration(minutes: 3)),
+          );
+          final recalledCalled = missedTicket.copyWith(
+            status: TicketStatus.called,
+            calledAt: base.add(const Duration(minutes: 4)),
+            graceExpiresAt: base.add(const Duration(minutes: 7)),
+          );
+
+          final repo = _ManualTicketsRepo(
+            inner: FakeQueueOpsRepository(
+              backend: backend,
+              caller: staffCaller(),
+            ),
+            stream: Stream.multi((controller) {
+              if (!emittedInitial) {
+                emittedInitial = true;
+                controller.add(LiveSnapshot.server([firstCalled]));
+              }
+              final sub = ticketsStream.stream.listen(
+                controller.add,
+                onError: controller.addError,
+                onDone: controller.close,
+              );
+              controller.onCancel = sub.cancel;
+            }),
+            recalledTicket: recalledCalled,
+            onRecall: () =>
+                ticketsStream.add(LiveSnapshot.server([recalledCalled])),
+          );
+
+          final platform = tester.binding.platformDispatcher;
+          platform.localesTestValue = [Locale(language)];
+          addTearDown(platform.clearLocalesTestValue);
+
+          await tester.pumpWidget(
+            ProviderScope(
+              overrides: [
+                clockProvider.overrideWithValue(clock),
+                preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+                notificationPermissionProvider.overrideWithValue(
+                  FakeNotificationPermission(),
+                ),
+                buildInformationProvider.overrideWithValue(
+                  const BuildInformation(number: 1),
+                ),
+                fakeBackendProvider.overrideWithValue(backend),
+                authRepositoryProvider.overrideWithValue(auth),
+                connectivitySourceProvider.overrideWithValue(
+                  const _Connected(),
+                ),
+                queueOpsRepositoryProvider.overrideWithValue(repo),
+              ],
+              child: const DawrApp(),
+            ),
+          );
+          await tester.pumpAndSettle();
+
+          bool? checkingIsLiveRegion() {
+            final checking = find.byKey(const Key('desk_grace_checking'));
+            if (checking.evaluate().isEmpty) return null;
+            return tester
+                .widget<Semantics>(
+                  find
+                      .ancestor(of: checking, matching: find.byType(Semantics))
+                      .first,
+                )
+                .properties
+                .liveRegion;
+          }
+
+          await scrollTo(tester, find.byKey(const Key('staff_active_ticket')));
+
+          // First grace expiry announces once, then clears.
+          clock.advance(const Duration(minutes: 3));
+          await tester.pump(const Duration(seconds: 1));
+          expect(checkingIsLiveRegion(), isTrue);
+          await tester.pump();
+          expect(checkingIsLiveRegion(), isFalse);
+
+          // Server marks the Ticket Missed, then Staff recall it.
+          ticketsStream.add(LiveSnapshot.server([missedTicket]));
+          await tester.pumpAndSettle();
+          await tapKey(tester, const Key('desk_tab_missed'));
+          await tapKey(tester, Key('desk_recall_${firstCalled.ticketId}'));
+          await scrollTo(tester, find.byKey(const Key('staff_active_ticket')));
+
+          // Second grace expiry after recall announces once more, then clears.
+          clock.advance(const Duration(minutes: 4));
+          await tester.pump(const Duration(seconds: 1));
+          expect(checkingIsLiveRegion(), isTrue);
+          await tester.pump();
+          expect(checkingIsLiveRegion(), isFalse);
+          handle.dispose();
+        },
+      );
     });
+  }
+}
+
+final class _ManualTicketsRepo implements QueueOpsRepository {
+  _ManualTicketsRepo({
+    required this.inner,
+    required this.stream,
+    required this.recalledTicket,
+    required this.onRecall,
+  });
+
+  final QueueOpsRepository inner;
+  final Stream<LiveSnapshot<List<Ticket>>> stream;
+  final Ticket recalledTicket;
+  final VoidCallback onRecall;
+
+  @override
+  Stream<LiveSnapshot<List<Ticket>>> watchActiveSessionTickets({
+    required String orgId,
+    required String queueId,
+    required String sessionId,
+    required Set<TicketStatus> statuses,
+  }) => stream;
+
+  @override
+  Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
+    String queueId,
+  ) => inner.watchPublicQueueProjection(queueId);
+
+  @override
+  Future<Ticket> addWalkInTicket({
+    required String requestId,
+    required String orgId,
+    required String queueId,
+    String? walkInLabel,
+  }) => inner.addWalkInTicket(
+    requestId: requestId,
+    orgId: orgId,
+    queueId: queueId,
+    walkInLabel: walkInLabel,
+  );
+
+  @override
+  Future<QueueTransitionResult> transitionQueueStatus({
+    required String orgId,
+    required String queueId,
+    required QueueTransitionAction action,
+  }) => inner.transitionQueueStatus(
+    orgId: orgId,
+    queueId: queueId,
+    action: action,
+  );
+
+  @override
+  Future<AdvanceTicketResult> advanceTicket({
+    required String orgId,
+    required String queueId,
+    required AdvanceAction action,
+    String? requestId,
+    String? ticketId,
+  }) async {
+    onRecall();
+    return AdvanceTicketResult(
+      ticket: recalledTicket,
+      queueStatus: QueueStatus.open,
+      effectiveAvgServiceMinutes: 5,
+    );
   }
 }
