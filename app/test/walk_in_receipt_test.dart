@@ -25,6 +25,8 @@ final class _ControllableQueueOpsRepository implements QueueOpsRepository {
   final List<String?> walkInLabels = [];
   final List<Object> lostAfterCommit = [];
   final List<Completer<void>> pendingGates = [];
+  int projectionWatchCount = 0;
+  int failProjectionTimes = 0;
 
   @override
   Future<Ticket> addWalkInTicket({
@@ -79,7 +81,14 @@ final class _ControllableQueueOpsRepository implements QueueOpsRepository {
   @override
   Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
     String queueId,
-  ) => _inner.watchPublicQueueProjection(queueId);
+  ) {
+    projectionWatchCount++;
+    if (failProjectionTimes > 0) {
+      failProjectionTimes--;
+      return Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
+    }
+    return _inner.watchPublicQueueProjection(queueId);
+  }
 
   @override
   Stream<LiveSnapshot<List<Ticket>>> watchActiveSessionTickets({
@@ -680,6 +689,93 @@ void main() {
 
       expect(find.byKey(const Key('staff_walkin_receipt')), findsNothing);
       expect(find.textContaining('Private Guest'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'closing the sheet mid-request with a lost reply does not reuse requestId for the next visitor',
+    (tester) async {
+      final app = await pumpDesk(tester);
+      final m = app.messages;
+      final f = app.format;
+
+      final gate = Completer<void>();
+      app.repo.pendingGates.add(gate);
+      app.repo.lostAfterCommit.add(
+        const ApiFailure(errorCode: 'service_unavailable'),
+      );
+
+      // Submit first walk-in with empty label, then close sheet while in flight.
+      await tapKey(tester, const Key('staff_action_walkin'));
+      await tapKey(tester, const Key('staff_walkin_submit'));
+      await tapKey(tester, const Key('staff_sheet_cancel'));
+      expect(find.byKey(const Key('staff_walkin_sheet')), findsNothing);
+
+      // Late lost-reply failure completes after the sheet closed.
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(m.walkInUnconfirmedMessage), findsOneWidget);
+      expect(find.byKey(const Key('desk_check_state_action')), findsOneWidget);
+
+      // Next walk-in (also empty label) must use a fresh requestId and get A-002.
+      await tapKey(tester, const Key('staff_action_walkin'));
+      await tapKey(tester, const Key('staff_walkin_submit'));
+      expect(app.repo.walkInRequestIds, hasLength(2));
+      expect(app.repo.walkInRequestIds[1], isNot(app.repo.walkInRequestIds[0]));
+      final receipt = find.byKey(const Key('staff_walkin_receipt'));
+      expect(receipt, findsOneWidget);
+      expect(
+        find.descendant(
+          of: receipt,
+          matching: find.text(f.identifier('A-002')),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'failed queue status read shows an error and retry that restores desk actions',
+    (tester) async {
+      final backend = FakeBackend(clock: FixedClock(base));
+      backend.joinQueue('c1', 'Mona', FakeBackend.primaryCode);
+      final auth = staffAuth();
+      final connectivity = SwitchableConnectivity();
+      addTearDown(connectivity.close);
+      final flakyRepo = _ControllableQueueOpsRepository(
+        FakeQueueOpsRepository(
+          backend: backend,
+          caller: CallerIdentity(
+            uid: FakeBackend.demoStaffUid,
+            role: CallerRole.serviceProvider,
+            displayName: 'Nour Hassan',
+            emailVerified: true,
+            lastAuthAt: base,
+          ),
+        ),
+      )..failProjectionTimes = 1;
+
+      await pumpDawrApp(
+        tester,
+        locales: const [Locale('en')],
+        clock: FixedClock(base),
+        backend: backend,
+        authRepository: auth,
+        connectivity: connectivity,
+        queueOpsRepositoryFor: (_) => flakyRepo,
+      );
+      final m = lookupAppLocalizations(const Locale('en'));
+
+      expect(find.byKey(const Key('desk_projection_error')), findsOneWidget);
+      expect(find.text(m.adminQueueStatusUnavailable), findsOneWidget);
+      expect(isEnabled(tester, const Key('staff_primary_action')), isFalse);
+      expect(isEnabled(tester, const Key('staff_action_walkin')), isFalse);
+
+      await tapKey(tester, const Key('desk_projection_retry'));
+      expect(find.byKey(const Key('desk_projection_error')), findsNothing);
+      expect(isEnabled(tester, const Key('staff_primary_action')), isTrue);
+      expect(isEnabled(tester, const Key('staff_action_walkin')), isTrue);
+      expect(flakyRepo.projectionWatchCount, greaterThanOrEqualTo(2));
     },
   );
 }
