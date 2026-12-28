@@ -224,4 +224,65 @@ void main() {
       ));
     });
   });
+
+  group('resolveWalkInBlockReason', () {
+    test('distinguishes paused, draining, closed and full states', () {
+      expect(
+        resolveWalkInBlockReason(
+          status: QueueStatus.open,
+          countedSessionTickets: 5,
+          capacityCap: null,
+        ),
+        isNull,
+      );
+      expect(
+        resolveWalkInBlockReason(
+          status: QueueStatus.open,
+          countedSessionTickets: 19,
+          capacityCap: 20,
+        ),
+        isNull,
+      );
+      expect(
+        resolveWalkInBlockReason(
+          status: QueueStatus.open,
+          countedSessionTickets: 20,
+          capacityCap: 20,
+        ),
+        WalkInBlockReason.full,
+      );
+      expect(
+        resolveWalkInBlockReason(
+          status: QueueStatus.open,
+          countedSessionTickets: 25,
+          capacityCap: 20,
+        ),
+        WalkInBlockReason.full,
+      );
+      expect(
+        resolveWalkInBlockReason(
+          status: QueueStatus.paused,
+          countedSessionTickets: 0,
+          capacityCap: 20,
+        ),
+        WalkInBlockReason.paused,
+      );
+      expect(
+        resolveWalkInBlockReason(
+          status: QueueStatus.draining,
+          countedSessionTickets: 0,
+          capacityCap: 20,
+        ),
+        WalkInBlockReason.draining,
+      );
+      expect(
+        resolveWalkInBlockReason(
+          status: QueueStatus.closed,
+          countedSessionTickets: 0,
+          capacityCap: 20,
+        ),
+        WalkInBlockReason.closed,
+      );
+    });
+  });
 }

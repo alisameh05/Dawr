@@ -491,6 +491,7 @@ void main() {
       // Put a Serving Ticket on Certificates Window first.
       await tapVisible(tester, find.byKey(const Key('staff_action_walkin')));
       await tapVisible(tester, find.byKey(const Key('staff_walkin_submit')));
+      await tapVisible(tester, find.byKey(const Key('staff_walkin_done')));
       await tapVisible(tester, find.text(messages.staffActionCallNext));
       await tapVisible(tester, find.text(messages.staffActionStartServing));
       expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
@@ -501,6 +502,7 @@ void main() {
       expect(find.byKey(const Key('staff_no_active')), findsOneWidget);
       await tapVisible(tester, find.byKey(const Key('staff_action_walkin')));
       await tapVisible(tester, find.byKey(const Key('staff_walkin_submit')));
+      await tapVisible(tester, find.byKey(const Key('staff_walkin_done')));
       await tapVisible(tester, find.text(messages.staffActionCallNext));
       await tapVisible(tester, find.text(messages.staffActionStartServing));
       expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);

@@ -1131,6 +1131,7 @@ void main() {
         addTearDown(ticketController.close);
 
         final fakeOps = _InterceptingQueueOpsRepo(
+          backend: backend,
           ticketStream: ticketController.stream,
         );
         final auth = FakeAuthRepository(
@@ -1345,8 +1346,12 @@ final class _InterceptingOrgRepo implements OrganizationRepository {
 }
 
 final class _InterceptingQueueOpsRepo implements QueueOpsRepository {
-  _InterceptingQueueOpsRepo({required this.ticketStream});
+  _InterceptingQueueOpsRepo({
+    required this.backend,
+    required this.ticketStream,
+  });
 
+  final FakeBackend backend;
   final Stream<LiveSnapshot<List<Ticket>>> ticketStream;
 
   @override
@@ -1384,5 +1389,5 @@ final class _InterceptingQueueOpsRepo implements QueueOpsRepository {
   @override
   Stream<LiveSnapshot<PublicQueueProjection>> watchPublicQueueProjection(
     String queueId,
-  ) => const Stream.empty();
+  ) => backend.watchPublicQueueProjection(queueId).map(LiveSnapshot.server);
 }

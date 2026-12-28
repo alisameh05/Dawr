@@ -17,6 +17,24 @@ const deskStateConflictCodes = {
 /// Which primary action the desk dock offers for the current state table row.
 enum DeskPrimaryActionKind { startSession, callNext, startServing, complete }
 
+/// Why issuing a walk-in is currently blocked, or `null` when allowed.
+enum WalkInBlockReason { paused, draining, closed, full }
+
+/// Resolves why issuing a walk-in is blocked for the live Queue state.
+WalkInBlockReason? resolveWalkInBlockReason({
+  required QueueStatus status,
+  required int countedSessionTickets,
+  required int? capacityCap,
+}) => switch (status) {
+  QueueStatus.paused => WalkInBlockReason.paused,
+  QueueStatus.draining => WalkInBlockReason.draining,
+  QueueStatus.closed => WalkInBlockReason.closed,
+  QueueStatus.open =>
+    capacityCap != null && countedSessionTickets >= capacityCap
+        ? WalkInBlockReason.full
+        : null,
+};
+
 /// Remaining Grace Time for a Called [ticket] at [now], clamped at zero.
 ///
 /// Returns `null` when the Ticket is not Called or has no `graceExpiresAt`.

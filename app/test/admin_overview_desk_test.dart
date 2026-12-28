@@ -318,6 +318,8 @@ void main() {
           'Hana',
         );
         await tapKey(tester, const Key('staff_walkin_submit'));
+        expect(find.byKey(const Key('staff_walkin_receipt')), findsOneWidget);
+        await tapKey(tester, const Key('staff_walkin_done'));
         expect(find.text('Hana'), findsOneWidget);
 
         // Call next -> Mark absent -> confirm.
@@ -334,6 +336,7 @@ void main() {
           'Omar',
         );
         await tapKey(tester, const Key('staff_walkin_submit'));
+        await tapKey(tester, const Key('staff_walkin_done'));
         await tapKey(tester, const Key('staff_primary_action'));
         await tapKey(tester, const Key('staff_primary_action'));
         await tapKey(tester, const Key('staff_primary_action'));
@@ -614,6 +617,7 @@ void main() {
           'Temp Visitor',
         );
         await tapKey(tester, const Key('staff_walkin_submit'));
+        await tapKey(tester, const Key('staff_walkin_done'));
         expect(find.text('Temp Visitor'), findsOneWidget);
 
         await tapKey(tester, const Key('staff_action_walkin'));
