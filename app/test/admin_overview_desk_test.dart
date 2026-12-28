@@ -344,6 +344,7 @@ void main() {
 
         // Pause -> Resume -> Close.
         await tapKey(tester, const Key('staff_action_pause'));
+        await tapKey(tester, const Key('session_pause_confirm'));
         await tester.scrollUntilVisible(
           find.text('Paused'),
           -200,
@@ -366,7 +367,6 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text('Open'), findsOneWidget);
         await tapKey(tester, const Key('staff_action_close'));
-        await tapKey(tester, const Key('staff_close_drain'));
         await tapKey(tester, const Key('staff_sheet_confirm'));
         await tester.scrollUntilVisible(
           find.text('Closed'),

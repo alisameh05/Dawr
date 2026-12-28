@@ -555,8 +555,13 @@ void main() {
           // Primary action stays in the dock on the Missed tab while Closed.
           expect(find.text(messages.staffActionStartSession), findsOneWidget);
 
-          // Start new session -> Missed list starts empty.
+          // Start new session -> confirm, then Missed list starts empty.
           await tapKey(tester, const Key('staff_primary_action'));
+          await tester.ensureVisible(
+            find.byKey(const Key('session_start_confirm')),
+          );
+          await tester.tap(find.byKey(const Key('session_start_confirm')));
+          await tester.pumpAndSettle();
           expect(find.byKey(const Key('desk_missed_empty')), findsOneWidget);
           expect(find.text(messages.deskNoMissed), findsOneWidget);
         },

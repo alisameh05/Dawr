@@ -292,6 +292,7 @@ void main() {
 
           // Paused while Serving -> Complete stays primary, walk-ins off, Resume in Session card.
           await scrollAndTap(tester, const Key('staff_action_pause'));
+          await scrollAndTap(tester, const Key('session_pause_confirm'));
           expect(primaryLabel(tester), messages.staffActionComplete);
           expect(enabled(tester, const Key('staff_action_walkin')), isFalse);
           expect(find.text(messages.deskWalkInsDisabledPaused), findsOneWidget);
