@@ -77,6 +77,8 @@ void main() {
     await tapKey(tester, const Key('staff_action_walkin'));
     await tester.enterText(find.byKey(const Key('staff_walkin_label')), label);
     await tapKey(tester, const Key('staff_walkin_submit'));
+    expect(find.byKey(const Key('staff_walkin_receipt')), findsOneWidget);
+    await tapKey(tester, const Key('staff_walkin_done'));
   }
 
   String primaryLabel(WidgetTester tester) => tester
@@ -304,11 +306,14 @@ void main() {
         await tapKey(tester, const Key('staff_action_walkin'));
         await submit('Mona');
         expect(find.byKey(const Key('staff_walkin_sheet')), findsOneWidget);
-        expect(find.text(messages.errorInternalError), findsOneWidget);
+        expect(find.text(messages.walkInUnconfirmedMessage), findsOneWidget);
+        expect(find.text(messages.deskActionTryAgain), findsOneWidget);
         expect(tester.widget<Text>(waiting).data, heading(1));
 
-        // The retry carries the same id and returns the same Ticket.
-        await submit('Mona');
+        // The retry carries the same id and returns the same Ticket receipt.
+        await tapKey(tester, const Key('staff_walkin_submit'));
+        expect(find.byKey(const Key('staff_walkin_receipt')), findsOneWidget);
+        await tapKey(tester, const Key('staff_walkin_done'));
         expect(find.byKey(const Key('staff_walkin_sheet')), findsNothing);
         expect(flaky.walkInRequestIds, hasLength(2));
         expect(flaky.walkInRequestIds.first, flaky.walkInRequestIds.last);
@@ -317,6 +322,7 @@ void main() {
         // A later visitor with the same label is a new submission.
         await tapKey(tester, const Key('staff_action_walkin'));
         await submit('Mona');
+        await tapKey(tester, const Key('staff_walkin_done'));
         expect(flaky.walkInRequestIds, hasLength(3));
         expect(
           flaky.walkInRequestIds.last,
@@ -329,6 +335,7 @@ void main() {
         await tapKey(tester, const Key('staff_action_walkin'));
         await submit('Sara');
         await submit('Omar');
+        await tapKey(tester, const Key('staff_walkin_done'));
         final ids = flaky.walkInRequestIds;
         expect(ids, hasLength(5));
         expect(ids[4], isNot(ids[3]));
@@ -341,6 +348,7 @@ void main() {
         await tapKey(tester, const Key('staff_sheet_cancel'));
         await tapKey(tester, const Key('staff_action_walkin'));
         await submit('Layla');
+        await tapKey(tester, const Key('staff_walkin_done'));
         expect(ids[6], isNot(ids[5]));
       });
 

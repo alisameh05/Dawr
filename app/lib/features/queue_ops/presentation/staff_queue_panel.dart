@@ -77,6 +77,15 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   /// editing the label starts a new submission with a new id.
   ({String requestId, String label})? _walkInRetry;
 
+  /// Monotonic token scoped to the currently open walk-in sheet so late
+  /// responses from a closed sheet can never restore `_walkInRetry`.
+  int _walkInSheetToken = 0;
+  bool _walkInSheetOpen = false;
+
+  /// Latest outcome from a closed sheet that arrived while a newer walk-in
+  /// sheet was open; surfaced on the desk once the newer sheet closes.
+  _DeskNotice? _pendingLateWalkInNotice;
+
   /// Ticket IDs whose R-13 30-minute reminder has already been announced.
   final _announcedReminderTicketIds = <String>{};
 
@@ -149,7 +158,10 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _suppressDrainAutoClose = false;
       _pendingDrainAutoClosed = false;
       _callNextRequestId = null;
+      _walkInSheetToken++;
+      _walkInSheetOpen = false;
       _walkInRetry = null;
+      _pendingLateWalkInNotice = null;
       _notice = null;
       _previousSnapshot = null;
       _leftDeskEvent = null;
@@ -737,25 +749,85 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     }
   }
 
-  Future<void> _addWalkIn() async {
-    await showWalkInSheet(context, submit: _submitWalkIn);
+  Future<void> _addWalkIn({
+    required QueueStatus initialStatus,
+    required int initialWaitingCount,
+    required int initialCountedCount,
+    required int? initialCapacityCap,
+  }) async {
+    final sheetToken = ++_walkInSheetToken;
+    _walkInSheetOpen = true;
     _walkInRetry = null;
+    try {
+      await showWalkInSheet(
+        context,
+        queueId: widget.queueId,
+        initialStatus: initialStatus,
+        initialWaitingCount: initialWaitingCount,
+        initialCountedCount: initialCountedCount,
+        initialCapacityCap: initialCapacityCap,
+        submit: (label) => _submitWalkIn(label, sheetToken: sheetToken),
+        onLabelChanged: () => _clearWalkInRetry(sheetToken),
+      );
+    } finally {
+      if (_walkInSheetToken == sheetToken) {
+        _walkInSheetToken++;
+        _walkInSheetOpen = false;
+        _walkInRetry = null;
+        final pending = _pendingLateWalkInNotice;
+        if (pending != null && mounted) {
+          _pendingLateWalkInNotice = null;
+          setState(() => _notice = pending);
+        }
+      }
+    }
   }
 
-  /// Sends one Walk-in; returns the failure text for the sheet, or `null`.
-  Future<String?> _submitWalkIn(String rawLabel) async {
+  void _recordLateWalkInNotice(_DeskNotice notice) {
+    if (!mounted) return;
+    if (_walkInSheetOpen) {
+      // Keep an unseen failure over a later-arriving success.
+      if (_pendingLateWalkInNotice?.isError != true || notice.isError) {
+        _pendingLateWalkInNotice = notice;
+      }
+      return;
+    }
+    setState(() => _notice = notice);
+  }
+
+  void _clearWalkInRetry(int sheetToken) {
+    if (_walkInSheetToken == sheetToken) {
+      _walkInRetry = null;
+    }
+  }
+
+  /// Sends one Walk-in and returns the receipt Ticket or error details.
+  Future<WalkInSubmitOutcome> _submitWalkIn(
+    String rawLabel, {
+    required int sheetToken,
+  }) async {
     final messages = AppLocalizations.of(context)!;
-    if (!ref.read(queueOpsCanMutateProvider)) return messages.offlineUnknown;
+    if (!ref.read(queueOpsCanMutateProvider)) {
+      return (
+        ticket: null,
+        error: messages.offlineUnknown,
+        canRetrySameId: false,
+      );
+    }
     final repo = ref.read(queueOpsRepositoryProvider);
     if (repo == null) {
-      return _failureText(
-        messages,
-        const ApiFailure(errorCode: 'unauthenticated'),
+      return (
+        ticket: null,
+        error: _failureText(
+          messages,
+          const ApiFailure(errorCode: 'unauthenticated'),
+        ),
+        canRetrySameId: false,
       );
     }
     final format = PaperPassFormat(messages.localeName);
     final label = rawLabel.trim();
-    final retry = _walkInRetry;
+    final retry = sheetToken == _walkInSheetToken ? _walkInRetry : null;
     final requestId = retry != null && retry.label == label
         ? retry.requestId
         : ref.read(requestIdGeneratorProvider).next();
@@ -766,24 +838,51 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         queueId: widget.queueId,
         walkInLabel: label.isEmpty ? null : label,
       );
-      _walkInRetry = null;
-      if (mounted) {
-        setState(() {
-          _notice = (
-            text: messages.staffWalkInAdded(
-              format.identifier(ticket.ticketNumber),
-            ),
-            isError: false,
-            action: null,
-          );
-        });
+      if (sheetToken == _walkInSheetToken) {
+        _walkInRetry = null;
+        if (mounted) {
+          setState(() {
+            _notice = (
+              text: messages.staffWalkInAdded(
+                format.identifier(ticket.ticketNumber),
+              ),
+              isError: false,
+              action: null,
+            );
+          });
+        }
+      } else {
+        _recordLateWalkInNotice((
+          text: messages.staffWalkInAdded(
+            format.identifier(ticket.ticketNumber),
+          ),
+          isError: false,
+          action: null,
+        ));
       }
-      return null;
+      return (ticket: ticket, error: null, canRetrySameId: false);
     } on Object catch (failure) {
-      _walkInRetry = shouldReuseRequestId(failure)
-          ? (requestId: requestId, label: label)
-          : null;
-      return _failureText(messages, failure);
+      final reusable = shouldReuseRequestId(failure);
+      final unconfirmed = isUnconfirmed(failure);
+      final sheetErrorText = unconfirmed
+          ? messages.walkInUnconfirmedMessage
+          : _failureText(messages, failure);
+      if (sheetToken == _walkInSheetToken) {
+        _walkInRetry = reusable ? (requestId: requestId, label: label) : null;
+      } else {
+        // The sheet closed before this reply arrived: never poison a future
+        // sheet's retry ID, and never promise a same-request retry on the desk
+        // once the requestId has been dropped.
+        final deskErrorText = unconfirmed
+            ? messages.deskUnconfirmedOtherAction
+            : _failureText(messages, failure);
+        _recordLateWalkInNotice((
+          text: deskErrorText,
+          isError: true,
+          action: unconfirmed ? _DeskNoticeAction.checkLiveState : null,
+        ));
+      }
+      return (ticket: null, error: sheetErrorText, canRetrySameId: reusable);
     }
   }
 
@@ -867,7 +966,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     ref.listen<OfflineState>(offlineGuardProvider, (previous, next) {
       final reconnected =
           (previous?.isOffline == true && !next.isOffline) ||
-          (!(previous?.canMutate ?? false) &&
+          (previous?.readFailed == true &&
+              !next.readFailed &&
               next.canMutate &&
               _dailyCounts is DailyCountsUnavailable);
       if (reconnected && mounted && _countsCairoDate != null) {
@@ -1068,7 +1168,13 @@ class _DeskBody extends ConsumerWidget {
   final VoidCallback onOpen;
   final VoidCallback onPause;
   final VoidCallback onResume;
-  final VoidCallback onAddWalkIn;
+  final void Function({
+    required QueueStatus initialStatus,
+    required int initialWaitingCount,
+    required int initialCountedCount,
+    required int? initialCapacityCap,
+  })
+  onAddWalkIn;
   final void Function(Ticket) onMarkAbsent;
   final VoidCallback onClose;
   final VoidCallback onRetryCallNext;
@@ -1090,6 +1196,22 @@ class _DeskBody extends ConsumerWidget {
     final waiting = status == QueueStatus.closed
         ? const <Ticket>[]
         : tickets.where((t) => t.status == TicketStatus.waiting).toList();
+    final projectionAsync = ref.watch(
+      publicQueueProjectionProvider(queue.queueId),
+    );
+    final projection = projectionAsync.value;
+    final liveWaitingCount =
+        projection?.waitingTicketIds.length ?? waiting.length;
+    final liveCountedCount = projection?.countedSessionTickets ?? 0;
+    final liveCapacityCap = projection != null
+        ? projection.capacityCap
+        : queue.capacityCap;
+    final liveStatus = projection?.status ?? status;
+    final walkInBlockReason = resolveWalkInBlockReason(
+      status: liveStatus,
+      countedSessionTickets: liveCountedCount,
+      capacityCap: liveCapacityCap,
+    );
 
     final needsClock =
         active != null &&
@@ -1132,7 +1254,15 @@ class _DeskBody extends ConsumerWidget {
         (
           key: const Key('staff_action_walkin'),
           label: messages.staffActionAddWalkIn,
-          onPressed: status == QueueStatus.open ? onAddWalkIn : null,
+          // Keep open when full so Staff can open the sheet and read why.
+          onPressed: status == QueueStatus.open
+              ? () => onAddWalkIn(
+                  initialStatus: liveStatus,
+                  initialWaitingCount: liveWaitingCount,
+                  initialCountedCount: liveCountedCount,
+                  initialCapacityCap: liveCapacityCap,
+                )
+              : null,
           destructive: false,
         ),
       if (active?.status == TicketStatus.called)
@@ -1150,6 +1280,11 @@ class _DeskBody extends ConsumerWidget {
         ? messages.deskWalkInsDisabledPaused
         : status == QueueStatus.draining
         ? messages.deskWalkInsDisabledDraining
+        : walkInBlockReason == WalkInBlockReason.full
+        ? messages.deskWalkInsDisabledFull(
+            format.count(liveCountedCount),
+            format.count(liveCapacityCap!),
+          )
         : null;
 
     return LayoutBuilder(
@@ -1214,6 +1349,10 @@ class _DeskBody extends ConsumerWidget {
           Expanded(
             child: ListView(
               key: const Key('staff_desk_list'),
+              // Desk children are heterogeneous sections and spacers, not a
+              // uniform list; skipping IndexedSemantics avoids bogus indices
+              // and a Flutter semantics geometry crash on viewport shrink.
+              addSemanticIndexes: false,
               padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
               children: [
                 Text(
@@ -1281,6 +1420,11 @@ class _DeskBody extends ConsumerWidget {
               ],
             ),
           ),
+          if (projectionAsync.hasError && !isOffline)
+            _ProjectionErrorBanner(
+              onRetry: () =>
+                  ref.invalidate(publicQueueProjectionProvider(queue.queueId)),
+            ),
           if (notice case final notice?)
             _NoticeBanner(
               notice: notice,
@@ -2013,3 +2157,68 @@ String _failureText(AppLocalizations messages, Object failure) =>
     failure is ApiFailure
     ? errorPresenterFor(messages).present(failure)
     : messages.errorGeneric;
+
+/// Surfaces a failed API-24 queue status read above the dock with a manual
+/// retry so desk actions are never silently locked without an explanation.
+class _ProjectionErrorBanner extends StatelessWidget {
+  const _ProjectionErrorBanner({required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final messages = AppLocalizations.of(context)!;
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      key: const Key('desk_projection_error'),
+      padding: const EdgeInsets.symmetric(
+        horizontal: PaperPassMetrics.pageMargin,
+        vertical: PaperPassMetrics.sm,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: PaperPassMetrics.xs,
+        children: [
+          Semantics(
+            role: SemanticsRole.alert,
+            container: true,
+            child: Row(
+              children: [
+                Icon(
+                  Icons.error_outline_rounded,
+                  color: scheme.error,
+                  size: 20,
+                ),
+                const SizedBox(width: PaperPassMetrics.sm),
+                Expanded(
+                  child: Text(
+                    messages.adminQueueStatusUnavailable,
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: scheme.error),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: const Key('desk_projection_retry'),
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: Text(messages.ticketRetry),
+              style: TextButton.styleFrom(
+                minimumSize: const Size(
+                  PaperPassMetrics.minimumTarget,
+                  PaperPassMetrics.minimumTarget,
+                ),
+                foregroundColor: scheme.onSurface,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
