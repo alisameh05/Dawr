@@ -27,19 +27,25 @@ class DawrSecondaryButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.focusNode,
+    this.semanticsLabel,
     super.key,
   });
 
   final String label;
   final VoidCallback? onPressed;
   final FocusNode? focusNode;
+  final String? semanticsLabel;
 
   @override
   Widget build(BuildContext context) => OutlinedButton(
     onPressed: onPressed,
     focusNode: focusNode,
     clipBehavior: Clip.none,
-    child: Text(label, textAlign: TextAlign.center),
+    child: Text(
+      label,
+      semanticsLabel: semanticsLabel,
+      textAlign: TextAlign.center,
+    ),
   );
 }
 

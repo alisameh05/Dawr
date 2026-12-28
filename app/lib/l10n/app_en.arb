@@ -1996,5 +1996,36 @@
     "placeholders": {
       "status": { "type": "String" }
     }
+  },
+  "deskListTabsLabel": "Ticket lists",
+  "deskMissedHeading": "Missed ({count})",
+  "@deskMissedHeading": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "deskNoMissed": "No missed tickets",
+  "deskNoMissedBody": "Tickets marked absent or skipped in this session appear here.",
+  "deskActionRecall": "Recall",
+  "deskRecallSemanticLabel": "Recall ticket {ticket}",
+  "@deskRecallSemanticLabel": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskMissedAt": "Missed at {time}",
+  "@deskMissedAt": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "deskRecallDisabledOffline": "Recall is off while offline.",
+  "deskRecallDisabledClosed": "Session closed — this list is read-only.",
+  "deskRecallDisabledPaused": "Recall is off while the queue is paused. Resume the queue first.",
+  "deskRecallDisabledBusy": "Handle {ticket} at the desk before recalling another ticket.",
+  "@deskRecallDisabledBusy": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
   }
 }
