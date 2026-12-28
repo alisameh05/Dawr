@@ -8,8 +8,10 @@ import 'package:dawr/core/presentation/request_id_provider.dart';
 import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/domain/desk_daily_state.dart';
+import 'package:dawr/features/queue_ops/domain/desk_recall.dart';
 import 'package:dawr/features/queue_ops/domain/desk_timing.dart';
 import 'package:dawr/features/queue_ops/presentation/desk_daily_counts.dart';
+import 'package:dawr/features/queue_ops/presentation/desk_missed_list.dart';
 import 'package:dawr/features/queue_ops/presentation/desk_session_card.dart';
 import 'package:dawr/features/queue_ops/presentation/queue_ops_providers.dart';
 import 'package:dawr/features/queue_ops/presentation/staff_action_dock.dart';
@@ -117,6 +119,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   bool _busy = false;
   bool _ticketAccessLost = false;
   bool _checkingLiveState = false;
+  DeskListTab _selectedTab = DeskListTab.waiting;
 
   /// Latest outcome, shown above the dock so nothing covers the dock itself.
   _DeskNotice? _notice;
@@ -150,6 +153,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         oldWidget.queueId != widget.queueId) {
       _ticketAccessLost = false;
       _checkingLiveState = false;
+      _selectedTab = DeskListTab.waiting;
       _callNextRequestId = null;
       _walkInSheetToken++;
       _walkInSheetOpen = false;
@@ -498,20 +502,27 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
               (action == AdvanceAction.complete || action == AdvanceAction.skip)
           ? ticketId
           : null;
+      final commandOrgId = widget.orgId;
+      final commandQueueId = widget.queueId;
       if (trackedLocalId != null) _locallyActedTicketIds.add(trackedLocalId);
       final failure = await _perform<AdvanceTicketResult?>(
         command: () async {
           final repo = ref.read(queueOpsRepositoryProvider);
           if (repo == null) return null;
           return repo.advanceTicket(
-            orgId: widget.orgId,
-            queueId: widget.queueId,
+            orgId: commandOrgId,
+            queueId: commandQueueId,
             action: action,
             ticketId: ticketId,
           );
         },
         onSuccess: (result) {
           _callNextRequestId = null;
+          if (action == AdvanceAction.recall &&
+              commandOrgId == widget.orgId &&
+              commandQueueId == widget.queueId) {
+            _selectedTab = DeskListTab.waiting;
+          }
           if (action == AdvanceAction.complete && result != null) {
             final messages = AppLocalizations.of(context)!;
             final format = PaperPassFormat(messages.localeName);
@@ -968,6 +979,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
           onRetryDailyCounts: _retryDailyCounts,
           busy: _busy,
           checkingLiveState: _checkingLiveState,
+          selectedTab: _selectedTab,
+          onTabSelected: (tab) => setState(() => _selectedTab = tab),
           notice: _notice,
           footer: widget.footer,
           announcedReminderTicketIds: _announcedReminderTicketIds,
@@ -979,6 +992,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
               _advance(AdvanceAction.startServing, ticketId: ticket.ticketId),
           onComplete: (ticket) =>
               _advance(AdvanceAction.complete, ticketId: ticket.ticketId),
+          onRecall: (ticket) =>
+              _advance(AdvanceAction.recall, ticketId: ticket.ticketId),
           onOpen: () => _transition(QueueTransitionAction.open),
           onPause: () => _transition(QueueTransitionAction.pause),
           onResume: () => _transition(QueueTransitionAction.resume),
@@ -1008,6 +1023,8 @@ class _DeskBody extends ConsumerWidget {
     required this.onRetryDailyCounts,
     required this.busy,
     required this.checkingLiveState,
+    required this.selectedTab,
+    required this.onTabSelected,
     required this.notice,
     required this.footer,
     required this.announcedReminderTicketIds,
@@ -1017,6 +1034,7 @@ class _DeskBody extends ConsumerWidget {
     required this.onCallNext,
     required this.onStartServing,
     required this.onComplete,
+    required this.onRecall,
     required this.onOpen,
     required this.onPause,
     required this.onResume,
@@ -1037,6 +1055,8 @@ class _DeskBody extends ConsumerWidget {
   final VoidCallback onRetryDailyCounts;
   final bool busy;
   final bool checkingLiveState;
+  final DeskListTab selectedTab;
+  final ValueChanged<DeskListTab> onTabSelected;
   final _DeskNotice? notice;
   final Widget? footer;
   final Set<String> announcedReminderTicketIds;
@@ -1046,6 +1066,7 @@ class _DeskBody extends ConsumerWidget {
   final VoidCallback onCallNext;
   final void Function(Ticket) onStartServing;
   final void Function(Ticket) onComplete;
+  final void Function(Ticket) onRecall;
   final VoidCallback onOpen;
   final VoidCallback onPause;
   final VoidCallback onResume;
@@ -1077,6 +1098,12 @@ class _DeskBody extends ConsumerWidget {
     final waiting = status == QueueStatus.closed
         ? const <Ticket>[]
         : tickets.where((t) => t.status == TicketStatus.waiting).toList();
+    final missed = sortMissedTickets(tickets);
+    final recallBlockReason = resolveRecallBlockReason(
+      isOffline: isOffline,
+      status: status,
+      activeTicket: active,
+    );
     final projectionAsync = ref.watch(
       publicQueueProjectionProvider(queue.queueId),
     );
@@ -1272,19 +1299,25 @@ class _DeskBody extends ConsumerWidget {
                         onGraceExpiredAnnounced(active.ticketId),
                   ),
                 const SizedBox(height: PaperPassMetrics.lg),
-                Semantics(
-                  header: true,
-                  child: Text(
-                    messages.staffWaitingHeading(format.count(waiting.length)),
-                    key: const Key('staff_waiting_heading'),
-                    style: theme.textTheme.titleMedium,
-                  ),
+                DeskListTabs(
+                  selected: selectedTab,
+                  waitingCount: waiting.length,
+                  missedCount: missed.length,
+                  onSelected: onTabSelected,
                 ),
                 const SizedBox(height: PaperPassMetrics.sm),
-                if (waiting.isEmpty)
-                  const _EmptyLine()
-                else
-                  _WaitingLine(tickets: waiting, format: format),
+                if (selectedTab == DeskListTab.waiting) ...[
+                  if (waiting.isEmpty)
+                    const _EmptyLine()
+                  else
+                    _WaitingLine(tickets: waiting, format: format),
+                ] else
+                  DeskMissedList(
+                    tickets: missed,
+                    blockReason: recallBlockReason,
+                    canMutate: canMutate,
+                    onRecall: onRecall,
+                  ),
                 const SizedBox(height: PaperPassMetrics.lg),
                 DeskSessionCard(
                   queue: queue,

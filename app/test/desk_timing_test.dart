@@ -155,6 +155,7 @@ void main() {
         'active_slot_occupied',
         'invalid_queue_transition',
         'queue_empty',
+        'recall_session_closed',
       ]) {
         final failure = ApiFailure(errorCode: code);
         expect(isDeskStateConflict(failure), isTrue, reason: code);

@@ -12,6 +12,7 @@ const deskStateConflictCodes = {
   'active_slot_occupied',
   'invalid_queue_transition',
   'queue_empty',
+  'recall_session_closed',
 };
 
 /// Which primary action the desk dock offers for the current state table row.

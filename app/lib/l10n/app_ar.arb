@@ -1612,5 +1612,36 @@
     "placeholders": {
       "ticket": { "type": "String" }
     }
+  },
+  "deskListTabsLabel": "قوائم التذاكر",
+  "deskMissedHeading": "فاتهم الدور ({count})",
+  "@deskMissedHeading": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "deskNoMissed": "لا توجد تذاكر فائتة",
+  "deskNoMissedBody": "تظهر هنا التذاكر التي غابت أو فات دورها في هذه الجلسة.",
+  "deskActionRecall": "إعادة النداء",
+  "deskRecallSemanticLabel": "إعادة النداء للتذكرة {ticket}",
+  "@deskRecallSemanticLabel": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskMissedAt": "فات الدور الساعة {time}",
+  "@deskMissedAt": {
+    "placeholders": {
+      "time": { "type": "String" }
+    }
+  },
+  "deskRecallDisabledOffline": "إعادة النداء متوقفة دون اتصال.",
+  "deskRecallDisabledClosed": "انتهت الجلسة — هذه القائمة للعرض فقط.",
+  "deskRecallDisabledPaused": "إعادة النداء متوقفة أثناء إيقاف الطابور مؤقتًا. استأنف الطابور أولًا.",
+  "deskRecallDisabledBusy": "تعامل مع التذكرة {ticket} على المكتب قبل إعادة النداء لتذكرة أخرى.",
+  "@deskRecallDisabledBusy": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
   }
 }
