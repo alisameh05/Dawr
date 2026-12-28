@@ -98,7 +98,6 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   bool _countsInFlight = false;
   bool _countsDirty = false;
   int _countsGeneration = 0;
-  bool _countsAccessLost = false;
   bool _observedSnapshotScheduled = false;
   TicketLeftDeskEvent? _pendingLeftEvent;
   bool _pendingClearLeftEvent = false;
@@ -141,7 +140,6 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     if (oldWidget.orgId != widget.orgId ||
         oldWidget.queueId != widget.queueId) {
       _ticketAccessLost = false;
-      _countsAccessLost = false;
       _checkingLiveState = false;
       _callNextRequestId = null;
       _walkInRetry = null;
@@ -231,7 +229,6 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         return;
       }
       final summary = AnalyticsSummary.fromStats(stats);
-      _countsAccessLost = false;
       setState(() {
         _dailyCounts = DailyCountsReady(
           served: summary.totalServed,
@@ -249,14 +246,10 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         _countsDirty = true;
         immediateFollowUp = true;
         setState(() => _dailyCounts = const DailyCountsLoading());
-      } else if (_isAccessLost(error)) {
-        setState(() {
-          _countsAccessLost = true;
-          _dailyCounts = const DailyCountsLoading();
-        });
-        dismissOpenOverlays(context);
-        widget.onAccessChanged?.call(true);
       } else {
+        // Keep the desk live: Organization and Ticket streams own desk access.
+        // A refused API-29 read (e.g. a Staff phone clock slightly behind
+        // Cairo midnight) only marks counts unavailable or outdated with Retry.
         setState(() {
           _dailyCounts = switch (_dailyCounts) {
             DailyCountsReady(:final served, :final missed, :final canceled) =>
@@ -285,9 +278,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     required QueueConfig queue,
     required List<Ticket> tickets,
   }) {
-    final active = queue.status == QueueStatus.closed
-        ? null
-        : findActiveTicket(tickets);
+    final rawActive = findActiveTicket(tickets);
+    final active = queue.status == QueueStatus.closed ? null : rawActive;
     final waitingCount = queue.status == QueueStatus.closed
         ? 0
         : tickets.where((t) => t.status == TicketStatus.waiting).length;
@@ -334,9 +326,19 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         ? previous.cairoDate
         : todayCairo;
 
+    // Wait for the Ticket stream before dropping the previous active Ticket
+    // when the Queue closes, unless a daily reset was just detected (Row 4).
+    final snapshotActive =
+        queue.status == QueueStatus.closed &&
+            nextLeftEvent?.reason != TicketLeftDeskReason.dailyReset &&
+            previous?.active != null &&
+            rawActive?.ticketId == previous!.active!.ticketId
+        ? previous.active
+        : active;
+
     _previousSnapshot = DeskTicketSnapshot(
       queueStatus: queue.status,
-      active: active,
+      active: snapshotActive,
       waitingCount: waitingCount,
       cairoDate: snapshotDate,
       sessionId: queue.currentSessionId,
@@ -783,10 +785,6 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
             next is AsyncData &&
             !_ticketAccessLost &&
             mounted) {
-          if (_countsAccessLost) {
-            setState(() => _countsAccessLost = false);
-            _scheduleDailyCountsRead(immediate: true);
-          }
           widget.onAccessChanged?.call(false);
         }
       },
@@ -806,7 +804,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
                   candidate.queueId == widget.queueId && !candidate.archived,
             )
             .firstOrNull;
-        if (queue == null || _countsAccessLost) return widget.notConnected;
+        if (queue == null) return widget.notConnected;
         return _buildDesk(context, data.organization, queue, isOffline);
       },
     );
@@ -835,7 +833,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
           }
         } else if (next is AsyncData) {
           _ticketAccessLost = false;
-          if (mounted && !_countsAccessLost) {
+          if (mounted) {
             widget.onAccessChanged?.call(false);
           }
         }

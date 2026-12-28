@@ -4,11 +4,13 @@ import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/analytics/data/fake_analytics_repository.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/queue_ops.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -59,6 +61,7 @@ final class _SpyAnalyticsRepository implements AnalyticsRepository {
         })
       >[];
   Object? nextError;
+  Object? Function(String startDateCairo)? errorForDate;
   Completer<void>? gate;
 
   @override
@@ -83,6 +86,10 @@ final class _SpyAnalyticsRepository implements AnalyticsRepository {
     if (error != null) {
       nextError = null;
       throw error;
+    }
+    final dateError = errorForDate?.call(startDateCairo);
+    if (dateError != null) {
+      throw dateError;
     }
     return _inner.queryDailyQueueStats(
       orgId: orgId,
@@ -111,6 +118,8 @@ void main() {
     Clock? clock,
     ConnectivitySource? connectivity,
     _SpyAnalyticsRepository? spy,
+    Stream<OrganizationAndQueues>? orgStream,
+    Stream<List<Ticket>>? ticketsStream,
   }) async {
     final effectiveClock = clock ?? FixedClock(baseNow);
     final user = AuthUser(
@@ -168,6 +177,15 @@ void main() {
           connectivitySourceProvider.overrideWithValue(
             connectivity ?? const _Connected(),
           ),
+          if (orgStream != null)
+            organizationAndQueuesProvider(FakeBackend.primaryOrgId)
+                .overrideWith((ref) => orgStream),
+          if (ticketsStream != null)
+            deskTicketsProvider((
+              orgId: FakeBackend.primaryOrgId,
+              queueId: FakeBackend.primaryQueueId,
+              sessionId: 'ses_split',
+            )).overrideWith((ref) => ticketsStream),
           if (spy != null)
             analyticsRepositoryProvider.overrideWith((ref) {
               final session = ref.watch(sessionStateProvider);
@@ -718,15 +736,26 @@ void main() {
     expect(find.byKey(const Key('desk_counts_retry')), findsNothing);
   });
 
-  testWidgets('API-29 forbidden_org_access hides counts and leaves the desk', (
-    tester,
-  ) async {
-    final spy = _SpyAnalyticsRepository()
-      ..nextError = const ApiFailure(errorCode: 'forbidden_org_access');
-    await pumpDesk(tester, spy: spy);
+  testWidgets(
+    'API-29 forbidden_org_access keeps the desk live and shows unavailable counts (AIR-154-008)',
+    (tester) async {
+      final spy = _SpyAnalyticsRepository()
+        ..nextError = const ApiFailure(errorCode: 'forbidden_org_access');
+      await pumpDesk(tester, spy: spy);
 
-    expect(find.byKey(const Key('desk_daily_counts')), findsNothing);
-  });
+      expect(find.byKey(const Key('staff_primary_action')), findsOneWidget);
+      expect(find.byKey(const Key('desk_daily_counts')), findsOneWidget);
+      expect(countValue(tester, 'desk_count_served'), '—');
+      expect(countValue(tester, 'desk_count_missed'), '—');
+      expect(countValue(tester, 'desk_count_canceled'), '—');
+      expect(find.byKey(const Key('desk_counts_retry')), findsOneWidget);
+
+      await tester.tap(find.byKey(const Key('desk_counts_retry')));
+      await tester.pumpAndSettle();
+      expect(countValue(tester, 'desk_count_served'), '6');
+      expect(find.byKey(const Key('desk_counts_retry')), findsNothing);
+    },
+  );
 
   testWidgets(
     'delayed EV-02 sweep after Cairo midnight still reports daily reset',
@@ -963,11 +992,19 @@ void main() {
   );
 
   testWidgets(
-    'counts recover when Staff Queue assignment is restored after forbidden_org_access (AIR-154-005)',
+    'counts recover when Staff Queue assignment is restored after removal (AIR-154-005)',
     (tester) async {
-      final spy = _SpyAnalyticsRepository()
-        ..nextError = const ApiFailure(errorCode: 'forbidden_org_access');
+      final spy = _SpyAnalyticsRepository();
       final app = await pumpDesk(tester, spy: spy);
+      expect(find.byKey(const Key('desk_daily_counts')), findsOneWidget);
+
+      app.backend.assignStaffQueues(
+        adminCaller(),
+        orgId: FakeBackend.primaryOrgId,
+        staffUid: FakeBackend.demoStaffUid,
+        assignedQueueIds: const [],
+      );
+      await tester.pumpAndSettle();
       expect(find.byKey(const Key('desk_daily_counts')), findsNothing);
 
       app.backend.assignStaffQueues(
@@ -1052,6 +1089,263 @@ void main() {
 
       final m = lookupAppLocalizations(const Locale('en'));
       expect(find.text(m.deskLeftDailyReset), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'slow Staff phone clock at Cairo midnight keeps desk live and recovers after midnight (AIR-154-008)',
+    (tester) async {
+      final clock = _MutableClock(DateTime.utc(2026, 12, 20, 21, 55));
+      final spy = _SpyAnalyticsRepository()
+        ..errorForDate = (date) => date == '2026-12-20'
+            ? const ApiFailure(errorCode: 'forbidden_org_access')
+            : null;
+      await pumpDesk(tester, clock: clock, spy: spy);
+
+      expect(find.byKey(const Key('staff_primary_action')), findsOneWidget);
+      expect(find.byKey(const Key('desk_daily_counts')), findsOneWidget);
+      expect(countValue(tester, 'desk_count_served'), '—');
+      expect(find.byKey(const Key('desk_counts_retry')), findsOneWidget);
+
+      clock.advance(const Duration(minutes: 10));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+
+      expect(spy.queries.last.startDateCairo, '2026-12-21');
+      expect(find.byKey(const Key('desk_counts_retry')), findsNothing);
+      expect(countValue(tester, 'desk_count_served'), '0');
+    },
+  );
+
+  testWidgets(
+    'Queue closing before Ticket list updates still reports Grace expiry once (AIR-154-009)',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final clock = _MutableClock(baseNow);
+      final orgController = StreamController<OrganizationAndQueues>.broadcast();
+      final ticketsController = StreamController<List<Ticket>>.broadcast();
+      addTearDown(orgController.close);
+      addTearDown(ticketsController.close);
+
+      final org = Organization(
+        orgId: FakeBackend.primaryOrgId,
+        nameAr: 'مركز',
+        nameEn: 'Center',
+        category: OrganizationCategory.values.first,
+        adminUid: FakeBackend.primaryAdminUid,
+        activeQueueCount: 1,
+        staffCount: 1,
+        createdAt: baseNow,
+        updatedAt: baseNow,
+      );
+      QueueConfig queue(QueueStatus status) => QueueConfig(
+        queueId: FakeBackend.primaryQueueId,
+        orgId: FakeBackend.primaryOrgId,
+        nameAr: 'شباك',
+        nameEn: 'Desk',
+        prefix: 'A',
+        fallbackCode: FakeBackend.primaryCode,
+        qrUrl: 'https://dawr.app/q/${FakeBackend.primaryCode}',
+        status: status,
+        archived: false,
+        defaultServiceMinutes: 5,
+        alertThreshold: 3,
+        graceTimerMinutes: 3,
+        capacityCap: null,
+        effectiveAvgServiceMinutes: 5,
+        currentSessionId: 'ses_split',
+        createdAt: baseNow,
+        updatedAt: clock.now(),
+      );
+      final called = Ticket(
+        ticketId: 'tkt_split',
+        queueId: FakeBackend.primaryQueueId,
+        orgId: FakeBackend.primaryOrgId,
+        sessionId: 'ses_split',
+        orgNameAr: 'مركز',
+        orgNameEn: 'Center',
+        queueNameAr: 'شباك',
+        queueNameEn: 'Desk',
+        ticketNumber: 'A-001',
+        sequenceNumber: 1,
+        isWalkIn: false,
+        customerUid: 'cust_1',
+        displayLabel: 'Mona',
+        status: TicketStatus.called,
+        joinedAt: baseNow.subtract(const Duration(minutes: 5)),
+        calledAt: baseNow,
+        graceExpiresAt: baseNow.add(const Duration(minutes: 3)),
+      );
+      final missed = Ticket(
+        ticketId: 'tkt_split',
+        queueId: FakeBackend.primaryQueueId,
+        orgId: FakeBackend.primaryOrgId,
+        sessionId: 'ses_split',
+        orgNameAr: 'مركز',
+        orgNameEn: 'Center',
+        queueNameAr: 'شباك',
+        queueNameEn: 'Desk',
+        ticketNumber: 'A-001',
+        sequenceNumber: 1,
+        isWalkIn: false,
+        customerUid: 'cust_1',
+        displayLabel: 'Mona',
+        status: TicketStatus.missed,
+        joinedAt: baseNow.subtract(const Duration(minutes: 5)),
+        calledAt: baseNow,
+        graceExpiresAt: baseNow.add(const Duration(minutes: 3)),
+        finalizedAt: baseNow.add(const Duration(minutes: 3)),
+      );
+
+      await pumpDesk(
+        tester,
+        clock: clock,
+        orgStream: orgController.stream,
+        ticketsStream: ticketsController.stream,
+      );
+      orgController.add(
+        OrganizationAndQueues(
+          organization: org,
+          queues: [queue(QueueStatus.open)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(ticketsController.hasListener, isTrue);
+      ticketsController.add([called]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+
+      // Queue closes at least one frame before the Ticket stream updates.
+      clock.advance(const Duration(minutes: 4));
+      orgController.add(
+        OrganizationAndQueues(
+          organization: org,
+          queues: [queue(QueueStatus.closed)],
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.byKey(const Key('desk_left_banner')), findsNothing);
+
+      // Now the Ticket stream reports A-001 as Missed.
+      ticketsController.add([missed]);
+      await waitForLeftBanner(tester);
+
+      final m = lookupAppLocalizations(const Locale('en'));
+      expect(
+        find.text(
+          m.deskLeftGraceExpired(
+            const PaperPassFormat('en').identifier('A-001'),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(hasBannerLiveRegion(tester), isTrue);
+      await tester.pumpAndSettle();
+      expect(hasBannerLiveRegion(tester), isFalse);
+      handle.dispose();
+    },
+  );
+
+  testWidgets(
+    'daily reset closing before Ticket list updates keeps only the reset message (AIR-154-009)',
+    (tester) async {
+      final clock = _MutableClock(DateTime.utc(2026, 12, 20, 21, 55));
+      final orgController = StreamController<OrganizationAndQueues>.broadcast();
+      final ticketsController = StreamController<List<Ticket>>.broadcast();
+      addTearDown(orgController.close);
+      addTearDown(ticketsController.close);
+
+      final org = Organization(
+        orgId: FakeBackend.primaryOrgId,
+        nameAr: 'مركز',
+        nameEn: 'Center',
+        category: OrganizationCategory.values.first,
+        adminUid: FakeBackend.primaryAdminUid,
+        activeQueueCount: 1,
+        staffCount: 1,
+        createdAt: clock.now(),
+        updatedAt: clock.now(),
+      );
+      QueueConfig queue(QueueStatus status) => QueueConfig(
+        queueId: FakeBackend.primaryQueueId,
+        orgId: FakeBackend.primaryOrgId,
+        nameAr: 'شباك',
+        nameEn: 'Desk',
+        prefix: 'A',
+        fallbackCode: FakeBackend.primaryCode,
+        qrUrl: 'https://dawr.app/q/${FakeBackend.primaryCode}',
+        status: status,
+        archived: false,
+        defaultServiceMinutes: 5,
+        alertThreshold: 3,
+        graceTimerMinutes: 3,
+        capacityCap: null,
+        effectiveAvgServiceMinutes: 5,
+        currentSessionId: 'ses_split',
+        createdAt: clock.now(),
+        updatedAt: clock.now(),
+      );
+      final serving = Ticket(
+        ticketId: 'tkt_reset',
+        queueId: FakeBackend.primaryQueueId,
+        orgId: FakeBackend.primaryOrgId,
+        sessionId: 'ses_split',
+        orgNameAr: 'مركز',
+        orgNameEn: 'Center',
+        queueNameAr: 'شباك',
+        queueNameEn: 'Desk',
+        ticketNumber: 'A-001',
+        sequenceNumber: 1,
+        isWalkIn: false,
+        customerUid: 'cust_1',
+        displayLabel: 'Mona',
+        status: TicketStatus.serving,
+        joinedAt: clock.now().subtract(const Duration(minutes: 10)),
+        calledAt: clock.now().subtract(const Duration(minutes: 8)),
+        servingStartedAt: clock.now().subtract(const Duration(minutes: 5)),
+      );
+
+      await pumpDesk(
+        tester,
+        clock: clock,
+        orgStream: orgController.stream,
+        ticketsStream: ticketsController.stream,
+      );
+      orgController.add(
+        OrganizationAndQueues(
+          organization: org,
+          queues: [queue(QueueStatus.open)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(ticketsController.hasListener, isTrue);
+      ticketsController.add([serving]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('staff_active_ticket')), findsOneWidget);
+
+      clock.advance(const Duration(minutes: 10));
+      orgController.add(
+        OrganizationAndQueues(
+          organization: org,
+          queues: [queue(QueueStatus.closed)],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final m = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(m.deskLeftDailyReset), findsOneWidget);
+
+      ticketsController.add(const []);
+      await tester.pumpAndSettle();
+      expect(find.text(m.deskLeftDailyReset), findsOneWidget);
+      expect(
+        find.text(
+          m.deskLeftFinishedElsewhere(
+            const PaperPassFormat('en').identifier('A-001'),
+          ),
+        ),
+        findsNothing,
+      );
     },
   );
 }
