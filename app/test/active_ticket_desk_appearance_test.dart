@@ -78,16 +78,43 @@ void main() {
       final m = look.messages;
       final format = PaperPassFormat(look.language);
 
-      await look.expectSound(
-        tester,
-        shows: [
-          m.staffActionStartServing,
-          m.deskGraceRemainingLabel,
-          '03:00',
-          format.identifier('A-001'),
-        ],
-        announces: m.queueStatusOpen,
-      );
+      if (find.text(m.deskGraceRemainingLabel).evaluate().isEmpty) {
+        await look.expectSound(
+          tester,
+          shows: [m.staffActionStartServing],
+          announces: m.queueStatusOpen,
+        );
+        await tester.scrollUntilVisible(
+          find.text(m.deskGraceRemainingLabel),
+          120,
+          scrollable: find.descendant(
+            of: find.byKey(const Key('staff_desk_list')),
+            matching: find.byType(Scrollable),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await look.expectSound(
+          tester,
+          shows: [
+            m.staffActionStartServing,
+            m.deskGraceRemainingLabel,
+            '03:00',
+            format.identifier('A-001'),
+          ],
+          announces: null,
+        );
+      } else {
+        await look.expectSound(
+          tester,
+          shows: [
+            m.staffActionStartServing,
+            m.deskGraceRemainingLabel,
+            '03:00',
+            format.identifier('A-001'),
+          ],
+          announces: m.queueStatusOpen,
+        );
+      }
 
       // Reduced motion: transitioning from Called to Serving settles immediately.
       await look.tap(tester, m.staffActionStartServing, settles: true);

@@ -1839,5 +1839,46 @@
       "names": { "type": "String" },
       "letters": { "type": "String" }
     }
+  },
+  "deskDailyCountsHeading": "Today",
+  "deskCountWaiting": "Waiting",
+  "deskCountServed": "Served",
+  "deskCountMissed": "Missed",
+  "deskCountCanceled": "Canceled",
+  "deskDailyCountsLoading": "Loading today’s counts…",
+  "deskDailyCountsStale": "Counts may be outdated.",
+  "deskDailyCountsUnavailable": "Couldn’t load today’s counts.",
+  "deskDailyCountsRetry": "Retry",
+  "deskLeftGraceExpired": "Grace time ended for {ticket}. Nobody was called automatically.",
+  "@deskLeftGraceExpired": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskLeftMarkedMissedElsewhere": "Ticket {ticket} was marked missed on another device. Nobody was called automatically.",
+  "@deskLeftMarkedMissedElsewhere": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskLeftCalledGone": "Ticket {ticket} is no longer in line.",
+  "@deskLeftCalledGone": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
+  },
+  "deskLeftAutoClosed": "Ticket {ticket} was closed automatically at the {hours}-hour limit. Not counted in averages.",
+  "@deskLeftAutoClosed": {
+    "placeholders": {
+      "ticket": { "type": "String" },
+      "hours": { "type": "String" }
+    }
+  },
+  "deskLeftDailyReset": "Closed at the daily reset. Start a new session to begin today’s line.",
+  "deskLeftFinishedElsewhere": "Ticket {ticket} was finished on another device.",
+  "@deskLeftFinishedElsewhere": {
+    "placeholders": {
+      "ticket": { "type": "String" }
+    }
   }
 }

@@ -5,8 +5,11 @@ import 'package:dawr/core/core.dart';
 import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/request_id_provider.dart';
+import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/organization/organization.dart';
+import 'package:dawr/features/queue_ops/domain/desk_daily_state.dart';
 import 'package:dawr/features/queue_ops/domain/desk_timing.dart';
+import 'package:dawr/features/queue_ops/presentation/desk_daily_counts.dart';
 import 'package:dawr/features/queue_ops/presentation/desk_session_card.dart';
 import 'package:dawr/features/queue_ops/presentation/queue_ops_providers.dart';
 import 'package:dawr/features/queue_ops/presentation/staff_action_dock.dart';
@@ -59,7 +62,8 @@ class StaffQueuePanel extends ConsumerStatefulWidget {
   ConsumerState<StaffQueuePanel> createState() => _StaffQueuePanelState();
 }
 
-class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
+class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
+    with WidgetsBindingObserver {
   /// `requestId` of a Call Next that may need a retry. It is kept only after a
   /// failure whose outcome is unknown (or `conflict_retry`), so the retry
   /// returns the original result (API-21); a fresh tap after any other outcome
@@ -77,12 +81,58 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
   /// Ticket IDs whose zero-grace checking notice has already been announced.
   final _announcedGraceExpiredTicketIds = <String>{};
 
+  /// Left-desk explanation keys that have already been announced once.
+  final _announcedLeftDeskKeys = <String>{};
+
+  /// Ticket IDs acted on by this device (in flight or confirmed), so we never
+  /// blame another device or Grace expiry for a local tap.
+  final _locallyActedTicketIds = <String>{};
+
+  DeskTicketSnapshot? _previousSnapshot;
+  TicketLeftDeskEvent? _leftDeskEvent;
+
+  DailyCountsState _dailyCounts = const DailyCountsLoading();
+  String? _countsCairoDate;
+  List<Ticket>? _lastTicketsRef;
+  Timer? _countsDebounce;
+  bool _countsInFlight = false;
+  bool _countsDirty = false;
+  int _countsGeneration = 0;
+  bool _observedSnapshotScheduled = false;
+  TicketLeftDeskEvent? _pendingLeftEvent;
+  bool _pendingClearLeftEvent = false;
+  bool _pendingDateChanged = false;
+  bool _pendingImmediateCountsRead = false;
+  bool _pendingDebouncedCountsRead = false;
+
   bool _busy = false;
   bool _ticketAccessLost = false;
   bool _checkingLiveState = false;
 
   /// Latest outcome, shown above the dock so nothing covers the dock itself.
   _DeskNotice? _notice;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _countsDebounce?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !mounted) return;
+    final todayCairo = CairoTime.dateString(ref.read(clockProvider).now());
+    if (_countsCairoDate != null && _countsCairoDate != todayCairo) {
+      _handleCairoDateChange(todayCairo);
+    }
+  }
 
   @override
   void didUpdateWidget(StaffQueuePanel oldWidget) {
@@ -94,7 +144,280 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
       _callNextRequestId = null;
       _walkInRetry = null;
       _notice = null;
+      _previousSnapshot = null;
+      _leftDeskEvent = null;
+      _locallyActedTicketIds.clear();
+      _pendingLeftEvent = null;
+      _pendingClearLeftEvent = false;
+      _pendingDateChanged = false;
+      _pendingImmediateCountsRead = false;
+      _pendingDebouncedCountsRead = false;
+      _resetDailyCounts();
     }
+  }
+
+  void _resetCountsReadState() {
+    _countsGeneration++;
+    _countsDebounce?.cancel();
+    _countsDebounce = null;
+    _countsInFlight = false;
+    _countsDirty = false;
+  }
+
+  void _resetDailyCounts() {
+    _resetCountsReadState();
+    _countsCairoDate = null;
+    _lastTicketsRef = null;
+    _dailyCounts = const DailyCountsLoading();
+  }
+
+  void _handleCairoDateChange(String todayCairo) {
+    _resetCountsReadState();
+    _countsCairoDate = todayCairo;
+    setState(() => _dailyCounts = const DailyCountsLoading());
+    _scheduleDailyCountsRead(immediate: true);
+  }
+
+  void _scheduleDailyCountsRead({bool immediate = false}) {
+    _countsDebounce?.cancel();
+    _countsDebounce = null;
+    if (immediate) {
+      unawaited(_fetchDailyCounts());
+      return;
+    }
+    _countsDebounce = Timer(dailyCountsDebounce, () {
+      _countsDebounce = null;
+      if (mounted) unawaited(_fetchDailyCounts());
+    });
+  }
+
+  Future<void> _fetchDailyCounts() async {
+    final repo = ref.read(analyticsRepositoryProvider);
+    if (repo == null) return;
+    if (_countsInFlight) {
+      _countsDirty = true;
+      return;
+    }
+    _countsInFlight = true;
+    _countsDirty = false;
+    var immediateFollowUp = false;
+    final generation = ++_countsGeneration;
+    final orgId = widget.orgId;
+    final queueId = widget.queueId;
+    // Never send yesterday's date across Cairo midnight: Staff may only read
+    // today's stats (API-29), and a stale date would raise forbidden_org_access.
+    final requestDate = CairoTime.dateString(ref.read(clockProvider).now());
+    if (_countsCairoDate != requestDate) {
+      _countsCairoDate = requestDate;
+    }
+    try {
+      final stats = await repo.queryDailyQueueStats(
+        orgId: orgId,
+        queueId: queueId,
+        startDateCairo: requestDate,
+        endDateCairo: requestDate,
+      );
+      if (!mounted || generation != _countsGeneration) return;
+      final currentCairo = CairoTime.dateString(ref.read(clockProvider).now());
+      if (currentCairo != requestDate) {
+        // Midnight rolled over while yesterday's read was in flight; discard
+        // yesterday's totals and re-read for today immediately.
+        _countsCairoDate = currentCairo;
+        _countsDirty = true;
+        immediateFollowUp = true;
+        setState(() => _dailyCounts = const DailyCountsLoading());
+        return;
+      }
+      final summary = AnalyticsSummary.fromStats(stats);
+      setState(() {
+        _dailyCounts = DailyCountsReady(
+          served: summary.totalServed,
+          missed: summary.missedCount,
+          canceled: summary.canceledCount,
+        );
+      });
+    } on Object catch (error) {
+      if (!mounted || generation != _countsGeneration) return;
+      final currentCairo = CairoTime.dateString(ref.read(clockProvider).now());
+      if (_isAccessLost(error) && currentCairo != requestDate) {
+        // Midnight rolled over while the request was in flight; clear stale
+        // yesterday counts and re-read today immediately.
+        _countsCairoDate = currentCairo;
+        _countsDirty = true;
+        immediateFollowUp = true;
+        setState(() => _dailyCounts = const DailyCountsLoading());
+      } else {
+        // Keep the desk live: Organization and Ticket streams own desk access.
+        // A refused API-29 read (e.g. a Staff phone clock slightly behind
+        // Cairo midnight) only marks counts unavailable or outdated with Retry.
+        setState(() {
+          _dailyCounts = switch (_dailyCounts) {
+            DailyCountsReady(:final served, :final missed, :final canceled) =>
+              DailyCountsReady(
+                served: served,
+                missed: missed,
+                canceled: canceled,
+                isStale: true,
+              ),
+            _ => const DailyCountsUnavailable(),
+          };
+        });
+      }
+    } finally {
+      if (mounted && generation == _countsGeneration) {
+        _countsInFlight = false;
+        if (_countsDirty) {
+          _countsDirty = false;
+          _scheduleDailyCountsRead(immediate: immediateFollowUp);
+        }
+      }
+    }
+  }
+
+  void _observeDeskSnapshot({
+    required QueueConfig queue,
+    required List<Ticket> tickets,
+  }) {
+    final rawActive = findActiveTicket(tickets);
+    final active = queue.status == QueueStatus.closed ? null : rawActive;
+    final waitingCount = queue.status == QueueStatus.closed
+        ? 0
+        : tickets.where((t) => t.status == TicketStatus.waiting).length;
+    final previous = _previousSnapshot;
+    final now = ref.read(clockProvider).now();
+    final todayCairo = CairoTime.dateString(now);
+
+    // If a Ticket returns to active (e.g. recalled after a local Skip), stop
+    // suppressing future left-desk explanations for it.
+    if (active != null && active.ticketId != previous?.active?.ticketId) {
+      _locallyActedTicketIds.remove(active.ticketId);
+    }
+
+    TicketLeftDeskEvent? nextLeftEvent;
+    var clearLeftEvent = false;
+    if (previous != null) {
+      final detected = detectTicketLeftDesk(
+        previous: previous,
+        queue: queue,
+        currentTickets: tickets,
+        todayCairo: todayCairo,
+        now: now,
+        locallyActedTicketIds: _locallyActedTicketIds,
+      );
+      if (detected != null) {
+        nextLeftEvent = detected;
+      } else if (_leftDeskEvent != null &&
+          ((active != null && active.ticketId != previous.active?.ticketId) ||
+              (previous.queueStatus == QueueStatus.closed &&
+                  queue.status == QueueStatus.open))) {
+        clearLeftEvent = true;
+      }
+    }
+
+    // Preserve the pre-midnight date while the same open/paused/draining
+    // session waits for the EV-02 sweep to close it, so Row 4 (dailyReset)
+    // still fires once the closed snapshot arrives after midnight.
+    final effectiveCairo = effectiveQueueCairoDate(
+      queue: queue,
+      todayCairo: todayCairo,
+    );
+    final snapshotDate =
+        previous != null &&
+            queue.status != QueueStatus.closed &&
+            queue.currentSessionId != null &&
+            queue.currentSessionId == previous.sessionId &&
+            effectiveCairo.compareTo(previous.cairoDate) > 0
+        ? previous.cairoDate
+        : effectiveCairo;
+
+    // Wait for the Ticket stream before dropping the previous active Ticket
+    // when the Queue closes, unless a daily reset was just detected (Row 4).
+    final snapshotActive =
+        queue.status == QueueStatus.closed &&
+            nextLeftEvent?.reason != TicketLeftDeskReason.dailyReset &&
+            previous?.active != null &&
+            rawActive?.ticketId == previous!.active!.ticketId
+        ? previous.active
+        : active;
+
+    _previousSnapshot = DeskTicketSnapshot(
+      queueStatus: queue.status,
+      active: snapshotActive,
+      waitingCount: waitingCount,
+      cairoDate: snapshotDate,
+      sessionId: queue.currentSessionId,
+    );
+
+    final isFirstRead = _countsCairoDate == null;
+    final dateChanged =
+        _countsCairoDate != null && _countsCairoDate != todayCairo;
+    final ticketsChanged =
+        _lastTicketsRef != null && !identical(tickets, _lastTicketsRef);
+    _lastTicketsRef = tickets;
+
+    if (isFirstRead || dateChanged) {
+      _countsCairoDate = todayCairo;
+    }
+
+    final shouldUpdateState =
+        nextLeftEvent != null || clearLeftEvent || dateChanged;
+
+    if (!shouldUpdateState && !isFirstRead && !ticketsChanged) return;
+
+    if (nextLeftEvent != null) {
+      _pendingLeftEvent = nextLeftEvent;
+      _pendingClearLeftEvent = false;
+    } else if (clearLeftEvent) {
+      _pendingLeftEvent = null;
+      _pendingClearLeftEvent = true;
+    }
+    if (dateChanged) _pendingDateChanged = true;
+    if (isFirstRead || dateChanged) {
+      _pendingImmediateCountsRead = true;
+    } else if (ticketsChanged) {
+      _pendingDebouncedCountsRead = true;
+    }
+
+    if (_observedSnapshotScheduled) return;
+    _observedSnapshotScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _observedSnapshotScheduled = false;
+      final leftEvent = _pendingLeftEvent;
+      final clearLeft = _pendingClearLeftEvent;
+      final pendingDateChanged = _pendingDateChanged;
+      final immediateRead = _pendingImmediateCountsRead;
+      final debouncedRead = _pendingDebouncedCountsRead;
+      _pendingLeftEvent = null;
+      _pendingClearLeftEvent = false;
+      _pendingDateChanged = false;
+      _pendingImmediateCountsRead = false;
+      _pendingDebouncedCountsRead = false;
+      if (!mounted) return;
+      if (leftEvent != null || clearLeft || pendingDateChanged) {
+        setState(() {
+          if (leftEvent != null) {
+            _leftDeskEvent = leftEvent;
+          } else if (clearLeft) {
+            _leftDeskEvent = null;
+          }
+          if (pendingDateChanged) {
+            _resetCountsReadState();
+            _dailyCounts = const DailyCountsLoading();
+          }
+        });
+      }
+      if (immediateRead) {
+        _scheduleDailyCountsRead(immediate: true);
+      } else if (debouncedRead) {
+        _scheduleDailyCountsRead();
+      }
+    });
+  }
+
+  void _retryDailyCounts() => _scheduleDailyCountsRead(immediate: true);
+
+  void _markLeftDeskAnnounced(String eventKey) {
+    _announcedLeftDeskKeys.add(eventKey);
   }
 
   /// Runs [command] with one action in flight, mapping failures via [onFailure].
@@ -158,7 +481,13 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
   Future<void> _advance(AdvanceAction action, {String? ticketId}) async {
     if (_busy || !ref.read(queueOpsCanMutateProvider)) return;
     if (action != AdvanceAction.callNext) {
-      await _perform<AdvanceTicketResult?>(
+      final trackedLocalId =
+          ticketId != null &&
+              (action == AdvanceAction.complete || action == AdvanceAction.skip)
+          ? ticketId
+          : null;
+      if (trackedLocalId != null) _locallyActedTicketIds.add(trackedLocalId);
+      final failure = await _perform<AdvanceTicketResult?>(
         command: () async {
           final repo = ref.read(queueOpsRepositoryProvider);
           if (repo == null) return null;
@@ -191,6 +520,11 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         onFailure: (messages, failure) =>
             _mapDeskFailure(messages, failure, isCallNext: false),
       );
+      if (trackedLocalId != null &&
+          failure != null &&
+          !isUnconfirmed(failure)) {
+        _locallyActedTicketIds.remove(trackedLocalId);
+      }
       return;
     }
 
@@ -216,21 +550,34 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     }
   }
 
-  Future<void> _transition(QueueTransitionAction action) =>
-      _perform<QueueTransitionResult?>(
-        command: () async {
-          final repo = ref.read(queueOpsRepositoryProvider);
-          if (repo == null) return null;
-          return repo.transitionQueueStatus(
-            orgId: widget.orgId,
-            queueId: widget.queueId,
-            action: action,
-          );
-        },
-        onSuccess: (_) => _callNextRequestId = null,
-        onFailure: (messages, failure) =>
-            _mapDeskFailure(messages, failure, isCallNext: false),
-      );
+  Future<void> _transition(QueueTransitionAction action) async {
+    final activeId = action == QueueTransitionAction.closeCancel
+        ? _previousSnapshot?.active?.ticketId
+        : null;
+    if (activeId != null) _locallyActedTicketIds.add(activeId);
+    final failure = await _perform<QueueTransitionResult?>(
+      command: () async {
+        final repo = ref.read(queueOpsRepositoryProvider);
+        if (repo == null) return null;
+        return repo.transitionQueueStatus(
+          orgId: widget.orgId,
+          queueId: widget.queueId,
+          action: action,
+        );
+      },
+      onSuccess: (_) {
+        _callNextRequestId = null;
+        if (action == QueueTransitionAction.open) {
+          _leftDeskEvent = null;
+        }
+      },
+      onFailure: (messages, failure) =>
+          _mapDeskFailure(messages, failure, isCallNext: false),
+    );
+    if (activeId != null && failure != null && !isUnconfirmed(failure)) {
+      _locallyActedTicketIds.remove(activeId);
+    }
+  }
 
   String? _currentSessionId() =>
       switch (ref.read(organizationAndQueuesProvider(widget.orgId))) {
@@ -395,7 +742,20 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     final isOffline = ref.watch(
       offlineGuardProvider.select((state) => state.isOffline),
     );
-    ref.listen<OfflineState>(offlineGuardProvider, (_, next) {
+    ref.listen<OfflineState>(offlineGuardProvider, (previous, next) {
+      final reconnected =
+          (previous?.isOffline == true && !next.isOffline) ||
+          (!(previous?.canMutate ?? false) &&
+              next.canMutate &&
+              _dailyCounts is DailyCountsUnavailable);
+      if (reconnected && mounted && _countsCairoDate != null) {
+        final todayCairo = CairoTime.dateString(ref.read(clockProvider).now());
+        if (todayCairo != _countsCairoDate) {
+          _handleCairoDateChange(todayCairo);
+        } else {
+          _scheduleDailyCountsRead();
+        }
+      }
       if (!_checkingLiveState || !mounted) return;
       if (next.canMutate) {
         final messages = AppLocalizations.of(context)!;
@@ -477,10 +837,14 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
           }
         } else if (next is AsyncData) {
           _ticketAccessLost = false;
-          if (mounted) widget.onAccessChanged?.call(false);
+          if (mounted) {
+            widget.onAccessChanged?.call(false);
+          }
         }
       });
     }
+    // Rebuild promptly when the Cairo calendar day rolls over at midnight.
+    ref.watch(deskCairoDateProvider);
     final AsyncValue<List<Ticket>> tickets = ticketsKey == null
         ? const AsyncData(<Ticket>[])
         : ref.watch(deskTicketsProvider(ticketsKey));
@@ -491,35 +855,43 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
           ref.invalidate(deskTicketsProvider(ticketsKey));
         }
       }),
-      data: (list) => _DeskBody(
-        organization: organization,
-        queue: queue,
-        tickets: list,
-        busy: _busy,
-        checkingLiveState: _checkingLiveState,
-        notice: _notice,
-        footer: widget.footer,
-        announcedReminderTicketIds: _announcedReminderTicketIds,
-        onReminderAnnounced: _markReminderAnnounced,
-        announcedGraceExpiredTicketIds: _announcedGraceExpiredTicketIds,
-        onGraceExpiredAnnounced: _markGraceExpiredAnnounced,
-        onCallNext: () => _advance(AdvanceAction.callNext),
-        onStartServing: (ticket) =>
-            _advance(AdvanceAction.startServing, ticketId: ticket.ticketId),
-        onComplete: (ticket) =>
-            _advance(AdvanceAction.complete, ticketId: ticket.ticketId),
-        onOpen: () => _transition(QueueTransitionAction.open),
-        onPause: () => _transition(QueueTransitionAction.pause),
-        onResume: () => _transition(QueueTransitionAction.resume),
-        onAddWalkIn: _addWalkIn,
-        onMarkAbsent: _markAbsent,
-        onClose: (servingTicket) => _closeQueue(
-          servingTicket: servingTicket,
-          draining: queue.status == QueueStatus.draining,
-        ),
-        onRetryCallNext: () => _advance(AdvanceAction.callNext),
-        onCheckLiveState: _checkLiveState,
-      ),
+      data: (list) {
+        _observeDeskSnapshot(queue: queue, tickets: list);
+        return _DeskBody(
+          organization: organization,
+          queue: queue,
+          tickets: list,
+          dailyCounts: _dailyCounts,
+          leftDeskEvent: _leftDeskEvent,
+          announcedLeftDeskKeys: _announcedLeftDeskKeys,
+          onLeftDeskAnnounced: _markLeftDeskAnnounced,
+          onRetryDailyCounts: _retryDailyCounts,
+          busy: _busy,
+          checkingLiveState: _checkingLiveState,
+          notice: _notice,
+          footer: widget.footer,
+          announcedReminderTicketIds: _announcedReminderTicketIds,
+          onReminderAnnounced: _markReminderAnnounced,
+          announcedGraceExpiredTicketIds: _announcedGraceExpiredTicketIds,
+          onGraceExpiredAnnounced: _markGraceExpiredAnnounced,
+          onCallNext: () => _advance(AdvanceAction.callNext),
+          onStartServing: (ticket) =>
+              _advance(AdvanceAction.startServing, ticketId: ticket.ticketId),
+          onComplete: (ticket) =>
+              _advance(AdvanceAction.complete, ticketId: ticket.ticketId),
+          onOpen: () => _transition(QueueTransitionAction.open),
+          onPause: () => _transition(QueueTransitionAction.pause),
+          onResume: () => _transition(QueueTransitionAction.resume),
+          onAddWalkIn: _addWalkIn,
+          onMarkAbsent: _markAbsent,
+          onClose: (servingTicket) => _closeQueue(
+            servingTicket: servingTicket,
+            draining: queue.status == QueueStatus.draining,
+          ),
+          onRetryCallNext: () => _advance(AdvanceAction.callNext),
+          onCheckLiveState: _checkLiveState,
+        );
+      },
     );
   }
 }
@@ -529,6 +901,11 @@ class _DeskBody extends ConsumerWidget {
     required this.organization,
     required this.queue,
     required this.tickets,
+    required this.dailyCounts,
+    required this.leftDeskEvent,
+    required this.announcedLeftDeskKeys,
+    required this.onLeftDeskAnnounced,
+    required this.onRetryDailyCounts,
     required this.busy,
     required this.checkingLiveState,
     required this.notice,
@@ -553,6 +930,11 @@ class _DeskBody extends ConsumerWidget {
   final Organization organization;
   final QueueConfig queue;
   final List<Ticket> tickets;
+  final DailyCountsState dailyCounts;
+  final TicketLeftDeskEvent? leftDeskEvent;
+  final Set<String> announcedLeftDeskKeys;
+  final ValueChanged<String> onLeftDeskAnnounced;
+  final VoidCallback onRetryDailyCounts;
   final bool busy;
   final bool checkingLiveState;
   final _DeskNotice? notice;
@@ -582,17 +964,13 @@ class _DeskBody extends ConsumerWidget {
     final isOffline = offlineState.isOffline;
     final canMutate = offlineState.canMutate && !busy;
 
-    final active = tickets
-        .where(
-          (t) =>
-              t.status == TicketStatus.called ||
-              t.status == TicketStatus.serving,
-        )
-        .firstOrNull;
-    final waiting = tickets
-        .where((t) => t.status == TicketStatus.waiting)
-        .toList();
     final status = queue.status;
+    final active = status == QueueStatus.closed
+        ? null
+        : findActiveTicket(tickets);
+    final waiting = status == QueueStatus.closed
+        ? const <Ticket>[]
+        : tickets.where((t) => t.status == TicketStatus.waiting).toList();
 
     final needsClock =
         active != null &&
@@ -685,6 +1063,35 @@ class _DeskBody extends ConsumerWidget {
                 ),
               ),
             ),
+          if (leftDeskEvent case final event?)
+            ConstrainedBox(
+              constraints: BoxConstraints(
+                maxHeight: constraints.maxHeight * 0.25,
+              ),
+              child: SingleChildScrollView(
+                primary: false,
+                child: _AnnounceOnce(
+                  statusKey: event.eventKey,
+                  isAlreadyAnnounced: announcedLeftDeskKeys.contains(
+                    event.eventKey,
+                  ),
+                  onAnnounced: () => onLeftDeskAnnounced(event.eventKey),
+                  builder: (_, isNews) => StatusBanner(
+                    key: const Key('desk_left_banner'),
+                    message: _leftDeskMessage(messages, format, event),
+                    icon: Icons.info_outline_rounded,
+                    warning:
+                        event.reason ==
+                            TicketLeftDeskReason.autoClosedFourHourLimit ||
+                        event.reason ==
+                            TicketLeftDeskReason.graceExpiredMissed ||
+                        event.reason ==
+                            TicketLeftDeskReason.markedMissedElsewhere,
+                    liveRegion: isNews,
+                  ),
+                ),
+              ),
+            ),
           Expanded(
             child: ListView(
               key: const Key('staff_desk_list'),
@@ -703,6 +1110,12 @@ class _DeskBody extends ConsumerWidget {
                 Align(
                   alignment: AlignmentDirectional.centerStart,
                   child: QueueStatusRibbon(status),
+                ),
+                const SizedBox(height: PaperPassMetrics.md),
+                DeskDailyCounts(
+                  waitingCount: waiting.length,
+                  state: dailyCounts,
+                  onRetry: onRetryDailyCounts,
                 ),
                 const SizedBox(height: PaperPassMetrics.md),
                 if (active == null)
@@ -798,7 +1211,9 @@ class _AnnounceOnceState extends State<_AnnounceOnce> {
   void _scheduleAnnounced() {
     if (!_isNew) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) widget.onAnnounced();
+      if (!mounted) return;
+      widget.onAnnounced();
+      if (_isNew) setState(() => _isNew = false);
     });
   }
 
@@ -1448,6 +1863,31 @@ class _NoticeBanner extends StatelessWidget {
       ),
     );
   }
+}
+
+String _leftDeskMessage(
+  AppLocalizations messages,
+  PaperPassFormat format,
+  TicketLeftDeskEvent event,
+) {
+  final ticket = event.ticketNumber == null
+      ? ''
+      : format.identifier(event.ticketNumber!);
+  return switch (event.reason) {
+    TicketLeftDeskReason.graceExpiredMissed => messages.deskLeftGraceExpired(
+      ticket,
+    ),
+    TicketLeftDeskReason.markedMissedElsewhere =>
+      messages.deskLeftMarkedMissedElsewhere(ticket),
+    TicketLeftDeskReason.calledGone => messages.deskLeftCalledGone(ticket),
+    TicketLeftDeskReason.autoClosedFourHourLimit => messages.deskLeftAutoClosed(
+      ticket,
+      format.count(autoCloseThreshold.inHours),
+    ),
+    TicketLeftDeskReason.dailyReset => messages.deskLeftDailyReset,
+    TicketLeftDeskReason.servingFinishedElsewhere =>
+      messages.deskLeftFinishedElsewhere(ticket),
+  };
 }
 
 String _failureText(AppLocalizations messages, Object failure) =>
