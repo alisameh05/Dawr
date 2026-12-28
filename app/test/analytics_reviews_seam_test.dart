@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -265,8 +266,7 @@ void main() {
           findsOneWidget,
         );
 
-        await tester.tap(find.byKey(const Key('analytics_range_7d')));
-        await tester.pumpAndSettle();
+        await scrollAndTap(tester, find.byKey(const Key('analytics_range_7d')));
         expect(
           find.text(
             language == 'ar'
@@ -403,6 +403,293 @@ void main() {
     expect(find.byKey(const Key('dawr_staff_shell')), findsOneWidget);
     expect(find.byKey(const Key('dawr_admin_shell')), findsNothing);
   });
+
+  testWidgets(
+    'Full Analytics: ranges, archived queue filter, peak tie, How calculated, All 24 hours, and Compare Queues',
+    (tester) async {
+      final clock = FixedClock(baseNow);
+      final backend = FakeBackend(clock: clock);
+      addTearDown(backend.close);
+
+      // Add a third active queue with no activity so Compare Queues includes it.
+      final adminCaller = CallerIdentity(
+        uid: FakeBackend.primaryAdminUid,
+        role: CallerRole.serviceProvider,
+        displayName: 'Admin',
+        lastAuthAt: baseNow,
+      );
+      final idleQueue = backend.createQueue(
+        adminCaller,
+        requestId: '00000000-0000-4000-8000-000000009901',
+        orgId: FakeBackend.primaryOrgId,
+        nameAr: 'شباك هادئ',
+        nameEn: 'Quiet Desk',
+        prefix: 'Q',
+      );
+      final spyStats = _SpyAnalyticsRepository(backend);
+
+      final adminAuth = FakeAuthRepository(
+        clock: clock,
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeProfile(
+          uid: FakeBackend.primaryAdminUid,
+          role: AccountRole.serviceProvider,
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+        ),
+      );
+      addTearDown(adminAuth.dispose);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 884);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(clock),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            fakeBackendProvider.overrideWithValue(backend),
+            authRepositoryProvider.overrideWithValue(adminAuth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            analyticsRepositoryProvider.overrideWithValue(spyStats),
+            initialRouteProvider.overrideWithValue(AppRoutes.adminAnalytics),
+          ],
+          child: const _LocalizedTestApp(language: 'en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Compare Queues used exactly ONE all-Queues read.
+      expect(spyStats.calls.length, 1);
+      expect(spyStats.calls.single.queueId, isNull);
+
+      // Hero shows served split and all KPIs.
+      expect(find.text('7 completed · 1 auto-closed'), findsOneWidget);
+      expect(find.byKey(const Key('analytics_kpi_avg_wait')), findsOneWidget);
+      expect(
+        find.byKey(const Key('analytics_kpi_avg_service')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('analytics_kpi_completion_rate')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('analytics_kpi_missed')), findsOneWidget);
+      expect(find.byKey(const Key('analytics_kpi_canceled')), findsOneWidget);
+
+      // Compare Queues includes active queues with no activity and raw-sum total.
+      expect(
+        find.byKey(const Key('analytics_compare_section')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(Key('analytics_compare_row_${idleQueue.queueId}')),
+        findsOneWidget,
+      );
+      expect(find.text('No activity in this period'), findsOneWidget);
+      expect(find.byKey(const Key('analytics_compare_total')), findsOneWidget);
+
+      // How calculated sheet explains metrics using values on screen.
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('analytics_math_button')),
+      );
+      expect(find.byKey(const Key('analytics_math_sheet')), findsOneWidget);
+      expect(
+        find.text('7 completed + 1 auto-closed = 8 served.'),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      // Tapping a Compare Queues row applies that Queue filter (Certificates Window).
+      await scrollAndTap(
+        tester,
+        find.byKey(
+          const Key('analytics_compare_row_${FakeBackend.primaryQueueId}'),
+        ),
+      );
+      expect(spyStats.calls.last.queueId, FakeBackend.primaryQueueId);
+      expect(find.byKey(const Key('analytics_compare_section')), findsNothing);
+
+      // Certificates today ties at 09:00 (2) and 10:00 (2) -> earliest hour 09:00 wins!
+      expect(find.text('Peak hour: 09:00 (2 served)'), findsOneWidget);
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('analytics_all_hours_button')),
+      );
+      expect(
+        find.byKey(const Key('analytics_all_hours_sheet')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('analytics_hour_row_09')),
+          matching: find.text('Peak'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('analytics_hour_row_10')),
+          matching: find.text('Peak'),
+        ),
+        findsNothing,
+      );
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      // Switch to archived Queue via Queue picker -> marked History only, empty today.
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('analytics_queue_filter')),
+      );
+      expect(
+        find.byKey(const Key('analytics_queue_picker_sheet')),
+        findsOneWidget,
+      );
+      expect(find.text('History only'), findsWidgets);
+      await scrollAndTap(
+        tester,
+        find.byKey(
+          const Key('analytics_queue_option_${FakeBackend.archivedQueueId}'),
+        ),
+      );
+      expect(
+        find.byKey(const Key('analytics_archived_banner')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('analytics_empty')), findsOneWidget);
+
+      // Switch to Last 7 days -> archived history appears and filter stays set.
+      await scrollAndTap(tester, find.byKey(const Key('analytics_range_7d')));
+      expect(find.byKey(const Key('analytics_empty')), findsNothing);
+      expect(find.text('1 completed · 1 auto-closed'), findsOneWidget);
+
+      // Last 30 days keeps the selected Queue filter and widens the date range.
+      await scrollAndTap(tester, find.byKey(const Key('analytics_range_30d')));
+      expect(find.text('November 21 – December 20'), findsOneWidget);
+      expect(
+        find.byKey(const Key('analytics_archived_banner')),
+        findsOneWidget,
+      );
+
+      // Return to All queues and verify Compare Queues includes archived queue with activity.
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('analytics_view_all_queues')),
+      );
+      expect(
+        find.byKey(
+          const Key('analytics_compare_row_${FakeBackend.archivedQueueId}'),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Only auto-closed visits show Unavailable (never 0% or NaN) and Cairo day updates on resume',
+    (tester) async {
+      final clock = FixedClock(baseNow);
+      final adminAuth = FakeAuthRepository(
+        clock: clock,
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeProfile(
+          uid: FakeBackend.primaryAdminUid,
+          role: AccountRole.serviceProvider,
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+        ),
+      );
+      addTearDown(adminAuth.dispose);
+
+      final backend = FakeBackend(clock: clock, seedHistory: false);
+      addTearDown(backend.close);
+      final autoClosedOnly = _FixedStatsAnalyticsRepository([
+        DailyQueueStats(
+          orgId: FakeBackend.primaryOrgId,
+          queueId: FakeBackend.primaryQueueId,
+          dateCairo: '2026-12-20',
+          completedCount: 0,
+          autoClosedCount: 2,
+          missedCount: 0,
+          canceledCount: 0,
+          totalWaitSeconds: 600,
+          waitSampleCount: 2,
+          totalValidServiceSeconds: 0,
+          validServiceSampleCount: 0,
+          hourlyCounts: const {'10': 2},
+          updatedAt: baseNow,
+        ),
+      ]);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(clock),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            fakeBackendProvider.overrideWithValue(backend),
+            authRepositoryProvider.overrideWithValue(adminAuth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            analyticsRepositoryProvider.overrideWithValue(autoClosedOnly),
+            initialRouteProvider.overrideWithValue(AppRoutes.adminAnalytics),
+          ],
+          child: const _LocalizedTestApp(language: 'en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('0 completed · 2 auto-closed'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('analytics_kpi_avg_service')),
+          matching: find.text('Unavailable'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('analytics_kpi_completion_rate')),
+          matching: find.text('Unavailable'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('analytics_kpi_missed')),
+          matching: find.text('0 (Unavailable)'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('NaN'), findsNothing);
+      expect(find.textContaining('0%'), findsNothing);
+
+      // Advance clock across Cairo midnight and resume app.
+      clock.time = DateTime.utc(2026, 12, 20, 22, 30); // 2026-12-21 00:30 Cairo
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('December 21'), findsOneWidget);
+      expect(autoClosedOnly.lastStartDateCairo, '2026-12-21');
+      expect(autoClosedOnly.lastEndDateCairo, '2026-12-21');
+    },
+  );
 }
 
 class _LocalizedTestApp extends ConsumerWidget {
@@ -522,4 +809,61 @@ final class _TestConnectivity implements ConnectivitySource {
   });
 
   Future<void> close() => _changes.close();
+}
+
+final class _SpyAnalyticsRepository implements AnalyticsRepository {
+  _SpyAnalyticsRepository(this._backend);
+
+  final FakeBackend _backend;
+  final calls =
+      <
+        ({
+          String orgId,
+          String? queueId,
+          String startDateCairo,
+          String endDateCairo,
+        })
+      >[];
+
+  @override
+  Future<List<DailyQueueStats>> queryDailyQueueStats({
+    required String orgId,
+    String? queueId,
+    required String startDateCairo,
+    required String endDateCairo,
+  }) async {
+    calls.add((
+      orgId: orgId,
+      queueId: queueId,
+      startDateCairo: startDateCairo,
+      endDateCairo: endDateCairo,
+    ));
+    return _backend.queryDailyQueueStats(
+      FakeBackend.primaryAdminUid,
+      orgId: orgId,
+      queueId: queueId,
+      startDateCairo: startDateCairo,
+      endDateCairo: endDateCairo,
+    );
+  }
+}
+
+final class _FixedStatsAnalyticsRepository implements AnalyticsRepository {
+  _FixedStatsAnalyticsRepository(this._stats);
+
+  final List<DailyQueueStats> _stats;
+  String? lastStartDateCairo;
+  String? lastEndDateCairo;
+
+  @override
+  Future<List<DailyQueueStats>> queryDailyQueueStats({
+    required String orgId,
+    String? queueId,
+    required String startDateCairo,
+    required String endDateCairo,
+  }) async {
+    lastStartDateCairo = startDateCairo;
+    lastEndDateCairo = endDateCairo;
+    return _stats;
+  }
 }

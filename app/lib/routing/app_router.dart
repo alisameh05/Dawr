@@ -1175,15 +1175,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.adminAnalytics,
-                builder: (context, _) {
-                  final messages = AppLocalizations.of(context)!;
-                  return RoleTabPlaceholderScreen(
-                    title: messages.navAdminAnalytics,
-                    body: messages.adminAnalyticsPlaceholder,
-                    content: const AdminAnalyticsPreview(),
-                    onOpenSettings: () => context.push(AppRoutes.settings),
-                  );
-                },
+                builder: (context, _) => Consumer(
+                  builder: (context, widgetRef, _) {
+                    final session = widgetRef.watch(sessionStateProvider);
+                    final orgId = switch (session) {
+                      SessionAdmin(:final profile) => profile.orgId,
+                      _ => null,
+                    };
+                    if (orgId == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return AdminAnalyticsScreen(
+                      orgId: orgId,
+                      onOpenSettings: () => context.push(AppRoutes.settings),
+                    );
+                  },
+                ),
               ),
             ],
           ),

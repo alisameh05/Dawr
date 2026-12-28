@@ -581,13 +581,128 @@
   },
   "analyticsRangeToday": "Today",
   "analyticsRangeLast7Days": "Last 7 days",
+  "analyticsRangeLast30Days": "Last 30 days",
+  "analyticsFilterQueueLabel": "Queue",
+  "analyticsFilterAllQueues": "All queues",
+  "analyticsHistoryOnly": "History only",
+  "analyticsArchivedBanner": "History only — this queue is archived and no longer accepts tickets.",
+  "analyticsQueuePickerTitle": "Choose queue scope",
+  "analyticsQueueListError": "Couldn't load the queue list. Showing all-queue totals for now.",
+  "analyticsViewAllQueues": "Compare all queues",
   "analyticsServedLabel": "Served",
+  "analyticsCompletedLabel": "Completed",
+  "analyticsAutoClosedLabel": "Auto-closed",
+  "analyticsServedSplit": "{completed} completed · {autoClosed} auto-closed",
+  "@analyticsServedSplit": {
+    "placeholders": {
+      "completed": { "type": "String" },
+      "autoClosed": { "type": "String" }
+    }
+  },
   "analyticsAvgWaitLabel": "Avg wait",
+  "analyticsAvgServiceLabel": "Avg service",
   "analyticsCompletionRateLabel": "Completion rate",
   "analyticsMissedLabel": "Missed",
-  "analyticsUnavailable": "—",
+  "analyticsCanceledLabel": "Canceled",
+  "analyticsMissedValueWithRate": "{count} ({rate})",
+  "@analyticsMissedValueWithRate": {
+    "placeholders": {
+      "count": { "type": "String" },
+      "rate": { "type": "String" }
+    }
+  },
+  "analyticsUnavailable": "Unavailable",
   "analyticsLoading": "Loading analytics…",
   "analyticsEmpty": "No completed activity in this period yet.",
+  "analyticsEmptyHint": "Try another date range or choose a different queue.",
+  "analyticsHowCalculatedAction": "How calculated",
+  "analyticsHowCalculatedTitle": "How these numbers are calculated",
+  "analyticsMathServedFormula": "{completed} completed + {autoClosed} auto-closed = {total} served.",
+  "@analyticsMathServedFormula": {
+    "placeholders": {
+      "completed": { "type": "String" },
+      "autoClosed": { "type": "String" },
+      "total": { "type": "String" }
+    }
+  },
+  "analyticsMathAvgWaitFormula": "{totalWait} ÷ {samples} served = {result}.",
+  "@analyticsMathAvgWaitFormula": {
+    "placeholders": {
+      "totalWait": { "type": "String" },
+      "samples": { "type": "String" },
+      "result": { "type": "String" }
+    }
+  },
+  "analyticsMathAvgWaitUnavailable": "No served tickets with recorded wait time in this period (Unavailable).",
+  "analyticsMathAvgServiceFormula": "{totalService} ÷ {samples} completed = {result}. Auto-closed and invalid durations are excluded.",
+  "@analyticsMathAvgServiceFormula": {
+    "placeholders": {
+      "totalService": { "type": "String" },
+      "samples": { "type": "String" },
+      "result": { "type": "String" }
+    }
+  },
+  "analyticsMathAvgServiceUnavailable": "No manually completed tickets with valid service duration (Unavailable). Auto-closed tickets are excluded.",
+  "analyticsMathCompletionFormula": "{completed} ÷ ({completed} + {missed} + {canceled}) = {completed} ÷ {eligible} = {result}. Auto-closed tickets are excluded.",
+  "@analyticsMathCompletionFormula": {
+    "placeholders": {
+      "completed": { "type": "String" },
+      "missed": { "type": "String" },
+      "canceled": { "type": "String" },
+      "eligible": { "type": "String" },
+      "result": { "type": "String" }
+    }
+  },
+  "analyticsMathMissedFormula": "{missed} ÷ ({completed} + {missed} + {canceled}) = {missed} ÷ {eligible} = {result}. Auto-closed tickets are excluded.",
+  "@analyticsMathMissedFormula": {
+    "placeholders": {
+      "missed": { "type": "String" },
+      "completed": { "type": "String" },
+      "canceled": { "type": "String" },
+      "eligible": { "type": "String" },
+      "result": { "type": "String" }
+    }
+  },
+  "analyticsMathNoEligible": "No completed, missed, or canceled tickets to divide by (Unavailable). Auto-closed tickets are excluded.",
+  "analyticsMathCanceledFormula": "{canceled} canceled in this period.",
+  "@analyticsMathCanceledFormula": {
+    "placeholders": {
+      "canceled": { "type": "String" }
+    }
+  },
+  "analyticsMathPeakFormula": "Counted by the Cairo hour when service started. If hours tie, the earliest hour wins.",
+  "analyticsPeakHourSummary": "Peak hour: {hour} ({count})",
+  "@analyticsPeakHourSummary": {
+    "placeholders": {
+      "hour": { "type": "String" },
+      "count": { "type": "String" }
+    }
+  },
+  "analyticsPeakHourNone": "No served hours in this period.",
+  "analyticsAllHoursAction": "All 24 hours",
+  "analyticsAllHoursTitle": "Served by hour (Cairo)",
+  "analyticsPeakBadge": "Peak",
+  "analyticsHoursServedCount": "{count, plural, =1{{countText} served} other{{countText} served}}",
+  "@analyticsHoursServedCount": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "countText": { "type": "String" }
+    }
+  },
+  "analyticsCompareTitle": "Compare queues",
+  "analyticsCompareHint": "Totals use raw sums across all queues. Tap a queue to filter.",
+  "analyticsCompareTotalLabel": "Total (all queues)",
+  "analyticsCompareNoActivity": "No activity in this period",
+  "analyticsCompareRowSemantics": "{queue}, {served} served, avg wait {wait}, completion rate {completion}",
+  "@analyticsCompareRowSemantics": {
+    "placeholders": {
+      "queue": { "type": "String" },
+      "served": { "type": "String" },
+      "wait": { "type": "String" },
+      "completion": { "type": "String" }
+    }
+  },
+  "analyticsCloseSheet": "Close",
   "reviewsPrivateNotice": "Private to organization admins. Customer identity is never shown.",
   "reviewsFilterAll": "All ratings",
   "reviewsLoading": "Loading reviews…",
