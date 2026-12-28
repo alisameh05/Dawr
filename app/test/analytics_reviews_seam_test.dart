@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/auth/auth.dart';
+import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:dawr/routing/app_router.dart';
@@ -688,6 +690,197 @@ void main() {
       expect(find.text('December 21'), findsOneWidget);
       expect(autoClosedOnly.lastStartDateCairo, '2026-12-21');
       expect(autoClosedOnly.lastEndDateCairo, '2026-12-21');
+
+      // Advance clock across another Cairo midnight WITHOUT lifecycle event;
+      // changing the range still picks up the new Cairo date.
+      clock.time = DateTime.utc(2026, 12, 21, 22, 30); // 2026-12-22 00:30 Cairo
+      await scrollAndTap(tester, find.byKey(const Key('analytics_range_7d')));
+      expect(find.text('December 16 – December 22'), findsOneWidget);
+      expect(autoClosedOnly.lastStartDateCairo, '2026-12-16');
+      expect(autoClosedOnly.lastEndDateCairo, '2026-12-22');
+    },
+  );
+
+  testWidgets(
+    'Queue filter and compare rows expose semantic tap actions and activate',
+    (tester) async {
+      final semantics = tester.ensureSemantics();
+      final clock = FixedClock(baseNow);
+      final backend = FakeBackend(clock: clock);
+      addTearDown(backend.close);
+
+      final adminAuth = FakeAuthRepository(
+        clock: clock,
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeProfile(
+          uid: FakeBackend.primaryAdminUid,
+          role: AccountRole.serviceProvider,
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+        ),
+      );
+      addTearDown(adminAuth.dispose);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 884);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(clock),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            fakeBackendProvider.overrideWithValue(backend),
+            authRepositoryProvider.overrideWithValue(adminAuth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            initialRouteProvider.overrideWithValue(AppRoutes.adminAnalytics),
+          ],
+          child: const _LocalizedTestApp(language: 'en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final filterFinder = find.byKey(const Key('analytics_queue_filter'));
+      expect(
+        tester.getSemantics(filterFinder),
+        matchesSemantics(
+          isButton: true,
+          hasEnabledState: true,
+          isEnabled: true,
+          hasTapAction: true,
+        ),
+      );
+      tester.semantics.tap(
+        find.semantics.byPredicate((node) => node.label == 'Queue: All queues'),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('analytics_queue_picker_sheet')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+
+      final rowFinder = find.byKey(
+        const Key('analytics_compare_row_${FakeBackend.primaryQueueId}'),
+      );
+      await tester.ensureVisible(rowFinder);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getSemantics(rowFinder),
+        matchesSemantics(isButton: true, hasTapAction: true),
+      );
+      tester.semantics.tap(
+        find.semantics.byPredicate(
+          (node) => node.label.startsWith('Certificates Window,'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('analytics_compare_section')), findsNothing);
+      expect(find.text('Certificates Window'), findsOneWidget);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'Queue list failure shows retry, hides comparison until loaded, and recovers',
+    (tester) async {
+      final clock = FixedClock(baseNow);
+      final backend = FakeBackend(clock: clock);
+      addTearDown(backend.close);
+
+      final adminAuth = FakeAuthRepository(
+        clock: clock,
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeProfile(
+          uid: FakeBackend.primaryAdminUid,
+          role: AccountRole.serviceProvider,
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+        ),
+      );
+      addTearDown(adminAuth.dispose);
+
+      final failingOnceOrg = _FailingOnceOrgRepository(backend);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 884);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(clock),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            fakeBackendProvider.overrideWithValue(backend),
+            authRepositoryProvider.overrideWithValue(adminAuth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            organizationRepositoryProvider.overrideWithValue(failingOnceOrg),
+            initialRouteProvider.overrideWithValue(AppRoutes.adminAnalytics),
+          ],
+          child: const _LocalizedTestApp(language: 'en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Stats succeed, queue list failed -> retry visible, filter disabled,
+      // comparison hidden (no unnamed rows).
+      expect(
+        find.byKey(const Key('analytics_queue_list_error')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(const Key('analytics_queue_list_retry')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const Key('analytics_compare_section')), findsNothing);
+      expect(find.byKey(const Key('analytics_hero')), findsOneWidget);
+
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('analytics_queue_list_retry')),
+      );
+      await scrollAndTap(tester, find.byKey(const Key('analytics_range_7d')));
+
+      expect(find.byKey(const Key('analytics_queue_list_error')), findsNothing);
+      expect(
+        find.byKey(const Key('analytics_compare_section')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(
+            const Key('analytics_compare_row_${FakeBackend.archivedQueueId}'),
+          ),
+          matching: find.text('Legacy Desk'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: find.byKey(
+            const Key('analytics_compare_row_${FakeBackend.archivedQueueId}'),
+          ),
+          matching: find.text('History only'),
+        ),
+        findsOneWidget,
+      );
     },
   );
 }
@@ -866,4 +1059,37 @@ final class _FixedStatsAnalyticsRepository implements AnalyticsRepository {
     lastEndDateCairo = endDateCairo;
     return _stats;
   }
+}
+
+final class _FailingOnceOrgRepository implements OrganizationRepository {
+  _FailingOnceOrgRepository(this._backend);
+
+  final FakeBackend _backend;
+  var _failed = false;
+
+  @override
+  Stream<LiveSnapshot<OrganizationAndQueues>> watchOrganizationAndQueues(
+    String orgId, {
+    bool includeArchived = false,
+  }) {
+    if (!_failed) {
+      _failed = true;
+      return Stream.error(const ApiFailure(errorCode: 'service_unavailable'));
+    }
+    return _backend
+        .watchOrganizationAndQueues(
+          CallerIdentity(
+            uid: FakeBackend.primaryAdminUid,
+            role: CallerRole.serviceProvider,
+            displayName: 'Admin',
+            lastAuthAt: DateTime.utc(2026, 12, 20, 10),
+          ),
+          orgId,
+          includeArchived: includeArchived,
+        )
+        .map(LiveSnapshot.server);
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

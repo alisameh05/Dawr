@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/analytics/domain/analytics_repository.dart';
 import 'package:dawr/features/analytics/domain/analytics_summary.dart';
@@ -30,25 +32,44 @@ class _AdminAnalyticsScreenState extends ConsumerState<AdminAnalyticsScreen>
   AnalyticsDateRange _range = AnalyticsDateRange.today;
   String? _selectedQueueId;
   late String _todayCairo;
+  Timer? _midnightTimer;
 
   @override
   void initState() {
     super.initState();
     _todayCairo = CairoTime.dateString(ref.read(clockProvider).now());
+    _scheduleMidnightRefresh();
     WidgetsBinding.instance.addObserver(this);
+  }
+
+  void _scheduleMidnightRefresh() {
+    _midnightTimer?.cancel();
+    final now = ref.read(clockProvider).now().toUtc();
+    final nextMidnight = CairoTime.staffReadableUntil(_todayCairo);
+    final delay = nextMidnight.difference(now);
+    _midnightTimer = Timer(delay <= Duration.zero ? Duration.zero : delay, () {
+      if (!mounted) return;
+      _refreshCairoDate();
+    });
+  }
+
+  void _refreshCairoDate() {
+    final currentCairo = CairoTime.dateString(ref.read(clockProvider).now());
+    if (currentCairo != _todayCairo) {
+      setState(() => _todayCairo = currentCairo);
+    }
+    _scheduleMidnightRefresh();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    final currentCairo = CairoTime.dateString(ref.read(clockProvider).now());
-    if (currentCairo != _todayCairo) {
-      setState(() => _todayCairo = currentCairo);
-    }
+    _refreshCairoDate();
   }
 
   @override
   void dispose() {
+    _midnightTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -70,13 +91,25 @@ class _AdminAnalyticsScreenState extends ConsumerState<AdminAnalyticsScreen>
       : null;
 
   void _selectRange(AnalyticsDateRange range) {
-    if (_range == range) return;
-    setState(() => _range = range);
+    final currentCairo = CairoTime.dateString(ref.read(clockProvider).now());
+    final dayChanged = currentCairo != _todayCairo;
+    if (_range == range && !dayChanged) return;
+    setState(() {
+      _range = range;
+      _todayCairo = currentCairo;
+    });
+    if (dayChanged) _scheduleMidnightRefresh();
   }
 
   void _selectQueue(String? queueId) {
-    if (_selectedQueueId == queueId) return;
-    setState(() => _selectedQueueId = queueId);
+    final currentCairo = CairoTime.dateString(ref.read(clockProvider).now());
+    final dayChanged = currentCairo != _todayCairo;
+    if (_selectedQueueId == queueId && !dayChanged) return;
+    setState(() {
+      _selectedQueueId = queueId;
+      _todayCairo = currentCairo;
+    });
+    if (dayChanged) _scheduleMidnightRefresh();
   }
 
   Future<void> _showQueuePicker(
@@ -506,6 +539,20 @@ class _AdminAnalyticsScreenState extends ConsumerState<AdminAnalyticsScreen>
                             key: const Key('analytics_queue_list_error'),
                             icon: Icons.info_outline_rounded,
                             text: messages.analyticsQueueListError,
+                            action: TextButton(
+                              key: const Key('analytics_queue_list_retry'),
+                              onPressed: () => ref.invalidate(
+                                organizationAllQueuesProvider(widget.orgId),
+                              ),
+                              style: TextButton.styleFrom(
+                                foregroundColor: scheme.onSurface,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: PaperPassMetrics.sm,
+                                  vertical: PaperPassMetrics.xs,
+                                ),
+                              ),
+                              child: Text(messages.ticketRetry),
+                            ),
                           ),
                         ],
                         if (selectedQueue?.archived ?? false) ...[
@@ -526,9 +573,17 @@ class _AdminAnalyticsScreenState extends ConsumerState<AdminAnalyticsScreen>
                           TicketRetry(
                             key: const Key('analytics_error'),
                             message: failureCopy(messages, statsAsync.error!),
-                            retry: () => ref.invalidate(
-                              dailyQueueStatsProvider(queryKey),
-                            ),
+                            retry: () {
+                              final currentCairo = CairoTime.dateString(
+                                ref.read(clockProvider).now(),
+                              );
+                              if (currentCairo != _todayCairo) {
+                                setState(() => _todayCairo = currentCairo);
+                                _scheduleMidnightRefresh();
+                                return;
+                              }
+                              ref.invalidate(dailyQueueStatsProvider(queryKey));
+                            },
                           )
                         else
                           _buildContent(
@@ -537,6 +592,7 @@ class _AdminAnalyticsScreenState extends ConsumerState<AdminAnalyticsScreen>
                             format,
                             statsAsync.requireValue,
                             queues,
+                            hasQueueList: orgAsync.hasValue,
                           ),
                       ],
                     ),
@@ -555,8 +611,9 @@ class _AdminAnalyticsScreenState extends ConsumerState<AdminAnalyticsScreen>
     AppLocalizations messages,
     PaperPassFormat format,
     List<DailyQueueStats> stats,
-    List<QueueConfig> queues,
-  ) {
+    List<QueueConfig> queues, {
+    required bool hasQueueList,
+  }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final summary = AnalyticsSummary.fromStats(stats);
@@ -604,7 +661,7 @@ class _AdminAnalyticsScreenState extends ConsumerState<AdminAnalyticsScreen>
             ),
           );
 
-    final comparison = _selectedQueueId == null
+    final comparison = _selectedQueueId == null && hasQueueList
         ? AnalyticsComparison.fromStats(stats: stats, queues: queues)
         : null;
 
@@ -773,6 +830,7 @@ class _QueueFilterButton extends StatelessWidget {
       button: true,
       enabled: onPressed != null,
       label: semanticLabel,
+      onTap: onPressed,
       child: ExcludeSemantics(
         child: OutlinedButton(
           onPressed: onPressed,
@@ -1164,6 +1222,7 @@ class _CompareQueuesCard extends StatelessWidget {
                     wait,
                     completion,
                   ),
+                  onTap: () => onSelectQueue(row.queueId),
                   child: ExcludeSemantics(
                     child: InkWell(
                       key: Key('analytics_compare_row_${row.queueId}'),
