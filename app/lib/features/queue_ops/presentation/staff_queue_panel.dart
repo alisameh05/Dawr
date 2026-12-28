@@ -29,7 +29,22 @@ void dismissOpenOverlays(BuildContext context) {
 
 enum _DeskNoticeAction { retryCallNext, checkLiveState }
 
-typedef _DeskNotice = ({String text, bool isError, _DeskNoticeAction? action});
+final class _DeskNotice {
+  const _DeskNotice({
+    required this.text,
+    required this.isError,
+    this.action,
+    this.statusScoped,
+  });
+
+  final String text;
+  final bool isError;
+  final _DeskNoticeAction? action;
+
+  /// When set, this notice describes a specific live [QueueStatus] and is
+  /// cleared automatically as soon as the observed status changes.
+  final QueueStatus? statusScoped;
+}
 
 /// The shared live desk for one Queue (SPEC-3.1.7, SPEC-3.3.3, SPEC-3.3.13):
 /// live Queue state, active Ticket with timers and R-13 reminder, compact
@@ -121,6 +136,11 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
   bool _checkingLiveState = false;
   bool _suppressDrainAutoClose = false;
   bool _pendingDrainAutoClosed = false;
+  bool _pendingClearStaleStatusNotice = false;
+
+  /// Walk-ins captured when confirming `closeCancel` if the reply was lost
+  /// (AIR-156-001), preserved until a live check settles the outcome.
+  ({String? sessionId, List<Ticket> walkIns})? _unconfirmedCancelWalkIns;
 
   /// Latest outcome, shown above the dock so nothing covers the dock itself.
   _DeskNotice? _notice;
@@ -157,6 +177,8 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _checkingLiveState = false;
       _suppressDrainAutoClose = false;
       _pendingDrainAutoClosed = false;
+      _pendingClearStaleStatusNotice = false;
+      _unconfirmedCancelWalkIns = null;
       _callNextRequestId = null;
       _walkInSheetToken++;
       _walkInSheetOpen = false;
@@ -378,16 +400,6 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _countsCairoDate = todayCairo;
     }
 
-    final shouldUpdateState =
-        nextLeftEvent != null ||
-        clearLeftEvent ||
-        dateChanged ||
-        (previous != null &&
-            previous.queueStatus == QueueStatus.draining &&
-            queue.status == QueueStatus.closed &&
-            nextLeftEvent?.reason != TicketLeftDeskReason.dailyReset &&
-            !_suppressDrainAutoClose);
-
     final drainAutoClosed =
         previous != null &&
         previous.queueStatus == QueueStatus.draining &&
@@ -395,8 +407,21 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         nextLeftEvent?.reason != TicketLeftDeskReason.dailyReset &&
         !_suppressDrainAutoClose;
 
+    final clearStaleStatusNotice =
+        !drainAutoClosed &&
+        _notice?.statusScoped != null &&
+        _notice!.statusScoped != queue.status;
+
+    final shouldUpdateState =
+        nextLeftEvent != null ||
+        clearLeftEvent ||
+        dateChanged ||
+        drainAutoClosed ||
+        clearStaleStatusNotice;
+
     if (queue.status == QueueStatus.open) {
       _suppressDrainAutoClose = false;
+      _unconfirmedCancelWalkIns = null;
     }
 
     if (!shouldUpdateState && !isFirstRead && !ticketsChanged) return;
@@ -409,6 +434,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       _pendingClearLeftEvent = true;
     }
     if (drainAutoClosed) _pendingDrainAutoClosed = true;
+    if (clearStaleStatusNotice) _pendingClearStaleStatusNotice = true;
     if (dateChanged) _pendingDateChanged = true;
     if (isFirstRead || dateChanged) {
       _pendingImmediateCountsRead = true;
@@ -424,19 +450,27 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       final clearLeft = _pendingClearLeftEvent;
       final pendingDateChanged = _pendingDateChanged;
       final pendingDrainClosed = _pendingDrainAutoClosed;
+      final pendingClearStaleNotice = _pendingClearStaleStatusNotice;
       final immediateRead = _pendingImmediateCountsRead;
       final debouncedRead = _pendingDebouncedCountsRead;
       _pendingLeftEvent = null;
       _pendingClearLeftEvent = false;
       _pendingDateChanged = false;
       _pendingDrainAutoClosed = false;
+      _pendingClearStaleStatusNotice = false;
       _pendingImmediateCountsRead = false;
       _pendingDebouncedCountsRead = false;
       if (!mounted) return;
+      final shouldClearStale =
+          pendingClearStaleNotice &&
+          !pendingDrainClosed &&
+          _notice?.statusScoped != null &&
+          _notice!.statusScoped != _previousSnapshot?.queueStatus;
       if (leftEvent != null ||
           clearLeft ||
           pendingDateChanged ||
-          pendingDrainClosed) {
+          pendingDrainClosed ||
+          shouldClearStale) {
         final messages = AppLocalizations.of(context)!;
         setState(() {
           if (leftEvent != null) {
@@ -445,11 +479,13 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
             _leftDeskEvent = null;
           }
           if (pendingDrainClosed) {
-            _notice = (
+            _notice = _DeskNotice(
               text: messages.deskClosedBecauseEmpty,
               isError: false,
-              action: null,
+              statusScoped: QueueStatus.closed,
             );
+          } else if (shouldClearStale) {
+            _notice = null;
           }
           if (pendingDateChanged) {
             _resetCountsReadState();
@@ -516,29 +552,33 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
               localizedQueueStatus(messages, currentQueueStatus),
             )
           : messages.errorInvalidQueueTransition;
-      return (text: text, isError: true, action: null);
+      return _DeskNotice(
+        text: text,
+        isError: true,
+        statusScoped: currentQueueStatus,
+      );
     }
     if (isDeskStateConflict(failure)) {
-      return (text: messages.deskConflictNotice, isError: true, action: null);
+      return _DeskNotice(text: messages.deskConflictNotice, isError: true);
     }
     if (isCallNext && shouldReuseRequestId(failure)) {
       final text = isUnconfirmed(failure)
           ? messages.deskUnconfirmedCallNext
           : _failureText(messages, failure);
-      return (
+      return _DeskNotice(
         text: text,
         isError: true,
         action: _DeskNoticeAction.retryCallNext,
       );
     }
     if (isUnconfirmed(failure)) {
-      return (
+      return _DeskNotice(
         text: messages.deskUnconfirmedOtherAction,
         isError: true,
         action: _DeskNoticeAction.checkLiveState,
       );
     }
-    return (text: _failureText(messages, failure), isError: true, action: null);
+    return _DeskNotice(text: _failureText(messages, failure), isError: true);
   }
 
   Future<void> _advance(AdvanceAction action, {String? ticketId}) async {
@@ -568,7 +608,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
             final format = PaperPassFormat(messages.localeName);
             final number = format.identifier(result.ticket.ticketNumber);
             final seconds = result.ticket.serviceDurationSeconds;
-            _notice = (
+            _notice = _DeskNotice(
               text: seconds == null
                   ? messages.deskCompletedNoDurationNotice(number)
                   : messages.deskCompletedNotice(
@@ -576,7 +616,6 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
                       format.isolatedElapsedTimer(Duration(seconds: seconds)),
                     ),
               isError: false,
-              action: null,
             );
           }
         },
@@ -631,6 +670,9 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         ? _previousSnapshot?.active?.ticketId
         : null;
     if (activeId != null) _locallyActedTicketIds.add(activeId);
+    final cancelSessionId = action == QueueTransitionAction.closeCancel
+        ? _currentSessionId()
+        : null;
     if (action == QueueTransitionAction.closeCancel) {
       _suppressDrainAutoClose = true;
     }
@@ -651,14 +693,17 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         if (action == QueueTransitionAction.open) {
           _leftDeskEvent = null;
           _suppressDrainAutoClose = false;
+          _unconfirmedCancelWalkIns = null;
+        } else if (action == QueueTransitionAction.closeCancel) {
+          _unconfirmedCancelWalkIns = null;
         } else if (action == QueueTransitionAction.closeDrain &&
             result?.status == QueueStatus.closed) {
           _suppressDrainAutoClose = true;
           final messages = AppLocalizations.of(context)!;
-          _notice = (
+          _notice = _DeskNotice(
             text: messages.deskClosedBecauseEmpty,
             isError: false,
-            action: null,
+            statusScoped: QueueStatus.closed,
           );
         }
       },
@@ -669,10 +714,16 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         currentQueueStatus: _currentQueueStatus(),
       ),
     );
-    if (action == QueueTransitionAction.closeCancel &&
-        failure != null &&
-        !isUnconfirmed(failure)) {
-      _suppressDrainAutoClose = false;
+    if (action == QueueTransitionAction.closeCancel && failure != null) {
+      if (isUnconfirmed(failure)) {
+        _unconfirmedCancelWalkIns = (
+          sessionId: cancelSessionId,
+          walkIns: confirmedWalkIns,
+        );
+      } else {
+        _suppressDrainAutoClose = false;
+        _unconfirmedCancelWalkIns = null;
+      }
     }
     if (activeId != null && failure != null && !isUnconfirmed(failure)) {
       _locallyActedTicketIds.remove(activeId);
@@ -698,6 +749,36 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         _ => null,
       };
 
+  void _completeLiveStateCheck(AppLocalizations messages) {
+    final currentStatus = _currentQueueStatus();
+    if (currentStatus == QueueStatus.draining) {
+      _suppressDrainAutoClose = false;
+    }
+    final pendingCancel = _unconfirmedCancelWalkIns;
+    if (pendingCancel != null && currentStatus != null) {
+      _unconfirmedCancelWalkIns = null;
+    }
+    setState(() {
+      _checkingLiveState = false;
+      _notice = _DeskNotice(
+        text: messages.deskStateCheckedNotice,
+        isError: false,
+      );
+    });
+    if (pendingCancel != null && currentStatus == QueueStatus.closed) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        unawaited(
+          showCancelReceiptSheet(
+            context,
+            canceledTicketCount: null,
+            confirmedWalkIns: pendingCancel.walkIns,
+          ),
+        );
+      });
+    }
+  }
+
   void _checkLiveState() {
     if (_checkingLiveState) return;
     final offlineState = ref.read(offlineGuardProvider);
@@ -714,15 +795,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     if (mounted && _checkingLiveState) {
       final after = ref.read(offlineGuardProvider);
       if (after.canMutate) {
-        final messages = AppLocalizations.of(context)!;
-        setState(() {
-          _checkingLiveState = false;
-          _notice = (
-            text: messages.deskStateCheckedNotice,
-            isError: false,
-            action: null,
-          );
-        });
+        _completeLiveStateCheck(AppLocalizations.of(context)!);
       } else if (after.readFailed) {
         setState(() => _checkingLiveState = false);
       }
@@ -842,23 +915,23 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         _walkInRetry = null;
         if (mounted) {
           setState(() {
-            _notice = (
+            _notice = _DeskNotice(
               text: messages.staffWalkInAdded(
                 format.identifier(ticket.ticketNumber),
               ),
               isError: false,
-              action: null,
             );
           });
         }
       } else {
-        _recordLateWalkInNotice((
-          text: messages.staffWalkInAdded(
-            format.identifier(ticket.ticketNumber),
+        _recordLateWalkInNotice(
+          _DeskNotice(
+            text: messages.staffWalkInAdded(
+              format.identifier(ticket.ticketNumber),
+            ),
+            isError: false,
           ),
-          isError: false,
-          action: null,
-        ));
+        );
       }
       return (ticket: ticket, error: null, canRetrySameId: false);
     } on Object catch (failure) {
@@ -876,11 +949,13 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
         final deskErrorText = unconfirmed
             ? messages.deskUnconfirmedOtherAction
             : _failureText(messages, failure);
-        _recordLateWalkInNotice((
-          text: deskErrorText,
-          isError: true,
-          action: unconfirmed ? _DeskNoticeAction.checkLiveState : null,
-        ));
+        _recordLateWalkInNotice(
+          _DeskNotice(
+            text: deskErrorText,
+            isError: true,
+            action: unconfirmed ? _DeskNoticeAction.checkLiveState : null,
+          ),
+        );
       }
       return (ticket: null, error: sheetErrorText, canRetrySameId: reusable);
     }
@@ -980,15 +1055,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
       }
       if (!_checkingLiveState || !mounted) return;
       if (next.canMutate) {
-        final messages = AppLocalizations.of(context)!;
-        setState(() {
-          _checkingLiveState = false;
-          _notice = (
-            text: messages.deskStateCheckedNotice,
-            isError: false,
-            action: null,
-          );
-        });
+        _completeLiveStateCheck(AppLocalizations.of(context)!);
       } else if (next.readFailed) {
         setState(() => _checkingLiveState = false);
       }

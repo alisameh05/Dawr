@@ -1659,6 +1659,7 @@
       "countText": { "type": "String" }
     }
   },
+  "sessionCancelReceiptCountUnknown": "تعذّر تأكيد عدد التذاكر الملغاة بسبب انقطاع الرد.",
   "sessionCancelReceiptWalkInsHeading": "الزوار الحضوريون لإبلاغهم شخصيًا",
   "sessionCancelReceiptWalkInsCaption": "الذين ظهروا على الشاشة عند التأكيد.",
   "sessionCancelReceiptNoWalkIns": "لم يكن هناك زوار حضوريون على الشاشة عند التأكيد.",

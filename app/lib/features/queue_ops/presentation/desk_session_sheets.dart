@@ -1076,13 +1076,15 @@ class _OutcomeCard extends StatelessWidget {
   }
 }
 
-/// Receipt shown after `closeCancel` succeeds.
+/// Receipt shown after `closeCancel` succeeds (or when a live check confirms
+/// the Queue closed after an unconfirmed `closeCancel`).
 ///
-/// Displays `canceledTicketCount` from API-20 and the walk-ins that were on
-/// screen when the person confirmed. Says nothing about alerts delivered.
+/// Displays `canceledTicketCount` from API-20 (or an unknown-count note when
+/// the reply was lost) and the walk-ins that were on screen when the person
+/// confirmed. Says nothing about alerts delivered.
 Future<void> showCancelReceiptSheet(
   BuildContext context, {
-  required int canceledTicketCount,
+  required int? canceledTicketCount,
   required List<Ticket> confirmedWalkIns,
 }) => showModalBottomSheet<void>(
   context: context,
@@ -1101,7 +1103,7 @@ class _CancelReceiptSheet extends StatelessWidget {
     required this.confirmedWalkIns,
   });
 
-  final int canceledTicketCount;
+  final int? canceledTicketCount;
   final List<Ticket> confirmedWalkIns;
 
   @override
@@ -1150,10 +1152,12 @@ class _CancelReceiptSheet extends StatelessWidget {
                       ],
                     ),
                     Text(
-                      messages.sessionCancelReceiptCount(
-                        canceledTicketCount,
-                        format.count(canceledTicketCount),
-                      ),
+                      canceledTicketCount == null
+                          ? messages.sessionCancelReceiptCountUnknown
+                          : messages.sessionCancelReceiptCount(
+                              canceledTicketCount!,
+                              format.count(canceledTicketCount!),
+                            ),
                       key: const Key('cancel_receipt_count'),
                       style: theme.textTheme.bodyLarge,
                     ),

@@ -1971,6 +1971,7 @@
       "countText": { "type": "String" }
     }
   },
+  "sessionCancelReceiptCountUnknown": "The canceled ticket count couldn’t be confirmed because the reply was lost.",
   "sessionCancelReceiptWalkInsHeading": "Walk-ins to tell in person",
   "sessionCancelReceiptWalkInsCaption": "On screen when you confirmed.",
   "sessionCancelReceiptNoWalkIns": "No walk-ins were on screen when you confirmed.",

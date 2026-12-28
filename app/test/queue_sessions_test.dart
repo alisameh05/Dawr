@@ -1026,4 +1026,134 @@ void main() {
     expect(flaky.transitionCalls, 0);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  testWidgets(
+    'AIR-156-001 lost reply to Cancel remaining preserves confirmed walk-ins when live check confirms Closed',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      final walkIn = app.backend.addWalkInTicket(
+        admin,
+        requestId: '00000000-0000-4000-8000-000000000911',
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        walkInLabel: 'Samir Walk-in',
+      );
+      await tester.pumpAndSettle();
+
+      flaky.lostResponses.add(
+        const ApiFailure(errorCode: 'service_unavailable'),
+      );
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+      expect(find.byKey(const Key('desk_check_state_action')), findsOneWidget);
+
+      await tapKey(tester, const Key('desk_check_state_action'));
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(messages.sessionCancelReceiptCountUnknown),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(Key('cancel_receipt_walkin_${walkIn.ticketId}')),
+        findsOneWidget,
+      );
+      expect(find.text('Samir Walk-in'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AIR-156-002 status-scoped session notices clear when the live Queue status changes',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      // Empty close shows deskClosedBecauseEmpty; remote open clears it.
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
+
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.open,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(messages.deskClosedBecauseEmpty), findsNothing);
+
+      // Conflict notice naming Open clears when another caller pauses.
+      flaky.rejections.add(
+        const ApiFailure(errorCode: 'invalid_queue_transition'),
+      );
+      await tapKey(tester, const Key('staff_action_pause'));
+      await tapKey(tester, const Key('session_pause_confirm'));
+      final conflict = messages.sessionConflictNotice(messages.queueStatusOpen);
+      expect(find.text(conflict), findsOneWidget);
+
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.pause,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text(conflict), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AIR-156-003 unconfirmed Cancel remaining that was not applied still shows auto-close after live check',
+    (tester) async {
+      final flaky = FlakyQueueOpsRepository();
+      final app = await pumpStaffDesk(tester, flaky: flaky);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      app.backend.joinQueue('cust_d_retry', 'Hana', FakeBackend.primaryCode);
+      app.backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeDrain,
+      );
+      await tester.pumpAndSettle();
+
+      // Reject before reaching the backend so the Queue remains Draining.
+      flaky.rejections.add(const ApiFailure(errorCode: 'service_unavailable'));
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      await tapKey(tester, const Key('staff_cancel_confirm'));
+      expect(find.text(messages.deskUnconfirmedOtherAction), findsOneWidget);
+
+      await tapKey(tester, const Key('desk_check_state_action'));
+      expect(find.text(messages.deskStateCheckedNotice), findsOneWidget);
+      expect(
+        find.byKey(const Key('session_cancel_receipt_sheet')),
+        findsNothing,
+      );
+
+      // Call, serve, and complete the last Ticket -> auto-close notice shows.
+      await tapKey(tester, primary);
+      await tapKey(tester, primary);
+      await tapKey(tester, primary);
+      await scrollTo(
+        tester,
+        find.text(messages.queueStatusClosed),
+        delta: -200,
+      );
+      expect(find.text(messages.queueStatusClosed), findsOneWidget);
+      expect(find.text(messages.deskClosedBecauseEmpty), findsOneWidget);
+    },
+  );
 }
