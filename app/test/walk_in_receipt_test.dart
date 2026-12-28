@@ -692,8 +692,59 @@ void main() {
     },
   );
 
+  for (final language in ['en', 'ar']) {
+    testWidgets(
+      'closing the sheet mid-request with a lost reply does not reuse requestId and asks to check live state ($language)',
+      (tester) async {
+        final app = await pumpDesk(tester, language: language);
+        final m = app.messages;
+        final f = app.format;
+
+        final gate = Completer<void>();
+        app.repo.pendingGates.add(gate);
+        app.repo.lostAfterCommit.add(
+          const ApiFailure(errorCode: 'service_unavailable'),
+        );
+
+        // Submit first walk-in with empty label, then close sheet while in flight.
+        await tapKey(tester, const Key('staff_action_walkin'));
+        await tapKey(tester, const Key('staff_walkin_submit'));
+        await tapKey(tester, const Key('staff_sheet_cancel'));
+        expect(find.byKey(const Key('staff_walkin_sheet')), findsNothing);
+
+        // Late lost-reply failure completes after the sheet closed.
+        gate.complete();
+        await tester.pumpAndSettle();
+        expect(find.text(m.deskUnconfirmedOtherAction), findsOneWidget);
+        expect(find.text(m.walkInUnconfirmedMessage), findsNothing);
+        expect(
+          find.byKey(const Key('desk_check_state_action')),
+          findsOneWidget,
+        );
+
+        // Next walk-in (also empty label) must use a fresh requestId and get A-002.
+        await tapKey(tester, const Key('staff_action_walkin'));
+        await tapKey(tester, const Key('staff_walkin_submit'));
+        expect(app.repo.walkInRequestIds, hasLength(2));
+        expect(
+          app.repo.walkInRequestIds[1],
+          isNot(app.repo.walkInRequestIds[0]),
+        );
+        final receipt = find.byKey(const Key('staff_walkin_receipt'));
+        expect(receipt, findsOneWidget);
+        expect(
+          find.descendant(
+            of: receipt,
+            matching: find.text(f.identifier('A-002')),
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
   testWidgets(
-    'closing the sheet mid-request with a lost reply does not reuse requestId for the next visitor',
+    'late walk-in success arriving while a second sheet is open shows on the desk after closing',
     (tester) async {
       final app = await pumpDesk(tester);
       final m = app.messages;
@@ -701,36 +752,53 @@ void main() {
 
       final gate = Completer<void>();
       app.repo.pendingGates.add(gate);
+
+      await tapKey(tester, const Key('staff_action_walkin'));
+      await tapKey(tester, const Key('staff_walkin_submit'));
+      await tapKey(tester, const Key('staff_sheet_cancel'));
+
+      // Open a second sheet before the first request completes.
+      await tapKey(tester, const Key('staff_action_walkin'));
+      gate.complete();
+      await tester.pumpAndSettle();
+
+      await tapKey(tester, const Key('staff_sheet_cancel'));
+      expect(
+        find.text(m.staffWalkInAdded(f.identifier('A-001'))),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'late walk-in failure arriving while a second sheet is open stays visible after the second sheet succeeds',
+    (tester) async {
+      final app = await pumpDesk(tester);
+      final m = app.messages;
+
+      final gate = Completer<void>();
+      app.repo.pendingGates.add(gate);
       app.repo.lostAfterCommit.add(
         const ApiFailure(errorCode: 'service_unavailable'),
       );
 
-      // Submit first walk-in with empty label, then close sheet while in flight.
       await tapKey(tester, const Key('staff_action_walkin'));
       await tapKey(tester, const Key('staff_walkin_submit'));
       await tapKey(tester, const Key('staff_sheet_cancel'));
-      expect(find.byKey(const Key('staff_walkin_sheet')), findsNothing);
 
-      // Late lost-reply failure completes after the sheet closed.
+      // Open a second sheet before the first request fails.
+      await tapKey(tester, const Key('staff_action_walkin'));
       gate.complete();
       await tester.pumpAndSettle();
-      expect(find.text(m.walkInUnconfirmedMessage), findsOneWidget);
-      expect(find.byKey(const Key('desk_check_state_action')), findsOneWidget);
 
-      // Next walk-in (also empty label) must use a fresh requestId and get A-002.
-      await tapKey(tester, const Key('staff_action_walkin'));
+      // Second visitor succeeds inside its own sheet; dismissing reveals the
+      // unseen late failure from the first request.
       await tapKey(tester, const Key('staff_walkin_submit'));
-      expect(app.repo.walkInRequestIds, hasLength(2));
-      expect(app.repo.walkInRequestIds[1], isNot(app.repo.walkInRequestIds[0]));
-      final receipt = find.byKey(const Key('staff_walkin_receipt'));
-      expect(receipt, findsOneWidget);
-      expect(
-        find.descendant(
-          of: receipt,
-          matching: find.text(f.identifier('A-002')),
-        ),
-        findsOneWidget,
-      );
+      expect(find.byKey(const Key('staff_walkin_receipt')), findsOneWidget);
+      await tapKey(tester, const Key('staff_walkin_done'));
+      expect(find.text(m.deskUnconfirmedOtherAction), findsOneWidget);
+      expect(find.text(m.walkInUnconfirmedMessage), findsNothing);
+      expect(find.byKey(const Key('desk_check_state_action')), findsOneWidget);
     },
   );
 

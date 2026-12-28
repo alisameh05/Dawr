@@ -76,6 +76,10 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
   int _walkInSheetToken = 0;
   bool _walkInSheetOpen = false;
 
+  /// Latest outcome from a closed sheet that arrived while a newer walk-in
+  /// sheet was open; surfaced on the desk once the newer sheet closes.
+  _DeskNotice? _pendingLateWalkInNotice;
+
   /// Ticket IDs whose R-13 30-minute reminder has already been announced.
   final _announcedReminderTicketIds = <String>{};
 
@@ -100,6 +104,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
       _walkInSheetToken++;
       _walkInSheetOpen = false;
       _walkInRetry = null;
+      _pendingLateWalkInNotice = null;
       _notice = null;
     }
   }
@@ -325,8 +330,25 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
         _walkInSheetToken++;
         _walkInSheetOpen = false;
         _walkInRetry = null;
+        final pending = _pendingLateWalkInNotice;
+        if (pending != null && mounted) {
+          _pendingLateWalkInNotice = null;
+          setState(() => _notice = pending);
+        }
       }
     }
+  }
+
+  void _recordLateWalkInNotice(_DeskNotice notice) {
+    if (!mounted) return;
+    if (_walkInSheetOpen) {
+      // Keep an unseen failure over a later-arriving success.
+      if (_pendingLateWalkInNotice?.isError != true || notice.isError) {
+        _pendingLateWalkInNotice = notice;
+      }
+      return;
+    }
+    setState(() => _notice = notice);
   }
 
   void _clearWalkInRetry(int sheetToken) {
@@ -374,40 +396,49 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
       );
       if (sheetToken == _walkInSheetToken) {
         _walkInRetry = null;
-      }
-      if (mounted && (sheetToken == _walkInSheetToken || !_walkInSheetOpen)) {
-        setState(() {
-          _notice = (
-            text: messages.staffWalkInAdded(
-              format.identifier(ticket.ticketNumber),
-            ),
-            isError: false,
-            action: null,
-          );
-        });
+        if (mounted) {
+          setState(() {
+            _notice = (
+              text: messages.staffWalkInAdded(
+                format.identifier(ticket.ticketNumber),
+              ),
+              isError: false,
+              action: null,
+            );
+          });
+        }
+      } else {
+        _recordLateWalkInNotice((
+          text: messages.staffWalkInAdded(
+            format.identifier(ticket.ticketNumber),
+          ),
+          isError: false,
+          action: null,
+        ));
       }
       return (ticket: ticket, error: null, canRetrySameId: false);
     } on Object catch (failure) {
       final reusable = shouldReuseRequestId(failure);
-      final errorText = isUnconfirmed(failure)
+      final unconfirmed = isUnconfirmed(failure);
+      final sheetErrorText = unconfirmed
           ? messages.walkInUnconfirmedMessage
           : _failureText(messages, failure);
       if (sheetToken == _walkInSheetToken) {
         _walkInRetry = reusable ? (requestId: requestId, label: label) : null;
-      } else if (mounted && !_walkInSheetOpen) {
+      } else {
         // The sheet closed before this reply arrived: never poison a future
-        // sheet's retry ID; surface the late failure on the desk instead.
-        setState(() {
-          _notice = (
-            text: errorText,
-            isError: true,
-            action: isUnconfirmed(failure)
-                ? _DeskNoticeAction.checkLiveState
-                : null,
-          );
-        });
+        // sheet's retry ID, and never promise a same-request retry on the desk
+        // once the requestId has been dropped.
+        final deskErrorText = unconfirmed
+            ? messages.deskUnconfirmedOtherAction
+            : _failureText(messages, failure);
+        _recordLateWalkInNotice((
+          text: deskErrorText,
+          isError: true,
+          action: unconfirmed ? _DeskNoticeAction.checkLiveState : null,
+        ));
       }
-      return (ticket: null, error: errorText, canRetrySameId: reusable);
+      return (ticket: null, error: sheetErrorText, canRetrySameId: reusable);
     }
   }
 
