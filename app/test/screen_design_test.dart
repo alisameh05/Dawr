@@ -426,5 +426,12 @@ void main() {
         reason: text,
       );
     }
+    final originalSize = tester.view.physicalSize;
+    tester.view.physicalSize = Size(originalSize.width, 4000);
+    await tester.pumpAndSettle();
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    tester.view.physicalSize = originalSize;
+    await tester.pumpAndSettle();
   });
 }

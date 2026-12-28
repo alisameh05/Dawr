@@ -2,6 +2,8 @@ import 'dart:ui' show CheckedState;
 
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
+import 'package:dawr/core/domain/caller_identity.dart';
+import 'package:dawr/core/domain/field_patch.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/reviews/reviews.dart';
@@ -100,7 +102,63 @@ void main() {
           );
           // Today's seeded totals: 5 completed + 1 auto-closed on Certificates
           // and 2 completed on Transcripts = 8 served, 1 missed.
-          expect(find.text(language == 'ar' ? '٨' : '8'), findsOneWidget);
+          expect(find.text(language == 'ar' ? '٨' : '8'), findsWidgets);
+          expect(
+            find.byKey(const Key('analytics_compare_section')),
+            findsOneWidget,
+          );
+          expect(
+            find.byKey(const Key('analytics_math_button')),
+            findsOneWidget,
+          );
+          // Single live-region readout on steady-state Analytics screen.
+          final liveRegions = find.semantics
+              .byPredicate((node) => node.flagsCollection.isLiveRegion)
+              .evaluate()
+              .toList();
+          expect(liveRegions.length, 1);
+
+          // Check labels across the full page in a tall window so off-screen
+          // rows are not partially clipped. Verify 48 dp targets on every
+          // Analytics control (the 24-bar chart spans 24 equal slices of the
+          // phone width; full 48 dp rows live in the "All 24 hours" sheet).
+          // True text contrast is checked with solid glyphs in
+          // `screen_design_test.dart` (anti-aliased 1x TTF strokes distort
+          // pixel-sampled contrast).
+          final originalSize = tester.view.physicalSize;
+          tester.view.physicalSize = Size(originalSize.width, 4000);
+          await tester.pumpAndSettle();
+          for (final key in [
+            'analytics_range_today',
+            'analytics_range_7d',
+            'analytics_range_30d',
+            'analytics_queue_filter',
+            'analytics_math_button',
+            'analytics_all_hours_button',
+            'analytics_compare_row_${FakeBackend.primaryQueueId}',
+            'analytics_compare_row_${FakeBackend.secondaryQueueId}',
+          ]) {
+            final targetSize = tester.getSize(find.byKey(Key(key)));
+            expect(targetSize.width, greaterThanOrEqualTo(48), reason: key);
+            expect(targetSize.height, greaterThanOrEqualTo(48), reason: key);
+          }
+          await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
+          tester.view.physicalSize = originalSize;
+          await tester.pumpAndSettle();
+
+          // Reduced motion: sheets settle immediately.
+          await tester.ensureVisible(
+            find.byKey(const Key('analytics_math_button')),
+          );
+          await tester.tap(find.byKey(const Key('analytics_math_button')));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 40));
+          expect(tester.hasRunningAnimations, isFalse);
+          expect(find.byKey(const Key('analytics_math_sheet')), findsOneWidget);
+          await tester.tap(
+            find.byTooltip(language == 'ar' ? 'إغلاق' : 'Close'),
+          );
+          await tester.pumpAndSettle();
           expect(tester.takeException(), isNull);
         });
 
@@ -244,6 +302,90 @@ void main() {
       }
     }
   }
+  for (final (label, size, orgNameAr, orgNameEn) in [
+    (
+      'long_venue_phone',
+      const Size(390, 884),
+      'الإدارة المركزية لشؤون التعليم والطلاب للمعاهد والبرامج الدولية',
+      'Central Office for Student Affairs, International Programs and Institutes',
+    ),
+    ('single_arabic_venue', const Size(390, 884), 'عيادة النيل التخصصية', null),
+    ('single_english_venue', const Size(390, 884), null, 'City Services Desk'),
+    (
+      'tablet_width',
+      const Size(1024, 768),
+      'شؤون الطلاب - كلية الهندسة',
+      'Engineering Student Affairs Office',
+    ),
+  ]) {
+    for (final language in ['en', 'ar']) {
+      for (final scale in [1.0, 2.0]) {
+        testWidgets(
+          'Admin Analytics handles $label in $language at ${scale}x without overflow',
+          (tester) async {
+            final clock = FixedClock(now);
+            final backend = FakeBackend(clock: clock);
+            addTearDown(backend.close);
+            final adminCaller = CallerIdentity(
+              uid: FakeBackend.primaryAdminUid,
+              role: CallerRole.serviceProvider,
+              displayName: 'Admin',
+              lastAuthAt: now,
+            );
+            backend.updateOrganization(
+              adminCaller,
+              orgId: FakeBackend.primaryOrgId,
+              nameAr: FieldPatch.set(orgNameAr),
+              nameEn: FieldPatch.set(orgNameEn),
+            );
+            final auth = FakeAuthRepository(
+              clock: clock,
+              initialUser: AuthUser(
+                uid: FakeBackend.primaryAdminUid,
+                emailVerified: true,
+                lastAuthAt: now,
+              ),
+              initialProfile: UserAccount(
+                uid: FakeBackend.primaryAdminUid,
+                role: AccountRole.serviceProvider,
+                displayName: 'Admin',
+                language: language,
+                orgId: FakeBackend.primaryOrgId,
+                memberRole: MemberRole.admin,
+                assignedQueueIds: const [],
+                hasFcmToken: false,
+                createdAt: now,
+                updatedAt: now,
+              ),
+            );
+            addTearDown(auth.dispose);
+
+            await _pumpScopedRoute(
+              tester,
+              clock: clock,
+              backend: backend,
+              auth: auth,
+              initialLocation: AppRoutes.adminAnalytics,
+              language: language,
+              brightness: Brightness.light,
+              scale: scale,
+              viewport: size,
+            );
+
+            expect(
+              find.byKey(const Key('admin_analytics_screen')),
+              findsOneWidget,
+            );
+            expect(
+              find.byKey(const Key('analytics_venue_name')),
+              findsOneWidget,
+            );
+            expect(tester.takeException(), isNull);
+          },
+        );
+      }
+    }
+  }
 }
 
 Future<void> _pumpScopedRoute(
@@ -255,6 +397,7 @@ Future<void> _pumpScopedRoute(
   required String language,
   required Brightness brightness,
   required double scale,
+  Size viewport = const Size(390, 884),
 }) async {
   final platform = tester.binding.platformDispatcher;
   platform.localesTestValue = [Locale(language)];
@@ -264,7 +407,7 @@ Future<void> _pumpScopedRoute(
     disableAnimations: true,
   );
   tester.view.devicePixelRatio = 1;
-  tester.view.physicalSize = const Size(390, 884);
+  tester.view.physicalSize = viewport;
   addTearDown(platform.clearLocalesTestValue);
   addTearDown(platform.clearPlatformBrightnessTestValue);
   addTearDown(platform.clearTextScaleFactorTestValue);
