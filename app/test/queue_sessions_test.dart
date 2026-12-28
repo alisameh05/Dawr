@@ -2871,4 +2871,250 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'AIR-156-011 Cancel confirm hides review-list alert when last ticket leaves line',
+    (tester) async {
+      final app = await pumpStaffDesk(tester);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      final ticket = app.backend.joinQueue(
+        'cust_last_leave',
+        'Rami',
+        FakeBackend.primaryCode,
+      );
+      await tester.pumpAndSettle();
+
+      await tapKey(tester, const Key('staff_action_close'));
+      await tapKey(tester, const Key('staff_close_cancel'));
+      await tapKey(tester, const Key('staff_sheet_confirm'));
+      expect(
+        find.byKey(const Key('staff_cancel_confirm_sheet')),
+        findsOneWidget,
+      );
+
+      // The last Waiting Customer leaves while confirmation is open.
+      app.backend.cancelTicket('cust_last_leave', ticket.ticketId);
+      await tester.pump();
+      await tester.pump();
+
+      expect(find.text(messages.sessionCancelNoTicketsLeft), findsOneWidget);
+      expect(find.text(messages.sessionCloseNowAction), findsOneWidget);
+      expect(find.byKey(const Key('staff_cancel_line_changed')), findsNothing);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('staff_cancel_line_changed')), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'AIR-156-012 empty draining state disables Close now and never dispatches closeDrain',
+    (tester) async {
+      final spy = _InterceptQueueOpsRepository();
+      late _DelayedOrgRepository delayedOrg;
+      final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+      addTearDown(backend.close);
+      final user = AuthUser(
+        uid: 'staff_desk',
+        email: 'staff_desk@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            fakeBackendProvider.overrideWithValue(backend),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            organizationRepositoryProvider.overrideWith(
+              (ref) => delayedOrg = _DelayedOrgRepository(
+                ref.watch(fakeBackendProvider),
+                ref.watch(providerCallerProvider)!,
+              ),
+            ),
+            queueOpsRepositoryProvider.overrideWith(
+              (ref) => spy
+                ..bind(
+                  FakeQueueOpsRepository(
+                    backend: ref.watch(fakeBackendProvider),
+                    caller: ref.watch(providerCallerProvider)!,
+                  ),
+                ),
+            ),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final ticket = backend.joinQueue(
+        'cust_drain_skew',
+        'Laila',
+        FakeBackend.primaryCode,
+      );
+      backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.closeDrain,
+      );
+      await tester.pumpAndSettle();
+
+      await tapKey(tester, const Key('staff_action_close'));
+      expect(find.byKey(const Key('staff_close_sheet')), findsOneWidget);
+
+      // Hold the Closed org snapshot while the last Ticket cancels.
+      delayedOrg.holdSnapshots = true;
+      backend.cancelTicket('cust_drain_skew', ticket.ticketId);
+      await tester.pumpAndSettle();
+
+      final confirmButton = tester.widget<DawrPrimaryButton>(
+        find.byKey(const Key('staff_sheet_confirm')),
+      );
+      expect(confirmButton.onPressed, isNull);
+      expect(
+        spy.transitionActions,
+        isNot(contains(QueueTransitionAction.closeDrain)),
+      );
+
+      // Clean up held snapshot.
+      delayedOrg.releaseHeld();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'AIR-156-013 delayed conflict notice never rewrites to new status on clearing frame',
+    (tester) async {
+      final spy = _InterceptQueueOpsRepository();
+      late _DelayedOrgRepository delayedOrg;
+      final backend = FakeBackend(clock: FixedClock(staffDeskNow));
+      addTearDown(backend.close);
+      final user = AuthUser(
+        uid: 'staff_desk',
+        email: 'staff_desk@example.com',
+        emailVerified: true,
+        lastAuthAt: staffDeskNow,
+      );
+      final auth = FakeAuthRepository(
+        clock: FixedClock(staffDeskNow),
+        initialUser: user,
+        initialProfile: UserAccount(
+          uid: user.uid,
+          role: AccountRole.serviceProvider,
+          displayName: 'Nour Hassan',
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.staff,
+          assignedQueueIds: const [FakeBackend.primaryQueueId],
+          hasFcmToken: false,
+          createdAt: staffDeskNow,
+          updatedAt: staffDeskNow,
+        ),
+      );
+      addTearDown(auth.dispose);
+      final messages = lookupAppLocalizations(const Locale('en'));
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
+            fakeBackendProvider.overrideWithValue(backend),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            authRepositoryProvider.overrideWithValue(auth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            organizationRepositoryProvider.overrideWith(
+              (ref) => delayedOrg = _DelayedOrgRepository(
+                ref.watch(fakeBackendProvider),
+                ref.watch(providerCallerProvider)!,
+              ),
+            ),
+            queueOpsRepositoryProvider.overrideWith(
+              (ref) => spy
+                ..bind(
+                  FakeQueueOpsRepository(
+                    backend: ref.watch(fakeBackendProvider),
+                    caller: ref.watch(providerCallerProvider)!,
+                  ),
+                ),
+            ),
+          ],
+          child: const DawrApp(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Hold the remote Paused snapshot so the conflict reply returns while cached status is Open.
+      delayedOrg.holdSnapshots = true;
+      spy.transitionRejections.add(
+        const ApiFailure(errorCode: 'invalid_queue_transition'),
+      );
+      await tapKey(tester, const Key('staff_action_pause'));
+      await tester.ensureVisible(
+        find.byKey(const Key('session_pause_confirm')),
+      );
+      await tester.tap(find.byKey(const Key('session_pause_confirm')));
+      await tester.pumpAndSettle();
+
+      // Delayed Paused snapshot arrives and locks statusScoped to Paused.
+      backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.pause,
+      );
+      delayedOrg.releaseHeld();
+      await tester.pumpAndSettle();
+      expect(
+        find.text(messages.sessionConflictNotice(messages.queueStatusPaused)),
+        findsOneWidget,
+      );
+
+      // Remote resume to Open: even on the very first frame, never show "queue is now Open".
+      backend.transitionQueueStatus(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: FakeBackend.primaryQueueId,
+        action: QueueTransitionAction.resume,
+      );
+      await tester.pump();
+      expect(
+        find.text(messages.sessionConflictNotice(messages.queueStatusOpen)),
+        findsNothing,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('staff_notice')), findsNothing);
+    },
+  );
 }

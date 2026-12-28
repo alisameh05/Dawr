@@ -501,11 +501,14 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
     }
 
     if (_confirmingCancel) {
+      final isEmptyWithoutServing = affected.isEmpty && !servingTicket;
       final currentSignature = cancelLineSignature(affected);
       final reviewed = _reviewedSignature ?? currentSignature;
       final lineChanged = currentSignature != reviewed;
       final announceLineChange =
-          lineChanged && _announcedChangedSignature != currentSignature;
+          lineChanged &&
+          !isEmptyWithoutServing &&
+          _announcedChangedSignature != currentSignature;
       if (announceLineChange) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && _announcedChangedSignature != currentSignature) {
@@ -516,6 +519,7 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
       return _CancelConfirmContent(
         affected: affected,
         servingTicket: servingTicket,
+        isDraining: mode == CloseSheetMode.draining,
         canMutate: canMutate,
         lineChanged: lineChanged,
         announceLineChange: announceLineChange,
@@ -548,7 +552,11 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
           );
         },
         onCloseEmpty: () {
-          if (_confirmed || !ref.read(queueOpsCanMutateProvider)) return;
+          if (_confirmed ||
+              mode == CloseSheetMode.draining ||
+              !ref.read(queueOpsCanMutateProvider)) {
+            return;
+          }
           setState(() => _confirmed = true);
           Navigator.of(context).pop(const CloseQueueDrain());
         },
@@ -740,15 +748,9 @@ class _CloseQueueSheetState extends ConsumerState<_CloseQueueSheet> {
                   ? messages.sessionCloseContinueCancel
                   : messages.staffActionCloseQueue,
               onPressed:
-                  canMutate && (isDrainingEmpty || effectiveChoice != null)
+                  canMutate && !isDrainingEmpty && effectiveChoice != null
                   ? () {
                       if (!ref.read(queueOpsCanMutateProvider)) return;
-                      if (isDrainingEmpty) {
-                        if (_confirmed) return;
-                        setState(() => _confirmed = true);
-                        Navigator.of(context).pop(const CloseQueueDrain());
-                        return;
-                      }
                       if (isCancelSelected) {
                         setState(() {
                           _confirmingCancel = true;
@@ -795,6 +797,7 @@ class _CancelConfirmContent extends StatelessWidget {
   const _CancelConfirmContent({
     required this.affected,
     required this.servingTicket,
+    required this.isDraining,
     required this.canMutate,
     required this.lineChanged,
     required this.announceLineChange,
@@ -806,6 +809,7 @@ class _CancelConfirmContent extends StatelessWidget {
 
   final List<Ticket> affected;
   final bool servingTicket;
+  final bool isDraining;
   final bool canMutate;
   final bool lineChanged;
   final bool announceLineChange;
@@ -868,7 +872,7 @@ class _CancelConfirmContent extends StatelessWidget {
                         warning: true,
                         liveRegion: true,
                       ),
-                    if (lineChanged)
+                    if (lineChanged && !isEmptyWithoutServing)
                       Semantics(
                         role: announceLineChange ? SemanticsRole.alert : null,
                         container: true,
@@ -943,7 +947,7 @@ class _CancelConfirmContent extends StatelessWidget {
               DawrPrimaryButton(
                 key: const Key('staff_cancel_confirm'),
                 label: messages.sessionCloseNowAction,
-                onPressed: canMutate ? onCloseEmpty : null,
+                onPressed: canMutate && !isDraining ? onCloseEmpty : null,
               )
             else
               DawrDestructiveButton(

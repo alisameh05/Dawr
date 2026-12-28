@@ -877,6 +877,7 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     List<Ticket> confirmedWalkIns = const [],
     Set<String> affectedTicketIds = const {},
   }) async {
+    if (_busy || !ref.read(queueOpsCanMutateProvider)) return;
     final activeId = action == QueueTransitionAction.closeCancel
         ? _previousSnapshot?.active?.ticketId
         : null;
@@ -1898,7 +1899,10 @@ class _DeskBody extends ConsumerWidget {
               notice: notice.liveSessionConflict
                   ? _DeskNotice(
                       text: messages.sessionConflictNotice(
-                        localizedQueueStatus(messages, status),
+                        localizedQueueStatus(
+                          messages,
+                          notice.statusScoped ?? status,
+                        ),
                       ),
                       isError: notice.isError,
                       action: notice.action,
