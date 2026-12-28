@@ -433,7 +433,7 @@
   "staffWalkInBadge": "Walk-in",
   "staffWalkInTitle": "Add a walk-in",
   "staffWalkInLabelField": "Name or note (optional)",
-  "staffWalkInSubmit": "Add to queue",
+  "staffWalkInSubmit": "Issue number",
   "staffWalkInAdded": "Walk-in {ticket} added.",
   "@staffWalkInAdded": {
     "placeholders": {
@@ -1759,6 +1759,50 @@
   "deskSessionCloseAndCancel": "Close and cancel",
   "deskWalkInsDisabledPaused": "Walk-ins are off while the queue is paused.",
   "deskWalkInsDisabledDraining": "Walk-ins are off while the queue is closing.",
+  "deskWalkInsDisabledFull": "Walk-ins are blocked — queue is full ({counted} of {cap} places).",
+  "@deskWalkInsDisabledFull": {
+    "placeholders": {
+      "counted": { "type": "String" },
+      "cap": { "type": "String" }
+    }
+  },
+  "walkInWaitingCount": "{count} waiting",
+  "@walkInWaitingCount": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "walkInCapacityLimited": "{counted} of {cap} places",
+  "@walkInCapacityLimited": {
+    "placeholders": {
+      "counted": { "type": "String" },
+      "cap": { "type": "String" }
+    }
+  },
+  "walkInCapacityUnlimited": "No capacity limit",
+  "walkInBlockedPaused": "Walk-ins are blocked while this queue is paused. Resume the queue to issue new numbers.",
+  "walkInBlockedDraining": "Walk-ins are blocked while this queue is closing. Existing tickets keep their place.",
+  "walkInBlockedClosed": "Walk-ins are blocked while this queue is closed. Start a new session to issue numbers.",
+  "walkInBlockedFull": "This queue is full ({counted} of {cap} places). New walk-ins and app joins are blocked until someone finishes or an Admin raises the cap. Every current place is kept.",
+  "@walkInBlockedFull": {
+    "placeholders": {
+      "counted": { "type": "String" },
+      "cap": { "type": "String" }
+    }
+  },
+  "walkInIssuingLabel": "Issuing…",
+  "walkInIssuingHint": "Waiting for confirmation. One number only.",
+  "walkInUnconfirmedMessage": "We couldn’t confirm whether this walk-in was added. Try again uses the same request so one person never gets two numbers.",
+  "walkInReceiptTitle": "Walk-in issued",
+  "walkInReceiptLabel": "Walk-in · {label}",
+  "@walkInReceiptLabel": {
+    "placeholders": {
+      "label": { "type": "String" }
+    }
+  },
+  "walkInReceiptReadAloud": "Read this number aloud to the visitor.",
+  "walkInReceiptHint": "No app alert for walk-ins — call this number at the desk.",
+  "walkInReceiptDone": "Done",
   "deskGraceRemainingLabel": "Grace time remaining",
   "deskGraceChecking": "Time is up. Checking status…",
   "deskServiceElapsedLabel": "Service time",

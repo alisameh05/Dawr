@@ -293,20 +293,51 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
     }
   }
 
-  Future<void> _addWalkIn() async {
-    await showWalkInSheet(context, submit: _submitWalkIn);
+  Future<void> _addWalkIn({
+    required QueueStatus initialStatus,
+    required int initialWaitingCount,
+    required int initialCountedCount,
+    required int? initialCapacityCap,
+  }) async {
+    try {
+      await showWalkInSheet(
+        context,
+        queueId: widget.queueId,
+        initialStatus: initialStatus,
+        initialWaitingCount: initialWaitingCount,
+        initialCountedCount: initialCountedCount,
+        initialCapacityCap: initialCapacityCap,
+        submit: _submitWalkIn,
+        onLabelChanged: _clearWalkInRetry,
+      );
+    } finally {
+      _walkInRetry = null;
+    }
+  }
+
+  void _clearWalkInRetry() {
     _walkInRetry = null;
   }
 
-  /// Sends one Walk-in; returns the failure text for the sheet, or `null`.
-  Future<String?> _submitWalkIn(String rawLabel) async {
+  /// Sends one Walk-in and returns the receipt Ticket or error details.
+  Future<WalkInSubmitOutcome> _submitWalkIn(String rawLabel) async {
     final messages = AppLocalizations.of(context)!;
-    if (!ref.read(queueOpsCanMutateProvider)) return messages.offlineUnknown;
+    if (!ref.read(queueOpsCanMutateProvider)) {
+      return (
+        ticket: null,
+        error: messages.offlineUnknown,
+        canRetrySameId: false,
+      );
+    }
     final repo = ref.read(queueOpsRepositoryProvider);
     if (repo == null) {
-      return _failureText(
-        messages,
-        const ApiFailure(errorCode: 'unauthenticated'),
+      return (
+        ticket: null,
+        error: _failureText(
+          messages,
+          const ApiFailure(errorCode: 'unauthenticated'),
+        ),
+        canRetrySameId: false,
       );
     }
     final format = PaperPassFormat(messages.localeName);
@@ -334,12 +365,14 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel> {
           );
         });
       }
-      return null;
+      return (ticket: ticket, error: null, canRetrySameId: false);
     } on Object catch (failure) {
-      _walkInRetry = shouldReuseRequestId(failure)
-          ? (requestId: requestId, label: label)
-          : null;
-      return _failureText(messages, failure);
+      final reusable = shouldReuseRequestId(failure);
+      _walkInRetry = reusable ? (requestId: requestId, label: label) : null;
+      final errorText = isUnconfirmed(failure)
+          ? messages.walkInUnconfirmedMessage
+          : _failureText(messages, failure);
+      return (ticket: null, error: errorText, canRetrySameId: reusable);
     }
   }
 
@@ -567,7 +600,13 @@ class _DeskBody extends ConsumerWidget {
   final VoidCallback onOpen;
   final VoidCallback onPause;
   final VoidCallback onResume;
-  final VoidCallback onAddWalkIn;
+  final void Function({
+    required QueueStatus initialStatus,
+    required int initialWaitingCount,
+    required int initialCountedCount,
+    required int? initialCapacityCap,
+  })
+  onAddWalkIn;
   final void Function(Ticket) onMarkAbsent;
   final void Function(bool servingTicket) onClose;
   final VoidCallback onRetryCallNext;
@@ -593,6 +632,21 @@ class _DeskBody extends ConsumerWidget {
         .where((t) => t.status == TicketStatus.waiting)
         .toList();
     final status = queue.status;
+    final projection = ref
+        .watch(publicQueueProjectionProvider(queue.queueId))
+        .value;
+    final liveWaitingCount =
+        projection?.waitingTicketIds.length ?? waiting.length;
+    final liveCountedCount = projection?.countedSessionTickets ?? 0;
+    final liveCapacityCap = projection != null
+        ? projection.capacityCap
+        : queue.capacityCap;
+    final liveStatus = projection?.status ?? status;
+    final walkInBlockReason = resolveWalkInBlockReason(
+      status: liveStatus,
+      countedSessionTickets: liveCountedCount,
+      capacityCap: liveCapacityCap,
+    );
 
     final needsClock =
         active != null &&
@@ -635,7 +689,15 @@ class _DeskBody extends ConsumerWidget {
         (
           key: const Key('staff_action_walkin'),
           label: messages.staffActionAddWalkIn,
-          onPressed: status == QueueStatus.open ? onAddWalkIn : null,
+          // Keep open when full so Staff can open the sheet and read why.
+          onPressed: status == QueueStatus.open
+              ? () => onAddWalkIn(
+                  initialStatus: liveStatus,
+                  initialWaitingCount: liveWaitingCount,
+                  initialCountedCount: liveCountedCount,
+                  initialCapacityCap: liveCapacityCap,
+                )
+              : null,
           destructive: false,
         ),
       if (active?.status == TicketStatus.called)
@@ -653,6 +715,11 @@ class _DeskBody extends ConsumerWidget {
         ? messages.deskWalkInsDisabledPaused
         : status == QueueStatus.draining
         ? messages.deskWalkInsDisabledDraining
+        : walkInBlockReason == WalkInBlockReason.full
+        ? messages.deskWalkInsDisabledFull(
+            format.count(liveCountedCount),
+            format.count(liveCapacityCap!),
+          )
         : null;
 
     return LayoutBuilder(

@@ -281,7 +281,7 @@
   "staffWalkInBadge": "زائر مباشر",
   "staffWalkInTitle": "إضافة زائر مباشر",
   "staffWalkInLabelField": "الاسم أو ملاحظة (اختياري)",
-  "staffWalkInSubmit": "أضف إلى الطابور",
+  "staffWalkInSubmit": "إصدار رقم",
   "staffWalkInAdded": "تمت إضافة الزائر {ticket}.",
   "@staffWalkInAdded": {
     "placeholders": {
@@ -1447,6 +1447,50 @@
   "deskSessionCloseAndCancel": "إغلاق وإلغاء",
   "deskWalkInsDisabledPaused": "إضافة الزوار متوقفة أثناء إيقاف الطابور مؤقتًا.",
   "deskWalkInsDisabledDraining": "إضافة الزوار متوقفة أثناء إغلاق الطابور.",
+  "deskWalkInsDisabledFull": "إضافة الزوار متوقفة — الطابور ممتلئ ({counted} من {cap} مكانًا).",
+  "@deskWalkInsDisabledFull": {
+    "placeholders": {
+      "counted": { "type": "String" },
+      "cap": { "type": "String" }
+    }
+  },
+  "walkInWaitingCount": "{count} بالانتظار",
+  "@walkInWaitingCount": {
+    "placeholders": {
+      "count": { "type": "String" }
+    }
+  },
+  "walkInCapacityLimited": "{counted} من {cap} مكانًا",
+  "@walkInCapacityLimited": {
+    "placeholders": {
+      "counted": { "type": "String" },
+      "cap": { "type": "String" }
+    }
+  },
+  "walkInCapacityUnlimited": "بلا حد للسعة",
+  "walkInBlockedPaused": "إضافة الزوار متوقفة أثناء إيقاف الطابور مؤقتًا. استأنف الطابور لإصدار أرقام جديدة.",
+  "walkInBlockedDraining": "إضافة الزوار متوقفة أثناء إغلاق الطابور. تحتفظ التذاكر الحالية بأماكنها.",
+  "walkInBlockedClosed": "إضافة الزوار متوقفة لأن الطابور مغلق. ابدأ جلسة جديدة لإصدار الأرقام.",
+  "walkInBlockedFull": "هذا الطابور ممتلئ ({counted} من {cap} مكانًا). يتوقف انضمام الزوار والتطبيق حتى ينتهي أحد الأدوار أو يرفع المشرف السعة. تبقى جميع الأماكن الحالية محفوظة.",
+  "@walkInBlockedFull": {
+    "placeholders": {
+      "counted": { "type": "String" },
+      "cap": { "type": "String" }
+    }
+  },
+  "walkInIssuingLabel": "جارٍ الإصدار…",
+  "walkInIssuingHint": "بانتظار التأكيد. رقم واحد فقط.",
+  "walkInUnconfirmedMessage": "تعذّر التأكيد ما إذا تمت إضافة الزائر المباشر. إعادة المحاولة تستخدم الطلب نفسه حتى لا يحصل الشخص الواحد على رقمين.",
+  "walkInReceiptTitle": "تم إصدار رقم للزائر",
+  "walkInReceiptLabel": "زائر مباشر · {label}",
+  "@walkInReceiptLabel": {
+    "placeholders": {
+      "label": { "type": "String" }
+    }
+  },
+  "walkInReceiptReadAloud": "اقرأ هذا الرقم بصوت واضح للزائر.",
+  "walkInReceiptHint": "لا تصله تنبيهات التطبيق — نادِ على هذا الرقم عند المنصة.",
+  "walkInReceiptDone": "تم",
   "deskGraceRemainingLabel": "المهلة المتبقية",
   "deskGraceChecking": "انتهت المهلة. جارٍ التحقق من الحالة…",
   "deskServiceElapsedLabel": "مدة الخدمة",
