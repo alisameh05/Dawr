@@ -1067,6 +1067,9 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     }
     // Rebuild promptly when the Cairo calendar day rolls over at midnight.
     ref.watch(deskCairoDateProvider);
+    // Keep the API-24 projection alive across session changes so starting a
+    // new session does not dispose and re-subscribe while tickets load.
+    ref.watch(publicQueueProjectionProvider(queue.queueId));
     final AsyncValue<List<Ticket>> tickets = ticketsKey == null
         ? const AsyncData(<Ticket>[])
         : ref.watch(deskTicketsProvider(ticketsKey));
