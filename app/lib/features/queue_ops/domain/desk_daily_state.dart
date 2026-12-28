@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/cairo_time.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 
 /// Threshold after `servingStartedAt` when EV-02 auto-closes a Serving visit.
@@ -75,6 +76,18 @@ Ticket? findActiveTicket(Iterable<Ticket> tickets) => tickets
     )
     .firstOrNull;
 
+/// Returns the later of [todayCairo] and the server's `queue.updatedAt` Cairo
+/// date so a slightly slow phone clock still recognises the EV-02 midnight
+/// reset (Row 4) and does not regress the stored date if a new session opens
+/// on the next day before the phone catches up.
+String effectiveQueueCairoDate({
+  required QueueConfig queue,
+  required String todayCairo,
+}) {
+  final updatedCairo = CairoTime.dateString(queue.updatedAt);
+  return updatedCairo.compareTo(todayCairo) > 0 ? updatedCairo : todayCairo;
+}
+
 /// Classifies a transition from [previous] to the current snapshot using the
 /// "left the desk" table in SPEC-3.3 (#116).
 ///
@@ -88,7 +101,11 @@ TicketLeftDeskEvent? detectTicketLeftDesk({
   required DateTime now,
   required Set<String> locallyActedTicketIds,
 }) {
-  final cairoDateChanged = todayCairo.compareTo(previous.cairoDate) > 0;
+  final effectiveCairo = effectiveQueueCairoDate(
+    queue: queue,
+    todayCairo: todayCairo,
+  );
+  final cairoDateChanged = effectiveCairo.compareTo(previous.cairoDate) > 0;
   final prevActive = previous.active;
 
   // Row 4: Queue is Closed and the Cairo date changed (daily reset, EV-02).
@@ -100,7 +117,7 @@ TicketLeftDeskEvent? detectTicketLeftDesk({
           prevActive != null ||
           previous.waitingCount > 0)) {
     return TicketLeftDeskEvent(
-      eventKey: 'daily_reset:${queue.queueId}:$todayCairo',
+      eventKey: 'daily_reset:${queue.queueId}:$effectiveCairo',
       reason: TicketLeftDeskReason.dailyReset,
     );
   }

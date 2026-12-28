@@ -1348,4 +1348,113 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'slow phone clock sees daily reset once when server closes Queue past Cairo midnight (AIR-154-010)',
+    (tester) async {
+      final handle = tester.ensureSemantics();
+      final clock = _MutableClock(DateTime.utc(2026, 12, 20, 21, 55));
+      final orgController = StreamController<OrganizationAndQueues>.broadcast();
+      final ticketsController = StreamController<List<Ticket>>.broadcast();
+      addTearDown(orgController.close);
+      addTearDown(ticketsController.close);
+
+      final org = Organization(
+        orgId: FakeBackend.primaryOrgId,
+        nameAr: 'مركز',
+        nameEn: 'Center',
+        category: OrganizationCategory.values.first,
+        adminUid: FakeBackend.primaryAdminUid,
+        activeQueueCount: 1,
+        staffCount: 1,
+        createdAt: clock.now(),
+        updatedAt: clock.now(),
+      );
+      QueueConfig queue(QueueStatus status, {required DateTime updatedAt}) =>
+          QueueConfig(
+            queueId: FakeBackend.primaryQueueId,
+            orgId: FakeBackend.primaryOrgId,
+            nameAr: 'شباك',
+            nameEn: 'Desk',
+            prefix: 'A',
+            fallbackCode: FakeBackend.primaryCode,
+            qrUrl: 'https://dawr.app/q/${FakeBackend.primaryCode}',
+            status: status,
+            archived: false,
+            defaultServiceMinutes: 5,
+            alertThreshold: 3,
+            graceTimerMinutes: 3,
+            capacityCap: null,
+            effectiveAvgServiceMinutes: 5,
+            currentSessionId: 'ses_split',
+            createdAt: clock.now(),
+            updatedAt: updatedAt,
+          );
+      final serving = Ticket(
+        ticketId: 'tkt_slow_reset',
+        queueId: FakeBackend.primaryQueueId,
+        orgId: FakeBackend.primaryOrgId,
+        sessionId: 'ses_split',
+        orgNameAr: 'مركز',
+        orgNameEn: 'Center',
+        queueNameAr: 'شباك',
+        queueNameEn: 'Desk',
+        ticketNumber: 'A-001',
+        sequenceNumber: 1,
+        isWalkIn: false,
+        customerUid: 'cust_1',
+        displayLabel: 'Mona',
+        status: TicketStatus.serving,
+        joinedAt: clock.now().subtract(const Duration(minutes: 10)),
+        calledAt: clock.now().subtract(const Duration(minutes: 8)),
+        servingStartedAt: clock.now().subtract(const Duration(minutes: 5)),
+      );
+
+      await pumpDesk(
+        tester,
+        clock: clock,
+        orgStream: orgController.stream,
+        ticketsStream: ticketsController.stream,
+      );
+      orgController.add(
+        OrganizationAndQueues(
+          organization: org,
+          queues: [queue(QueueStatus.open, updatedAt: clock.now())],
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(ticketsController.hasListener, isTrue);
+      ticketsController.add([serving]);
+      await tester.pumpAndSettle();
+
+      // Server closes at 00:01 Cairo while phone clock is still 23:55 Cairo.
+      orgController.add(
+        OrganizationAndQueues(
+          organization: org,
+          queues: [
+            queue(
+              QueueStatus.closed,
+              updatedAt: DateTime.utc(2026, 12, 20, 22, 1),
+            ),
+          ],
+        ),
+      );
+      ticketsController.add(const []);
+      await waitForLeftBanner(tester);
+
+      final m = lookupAppLocalizations(const Locale('en'));
+      expect(find.text(m.deskLeftDailyReset), findsOneWidget);
+      expect(hasBannerLiveRegion(tester), isTrue);
+      await tester.pumpAndSettle();
+      expect(hasBannerLiveRegion(tester), isFalse);
+
+      // Phone clock later catches up past Cairo midnight: no duplicate announce.
+      clock.advance(const Duration(minutes: 10));
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(find.text(m.deskLeftDailyReset), findsOneWidget);
+      expect(hasBannerLiveRegion(tester), isFalse);
+      handle.dispose();
+    },
+  );
 }

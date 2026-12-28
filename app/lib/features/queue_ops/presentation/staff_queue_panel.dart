@@ -317,14 +317,18 @@ class _StaffQueuePanelState extends ConsumerState<StaffQueuePanel>
     // Preserve the pre-midnight date while the same open/paused/draining
     // session waits for the EV-02 sweep to close it, so Row 4 (dailyReset)
     // still fires once the closed snapshot arrives after midnight.
+    final effectiveCairo = effectiveQueueCairoDate(
+      queue: queue,
+      todayCairo: todayCairo,
+    );
     final snapshotDate =
         previous != null &&
             queue.status != QueueStatus.closed &&
             queue.currentSessionId != null &&
             queue.currentSessionId == previous.sessionId &&
-            todayCairo.compareTo(previous.cairoDate) > 0
+            effectiveCairo.compareTo(previous.cairoDate) > 0
         ? previous.cairoDate
-        : todayCairo;
+        : effectiveCairo;
 
     // Wait for the Ticket stream before dropping the previous active Ticket
     // when the Queue closes, unless a daily reset was just detected (Row 4).

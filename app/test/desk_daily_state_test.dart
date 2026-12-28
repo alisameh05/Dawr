@@ -8,6 +8,7 @@ void main() {
   QueueConfig makeQueue({
     String queueId = 'que_1',
     QueueStatus status = QueueStatus.open,
+    DateTime? updatedAt,
   }) => QueueConfig(
     queueId: queueId,
     orgId: 'org_1',
@@ -25,7 +26,7 @@ void main() {
     effectiveAvgServiceMinutes: 5,
     currentSessionId: 'ses_1',
     createdAt: base,
-    updatedAt: base,
+    updatedAt: updatedAt ?? base,
   );
 
   Ticket makeTicket({
@@ -313,6 +314,67 @@ void main() {
         locallyActedTicketIds: const {},
       );
       expect(alreadyClosedYesterday, isNull);
+    });
+
+    test('row 4: Closed Queue with updatedAt past Cairo midnight reports dailyReset even with slow phone clock (AIR-154-010)', () {
+      final serverAfterMidnight = DateTime.utc(2026, 12, 20, 22, 1);
+      final closedQueue = makeQueue(
+        status: QueueStatus.closed,
+        updatedAt: serverAfterMidnight,
+      );
+      final called = makeTicket(
+        id: 'tkt_slow_called',
+        number: 'A-001',
+        status: TicketStatus.called,
+        calledAt: base,
+        graceExpiresAt: base.add(const Duration(minutes: 3)),
+      );
+      final serving = makeTicket(
+        id: 'tkt_slow_serving',
+        number: 'A-002',
+        status: TicketStatus.serving,
+        calledAt: base,
+        servingStartedAt: base,
+      );
+      for (final snapshot in [
+        const DeskTicketSnapshot(
+          queueStatus: QueueStatus.open,
+          active: null,
+          waitingCount: 0,
+          cairoDate: '2026-12-20',
+          sessionId: 'ses_1',
+        ),
+        DeskTicketSnapshot(
+          queueStatus: QueueStatus.open,
+          active: called,
+          waitingCount: 0,
+          cairoDate: '2026-12-20',
+          sessionId: 'ses_1',
+        ),
+        DeskTicketSnapshot(
+          queueStatus: QueueStatus.open,
+          active: serving,
+          waitingCount: 0,
+          cairoDate: '2026-12-20',
+          sessionId: 'ses_1',
+        ),
+      ]) {
+        final event = detectTicketLeftDesk(
+          previous: snapshot,
+          queue: closedQueue,
+          currentTickets: const [],
+          todayCairo: '2026-12-20',
+          now: DateTime.utc(2026, 12, 20, 21, 55),
+          locallyActedTicketIds: const {},
+        );
+        expect(
+          event,
+          const TicketLeftDeskEvent(
+            eventKey: 'daily_reset:que_1:2026-12-21',
+            reason: TicketLeftDeskReason.dailyReset,
+          ),
+        );
+      }
     });
 
     test('row 5: Serving ticket gone before 4 hours reports servingFinishedElsewhere', () {
