@@ -1,7 +1,6 @@
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
-import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/reviews/data/fake_review_repository.dart';
 import 'package:dawr/features/reviews/domain/review_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -58,33 +57,7 @@ final organizationReviewsProvider = FutureProvider.autoDispose
         orgId: key.orgId,
         queueId: key.queueId,
         rating: key.rating,
+        pageSize: ReviewContractLimits.defaultPageSize,
       ),
       retry: _manualRetry,
-    );
-
-final _reviewQueueNamesStreamProvider = StreamProvider.autoDispose
-    .family<Map<String, BilingualName>, String>((ref, orgId) {
-      final repo = ref.watch(organizationRepositoryProvider);
-      if (repo == null) return const Stream.empty();
-      return ref
-          .read(offlineGuardProvider.notifier)
-          .watch(
-            () => repo.watchOrganizationAndQueues(orgId, includeArchived: true),
-          )
-          .map(
-            (snapshot) => {
-              for (final queue in snapshot.data.queues)
-                queue.queueId: BilingualName(
-                  arabic: queue.nameAr,
-                  english: queue.nameEn,
-                ),
-            },
-          );
-    }, retry: _manualRetry);
-
-final reviewQueueNamesProvider = Provider.autoDispose
-    .family<Map<String, BilingualName>, String>(
-      (ref, orgId) =>
-          ref.watch(_reviewQueueNamesStreamProvider(orgId)).asData?.value ??
-          const {},
     );

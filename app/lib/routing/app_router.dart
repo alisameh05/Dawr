@@ -1198,15 +1198,22 @@ final appRouterProvider = Provider<GoRouter>((ref) {
             routes: [
               GoRoute(
                 path: AppRoutes.adminReviews,
-                builder: (context, _) {
-                  final messages = AppLocalizations.of(context)!;
-                  return RoleTabPlaceholderScreen(
-                    title: messages.navAdminReviews,
-                    body: messages.adminReviewsPlaceholder,
-                    content: const AdminReviewsPreview(),
-                    onOpenSettings: () => context.push(AppRoutes.settings),
-                  );
-                },
+                builder: (context, _) => Consumer(
+                  builder: (context, widgetRef, _) {
+                    final session = widgetRef.watch(sessionStateProvider);
+                    final orgId = switch (session) {
+                      SessionAdmin(:final profile) => profile.orgId,
+                      _ => null,
+                    };
+                    if (orgId == null) {
+                      return const SizedBox.shrink();
+                    }
+                    return AdminReviewsScreen(
+                      orgId: orgId,
+                      onOpenSettings: () => context.push(AppRoutes.settings),
+                    );
+                  },
+                ),
               ),
             ],
           ),
