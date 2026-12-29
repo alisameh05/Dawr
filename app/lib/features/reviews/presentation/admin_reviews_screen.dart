@@ -153,7 +153,7 @@ class _AdminReviewsScreenState extends ConsumerState<AdminReviewsScreen> {
                     color: scheme.outlineVariant,
                   ),
                   Text(
-                    messages.analyticsHistoryOnly,
+                    messages.reviewsQueueArchivedLabel,
                     style: theme.textTheme.labelMedium?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -244,20 +244,7 @@ class _AdminReviewsScreenState extends ConsumerState<AdminReviewsScreen> {
     final session = ref.watch(sessionStateProvider);
     final repo = ref.watch(reviewRepositoryProvider);
     if (session is! SessionAdmin || repo == null) {
-      return Scaffold(
-        key: const Key('admin_reviews_screen'),
-        body: SafeArea(
-          bottom: false,
-          child: Padding(
-            padding: const EdgeInsets.all(PaperPassMetrics.pageMargin),
-            child: TicketMessageState(
-              icon: Icons.lock_outline_rounded,
-              title: messages.reviewsNotAvailableTitle,
-              body: messages.reviewsNotAvailableBody,
-            ),
-          ),
-        ),
-      );
+      return const SizedBox.shrink();
     }
 
     final orgAsync = ref.watch(organizationAllQueuesProvider(widget.orgId));
@@ -352,6 +339,7 @@ class _AdminReviewsScreenState extends ConsumerState<AdminReviewsScreen> {
                               ChoiceChip(
                                 key: Key('reviews_filter_$star'),
                                 label: Text(format.starCount(star)),
+                                // Ensure short labels (e.g. "5/5") meet the 48 dp target width.
                                 labelPadding: const EdgeInsets.symmetric(
                                   horizontal: PaperPassMetrics.sm,
                                 ),
@@ -371,10 +359,6 @@ class _AdminReviewsScreenState extends ConsumerState<AdminReviewsScreen> {
                               onPressed: _clearFilters,
                               style: TextButton.styleFrom(
                                 foregroundColor: scheme.onSurface,
-                                minimumSize: const Size(
-                                  PaperPassMetrics.minimumTarget,
-                                  PaperPassMetrics.minimumTarget,
-                                ),
                               ),
                               icon: const Icon(Icons.close_rounded, size: 18),
                               label: Text(messages.reviewsClearFilters),
@@ -397,10 +381,6 @@ class _AdminReviewsScreenState extends ConsumerState<AdminReviewsScreen> {
                               ),
                               style: TextButton.styleFrom(
                                 foregroundColor: scheme.onSurface,
-                                minimumSize: const Size(
-                                  PaperPassMetrics.minimumTarget,
-                                  PaperPassMetrics.minimumTarget,
-                                ),
                               ),
                               child: Text(messages.ticketRetry),
                             ),
@@ -415,10 +395,7 @@ class _AdminReviewsScreenState extends ConsumerState<AdminReviewsScreen> {
                         else if (reviewsAsync.hasError)
                           TicketRetry(
                             key: const Key('reviews_error'),
-                            message: _reviewErrorCopy(
-                              messages,
-                              reviewsAsync.error!,
-                            ),
+                            message: failureCopy(messages, reviewsAsync.error!),
                             retry: () {
                               setState(_resetPagination);
                               ref.invalidate(
@@ -541,7 +518,7 @@ class _AdminReviewsScreenState extends ConsumerState<AdminReviewsScreen> {
           InlineStatus(
             key: const Key('reviews_load_more_error'),
             isAlert: true,
-            text: _reviewErrorCopy(messages, loadMoreError),
+            text: failureCopy(messages, loadMoreError),
           ),
           const SizedBox(height: PaperPassMetrics.sm),
           DawrSecondaryButton(
@@ -986,6 +963,7 @@ class _ReviewCommentState extends State<_ReviewComment> {
           text: TextSpan(text: widget.comment, style: style),
           maxLines: _collapsedMaxLines,
           textDirection: Directionality.of(context),
+          locale: Localizations.localeOf(context),
           textScaler: MediaQuery.textScalerOf(context),
         )..layout(maxWidth: constraints.maxWidth);
         final exceedsLimit = painter.didExceedMaxLines;
@@ -1028,13 +1006,7 @@ class _ReviewCommentState extends State<_ReviewComment> {
               child: TextButton(
                 key: Key('review_expand_${widget.reviewId}'),
                 onPressed: () => setState(() => _expanded = !_expanded),
-                style: TextButton.styleFrom(
-                  foregroundColor: scheme.onSurface,
-                  minimumSize: const Size(
-                    PaperPassMetrics.minimumTarget,
-                    PaperPassMetrics.minimumTarget,
-                  ),
-                ),
+                style: TextButton.styleFrom(foregroundColor: scheme.onSurface),
                 child: Text(
                   _expanded
                       ? messages.reviewsShowLess
@@ -1048,8 +1020,3 @@ class _ReviewCommentState extends State<_ReviewComment> {
     );
   }
 }
-
-String _reviewErrorCopy(AppLocalizations messages, Object error) =>
-    error is ApiFailure
-    ? errorPresenterFor(messages).present(error)
-    : messages.errorGeneric;

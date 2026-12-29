@@ -204,6 +204,7 @@ void main() {
           final shell = find.byKey(const Key('dawr_admin_shell'));
           expect(shell, findsOneWidget);
           expect(Directionality.of(tester.element(shell)), expectedDirection);
+          expect(tester.hasRunningAnimations, isFalse);
           expect(find.byType(BackButton), findsNothing);
           expect(find.byKey(const Key('dawr_bottom_nav')), findsOneWidget);
           expect(find.text(language == 'ar' ? '٥/٥' : '5/5'), findsWidgets);
@@ -224,6 +225,13 @@ void main() {
                 .first,
           );
           expect(starIcon.color, const Color(0xFFC27803));
+
+          // Zero steady-state live regions on populated Reviews list.
+          final steadyLiveRegions = find.semantics
+              .byPredicate((node) => node.flagsCollection.isLiveRegion)
+              .evaluate()
+              .toList();
+          expect(steadyLiveRegions, isEmpty);
 
           // Check 48 dp targets and labeled tap targets across Reviews controls.
           final originalSize = tester.view.physicalSize;
@@ -246,7 +254,7 @@ void main() {
           tester.view.physicalSize = originalSize;
           await tester.pumpAndSettle();
 
-          // Reduced motion: Queue picker sheet settles immediately.
+          // Reduced motion: Queue picker sheet settles immediately and rows meet 48 dp.
           await tester.tap(find.byKey(const Key('reviews_queue_filter')));
           await tester.pump();
           await tester.pump(const Duration(milliseconds: 40));
@@ -255,10 +263,57 @@ void main() {
             find.byKey(const Key('reviews_queue_picker_sheet')),
             findsOneWidget,
           );
+          for (final optionKey in [
+            'reviews_queue_option_all',
+            'reviews_queue_option_${FakeBackend.primaryQueueId}',
+            'reviews_queue_option_${FakeBackend.archivedQueueId}',
+          ]) {
+            final optionSize = tester.getSize(find.byKey(Key(optionKey)));
+            expect(
+              optionSize.width,
+              greaterThanOrEqualTo(48),
+              reason: optionKey,
+            );
+            expect(
+              optionSize.height,
+              greaterThanOrEqualTo(48),
+              reason: optionKey,
+            );
+          }
           await tester.tap(
             find.byTooltip(language == 'ar' ? 'إغلاق' : 'Close'),
           );
           await tester.pumpAndSettle();
+
+          // Selecting a filter shows Clear filters (>= 48 dp).
+          await tester.tap(find.byKey(const Key('reviews_filter_5')));
+          await tester.pumpAndSettle();
+          final clearSize = tester.getSize(
+            find.byKey(const Key('reviews_clear_filters')),
+          );
+          expect(clearSize.width, greaterThanOrEqualTo(48));
+          expect(clearSize.height, greaterThanOrEqualTo(48));
+
+          // Selecting an archived Queue + 5/5 triggers a single localized no-matches announcement.
+          await tester.tap(find.byKey(const Key('reviews_queue_filter')));
+          await tester.pumpAndSettle();
+          await tester.tap(
+            find.byKey(
+              const Key('reviews_queue_option_${FakeBackend.archivedQueueId}'),
+            ),
+          );
+          await tester.pumpAndSettle();
+          final noMatchRegions = find.semantics
+              .byPredicate((node) => node.flagsCollection.isLiveRegion)
+              .evaluate()
+              .toList();
+          expect(noMatchRegions.length, 1);
+          expect(
+            noMatchRegions.single.label,
+            language == 'ar'
+                ? 'لا توجد تقييمات تطابق هذه الفلاتر.'
+                : 'No reviews match these filters.',
+          );
           expect(tester.takeException(), isNull);
         });
 
@@ -434,67 +489,72 @@ void main() {
           },
         );
 
-        testWidgets(
-          'Admin Reviews handles $label in $language at ${scale}x without overflow',
-          (tester) async {
-            final clock = FixedClock(now);
-            final backend = FakeBackend(clock: clock);
-            addTearDown(backend.close);
-            final adminCaller = CallerIdentity(
-              uid: FakeBackend.primaryAdminUid,
-              role: CallerRole.serviceProvider,
-              displayName: 'Admin',
-              lastAuthAt: now,
-            );
-            backend.updateOrganization(
-              adminCaller,
-              orgId: FakeBackend.primaryOrgId,
-              nameAr: FieldPatch.set(orgNameAr),
-              nameEn: FieldPatch.set(orgNameEn),
-            );
-            final auth = FakeAuthRepository(
-              clock: clock,
-              initialUser: AuthUser(
+        for (final brightness in Brightness.values) {
+          testWidgets(
+            'Admin Reviews handles $label in ${brightness.name} $language at ${scale}x without overflow',
+            (tester) async {
+              final clock = FixedClock(now);
+              final backend = FakeBackend(clock: clock);
+              addTearDown(backend.close);
+              final adminCaller = CallerIdentity(
                 uid: FakeBackend.primaryAdminUid,
-                emailVerified: true,
-                lastAuthAt: now,
-              ),
-              initialProfile: UserAccount(
-                uid: FakeBackend.primaryAdminUid,
-                role: AccountRole.serviceProvider,
+                role: CallerRole.serviceProvider,
                 displayName: 'Admin',
-                language: language,
+                lastAuthAt: now,
+              );
+              backend.updateOrganization(
+                adminCaller,
                 orgId: FakeBackend.primaryOrgId,
-                memberRole: MemberRole.admin,
-                assignedQueueIds: const [],
-                hasFcmToken: false,
-                createdAt: now,
-                updatedAt: now,
-              ),
-            );
-            addTearDown(auth.dispose);
+                nameAr: FieldPatch.set(orgNameAr),
+                nameEn: FieldPatch.set(orgNameEn),
+              );
+              final auth = FakeAuthRepository(
+                clock: clock,
+                initialUser: AuthUser(
+                  uid: FakeBackend.primaryAdminUid,
+                  emailVerified: true,
+                  lastAuthAt: now,
+                ),
+                initialProfile: UserAccount(
+                  uid: FakeBackend.primaryAdminUid,
+                  role: AccountRole.serviceProvider,
+                  displayName: 'Admin',
+                  language: language,
+                  orgId: FakeBackend.primaryOrgId,
+                  memberRole: MemberRole.admin,
+                  assignedQueueIds: const [],
+                  hasFcmToken: false,
+                  createdAt: now,
+                  updatedAt: now,
+                ),
+              );
+              addTearDown(auth.dispose);
 
-            await _pumpScopedRoute(
-              tester,
-              clock: clock,
-              backend: backend,
-              auth: auth,
-              initialLocation: AppRoutes.adminReviews,
-              language: language,
-              brightness: Brightness.light,
-              scale: scale,
-              viewport: size,
-            );
+              await _pumpScopedRoute(
+                tester,
+                clock: clock,
+                backend: backend,
+                auth: auth,
+                initialLocation: AppRoutes.adminReviews,
+                language: language,
+                brightness: brightness,
+                scale: scale,
+                viewport: size,
+              );
 
-            expect(
-              find.byKey(const Key('admin_reviews_screen')),
-              findsOneWidget,
-            );
-            expect(find.byKey(const Key('reviews_venue_name')), findsOneWidget);
-            expect(find.byType(BackButton), findsNothing);
-            expect(tester.takeException(), isNull);
-          },
-        );
+              expect(
+                find.byKey(const Key('admin_reviews_screen')),
+                findsOneWidget,
+              );
+              expect(
+                find.byKey(const Key('reviews_venue_name')),
+                findsOneWidget,
+              );
+              expect(find.byType(BackButton), findsNothing);
+              expect(tester.takeException(), isNull);
+            },
+          );
+        }
       }
     }
   }

@@ -1077,6 +1077,11 @@ void main() {
       semantics.dispose();
 
       // Clear filters from the empty state resets both filters to page 1.
+      final emptyClearSize = tester.getSize(
+        find.byKey(const Key('reviews_empty_clear_filters')),
+      );
+      expect(emptyClearSize.width, greaterThanOrEqualTo(48));
+      expect(emptyClearSize.height, greaterThanOrEqualTo(48));
       await scrollAndTap(
         tester,
         find.byKey(const Key('reviews_empty_clear_filters')),
@@ -1089,7 +1094,13 @@ void main() {
 
       // Filter to archived Queue and confirm its review & name stay intact.
       await scrollAndTap(tester, find.byKey(const Key('reviews_queue_filter')));
-      expect(find.text('History only'), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('reviews_queue_picker_sheet')),
+          matching: find.text('Archived'),
+        ),
+        findsWidgets,
+      );
       await scrollAndTap(
         tester,
         find.byKey(
@@ -1100,7 +1111,12 @@ void main() {
       expect(find.text('Legacy Desk'), findsWidgets);
       expect(find.text('Archived'), findsWidgets);
 
-      // Top Clear filters button resets again.
+      // Top Clear filters button meets 48 dp target and resets again.
+      final clearSize = tester.getSize(
+        find.byKey(const Key('reviews_clear_filters')),
+      );
+      expect(clearSize.width, greaterThanOrEqualTo(48));
+      expect(clearSize.height, greaterThanOrEqualTo(48));
       await scrollAndTap(
         tester,
         find.byKey(const Key('reviews_clear_filters')),
@@ -1201,12 +1217,25 @@ void main() {
 
       // Trigger next page -> fails once, keeps all 20 loaded reviews & shows retry.
       final semantics = tester.ensureSemantics();
-      await scrollAndTap(tester, find.byKey(const Key('reviews_load_more')));
+      await tester.ensureVisible(find.byKey(const Key('reviews_load_more')));
+      await tester.pumpAndSettle();
+      final loadMoreSize = tester.getSize(
+        find.byKey(const Key('reviews_load_more')),
+      );
+      expect(loadMoreSize.width, greaterThanOrEqualTo(48));
+      expect(loadMoreSize.height, greaterThanOrEqualTo(48));
+      await tester.tap(find.byKey(const Key('reviews_load_more')));
+      await tester.pumpAndSettle();
       expect(find.text('Review #25'), findsOneWidget);
       expect(find.text('Review #6'), findsOneWidget);
       expect(find.text('Review #5'), findsNothing);
       expect(find.byKey(const Key('reviews_load_more_error')), findsOneWidget);
       expect(find.byKey(const Key('reviews_load_more_retry')), findsOneWidget);
+      final retrySize = tester.getSize(
+        find.byKey(const Key('reviews_load_more_retry')),
+      );
+      expect(retrySize.width, greaterThanOrEqualTo(48));
+      expect(retrySize.height, greaterThanOrEqualTo(48));
       expect(find.byKey(const Key('reviews_load_more')), findsNothing);
       const errorMessage =
           'The service is temporarily unavailable. Check your connection and try again shortly.';
@@ -1412,6 +1441,11 @@ void main() {
       // Reviews still render with fallback queue name.
       expect(find.text('خدمة سريعة ومنظمة جدًا عند الشباك.'), findsOneWidget);
 
+      final queueRetrySize = tester.getSize(
+        find.byKey(const Key('reviews_queue_list_retry')),
+      );
+      expect(queueRetrySize.width, greaterThanOrEqualTo(48));
+      expect(queueRetrySize.height, greaterThanOrEqualTo(48));
       await scrollAndTap(
         tester,
         find.byKey(const Key('reviews_queue_list_retry')),

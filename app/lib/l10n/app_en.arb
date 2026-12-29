@@ -718,8 +718,6 @@
   "reviewsQueueArchivedLabel": "Archived",
   "reviewsShowMore": "Show more",
   "reviewsShowLess": "Show less",
-  "reviewsNotAvailableTitle": "Reviews aren't available",
-  "reviewsNotAvailableBody": "This screen is available only to your organization's admin.",
   "reviewPromptTitle": "Rate your service",
   "reviewCommentLabel": "Optional comment",
   "reviewCommentHint": "Share brief feedback about your visit",

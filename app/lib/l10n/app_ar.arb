@@ -450,8 +450,6 @@
   "reviewsQueueArchivedLabel": "مؤرشف",
   "reviewsShowMore": "عرض المزيد",
   "reviewsShowLess": "عرض أقل",
-  "reviewsNotAvailableTitle": "التقييمات غير متاحة",
-  "reviewsNotAvailableBody": "هذه الشاشة متاحة لمسؤول منشأتك فقط.",
   "reviewPromptTitle": "قيّم الخدمة",
   "reviewCommentLabel": "تعليق اختياري",
   "reviewCommentHint": "شاركنا ملاحظة مختصرة عن زيارتك",
