@@ -8,6 +8,7 @@ import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/organization.dart';
+import 'package:dawr/features/reviews/data/fake_review_repository.dart';
 import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:dawr/routing/app_router.dart';
@@ -386,11 +387,36 @@ void main() {
       // Reviews error -> inline retry -> distinct empty state.
       await tester.tap(find.byKey(const Key('dawr_nav_tab_3')));
       await tester.pumpAndSettle();
+      final reviewSemantics = tester.ensureSemantics();
+      expect(find.byKey(const Key('reviews_queue_filter')), findsOneWidget);
       expect(find.byKey(const Key('reviews_filter_all')), findsOneWidget);
       expect(find.byKey(const Key('reviews_empty')), findsNothing);
+      expect(find.byKey(const Key('reviews_no_matches')), findsNothing);
+      expect(
+        [
+          for (final node
+              in find.semantics
+                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                  .evaluate())
+            node.label,
+        ],
+        [errorMessage],
+      );
       await tester.tap(find.text('Try again'));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('reviews_empty')), findsOneWidget);
+      expect(find.byKey(const Key('reviews_no_matches')), findsNothing);
+      expect(
+        [
+          for (final node
+              in find.semantics
+                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                  .evaluate())
+            node.label,
+        ],
+        ['No reviews yet.'],
+      );
+      reviewSemantics.dispose();
     },
   );
 
@@ -926,6 +952,613 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'Full Reviews: combined Queue and rating filters, Clear filters, archived Queue name, and distinct empty states',
+    (tester) async {
+      final clock = FixedClock(baseNow);
+      final backend = FakeBackend(clock: clock);
+      addTearDown(backend.close);
+      final spyReviews = _SpyReviewRepository(backend);
+
+      final adminAuth = FakeAuthRepository(
+        clock: clock,
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeProfile(
+          uid: FakeBackend.primaryAdminUid,
+          role: AccountRole.serviceProvider,
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+        ),
+      );
+      addTearDown(adminAuth.dispose);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 884);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(clock),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            fakeBackendProvider.overrideWithValue(backend),
+            authRepositoryProvider.overrideWithValue(adminAuth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            reviewRepositoryProvider.overrideWithValue(spyReviews),
+            initialRouteProvider.overrideWithValue(AppRoutes.adminReviews),
+          ],
+          child: const _LocalizedTestApp(language: 'en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Reviews stays a tab with no back arrow.
+      expect(find.byType(BackButton), findsNothing);
+      expect(find.byKey(const Key('dawr_bottom_nav')), findsOneWidget);
+      expect(find.byKey(const Key('dawr_nav_marker_3')), findsOneWidget);
+
+      // Star color uses DESIGN.md star token (#C27803).
+      final firstStar = tester.widget<Icon>(
+        find
+            .descendant(
+              of: find.byKey(const Key('star_rating_1')),
+              matching: find.byType(Icon),
+            )
+            .first,
+      );
+      expect(firstStar.color, const Color(0xFFC27803));
+
+      // All 7 seeded reviews render including archived Queue name & badge,
+      // date + Cairo time, and zero Customer identity.
+      expect(find.text('Legacy Desk'), findsOneWidget);
+      expect(find.text('Archived'), findsOneWidget);
+      expect(find.text('Certificates Window'), findsWidgets);
+      expect(find.text('Transcripts Window'), findsWidgets);
+      expect(find.textContaining('December 20, 2026 ·'), findsWidgets);
+      expect(find.textContaining('seed_customer_'), findsNothing);
+      expect(find.textContaining('Seed Visitor'), findsNothing);
+      expect(find.textContaining('@example.com'), findsNothing);
+      expect(find.byKey(const Key('reviews_clear_filters')), findsNothing);
+      expect(spyReviews.calls.last.pageSize, 20);
+      expect(spyReviews.calls.last.hasCursor, isFalse);
+
+      // Combine Queue filter (Transcripts Window) + rating filter (5/5).
+      await scrollAndTap(tester, find.byKey(const Key('reviews_queue_filter')));
+      expect(
+        find.byKey(const Key('reviews_queue_picker_sheet')),
+        findsOneWidget,
+      );
+      await scrollAndTap(
+        tester,
+        find.byKey(
+          const Key('reviews_queue_option_${FakeBackend.secondaryQueueId}'),
+        ),
+      );
+      expect(find.byKey(const Key('reviews_clear_filters')), findsOneWidget);
+      expect(spyReviews.calls.last.queueId, FakeBackend.secondaryQueueId);
+      expect(spyReviews.calls.last.rating, isNull);
+      expect(spyReviews.calls.last.hasCursor, isFalse);
+
+      await scrollAndTap(tester, find.byKey(const Key('reviews_filter_5')));
+      expect(spyReviews.calls.last.queueId, FakeBackend.secondaryQueueId);
+      expect(spyReviews.calls.last.rating, 5);
+      expect(spyReviews.calls.last.hasCursor, isFalse);
+      expect(
+        find.text('Smooth transcript pickup with zero hassle.'),
+        findsOneWidget,
+      );
+      expect(find.text('خدمة سريعة ومنظمة جدًا عند الشباك.'), findsNothing);
+
+      // Switch rating to 4/5 with Transcripts still selected -> distinct no-matches state.
+      final semantics = tester.ensureSemantics();
+      await scrollAndTap(tester, find.byKey(const Key('reviews_filter_4')));
+      expect(find.byKey(const Key('reviews_no_matches')), findsOneWidget);
+      expect(find.byKey(const Key('reviews_empty')), findsNothing);
+      expect(find.text('No reviews match these filters.'), findsOneWidget);
+      expect(
+        [
+          for (final node
+              in find.semantics
+                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                  .evaluate())
+            node.label,
+        ],
+        ['No reviews match these filters.'],
+      );
+      semantics.dispose();
+
+      // Clear filters from the empty state resets both filters to page 1.
+      final emptyClearSize = tester.getSize(
+        find.byKey(const Key('reviews_empty_clear_filters')),
+      );
+      expect(emptyClearSize.width, greaterThanOrEqualTo(48));
+      expect(emptyClearSize.height, greaterThanOrEqualTo(48));
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('reviews_empty_clear_filters')),
+      );
+      expect(spyReviews.calls.last.queueId, isNull);
+      expect(spyReviews.calls.last.rating, isNull);
+      expect(spyReviews.calls.last.hasCursor, isFalse);
+      expect(find.byKey(const Key('reviews_clear_filters')), findsNothing);
+      expect(find.text('خدمة سريعة ومنظمة جدًا عند الشباك.'), findsOneWidget);
+
+      // Filter to archived Queue and confirm its review & name stay intact.
+      await scrollAndTap(tester, find.byKey(const Key('reviews_queue_filter')));
+      expect(
+        find.descendant(
+          of: find.byKey(const Key('reviews_queue_picker_sheet')),
+          matching: find.text('Archived'),
+        ),
+        findsWidgets,
+      );
+      await scrollAndTap(
+        tester,
+        find.byKey(
+          const Key('reviews_queue_option_${FakeBackend.archivedQueueId}'),
+        ),
+      );
+      expect(find.text('تجربة جيدة قبل إغلاق هذا الشباك.'), findsOneWidget);
+      expect(find.text('Legacy Desk'), findsWidgets);
+      expect(find.text('Archived'), findsWidgets);
+
+      // Top Clear filters button meets 48 dp target and resets again.
+      final clearSize = tester.getSize(
+        find.byKey(const Key('reviews_clear_filters')),
+      );
+      expect(clearSize.width, greaterThanOrEqualTo(48));
+      expect(clearSize.height, greaterThanOrEqualTo(48));
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('reviews_clear_filters')),
+      );
+      expect(find.byKey(const Key('reviews_clear_filters')), findsNothing);
+      expect(
+        find.text('Smooth transcript pickup with zero hassle.'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Full Reviews: 20-item pages newest first, failed next page keeps loaded reviews with retry, and filter restarts from page 1',
+    (tester) async {
+      final clock = FixedClock(baseNow);
+      final backend = FakeBackend(clock: clock, seedHistory: false);
+      addTearDown(backend.close);
+
+      // Create 25 real reviews via the shared backend, newest last.
+      for (var i = 1; i <= 25; i++) {
+        final cust = 'cust_page_$i';
+        final ticket = backend.joinQueue(
+          cust,
+          'Visitor $i',
+          FakeBackend.primaryCode,
+        );
+        backend.callNext(FakeBackend.primaryQueueId);
+        clock.time = clock.time.add(const Duration(seconds: 30));
+        backend.startServing(FakeBackend.primaryQueueId);
+        clock.time = clock.time.add(const Duration(seconds: 30));
+        backend.complete(FakeBackend.primaryQueueId);
+        clock.time = clock.time.add(const Duration(seconds: 10));
+        backend.submitReview(
+          cust,
+          ticketId: ticket.ticketId,
+          rating: i.isEven ? 5 : 4,
+          comment: 'Review #$i',
+        );
+      }
+
+      final pagedReviews = _FailOnceNextPageReviewRepository(backend);
+      final adminAuth = FakeAuthRepository(
+        clock: clock,
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeProfile(
+          uid: FakeBackend.primaryAdminUid,
+          role: AccountRole.serviceProvider,
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+        ),
+      );
+      addTearDown(adminAuth.dispose);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 884);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(clock),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            fakeBackendProvider.overrideWithValue(backend),
+            authRepositoryProvider.overrideWithValue(adminAuth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            reviewRepositoryProvider.overrideWithValue(pagedReviews),
+            initialRouteProvider.overrideWithValue(AppRoutes.adminReviews),
+          ],
+          child: const _LocalizedTestApp(language: 'en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // First page: 20 items, newest first (#25 down to #6), #5 not loaded yet.
+      expect(pagedReviews.calls.length, 1);
+      expect(pagedReviews.calls.first.pageSize, 20);
+      expect(pagedReviews.calls.first.hasCursor, isFalse);
+      expect(find.text('Review #25'), findsOneWidget);
+      expect(find.text('Review #6'), findsOneWidget);
+      expect(find.text('Review #5'), findsNothing);
+      expect(find.textContaining('cust_page_'), findsNothing);
+      expect(find.textContaining('Visitor '), findsNothing);
+
+      // Verify newest-first ordering visually.
+      final y25 = tester.getTopLeft(find.text('Review #25')).dy;
+      final y24 = tester.getTopLeft(find.text('Review #24')).dy;
+      expect(y25, lessThan(y24));
+
+      // Trigger next page -> fails once, keeps all 20 loaded reviews & shows retry.
+      final semantics = tester.ensureSemantics();
+      await tester.ensureVisible(find.byKey(const Key('reviews_load_more')));
+      await tester.pumpAndSettle();
+      final loadMoreSize = tester.getSize(
+        find.byKey(const Key('reviews_load_more')),
+      );
+      expect(loadMoreSize.width, greaterThanOrEqualTo(48));
+      expect(loadMoreSize.height, greaterThanOrEqualTo(48));
+      await tester.tap(find.byKey(const Key('reviews_load_more')));
+      await tester.pumpAndSettle();
+      expect(find.text('Review #25'), findsOneWidget);
+      expect(find.text('Review #6'), findsOneWidget);
+      expect(find.text('Review #5'), findsNothing);
+      expect(find.byKey(const Key('reviews_load_more_error')), findsOneWidget);
+      expect(find.byKey(const Key('reviews_load_more_retry')), findsOneWidget);
+      final retrySize = tester.getSize(
+        find.byKey(const Key('reviews_load_more_retry')),
+      );
+      expect(retrySize.width, greaterThanOrEqualTo(48));
+      expect(retrySize.height, greaterThanOrEqualTo(48));
+      expect(find.byKey(const Key('reviews_load_more')), findsNothing);
+      const errorMessage =
+          'The service is temporarily unavailable. Check your connection and try again shortly.';
+      expect(
+        [
+          for (final node
+              in find.semantics
+                  .byPredicate((node) => node.flagsCollection.isLiveRegion)
+                  .evaluate())
+            node.label,
+        ],
+        [errorMessage],
+      );
+      semantics.dispose();
+
+      // Retry next page -> appends remaining 5 reviews (#5 down to #1).
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('reviews_load_more_retry')),
+      );
+      expect(pagedReviews.calls.last.pageSize, 20);
+      expect(pagedReviews.calls.last.hasCursor, isTrue);
+      expect(find.byKey(const Key('reviews_load_more_error')), findsNothing);
+      expect(find.byKey(const Key('reviews_load_more')), findsNothing);
+      expect(find.text('Review #25'), findsOneWidget);
+      expect(find.text('Review #5'), findsOneWidget);
+      expect(find.text('Review #1'), findsOneWidget);
+
+      // Changing a filter starts again from page 1.
+      final scrollFinder = find.byKey(const Key('admin_reviews_scroll'));
+      await tester.drag(scrollFinder, const Offset(0, 5000));
+      await tester.pumpAndSettle();
+      await scrollAndTap(tester, find.byKey(const Key('reviews_filter_5')));
+      expect(pagedReviews.calls.last.rating, 5);
+      expect(pagedReviews.calls.last.pageSize, 20);
+      expect(pagedReviews.calls.last.hasCursor, isFalse);
+      expect(find.text('Review #24'), findsOneWidget);
+      expect(find.text('Review #25'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Full Reviews: long comments collapse with Show more while TalkBack receives full text',
+    (tester) async {
+      final clock = FixedClock(baseNow);
+      final backend = FakeBackend(clock: clock, seedHistory: false);
+      addTearDown(backend.close);
+
+      const longComment =
+          'The counter staff answered every question carefully, checked all of my stamped transcripts twice, and explained the follow-up window clearly so I knew exactly when to return next week without waiting in line again. Thank you for the calm and organized desk experience.';
+      final ticket = backend.joinQueue(
+        'cust_long_1',
+        'Long Comment Visitor',
+        FakeBackend.primaryCode,
+      );
+      backend.callNext(FakeBackend.primaryQueueId);
+      clock.time = clock.time.add(const Duration(seconds: 30));
+      backend.startServing(FakeBackend.primaryQueueId);
+      clock.time = clock.time.add(const Duration(seconds: 30));
+      backend.complete(FakeBackend.primaryQueueId);
+      clock.time = clock.time.add(const Duration(seconds: 10));
+      final review = backend.submitReview(
+        'cust_long_1',
+        ticketId: ticket.ticketId,
+        rating: 5,
+        comment: longComment,
+      );
+
+      final adminAuth = FakeAuthRepository(
+        clock: clock,
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeProfile(
+          uid: FakeBackend.primaryAdminUid,
+          role: AccountRole.serviceProvider,
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+        ),
+      );
+      addTearDown(adminAuth.dispose);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 884);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(clock),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            fakeBackendProvider.overrideWithValue(backend),
+            authRepositoryProvider.overrideWithValue(adminAuth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            initialRouteProvider.overrideWithValue(AppRoutes.adminReviews),
+          ],
+          child: const _LocalizedTestApp(language: 'en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final semantics = tester.ensureSemantics();
+      final commentFinder = find.byKey(
+        Key('review_comment_${review.reviewId}'),
+      );
+      final expandFinder = find.byKey(Key('review_expand_${review.reviewId}'));
+
+      // Visually collapsed to 3 lines, yet TalkBack receives the FULL text.
+      expect(tester.widget<Text>(commentFinder).maxLines, 3);
+      expect(tester.getSemantics(commentFinder).label, longComment);
+      expect(
+        find.descendant(of: expandFinder, matching: find.text('Show more')),
+        findsOneWidget,
+      );
+      expect(tester.getSize(expandFinder).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(expandFinder).width, greaterThanOrEqualTo(48));
+
+      // Expand to full comment.
+      await scrollAndTap(tester, expandFinder);
+      expect(tester.widget<Text>(commentFinder).maxLines, isNull);
+      expect(
+        find.descendant(of: expandFinder, matching: find.text('Show less')),
+        findsOneWidget,
+      );
+
+      // Collapse again.
+      await scrollAndTap(tester, expandFinder);
+      expect(tester.widget<Text>(commentFinder).maxLines, 3);
+      expect(tester.getSemantics(commentFinder).label, longComment);
+      semantics.dispose();
+    },
+  );
+
+  testWidgets(
+    'Full Reviews: queue list failure shows inline retry, keeps reviews readable, and recovers',
+    (tester) async {
+      final clock = FixedClock(baseNow);
+      final backend = FakeBackend(clock: clock);
+      addTearDown(backend.close);
+      final failingOnceOrg = _FailingOnceOrgRepository(backend);
+
+      final adminAuth = FakeAuthRepository(
+        clock: clock,
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeProfile(
+          uid: FakeBackend.primaryAdminUid,
+          role: AccountRole.serviceProvider,
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+        ),
+      );
+      addTearDown(adminAuth.dispose);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 884);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(clock),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            fakeBackendProvider.overrideWithValue(backend),
+            authRepositoryProvider.overrideWithValue(adminAuth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            organizationRepositoryProvider.overrideWithValue(failingOnceOrg),
+            initialRouteProvider.overrideWithValue(AppRoutes.adminReviews),
+          ],
+          child: const _LocalizedTestApp(language: 'en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final semantics = tester.ensureSemantics();
+      expect(find.byKey(const Key('reviews_queue_list_error')), findsOneWidget);
+      expect(
+        find.semantics
+            .byPredicate(
+              (node) =>
+                  node.flagsCollection.isLiveRegion &&
+                  node.label.contains("Couldn't load queue names."),
+            )
+            .evaluate(),
+        hasLength(1),
+      );
+      semantics.dispose();
+
+      // Reviews still render with fallback queue name.
+      expect(find.text('خدمة سريعة ومنظمة جدًا عند الشباك.'), findsOneWidget);
+
+      final queueRetrySize = tester.getSize(
+        find.byKey(const Key('reviews_queue_list_retry')),
+      );
+      expect(queueRetrySize.width, greaterThanOrEqualTo(48));
+      expect(queueRetrySize.height, greaterThanOrEqualTo(48));
+      await scrollAndTap(
+        tester,
+        find.byKey(const Key('reviews_queue_list_retry')),
+      );
+      expect(find.byKey(const Key('reviews_queue_list_error')), findsNothing);
+      expect(find.text('Legacy Desk'), findsOneWidget);
+      expect(find.text('Archived'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Full Reviews: stale in-flight next-page response after filter change is ignored',
+    (tester) async {
+      final clock = FixedClock(baseNow);
+      final backend = FakeBackend(clock: clock, seedHistory: false);
+      addTearDown(backend.close);
+
+      for (var i = 1; i <= 21; i++) {
+        final cust = 'cust_race_$i';
+        final ticket = backend.joinQueue(
+          cust,
+          'Race $i',
+          FakeBackend.primaryCode,
+        );
+        backend.callNext(FakeBackend.primaryQueueId);
+        clock.time = clock.time.add(const Duration(seconds: 30));
+        backend.startServing(FakeBackend.primaryQueueId);
+        clock.time = clock.time.add(const Duration(seconds: 30));
+        backend.complete(FakeBackend.primaryQueueId);
+        clock.time = clock.time.add(const Duration(seconds: 10));
+        backend.submitReview(
+          cust,
+          ticketId: ticket.ticketId,
+          rating: i == 1 ? 1 : 5,
+          comment: 'Race #$i',
+        );
+      }
+
+      final completer = Completer<ReviewPage>();
+      final raceRepo = _DelayedNextPageReviewRepository(backend, completer);
+      final adminAuth = FakeAuthRepository(
+        clock: clock,
+        initialUser: makeUser(FakeBackend.primaryAdminUid),
+        initialProfile: makeProfile(
+          uid: FakeBackend.primaryAdminUid,
+          role: AccountRole.serviceProvider,
+          language: 'en',
+          orgId: FakeBackend.primaryOrgId,
+          memberRole: MemberRole.admin,
+        ),
+      );
+      addTearDown(adminAuth.dispose);
+
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 884);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            clockProvider.overrideWithValue(clock),
+            preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
+            notificationPermissionProvider.overrideWithValue(
+              FakeNotificationPermission(),
+            ),
+            buildInformationProvider.overrideWithValue(
+              const BuildInformation(number: 1),
+            ),
+            fakeBackendProvider.overrideWithValue(backend),
+            authRepositoryProvider.overrideWithValue(adminAuth),
+            connectivitySourceProvider.overrideWithValue(const _AlwaysOnline()),
+            reviewRepositoryProvider.overrideWithValue(raceRepo),
+            initialRouteProvider.overrideWithValue(AppRoutes.adminReviews),
+          ],
+          child: const _LocalizedTestApp(language: 'en'),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Start loading page 2 (which contains 1-star 'Race #1').
+      await tester.ensureVisible(find.byKey(const Key('reviews_load_more')));
+      await tester.tap(find.byKey(const Key('reviews_load_more')));
+      await tester.pump();
+
+      // Switch filter to 1 star -> wait, switch to 5 stars so 'Race #1' must NOT appear.
+      await tester.drag(
+        find.byKey(const Key('admin_reviews_scroll')),
+        const Offset(0, 5000),
+      );
+      await tester.pumpAndSettle();
+      await scrollAndTap(tester, find.byKey(const Key('reviews_filter_5')));
+
+      // Now complete the stale page 2 response containing 'Race #1'.
+      final staleItem = backend
+          .listOrganizationReviews(
+            FakeBackend.primaryAdminUid,
+            orgId: FakeBackend.primaryOrgId,
+            rating: 1,
+            pageSize: 20,
+          )
+          .items
+          .single;
+      completer.complete(
+        ReviewPage(items: [staleItem], hasMore: false, nextCursor: null),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('Race #1'), findsNothing);
+      expect(find.text('Race #21'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
 
 class _LocalizedTestApp extends ConsumerWidget {
@@ -1135,4 +1768,154 @@ final class _FailingOnceOrgRepository implements OrganizationRepository {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+final class _SpyReviewRepository implements ReviewRepository {
+  _SpyReviewRepository(FakeBackend backend)
+    : _delegate = FakeReviewRepository(
+        backend: backend,
+        callerUid: FakeBackend.primaryAdminUid,
+        callerRole: AccountRole.serviceProvider,
+      );
+
+  final FakeReviewRepository _delegate;
+  final calls =
+      <
+        ({
+          String orgId,
+          String? queueId,
+          int? rating,
+          int pageSize,
+          bool hasCursor,
+        })
+      >[];
+
+  @override
+  Future<ReviewPage> listOrganizationReviews({
+    required String orgId,
+    String? queueId,
+    int? rating,
+    int pageSize = ReviewContractLimits.defaultPageSize,
+    ReviewCursor? startAfterCursor,
+  }) {
+    calls.add((
+      orgId: orgId,
+      queueId: queueId,
+      rating: rating,
+      pageSize: pageSize,
+      hasCursor: startAfterCursor != null,
+    ));
+    return _delegate.listOrganizationReviews(
+      orgId: orgId,
+      queueId: queueId,
+      rating: rating,
+      pageSize: pageSize,
+      startAfterCursor: startAfterCursor,
+    );
+  }
+
+  @override
+  Future<SubmitReviewResult> submitReview({
+    required String ticketId,
+    required int rating,
+    String? comment,
+  }) => _delegate.submitReview(
+    ticketId: ticketId,
+    rating: rating,
+    comment: comment,
+  );
+}
+
+final class _FailOnceNextPageReviewRepository implements ReviewRepository {
+  _FailOnceNextPageReviewRepository(FakeBackend backend)
+    : _delegate = FakeReviewRepository(
+        backend: backend,
+        callerUid: FakeBackend.primaryAdminUid,
+        callerRole: AccountRole.serviceProvider,
+      );
+
+  final FakeReviewRepository _delegate;
+  bool _failedNextPage = false;
+  final calls =
+      <({String? queueId, int? rating, int pageSize, bool hasCursor})>[];
+
+  @override
+  Future<ReviewPage> listOrganizationReviews({
+    required String orgId,
+    String? queueId,
+    int? rating,
+    int pageSize = ReviewContractLimits.defaultPageSize,
+    ReviewCursor? startAfterCursor,
+  }) async {
+    calls.add((
+      queueId: queueId,
+      rating: rating,
+      pageSize: pageSize,
+      hasCursor: startAfterCursor != null,
+    ));
+    if (startAfterCursor != null && !_failedNextPage) {
+      _failedNextPage = true;
+      throw const ApiFailure(errorCode: 'service_unavailable');
+    }
+    return _delegate.listOrganizationReviews(
+      orgId: orgId,
+      queueId: queueId,
+      rating: rating,
+      pageSize: pageSize,
+      startAfterCursor: startAfterCursor,
+    );
+  }
+
+  @override
+  Future<SubmitReviewResult> submitReview({
+    required String ticketId,
+    required int rating,
+    String? comment,
+  }) => _delegate.submitReview(
+    ticketId: ticketId,
+    rating: rating,
+    comment: comment,
+  );
+}
+
+final class _DelayedNextPageReviewRepository implements ReviewRepository {
+  _DelayedNextPageReviewRepository(FakeBackend backend, this._completer)
+    : _delegate = FakeReviewRepository(
+        backend: backend,
+        callerUid: FakeBackend.primaryAdminUid,
+        callerRole: AccountRole.serviceProvider,
+      );
+
+  final FakeReviewRepository _delegate;
+  final Completer<ReviewPage> _completer;
+
+  @override
+  Future<ReviewPage> listOrganizationReviews({
+    required String orgId,
+    String? queueId,
+    int? rating,
+    int pageSize = ReviewContractLimits.defaultPageSize,
+    ReviewCursor? startAfterCursor,
+  }) {
+    if (startAfterCursor != null) {
+      return _completer.future;
+    }
+    return _delegate.listOrganizationReviews(
+      orgId: orgId,
+      queueId: queueId,
+      rating: rating,
+      pageSize: pageSize,
+    );
+  }
+
+  @override
+  Future<SubmitReviewResult> submitReview({
+    required String ticketId,
+    required int rating,
+    String? comment,
+  }) => _delegate.submitReview(
+    ticketId: ticketId,
+    rating: rating,
+    comment: comment,
+  );
 }
