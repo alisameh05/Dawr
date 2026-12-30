@@ -1,6 +1,7 @@
 /// Public exports for the customer_ticket feature.
 library;
 
+export 'package:dawr/features/customer_ticket/data/firebase_customer_ticket_repository.dart';
 export 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 export 'package:dawr/features/customer_ticket/presentation/alerts_explanation_screen.dart';
 export 'package:dawr/features/customer_ticket/presentation/customer_tickets.dart';

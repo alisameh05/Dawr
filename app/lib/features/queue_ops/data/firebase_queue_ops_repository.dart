@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:dawr/core/data/callable_client.dart';
 import 'package:dawr/core/data/firestore_snapshot.dart';
+import 'package:dawr/core/data/ticket_wire.dart';
 import 'package:dawr/core/data/wire_json.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/live_snapshot.dart';
@@ -11,6 +12,9 @@ import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/domain/request_id.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/queue_ops/domain/queue_ops_repository.dart';
+
+export 'package:dawr/core/data/ticket_wire.dart'
+    show parsePublicQueueProjection, parseTicket;
 
 /// Allowed `statuses` values for `API-27` (`QR-23`), matching the desk's
 /// active and recallable Ticket views (`R-12`, `R-15`).
@@ -385,102 +389,6 @@ final class FirebaseQueueOpsRepository implements QueueOpsRepository {
   }
 }
 
-/// Decodes a [PublicQueueProjection] from a Firestore
-/// `publicQueueProjections/{queueId}` snapshot (`DB-09`, `QR-19`), parsing
-/// `Timestamp`/ISO strings to UTC [DateTime], defaulting absent/invalid
-/// `alertThreshold` to [defaultAlertThreshold] (`2`), and ignoring unknown
-/// keys for forward compatibility.
-PublicQueueProjection parsePublicQueueProjection(
-  Map<String, Object?> map, {
-  String? fallbackQueueId,
-}) {
-  final queueId = readOptionalNonEmptyString(map, 'queueId') ?? fallbackQueueId;
-  if (queueId == null || queueId.isEmpty) {
-    throw const ApiFailure(errorCode: 'internal_error');
-  }
-  final status = _parseQueueStatus(readOptionalNonEmptyString(map, 'status'));
-  if (status == null) {
-    throw const ApiFailure(errorCode: 'internal_error');
-  }
-  final rawActiveStatus = readOptionalNonEmptyString(map, 'activeTicketStatus');
-  final activeTicketStatus = rawActiveStatus == null
-      ? null
-      : _parseActiveTicketStatus(rawActiveStatus);
-  if (rawActiveStatus != null && activeTicketStatus == null) {
-    throw const ApiFailure(errorCode: 'internal_error');
-  }
-  return PublicQueueProjection(
-    queueId: queueId,
-    orgId: requireNonEmptyString(map, 'orgId'),
-    orgNameAr: readOptionalNonEmptyString(map, 'orgNameAr'),
-    orgNameEn: readOptionalNonEmptyString(map, 'orgNameEn'),
-    queueNameAr: readOptionalNonEmptyString(map, 'queueNameAr'),
-    queueNameEn: readOptionalNonEmptyString(map, 'queueNameEn'),
-    status: status,
-    sessionId: readOptionalNonEmptyString(map, 'sessionId'),
-    effectiveAvgServiceMinutes: _requireDouble(
-      map,
-      'effectiveAvgServiceMinutes',
-    ),
-    alertThreshold: _decodeAlertThreshold(map['alertThreshold']),
-    capacityCap: _readOptionalInt(map, 'capacityCap'),
-    countedSessionTickets: _readIntOrZero(map, 'countedSessionTickets'),
-    waitingTicketIds: readStringList(map, 'waitingTicketIds'),
-    nowServingNumber: readOptionalNonEmptyString(map, 'nowServingNumber'),
-    activeTicketStatus: activeTicketStatus,
-    updatedAt: requireUtcDateTime(map, 'updatedAt'),
-  );
-}
-
-/// Decodes a [Ticket] from Callable JSON (`API-19`, `API-21`) or a Firestore
-/// `tickets/{ticketId}` snapshot (`DB-10`, `QR-21`–`QR-23`), parsing
-/// `Timestamp`/ISO strings to UTC [DateTime] and safely ignoring server-only
-/// fields (`callNonce`, `approachingAlertSent`, `statsDateCairo`, `purgeAt`).
-Ticket parseTicket(Map<String, Object?> map, {String? fallbackTicketId}) {
-  final ticketId =
-      readOptionalNonEmptyString(map, 'ticketId') ?? fallbackTicketId;
-  if (ticketId == null || ticketId.isEmpty) {
-    throw const ApiFailure(errorCode: 'internal_error');
-  }
-  final status = _parseTicketStatus(readOptionalNonEmptyString(map, 'status'));
-  if (status == null) {
-    throw const ApiFailure(errorCode: 'internal_error');
-  }
-  final isWalkIn = map['isWalkIn'];
-  if (isWalkIn is! bool) {
-    throw const ApiFailure(errorCode: 'internal_error');
-  }
-  final reviewed = map['reviewed'];
-  if (reviewed != null && reviewed is! bool) {
-    throw const ApiFailure(errorCode: 'internal_error');
-  }
-  return Ticket(
-    ticketId: ticketId,
-    queueId: requireNonEmptyString(map, 'queueId'),
-    orgId: requireNonEmptyString(map, 'orgId'),
-    sessionId: requireNonEmptyString(map, 'sessionId'),
-    orgNameAr: readOptionalNonEmptyString(map, 'orgNameAr'),
-    orgNameEn: readOptionalNonEmptyString(map, 'orgNameEn'),
-    queueNameAr: readOptionalNonEmptyString(map, 'queueNameAr'),
-    queueNameEn: readOptionalNonEmptyString(map, 'queueNameEn'),
-    ticketNumber: requireNonEmptyString(map, 'ticketNumber'),
-    sequenceNumber: _requireInt(map, 'sequenceNumber'),
-    isWalkIn: isWalkIn,
-    customerUid: readOptionalNonEmptyString(map, 'customerUid'),
-    displayLabel: readOptionalNonEmptyString(map, 'displayLabel'),
-    status: status,
-    joinedAt: requireUtcDateTime(map, 'joinedAt'),
-    calledAt: _readOptionalUtcDateTime(map, 'calledAt'),
-    graceExpiresAt: _readOptionalUtcDateTime(map, 'graceExpiresAt'),
-    servingStartedAt: _readOptionalUtcDateTime(map, 'servingStartedAt'),
-    completedAt: _readOptionalUtcDateTime(map, 'completedAt'),
-    finalizedAt: _readOptionalUtcDateTime(map, 'finalizedAt'),
-    waitDurationSeconds: _readOptionalInt(map, 'waitDurationSeconds'),
-    serviceDurationSeconds: _readOptionalInt(map, 'serviceDurationSeconds'),
-    reviewed: reviewed == true,
-  );
-}
-
 /// Decodes a [QueueTransitionResult] from `API-20` Callable JSON, ignoring
 /// unknown keys for forward compatibility.
 QueueTransitionResult parseQueueTransitionResult(
@@ -491,7 +399,9 @@ QueueTransitionResult parseQueueTransitionResult(
   if (queueId == null || queueId.isEmpty) {
     throw const ApiFailure(errorCode: 'internal_error');
   }
-  final status = _parseQueueStatus(readOptionalNonEmptyString(map, 'status'));
+  final status = parseQueueStatusWire(
+    readOptionalNonEmptyString(map, 'status'),
+  );
   if (status == null) {
     throw const ApiFailure(errorCode: 'internal_error');
   }
@@ -507,7 +417,7 @@ QueueTransitionResult parseQueueTransitionResult(
 /// Decodes an [AdvanceTicketResult] from `API-21` Callable JSON, ignoring
 /// unknown keys for forward compatibility.
 AdvanceTicketResult parseAdvanceTicketResult(Map<String, Object?> map) {
-  final status = _parseQueueStatus(
+  final status = parseQueueStatusWire(
     readOptionalNonEmptyString(map, 'queueStatus'),
   );
   if (status == null) {
@@ -523,48 +433,6 @@ AdvanceTicketResult parseAdvanceTicketResult(Map<String, Object?> map) {
   );
 }
 
-int _decodeAlertThreshold(Object? raw) {
-  if (raw is int) return PublicQueueProjection.decodeAlertThreshold(raw);
-  if (raw is num && raw.isFinite && raw == raw.truncateToDouble()) {
-    return PublicQueueProjection.decodeAlertThreshold(raw.toInt());
-  }
-  return defaultAlertThreshold;
-}
-
-QueueStatus? _parseQueueStatus(String? wire) {
-  if (wire == null) return null;
-  for (final status in QueueStatus.values) {
-    if (status.name == wire) return status;
-  }
-  return null;
-}
-
-ActiveTicketStatus? _parseActiveTicketStatus(String? wire) {
-  if (wire == null) return null;
-  for (final status in ActiveTicketStatus.values) {
-    if (status.name == wire) return status;
-  }
-  return null;
-}
-
-TicketStatus? _parseTicketStatus(String? wire) {
-  if (wire == null) return null;
-  for (final status in TicketStatus.values) {
-    if (status.wireValue == wire) return status;
-  }
-  return null;
-}
-
-DateTime? _readOptionalUtcDateTime(Map<String, Object?> map, String key) {
-  final raw = map[key];
-  if (raw == null) return null;
-  final parsed = parseUtcDateTime(raw);
-  if (parsed == null) {
-    throw const ApiFailure(errorCode: 'internal_error');
-  }
-  return parsed;
-}
-
 int _requireInt(Map<String, Object?> map, String key) {
   final value = map[key];
   if (value is int) return value;
@@ -577,12 +445,6 @@ int _requireInt(Map<String, Object?> map, String key) {
 int _readIntOrZero(Map<String, Object?> map, String key) {
   final value = map[key];
   if (value == null) return 0;
-  return _requireInt(map, key);
-}
-
-int? _readOptionalInt(Map<String, Object?> map, String key) {
-  final value = map[key];
-  if (value == null) return null;
   return _requireInt(map, key);
 }
 
