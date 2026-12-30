@@ -812,19 +812,30 @@ final class FirebaseAuthRepository implements AuthRepository {
   }
 
   Future<void> _ensureRoleClaimSynced() {
-    if (_roleClaimSyncInFlight != null) return _roleClaimSyncInFlight!;
-    final future = () async {
-      try {
-        if (_currentUser == null || (_isOffline?.call() ?? false)) return;
-        if (await _auth.hasRoleClaim()) return;
-        await _auth.forceRefreshIdToken();
-      } catch (_) {
-        // Best-effort recovery for lost API-01 replies; never break profile streaming.
-      } finally {
+    final existing = _roleClaimSyncInFlight;
+    if (existing != null) return existing;
+    final uid = _currentUser?.uid;
+    if (uid == null || (_isOffline?.call() ?? false)) {
+      return Future.value();
+    }
+    late final Future<void> future;
+    future = _syncRoleClaim(uid).whenComplete(() {
+      if (identical(_roleClaimSyncInFlight, future)) {
         _roleClaimSyncInFlight = null;
       }
-    }();
-    return _roleClaimSyncInFlight = future;
+    });
+    _roleClaimSyncInFlight = future;
+    return future;
+  }
+
+  Future<void> _syncRoleClaim(String uid) async {
+    try {
+      if (await _auth.hasRoleClaim()) return;
+      if (_currentUser?.uid != uid || (_isOffline?.call() ?? false)) return;
+      await _auth.forceRefreshIdToken();
+    } catch (_) {
+      // Best-effort recovery for lost API-01 replies; never break profile streaming.
+    }
   }
 
   void _setCurrentUser(AuthUser? user) {

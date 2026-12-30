@@ -164,6 +164,43 @@ void main() {
       expect(h.auth.forceRefreshCount, 1);
     });
 
+    test(
+      'role-claim recovery stays armed after an offline profile snapshot',
+      () async {
+        var offline = true;
+        final h = buildHarness(
+          handler: (name, data, timeout) async => {},
+          isOffline: () => offline,
+        );
+        final user = await h.repo.signInWithEmail(
+          email: 'nour@example.com',
+          password: 'password123',
+        );
+        h.auth.roleClaimPresent = false;
+        final sub = h.repo.watchUserProfile(user.uid).listen((_) {});
+        addTearDown(sub.cancel);
+
+        // Offline cached snapshot must skip refresh without disabling recovery.
+        h.profiles.emit(
+          LiveSnapshot(
+            parseUserAccount(userDto(uid: user.uid)),
+            isFromCache: true,
+            serverAttempted: false,
+          ),
+        );
+        await pumpEventQueue();
+        expect(h.auth.forceRefreshCount, 0);
+
+        // Reconnecting and receiving a server snapshot triggers exactly one refresh.
+        offline = false;
+        h.profiles.emit(
+          LiveSnapshot.server(parseUserAccount(userDto(uid: user.uid))),
+        );
+        await pumpEventQueue();
+        expect(h.auth.forceRefreshCount, 1);
+      },
+    );
+
     test('watchAuthState deduplicates consecutive identical emissions from sign-up, sign-out, and sign-in', () async {
       final h = buildHarness(handler: (name, data, timeout) async => {});
       final states = <AuthUser?>[];
