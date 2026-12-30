@@ -12,6 +12,7 @@ void defineQueueOpsRepositoryContract({
   required String name,
   required Future<ProviderFixture> Function() createFixture,
   bool deniesForeignSessionRead = false,
+  void Function(bool enabled)? onMidnightSweepChanged,
 }) {
   group('$name QueueOpsRepository contract', () {
     late ProviderFixture fixture;
@@ -1004,6 +1005,8 @@ void defineQueueOpsRepositoryContract({
           action: QueueTransitionAction.open,
         );
         // Probe the fixture's current UTC clock from a Customer Ticket in Queue B.
+        onMidnightSweepChanged?.call(true);
+        addTearDown(() => onMidnightSweepChanged?.call(false));
         final probeCustomer = await fixture.createCustomer();
         var probe = await probeCustomer.joinQueue(queueB.fallbackCode);
         var todayCairo = CairoTime.dateString(probe.joinedAt);

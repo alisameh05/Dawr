@@ -3,6 +3,7 @@ library;
 
 import 'dart:async';
 
+import 'package:dawr/core/domain/cairo_time.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
@@ -33,6 +34,61 @@ const _runEmulatorTests = bool.fromEnvironment('DAWR_RUN_EMULATOR_TESTS');
 /// Run via:
 /// `npx firebase-tools emulators:exec --config firebase.json --project demo-dawr --only auth,firestore,functions "flutter test --dart-define=DAWR_RUN_EMULATOR_TESTS=true test/firebase_queue_ops_emulator_test.dart"`
 void main() {
+  test('emulator clock helper ignores Cairo midnight crossing outside the midnight test', () {
+    // 2026-12-30 18:00 UTC == 20:00 Africa/Cairo (UTC+2 in winter).
+    final startUtc = DateTime.utc(2026, 12, 30, 18, 0);
+    final lastDate = CairoTime.dateString(startUtc);
+    // After 7 minutes (3 x 2m + 1m) + 3h59m = 4h06m, virtual time is 00:06 Cairo.
+    final after3h59m = startUtc.add(const Duration(hours: 4, minutes: 6));
+    final crossedDate = CairoTime.dateString(after3h59m);
+    expect(crossedDate, isNot(lastDate));
+
+    // Outside the midnight test, 3h59m must NOT trigger midnight reset.
+    expect(
+      decideEmulatorMaintenanceAction(
+        midnightSweepEnabled: false,
+        currentCairoDate: crossedDate,
+        lastVirtualCairoDate: lastDate,
+        realNow: startUtc,
+        hasDueStuckServing: false,
+      ),
+      EmulatorMaintenanceAction.none,
+    );
+    // One minute later (4h due on real clock), stuck-serving runs normally.
+    expect(
+      decideEmulatorMaintenanceAction(
+        midnightSweepEnabled: false,
+        currentCairoDate: crossedDate,
+        lastVirtualCairoDate: lastDate,
+        realNow: startUtc,
+        hasDueStuckServing: true,
+      ),
+      EmulatorMaintenanceAction.stuckServingOnRealClock,
+    );
+    // Inside the midnight test, crossing the Cairo date runs midnight sweep.
+    expect(
+      decideEmulatorMaintenanceAction(
+        midnightSweepEnabled: true,
+        currentCairoDate: crossedDate,
+        lastVirtualCairoDate: lastDate,
+        realNow: startUtc,
+        hasDueStuckServing: false,
+      ),
+      EmulatorMaintenanceAction.midnightOnVirtualClock,
+    );
+    // Re-advancing inside Cairo hour 00 after reset runs idempotency check.
+    expect(
+      decideEmulatorMaintenanceAction(
+        midnightSweepEnabled: true,
+        currentCairoDate: crossedDate,
+        lastVirtualCairoDate: crossedDate,
+        realNow: startUtc,
+        hasDueStuckServing: false,
+      ),
+      EmulatorMaintenanceAction.midnightIdempotencyOnVirtualClock,
+    );
+  });
+
   if (!_runEmulatorTests) {
     test(
       'skipped without DAWR_RUN_EMULATOR_TESTS=true',
@@ -52,10 +108,15 @@ void main() {
     await smtp.close();
   });
 
+  var midnightSweepEnabled = false;
   defineQueueOpsRepositoryContract(
     name: 'Firebase Emulator',
-    createFixture: () => createEmulatorQueueOpsFixture(smtp: smtp),
+    createFixture: () => createEmulatorQueueOpsFixture(
+      smtp: smtp,
+      midnightSweepEnabled: () => midnightSweepEnabled,
+    ),
     deniesForeignSessionRead: true,
+    onMidnightSweepChanged: (enabled) => midnightSweepEnabled = enabled,
   );
 
   group('Emulator-specific QueueOps integration checks', () {

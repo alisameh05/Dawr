@@ -524,24 +524,67 @@ executeHourlyMaintenanceSweep({ db, now: () => nowDate }).then(
   }
 }
 
+/// Action chosen for the maintenance worker after shifting the emulator clock.
+enum EmulatorMaintenanceAction {
+  /// Run no maintenance sweep.
+  none,
+
+  /// Run the real 4-hour stuck-serving sweep on the real wall clock.
+  stuckServingOnRealClock,
+
+  /// Align active `servingStartedAt` to the synthetic midnight clock and run
+  /// the Cairo midnight sweep.
+  midnightOnVirtualClock,
+
+  /// Re-run the Cairo midnight sweep at the synthetic clock to verify that a
+  /// reopened post-midnight session stays open.
+  midnightIdempotencyOnVirtualClock,
+}
+
+/// Pure decision helper keeping the emulator 4-hour auto-close test
+/// independent of the real time of day (`AIR-173-001`).
+EmulatorMaintenanceAction decideEmulatorMaintenanceAction({
+  required bool midnightSweepEnabled,
+  required String currentCairoDate,
+  required String lastVirtualCairoDate,
+  required DateTime realNow,
+  required bool hasDueStuckServing,
+}) {
+  if (midnightSweepEnabled && currentCairoDate != lastVirtualCairoDate) {
+    return EmulatorMaintenanceAction.midnightOnVirtualClock;
+  }
+  if (hasDueStuckServing) {
+    return EmulatorMaintenanceAction.stuckServingOnRealClock;
+  }
+  if (midnightSweepEnabled &&
+      CairoTime.dateString(realNow) != currentCairoDate) {
+    return EmulatorMaintenanceAction.midnightIdempotencyOnVirtualClock;
+  }
+  return EmulatorMaintenanceAction.none;
+}
+
 /// Builds a [ProviderFixture] running the real [FirebaseQueueOpsRepository]
 /// and [FirebaseOrganizationRepository] against the local Firebase Emulator
 /// Suite (`Auth`, `Firestore` with live Access Rules & 16 composite indexes,
 /// and `europe-west3` `Functions`).
 Future<ProviderFixture> createEmulatorQueueOpsFixture({
   required EmulatorMockSmtpServer smtp,
+  DateTime Function()? now,
+  bool Function()? midnightSweepEnabled,
 }) async {
   final admin = EmulatorQueueOpsAdminHelper();
   await admin.resetAll();
   smtp.delivers = true;
   smtp.messageCount = 0;
 
+  final clock = now ?? () => DateTime.now().toUtc();
+  final allowMidnightSweep = midnightSweepEnabled ?? () => false;
   final clients = <EmulatorSessionClient>[];
   final authRepos = <FirebaseAuthRepository>[];
   final refreshBus = StreamController<void>.broadcast();
   var userSeq = 0;
   var virtualOffset = Duration.zero;
-  var lastVirtualCairoDate = CairoTime.dateString(DateTime.now().toUtc());
+  var lastVirtualCairoDate = CairoTime.dateString(clock());
 
   void notifyRefresh() {
     if (!refreshBus.isClosed) refreshBus.add(null);
@@ -661,7 +704,7 @@ Future<ProviderFixture> createEmulatorQueueOpsFixture({
         await Future<void>.delayed(delta + const Duration(milliseconds: 100));
       }
       virtualOffset += delta;
-      final realNow = DateTime.now().toUtc();
+      final realNow = clock();
       final virtualNow = realNow.add(virtualOffset);
       final currentCairoDate = CairoTime.dateString(virtualNow);
 
@@ -679,22 +722,36 @@ Future<ProviderFixture> createEmulatorQueueOpsFixture({
 
       await admin.runDueAutoSkips(realNow);
 
-      if (currentCairoDate != lastVirtualCairoDate) {
-        lastVirtualCairoDate = currentCairoDate;
-        // Align active serving timestamps to the synthetic midnight clock so
-        // the real midnightReset transaction closes serving + waiting/called
-        // atomically rather than triggering the 4h stuck-serving pre-pass.
-        if (virtualOffset > Duration.zero) {
-          await admin.shiftDocumentTimestampsForward('tickets', [
-            'servingStartedAt',
-          ], virtualOffset);
-        }
-        await admin.runMaintenanceSweep(virtualNow);
-      } else if (await admin.hasDueStuckServing(realNow)) {
-        await admin.runMaintenanceSweep(realNow);
-      } else if (CairoTime.dateString(realNow) != currentCairoDate) {
-        // Still inside Cairo hour 00 after midnight reset — verify idempotency.
-        await admin.runMaintenanceSweep(virtualNow);
+      final isMidnight = allowMidnightSweep();
+      final hasDueStuck =
+          !(isMidnight && currentCairoDate != lastVirtualCairoDate) &&
+          await admin.hasDueStuckServing(realNow);
+      final action = decideEmulatorMaintenanceAction(
+        midnightSweepEnabled: isMidnight,
+        currentCairoDate: currentCairoDate,
+        lastVirtualCairoDate: lastVirtualCairoDate,
+        realNow: realNow,
+        hasDueStuckServing: hasDueStuck,
+      );
+      switch (action) {
+        case EmulatorMaintenanceAction.midnightOnVirtualClock:
+          lastVirtualCairoDate = currentCairoDate;
+          // Align active serving timestamps to the synthetic midnight clock so
+          // the real midnightReset transaction closes serving + waiting/called
+          // atomically rather than triggering the 4h stuck-serving pre-pass.
+          if (virtualOffset > Duration.zero) {
+            await admin.shiftDocumentTimestampsForward('tickets', [
+              'servingStartedAt',
+            ], virtualOffset);
+          }
+          await admin.runMaintenanceSweep(virtualNow);
+        case EmulatorMaintenanceAction.stuckServingOnRealClock:
+          await admin.runMaintenanceSweep(realNow);
+        case EmulatorMaintenanceAction.midnightIdempotencyOnVirtualClock:
+          // Still inside Cairo hour 00 after midnight reset — verify idempotency.
+          await admin.runMaintenanceSweep(virtualNow);
+        case EmulatorMaintenanceAction.none:
+          break;
       }
 
       notifyRefresh();
