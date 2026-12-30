@@ -107,8 +107,11 @@ final class EmulatorMockSmtpServer {
   }
 }
 
-/// Executes exact `QR-03`, `QR-06`, `QR-08`, `QR-13`–`QR-15` structured
-/// queries (including `orderBy`) against the local Firestore Emulator REST API.
+/// Host Dart VM test substitute for [FirestoreOrganizationReadGateway] that
+/// executes equivalent `QR-03`, `QR-06`, `QR-08`, `QR-13`–`QR-15` structured
+/// queries (including `orderBy`) by polling the local Firestore Emulator REST
+/// API. Always emits `LiveSnapshot.server`; live Android Firestore SDK
+/// listener/cache behavior is verified in #169 before the default provider swap.
 final class EmulatorOrganizationReadGateway implements OrganizationReadGateway {
   EmulatorOrganizationReadGateway(
     this._client, {

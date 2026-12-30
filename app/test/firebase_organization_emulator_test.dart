@@ -18,10 +18,16 @@ import 'support/provider_fixture.dart';
 
 const _runEmulatorTests = bool.fromEnvironment('DAWR_RUN_EMULATOR_TESTS');
 
-/// Exercises the production [FirebaseOrganizationRepository] and exact
-/// `QR-03`/`QR-06`/`QR-08`/`QR-13`–`QR-15` queries against the local Firebase
+/// Exercises [FirebaseOrganizationRepository] and equivalent
+/// `QR-03`/`QR-06`/`QR-08`/`QR-13`–`QR-15` query shapes via a REST-polling
+/// gateway ([EmulatorOrganizationReadGateway]) against the local Firebase
 /// Emulator Suite (Auth `9099`, Firestore `8080` with live Access Rules and all
 /// 16 composite indexes, Functions `5001` in `europe-west3`).
+///
+/// The production [FirestoreOrganizationReadGateway] uses the Android
+/// `FirebaseFirestore` SDK (`includeMetadataChanges: true`), which cannot run
+/// on the host Dart VM; real SDK listener verification belongs to the Android
+/// integration test before the production provider swap (#169).
 ///
 /// Run via:
 /// `npx firebase-tools emulators:exec --config firebase.json --project demo-dawr --only auth,firestore,functions "flutter test --dart-define=DAWR_RUN_EMULATOR_TESTS=true test/firebase_organization_emulator_test.dart"`

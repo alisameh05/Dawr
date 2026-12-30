@@ -605,6 +605,34 @@ void main() {
       await customerErrors;
     });
 
+    test('API-25 fails service_unavailable when cached org is null after server timeout', () async {
+      final h = buildHarness();
+      final errors = <Object>[];
+      final sub = h.repo
+          .watchOrganizationAndQueues('org_1')
+          .listen((_) {}, onError: errors.add);
+      addTearDown(sub.cancel);
+
+      h.reads.org.add(
+        const LiveSnapshot(null, isFromCache: true, serverAttempted: false),
+      );
+      await pumpEventQueue();
+      expect(errors, isEmpty);
+
+      h.reads.org.add(
+        const LiveSnapshot(null, isFromCache: true, serverAttempted: true),
+      );
+      await pumpEventQueue();
+      expect(
+        errors.single,
+        isA<ApiFailure>().having(
+          (e) => e.errorCode,
+          'code',
+          'service_unavailable',
+        ),
+      );
+    });
+
     test(
       'API-25 waits for server when cached org is null, then fails not_found',
       () async {

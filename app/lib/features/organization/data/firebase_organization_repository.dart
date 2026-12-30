@@ -594,7 +594,14 @@ final class FirebaseOrganizationRepository implements OrganizationRepository {
             if (closed) return;
             final org = snapshot.data;
             if (org == null) {
-              if (snapshot.isFromCache && !snapshot.serverAttempted) return;
+              if (snapshot.isFromCache) {
+                if (!snapshot.serverAttempted) return;
+                fail(
+                  const ApiFailure(errorCode: 'service_unavailable'),
+                  StackTrace.current,
+                );
+                return;
+              }
               fail(
                 const ApiFailure(errorCode: 'not_found'),
                 StackTrace.current,
