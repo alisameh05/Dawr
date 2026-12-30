@@ -32,6 +32,7 @@ typedef ReviewRepositoryFixture = ({
 void defineReviewRepositoryContract({
   required String name,
   required Future<ReviewRepositoryFixture> Function() createFixture,
+  Duration exactWindowSlack = Duration.zero,
 }) {
   group('$name ReviewRepository contract (API-18, API-30)', () {
     late ReviewRepositoryFixture fixture;
@@ -96,7 +97,7 @@ void defineReviewRepositoryContract({
 
     test('accepts null comment and enforces exact 24-hour window', () async {
       final onTime = await completeTicket('cust_1', 'K7M4P9');
-      await fixture.advanceClock(const Duration(hours: 24));
+      await fixture.advanceClock(const Duration(hours: 24) - exactWindowSlack);
       final saved = await fixture.customer.submitReview(
         ticketId: onTime.ticketId,
         rating: 3,

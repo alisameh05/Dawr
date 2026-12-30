@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/cairo_time.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/analytics/domain/analytics_repository.dart';
@@ -35,6 +36,7 @@ typedef AnalyticsRepositoryFixture = ({
 void defineAnalyticsRepositoryContract({
   required String name,
   required Future<AnalyticsRepositoryFixture> Function() createFixture,
+  String? todayCairoOverride,
 }) {
   group('$name AnalyticsRepository contract (API-29)', () {
     late AnalyticsRepositoryFixture fixture;
@@ -232,26 +234,32 @@ void defineAnalyticsRepositoryContract({
     test(
       'Staff can read only Today for assigned Queue and fails after revocation',
       () async {
-        await fixture.setClock(DateTime.utc(2026, 12, 20, 8, 0));
+        final today = todayCairoOverride ?? '2026-12-20';
+        final yesterday = CairoTime.addDays(today, -1);
+        final todayStart = todayCairoOverride == null
+            ? DateTime.utc(2026, 12, 20, 8, 0)
+            : CairoTime.staffReadableUntil(today)
+                  .subtract(const Duration(hours: 14));
+        await fixture.setClock(todayStart);
         final emptyToday = await fixture.staff.queryDailyQueueStats(
           orgId: fixture.orgId,
           queueId: fixture.primaryQueueId,
-          startDateCairo: '2026-12-20',
-          endDateCairo: '2026-12-20',
+          startDateCairo: today,
+          endDateCairo: today,
         );
         expect(emptyToday, isEmpty);
 
         await fixture.joinQueue('s1', 'K7M4P9');
         await fixture.callNext(fixture.primaryQueueId);
         await fixture.startServing(fixture.primaryQueueId);
-        await fixture.setClock(DateTime.utc(2026, 12, 20, 8, 5));
+        await fixture.setClock(todayStart.add(const Duration(minutes: 5)));
         await fixture.complete(fixture.primaryQueueId);
 
         final todayRows = await fixture.staff.queryDailyQueueStats(
           orgId: fixture.orgId,
           queueId: fixture.primaryQueueId,
-          startDateCairo: '2026-12-20',
-          endDateCairo: '2026-12-20',
+          startDateCairo: today,
+          endDateCairo: today,
         );
         expect(todayRows.single.completedCount, 1);
 
@@ -260,8 +268,8 @@ void defineAnalyticsRepositoryContract({
           fixture.staff.queryDailyQueueStats(
             orgId: fixture.orgId,
             queueId: fixture.primaryQueueId,
-            startDateCairo: '2026-12-19',
-            endDateCairo: '2026-12-20',
+            startDateCairo: yesterday,
+            endDateCairo: today,
           ),
           throwsA(_failure('forbidden_org_access')),
         );
@@ -269,8 +277,8 @@ void defineAnalyticsRepositoryContract({
         await expectLater(
           fixture.staff.queryDailyQueueStats(
             orgId: fixture.orgId,
-            startDateCairo: '2026-12-20',
-            endDateCairo: '2026-12-20',
+            startDateCairo: today,
+            endDateCairo: today,
           ),
           throwsA(_failure('forbidden_org_access')),
         );
@@ -279,8 +287,8 @@ void defineAnalyticsRepositoryContract({
           fixture.staff.queryDailyQueueStats(
             orgId: fixture.orgId,
             queueId: fixture.secondaryQueueId,
-            startDateCairo: '2026-12-20',
-            endDateCairo: '2026-12-20',
+            startDateCairo: today,
+            endDateCairo: today,
           ),
           throwsA(_failure('forbidden_org_access')),
         );
@@ -291,8 +299,8 @@ void defineAnalyticsRepositoryContract({
           fixture.staff.queryDailyQueueStats(
             orgId: fixture.orgId,
             queueId: fixture.primaryQueueId,
-            startDateCairo: '2026-12-20',
-            endDateCairo: '2026-12-20',
+            startDateCairo: today,
+            endDateCairo: today,
           ),
           throwsA(_failure('forbidden_org_access')),
         );
