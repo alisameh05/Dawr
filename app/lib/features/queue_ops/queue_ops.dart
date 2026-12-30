@@ -1,6 +1,7 @@
 /// Public exports for the queue_ops feature.
 library;
 
+export 'package:dawr/features/queue_ops/data/firebase_queue_ops_repository.dart';
 export 'package:dawr/features/queue_ops/domain/desk_daily_state.dart';
 export 'package:dawr/features/queue_ops/domain/desk_recall.dart';
 export 'package:dawr/features/queue_ops/domain/desk_session_state.dart';

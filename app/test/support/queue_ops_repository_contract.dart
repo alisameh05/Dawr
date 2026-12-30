@@ -11,6 +11,7 @@ import 'provider_fixture.dart';
 void defineQueueOpsRepositoryContract({
   required String name,
   required Future<ProviderFixture> Function() createFixture,
+  bool deniesForeignSessionRead = false,
 }) {
   group('$name QueueOpsRepository contract', () {
     late ProviderFixture fixture;
@@ -786,6 +787,7 @@ void defineQueueOpsRepositoryContract({
             AdvanceAction.complete,
             second.ticketId,
           );
+          await fixture.advanceClock(const Duration(seconds: 1));
           final recalled = await advance(
             d.staff,
             d.orgId,
@@ -811,6 +813,7 @@ void defineQueueOpsRepositoryContract({
             missedAgain.ticket.finalizedAt!.isBefore(recalled.ticket.calledAt!),
             isFalse,
           );
+          await fixture.advanceClock(const Duration(seconds: 1));
           final recalledAgain = await advance(
             d.staff,
             d.orgId,
@@ -1086,7 +1089,10 @@ void defineQueueOpsRepositoryContract({
               )
               .map((s) => s.data.length)
               .distinct(),
-          emitsInOrder([2, 0]),
+          // Backend midnightReset runs gateMidnightQueue (serving -> auto-closed)
+          // and the cancel batch (waiting/called -> canceled) as separate
+          // transactions, so live streams may observe 2 -> 1 -> 0.
+          emitsInOrder([2, emitsThrough(0)]),
         );
         final liveCustomerA = expectLater(
           servingCustomer
@@ -1277,18 +1283,23 @@ void defineQueueOpsRepositoryContract({
           walk.ticketId,
         ]);
         expect((await watch({TicketStatus.called}).first), isEmpty);
-        expect(
-          (await d.staff.queueOps
-              .watchActiveSessionTickets(
-                orgId: d.orgId,
-                queueId: d.queueId,
-                sessionId: 'ses_other',
-                statuses: all,
-              )
-              .map((snapshot) => snapshot.data)
-              .first),
-          isEmpty,
+        final foreignSessionStream = d.staff.queueOps.watchActiveSessionTickets(
+          orgId: d.orgId,
+          queueId: d.queueId,
+          sessionId: 'ses_other',
+          statuses: all,
         );
+        if (deniesForeignSessionRead) {
+          await expectStreamFailure(
+            foreignSessionStream,
+            'forbidden_org_access',
+          );
+        } else {
+          expect(
+            (await foreignSessionStream.map((snapshot) => snapshot.data).first),
+            isEmpty,
+          );
+        }
         final live = expectLater(
           watch(all)
               .map((tickets) => tickets.map((t) => t.status.name).join(','))
