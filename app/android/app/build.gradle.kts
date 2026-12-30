@@ -4,6 +4,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Apply Google Services only when a local, uncommitted google-services.json is present
+// so CI debug, unit, and emulator builds succeed without committing Firebase config files.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 android {
     namespace = "com.dawr.dawr"
     // permission_handler_android needs 37. This does not change targetSdk.

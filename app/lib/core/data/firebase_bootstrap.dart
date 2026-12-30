@@ -1,0 +1,58 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
+import 'package:dawr/core/domain/runtime_config.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
+
+/// Synthetic Firebase app options used strictly for local emulator runs so no
+/// real project credentials or `google-services.json` are needed in Git.
+FirebaseOptions emulatorFirebaseOptions(DawrRuntimeConfig config) =>
+    FirebaseOptions(
+      apiKey: 'demo-dawr-api-key',
+      appId: '1:000000000000:android:0000000000000000',
+      messagingSenderId: '000000000000',
+      projectId: config.emulator.projectId,
+    );
+
+/// Initializes Firebase for [config] and connects Auth, Firestore, and
+/// Functions (`europe-west3`) to the local Emulator Suite when
+/// `config.mode == DawrRuntimeMode.emulator`.
+///
+/// Returns `null` in [DawrRuntimeMode.fake].
+Future<FirebaseApp?> initializeDawrFirebase(
+  DawrRuntimeConfig config, {
+  required bool isAndroid,
+}) async {
+  if (!config.usesFirebase) return null;
+
+  final FirebaseApp app;
+  if (Firebase.apps.isNotEmpty) {
+    app = Firebase.app();
+  } else if (config.mode == DawrRuntimeMode.emulator) {
+    app = await Firebase.initializeApp(
+      options: emulatorFirebaseOptions(config),
+    );
+  } else {
+    app = await Firebase.initializeApp();
+  }
+
+  final firestore = FirebaseFirestore.instanceFor(app: app);
+  if (config.mode == DawrRuntimeMode.emulator) {
+    final host = config.emulator.resolvedHost(isAndroid: isAndroid);
+    await FirebaseAuth.instanceFor(app: app)
+        .useAuthEmulator(host, config.emulator.authPort);
+    firestore.settings = const Settings(
+      persistenceEnabled: true,
+      sslEnabled: false,
+    );
+    firestore.useFirestoreEmulator(host, config.emulator.firestorePort);
+    FirebaseFunctions.instanceFor(
+      app: app,
+      region: DawrEmulatorConfig.region,
+    ).useFunctionsEmulator(host, config.emulator.functionsPort);
+  } else {
+    firestore.settings = const Settings(persistenceEnabled: true);
+  }
+
+  return app;
+}

@@ -154,6 +154,24 @@ export 'safe.dart' if (dart.library.io) 'package:dawr/core/data/fake.dart';
       );
     }
   });
+
+  test('client code performs zero direct Cloud Firestore writes (AD-01)', () {
+    final writeCall = RegExp(
+      r'\b(?:FirebaseFirestore|firestore|_firestore)\b[\s\S]{0,160}\.(?:set|update|delete|add|batch|runTransaction)\s*\(',
+    );
+    final dartFiles = Directory('lib')
+        .listSync(recursive: true)
+        .whereType<File>()
+        .where((file) => file.path.endsWith('.dart'));
+    for (final file in dartFiles) {
+      final content = file.readAsStringSync();
+      expect(
+        writeCall.hasMatch(content),
+        isFalse,
+        reason: '${file.path} must not perform direct Firestore writes (AD-01)',
+      );
+    }
+  });
 }
 
 bool _allowedLocalImport(String path, String uri) {

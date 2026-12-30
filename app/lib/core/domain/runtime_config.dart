@@ -1,0 +1,134 @@
+/// Compile-time runtime modes selected via `--dart-define=DAWR_ENV=...`.
+///
+/// [fake] is restricted to debug builds and is rejected in profile/release.
+enum DawrRuntimeMode {
+  prod,
+  staging,
+  emulator,
+  fake;
+
+  bool get usesFirebase => this != fake;
+}
+
+/// Local Firebase Emulator Suite connection settings (`firebase.json`).
+final class DawrEmulatorConfig {
+  const DawrEmulatorConfig({
+    this.host = '',
+    this.authPort = defaultAuthPort,
+    this.firestorePort = defaultFirestorePort,
+    this.functionsPort = defaultFunctionsPort,
+    this.projectId = defaultProjectId,
+  });
+
+  static const String region = 'europe-west3';
+  static const String defaultProjectId = 'demo-dawr';
+  static const int defaultAuthPort = 9099;
+  static const int defaultFirestorePort = 8080;
+  static const int defaultFunctionsPort = 5001;
+  static const String androidEmulatorHost = '10.0.2.2';
+  static const String loopbackHost = '127.0.0.1';
+
+  /// Explicit host override (`--dart-define=DAWR_EMULATOR_HOST`). When empty,
+  /// [resolvedHost] picks `10.0.2.2` on Android and `127.0.0.1` elsewhere.
+  final String host;
+  final int authPort;
+  final int firestorePort;
+  final int functionsPort;
+  final String projectId;
+
+  String resolvedHost({required bool isAndroid}) {
+    final trimmed = host.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    return isAndroid ? androidEmulatorHost : loopbackHost;
+  }
+}
+
+/// Compile-time runtime configuration for the DAWR Mobile App.
+///
+/// Pure Dart so domain code and unit tests can validate mode resolution without
+/// Flutter UI or Firebase SDK imports (`AD-11`).
+final class DawrRuntimeConfig {
+  const DawrRuntimeConfig({
+    required this.mode,
+    this.emulator = const DawrEmulatorConfig(),
+    this.googleServerClientId = '',
+  });
+
+  final DawrRuntimeMode mode;
+  final DawrEmulatorConfig emulator;
+  final String googleServerClientId;
+
+  bool get usesFirebase => mode.usesFirebase;
+
+  /// Resolves [rawEnv] against [isDebugMode].
+  ///
+  /// When [rawEnv] is empty/omitted, debug builds default to [DawrRuntimeMode.fake]
+  /// (until SPEC-4.1.9 switches defaults to Firebase) and non-debug builds
+  /// default to [DawrRuntimeMode.prod].
+  factory DawrRuntimeConfig.resolve({
+    required String rawEnv,
+    required bool isDebugMode,
+    DawrEmulatorConfig emulator = const DawrEmulatorConfig(),
+    String googleServerClientId = '',
+  }) {
+    final normalized = rawEnv.trim().toLowerCase();
+    final mode = switch (normalized) {
+      '' => isDebugMode ? DawrRuntimeMode.fake : DawrRuntimeMode.prod,
+      'prod' => DawrRuntimeMode.prod,
+      'staging' => DawrRuntimeMode.staging,
+      'emulator' => DawrRuntimeMode.emulator,
+      'fake' when isDebugMode => DawrRuntimeMode.fake,
+      'fake' => throw StateError(
+        'DAWR_ENV=fake is only permitted in debug builds.',
+      ),
+      _ => throw ArgumentError.value(
+        rawEnv,
+        'DAWR_ENV',
+        'Expected one of: prod, staging, emulator, fake.',
+      ),
+    };
+    return DawrRuntimeConfig(
+      mode: mode,
+      emulator: emulator,
+      googleServerClientId: googleServerClientId.trim(),
+    );
+  }
+
+  /// Reads compile-time `--dart-define` values with [isDebugMode] supplied by
+  /// the caller (typically `kDebugMode`).
+  factory DawrRuntimeConfig.fromEnvironment({required bool isDebugMode}) {
+    const rawEnv = String.fromEnvironment('DAWR_ENV');
+    const host = String.fromEnvironment('DAWR_EMULATOR_HOST');
+    const authPort = int.fromEnvironment(
+      'DAWR_AUTH_EMULATOR_PORT',
+      defaultValue: DawrEmulatorConfig.defaultAuthPort,
+    );
+    const firestorePort = int.fromEnvironment(
+      'DAWR_FIRESTORE_EMULATOR_PORT',
+      defaultValue: DawrEmulatorConfig.defaultFirestorePort,
+    );
+    const functionsPort = int.fromEnvironment(
+      'DAWR_FUNCTIONS_EMULATOR_PORT',
+      defaultValue: DawrEmulatorConfig.defaultFunctionsPort,
+    );
+    const projectId = String.fromEnvironment(
+      'DAWR_FIREBASE_PROJECT_ID',
+      defaultValue: DawrEmulatorConfig.defaultProjectId,
+    );
+    const serverClientId = String.fromEnvironment(
+      'DAWR_GOOGLE_SERVER_CLIENT_ID',
+    );
+    return DawrRuntimeConfig.resolve(
+      rawEnv: rawEnv,
+      isDebugMode: isDebugMode,
+      emulator: const DawrEmulatorConfig(
+        host: host,
+        authPort: authPort,
+        firestorePort: firestorePort,
+        functionsPort: functionsPort,
+        projectId: projectId,
+      ),
+      googleServerClientId: serverClientId,
+    );
+  }
+}
