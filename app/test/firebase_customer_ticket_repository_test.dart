@@ -115,6 +115,7 @@ final class _FakeCustomerTicketReadGateway
   int? lastPageSize;
   Object? lastStartAfterCursor;
   List<TicketHistoryReadDoc> nextHistoryDocs = const [];
+  bool nextHistoryIsFromCache = false;
   Object? historyError;
 
   StreamController<LiveSnapshot<PublicQueueProjection?>> controllerFor(
@@ -141,7 +142,7 @@ final class _FakeCustomerTicketReadGateway
   }
 
   @override
-  Future<List<TicketHistoryReadDoc>> listCustomerTicketHistory({
+  Future<TicketHistoryReadResult> listCustomerTicketHistory({
     required String customerUid,
     required int pageSize,
     Object? startAfterCursor,
@@ -150,7 +151,7 @@ final class _FakeCustomerTicketReadGateway
     lastPageSize = pageSize;
     lastStartAfterCursor = startAfterCursor;
     if (historyError != null) throw historyError!;
-    return nextHistoryDocs;
+    return (docs: nextHistoryDocs, isFromCache: nextHistoryIsFromCache);
   }
 
   Future<void> dispose() async {
@@ -662,6 +663,50 @@ void main() {
         expect(page2.items.map((t) => t.ticketId), ['t3']);
         expect(page2.hasMore, isFalse);
         expect(page2.nextCursor, isNull);
+      },
+    );
+
+    test(
+      'rejects cached empty and partial History results as service_unavailable',
+      () async {
+        // Cold offline cache (empty result) must fail rather than reporting no visits.
+        reads.nextHistoryDocs = const [];
+        reads.nextHistoryIsFromCache = true;
+        await expectLater(
+          repo.listCustomerTicketHistory(pageSize: 20),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.errorCode,
+              'errorCode',
+              'service_unavailable',
+            ),
+          ),
+        );
+
+        // Partial offline cache must also fail rather than truncating older visits.
+        reads.nextHistoryDocs = [
+          (
+            ticket: parseTicket(
+              _ticketJson(
+                ticketId: 't1',
+                status: 'completed',
+                finalizedAt: _baseTime.toIso8601String(),
+              ),
+            ),
+            cursor: 'doc_1',
+          ),
+        ];
+        reads.nextHistoryIsFromCache = true;
+        await expectLater(
+          repo.listCustomerTicketHistory(pageSize: 20),
+          throwsA(
+            isA<ApiFailure>().having(
+              (e) => e.errorCode,
+              'errorCode',
+              'service_unavailable',
+            ),
+          ),
+        );
       },
     );
   });

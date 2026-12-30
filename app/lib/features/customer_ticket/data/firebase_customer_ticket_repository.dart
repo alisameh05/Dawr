@@ -30,6 +30,13 @@ const List<String> finalizedCustomerTicketStatuses = [
 /// (a Firestore `DocumentSnapshot` in production).
 typedef TicketHistoryReadDoc = ({Ticket ticket, Object cursor});
 
+/// One-shot History query result paired with cache metadata so callers never
+/// mistake an offline empty or partial cache for an authoritative server page.
+typedef TicketHistoryReadResult = ({
+  List<TicketHistoryReadDoc> docs,
+  bool isFromCache,
+});
+
 /// Narrow seam over read-only Cloud Firestore snapshots and queries for
 /// `API-23`, `API-24`, and `API-28` so [FirebaseCustomerTicketRepository] can
 /// be verified against both the Android Firestore SDK and the local Firebase
@@ -52,7 +59,7 @@ abstract interface class CustomerTicketReadGateway {
   /// `status in ['completed', 'completed_auto_closed', 'missed', 'canceled']`,
   /// ordered by `finalizedAt DESC`, using `limit(pageSize + 1)` and
   /// `startAfterDocument`.
-  Future<List<TicketHistoryReadDoc>> listCustomerTicketHistory({
+  Future<TicketHistoryReadResult> listCustomerTicketHistory({
     required String customerUid,
     required int pageSize,
     Object? startAfterCursor,
@@ -133,7 +140,7 @@ final class FirestoreCustomerTicketReadGateway
   }
 
   @override
-  Future<List<TicketHistoryReadDoc>> listCustomerTicketHistory({
+  Future<TicketHistoryReadResult> listCustomerTicketHistory({
     required String customerUid,
     required int pageSize,
     Object? startAfterCursor,
@@ -155,17 +162,22 @@ final class FirestoreCustomerTicketReadGateway
       query = query.startAfterDocument(startAfterCursor);
     }
     try {
-      final snapshot = await query.get();
-      return List<TicketHistoryReadDoc>.unmodifiable(
-        snapshot.docs.map(
-          (doc) => (
-            ticket: parseTicket(
-              normalizeWireMap(doc.data()),
-              fallbackTicketId: doc.id,
+      // Force a server read so offline outages surface as `service_unavailable`
+      // instead of returning an empty or partial local cache as authoritative.
+      final snapshot = await query.get(const GetOptions(source: Source.server));
+      return (
+        docs: List<TicketHistoryReadDoc>.unmodifiable(
+          snapshot.docs.map(
+            (doc) => (
+              ticket: parseTicket(
+                normalizeWireMap(doc.data()),
+                fallbackTicketId: doc.id,
+              ),
+              cursor: doc,
             ),
-            cursor: doc,
           ),
         ),
+        isFromCache: snapshot.metadata.isFromCache,
       );
     } catch (error) {
       throw mapFirestoreStreamError(error);
@@ -403,11 +415,15 @@ final class FirebaseCustomerTicketRepository
         params: {'field': 'startAfterCursor'},
       );
     }
-    final docs = await _reads.listCustomerTicketHistory(
+    final result = await _reads.listCustomerTicketHistory(
       customerUid: callerUid,
       pageSize: pageSize,
       startAfterCursor: cursor is _FirebaseHistoryCursor ? cursor.token : null,
     );
+    if (result.isFromCache) {
+      throw const ApiFailure(errorCode: 'service_unavailable');
+    }
+    final docs = result.docs;
     final hasMore = docs.length > pageSize;
     final pageDocs = hasMore ? docs.sublist(0, pageSize) : docs;
     return TicketHistoryPage(

@@ -93,7 +93,7 @@ final class EmulatorCustomerTicketReadGateway
   });
 
   @override
-  Future<List<TicketHistoryReadDoc>> listCustomerTicketHistory({
+  Future<TicketHistoryReadResult> listCustomerTicketHistory({
     required String customerUid,
     required int pageSize,
     Object? startAfterCursor,
@@ -206,7 +206,10 @@ final class EmulatorCustomerTicketReadGateway
           ));
         }
       }
-      return List<TicketHistoryReadDoc>.unmodifiable(out);
+      return (
+        docs: List<TicketHistoryReadDoc>.unmodifiable(out),
+        isFromCache: false,
+      );
     } finally {
       http.close(force: true);
     }
