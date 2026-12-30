@@ -520,6 +520,71 @@ void main() {
       expect(await pending, 5);
       expect(reads.projectionWatchCount, 1);
     });
+
+    test('readAlertThreshold falls back when shared listener cancels before first event', () async {
+      final sub = repo.watchPublicQueueProjection('que_001').listen((_) {});
+      expect(reads.projectionWatchCount, 1);
+
+      final pending = repo.readAlertThreshold('que_001');
+      await sub.cancel();
+
+      // Fallback opens a fresh projection read after the shared listener cancels.
+      await Future<void>.delayed(Duration.zero);
+      expect(reads.projectionWatchCount, 2);
+      reads
+          .controllerFor('que_001')
+          .add(
+            LiveSnapshot.server(
+              parsePublicQueueProjection(_projectionJson(alertThreshold: 5)),
+            ),
+          );
+      expect(await pending, 5);
+    });
+
+    test('readAlertThreshold fails without fallback when shared listener errors or ends empty', () async {
+      final sub = repo
+          .watchPublicQueueProjection('que_err')
+          .listen((_) {}, onError: (_) {});
+      addTearDown(sub.cancel);
+      final pendingErr = repo.readAlertThreshold('que_err');
+      reads
+          .controllerFor('que_err')
+          .add(
+            const LiveSnapshot(null, isFromCache: false, serverAttempted: true),
+          );
+      await expectLater(
+        pendingErr,
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'errorCode',
+            'not_found',
+          ),
+        ),
+      );
+      expect(reads.projectionWatchCount, 1);
+
+      final emptyCtrl =
+          StreamController<LiveSnapshot<PublicQueueProjection?>>.broadcast();
+      reads.projectionControllers['que_done'] = emptyCtrl;
+      final sub2 = repo
+          .watchPublicQueueProjection('que_done')
+          .listen((_) {}, onError: (_) {});
+      addTearDown(sub2.cancel);
+      final pendingDone = repo.readAlertThreshold('que_done');
+      await emptyCtrl.close();
+      await expectLater(
+        pendingDone,
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'errorCode',
+            'service_unavailable',
+          ),
+        ),
+      );
+      expect(reads.projectionWatchCount, 2);
+    });
   });
 
   group('listCustomerTicketHistory (API-28, QR-22)', () {

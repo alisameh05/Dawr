@@ -297,7 +297,11 @@ final class FirebaseCustomerTicketRepository
       var closed = false;
       StreamSubscription<LiveSnapshot<PublicQueueProjection?>>? sub;
 
-      void release({Object? error, StackTrace? stackTrace}) {
+      void release({
+        Object? error,
+        StackTrace? stackTrace,
+        bool cancelled = false,
+      }) {
         if (released) return;
         released = true;
         state.refCount--;
@@ -305,10 +309,30 @@ final class FirebaseCustomerTicketRepository
           _activeProjections.remove(queueId);
           final pending = state.pendingThreshold;
           if (pending != null && !pending.isCompleted) {
-            pending.completeError(
-              error ?? const ApiFailure(errorCode: 'service_unavailable'),
-              stackTrace,
-            );
+            if (cancelled && error == null) {
+              // The caller cancelled the shared listener before any snapshot
+              // arrived; fall back to an independent read instead of failing
+              // the waiting readAlertThreshold call spuriously.
+              unawaited(
+                watchPublicQueueProjection(queueId).first.then(
+                  (snapshot) {
+                    if (!pending.isCompleted) {
+                      pending.complete(snapshot.data.alertThreshold);
+                    }
+                  },
+                  onError: (Object err, StackTrace st) {
+                    if (!pending.isCompleted) {
+                      pending.completeError(err, st);
+                    }
+                  },
+                ),
+              );
+            } else {
+              pending.completeError(
+                error ?? const ApiFailure(errorCode: 'service_unavailable'),
+                stackTrace,
+              );
+            }
           }
         }
       }
@@ -365,7 +389,7 @@ final class FirebaseCustomerTicketRepository
 
       controller.onCancel = () {
         closed = true;
-        release();
+        release(cancelled: true);
         return sub?.cancel();
       };
     });
