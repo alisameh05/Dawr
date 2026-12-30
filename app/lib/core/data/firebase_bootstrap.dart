@@ -51,6 +51,7 @@ Future<FirebaseApp?> initializeDawrFirebase(
       region: DawrEmulatorConfig.region,
     ).useFunctionsEmulator(host, config.emulator.functionsPort);
   } else {
+    config.validateProjectId(app.options.projectId);
     firestore.settings = const Settings(persistenceEnabled: true);
   }
 

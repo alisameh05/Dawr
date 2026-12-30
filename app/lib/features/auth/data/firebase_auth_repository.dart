@@ -408,12 +408,14 @@ final class FirebaseAuthRepository implements AuthRepository {
     required DawrCallableClient callableClient,
     required GoogleSignInAdapter googleSignIn,
     bool Function()? isOffline,
+    Duration signOutFcmClearTimeout = defaultSignOutFcmClearTimeout,
   }) : this.fromGateways(
          auth: FirebaseAuthSessionGateway(auth),
          profiles: FirestoreUserProfileGateway(firestore),
          callableClient: callableClient,
          googleSignIn: googleSignIn,
          isOffline: isOffline,
+         signOutFcmClearTimeout: signOutFcmClearTimeout,
        );
 
   FirebaseAuthRepository.fromGateways({
@@ -422,22 +424,25 @@ final class FirebaseAuthRepository implements AuthRepository {
     required this._callableClient,
     required this._googleSignIn,
     this._isOffline,
+    this._signOutFcmClearTimeout = defaultSignOutFcmClearTimeout,
   }) {
     _currentUser = _auth.currentUser;
     _authSub = _auth.authStateChanges().listen(_setCurrentUser);
   }
 
-  static const Duration _signOutFcmClearTimeout = Duration(seconds: 3);
+  static const Duration defaultSignOutFcmClearTimeout = Duration(seconds: 3);
 
   final AuthSessionGateway _auth;
   final UserProfileGateway _profiles;
   final DawrCallableClient _callableClient;
   final GoogleSignInAdapter _googleSignIn;
   final bool Function()? _isOffline;
+  final Duration _signOutFcmClearTimeout;
 
   final _authController = StreamController<AuthUser?>.broadcast();
   late final StreamSubscription<AuthUser?> _authSub;
   AuthUser? _currentUser;
+  int _sessionGeneration = 0;
   bool _disposed = false;
   Future<void>? _roleClaimSyncInFlight;
 
@@ -560,28 +565,31 @@ final class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<AuthUser> refreshCurrentUser() async {
     final previous = _requireSignedIn();
+    final generation = _sessionGeneration;
     try {
       final reloaded = await _auth.reloadCurrentUser();
+      _requireSameSession(generation, previous.uid);
       await _auth.forceRefreshIdToken();
+      _requireSameSession(generation, previous.uid);
       // Refreshing profile/token metadata is never a re-authentication (SC-03).
       final preserved = reloaded.copyWith(lastAuthAt: previous.lastAuthAt);
       _setCurrentUser(preserved);
       return preserved;
     } on ApiFailure catch (failure) {
       if (failure.errorCode == 'unauthenticated') {
-        await _clearDeletedSession();
+        await _clearDeletedSessionIfSame(generation, previous.uid);
       }
       rethrow;
     } on FirebaseAuthException catch (error) {
       final mapped = _mapRefreshAuthError(error);
       if (mapped.errorCode == 'unauthenticated') {
-        await _clearDeletedSession();
+        await _clearDeletedSessionIfSame(generation, previous.uid);
       }
       throw mapped;
     } catch (error) {
       final mapped = _mapAuthError(error);
       if (mapped.errorCode == 'unauthenticated') {
-        await _clearDeletedSession();
+        await _clearDeletedSessionIfSame(generation, previous.uid);
       }
       throw mapped;
     }
@@ -589,11 +597,13 @@ final class FirebaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> reauthenticateWithPassword({required String password}) async {
-    _requireSignedIn();
+    final previous = _requireSignedIn();
+    final generation = _sessionGeneration;
     try {
       final refreshed = await _auth.reauthenticateWithPassword(
         password: password,
       );
+      _requireSameSession(generation, previous.uid);
       _setCurrentUser(refreshed);
     } on ApiFailure {
       rethrow;
@@ -605,6 +615,7 @@ final class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<void> reauthenticateWithGoogle() async {
     final user = _requireSignedIn();
+    final generation = _sessionGeneration;
     if (user.hasPasswordProvider && !_auth.currentUserHasGoogleProvider) {
       throw const ApiFailure(errorCode: 'unauthenticated');
     }
@@ -614,12 +625,14 @@ final class FirebaseAuthRepository implements AuthRepository {
     } catch (_) {
       throw const ApiFailure(errorCode: 'unauthenticated');
     }
+    _requireSameSession(generation, user.uid);
     switch (attempt) {
       case GoogleSignInStopped():
         throw const ApiFailure(errorCode: 'unauthenticated');
       case final GoogleSignInTokens tokens:
         try {
           final refreshed = await _auth.reauthenticateWithGoogleTokens(tokens);
+          _requireSameSession(generation, user.uid);
           _setCurrentUser(refreshed);
         } on ApiFailure {
           rethrow;
@@ -631,6 +644,7 @@ final class FirebaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> signOut() async {
+    _sessionGeneration++;
     if (_currentUser != null && !(_isOffline?.call() ?? false)) {
       await _bestEffortClearFcmToken();
     }
@@ -650,6 +664,7 @@ final class FirebaseAuthRepository implements AuthRepository {
     String? fcmToken,
   }) async {
     final previous = _requireSignedIn();
+    final generation = _sessionGeneration;
     final trimmedName = _validateDisplayName(displayName);
     final normalizedLanguage = _validateLanguage(language);
     final payload = <String, Object?>{
@@ -659,16 +674,19 @@ final class FirebaseAuthRepository implements AuthRepository {
       'fcmToken': ?fcmToken,
     };
     final response = await _callableClient.call('registerUser', data: payload);
+    _requireSameSession(generation, previous.uid);
     final account = parseUserAccount(requireWireMap(response, 'user'));
     final requiresTokenRefresh = response['requiresTokenRefresh'] == true;
     final needsClaimRefresh =
         requiresTokenRefresh || !await _safeHasRoleClaim();
+    _requireSameSession(generation, previous.uid);
     if (needsClaimRefresh) {
       try {
         await _auth.forceRefreshIdToken();
       } catch (error) {
         throw _mapAuthError(error);
       }
+      _requireSameSession(generation, previous.uid);
       _setCurrentUser(previous);
     }
     return RegisterUserResult(
@@ -774,25 +792,38 @@ final class FirebaseAuthRepository implements AuthRepository {
 
   Future<void> _bestEffortClearFcmToken() async {
     try {
-      if (!await _auth.hasRoleClaim()) return;
-      await _callableClient.call(
-        'updateUserProfile',
-        data: const {'fcmToken': null},
-        timeout: _signOutFcmClearTimeout,
-      );
+      await (() async {
+        if (!await _auth.hasRoleClaim()) return;
+        await _callableClient.call(
+          'updateUserProfile',
+          data: const {'fcmToken': null},
+          timeout: _signOutFcmClearTimeout,
+        );
+      })().timeout(_signOutFcmClearTimeout);
     } catch (_) {
       // Sign-out must always complete locally even when offline or unreachable.
     }
   }
 
-  Future<void> _clearDeletedSession() async {
+  Future<void> _clearDeletedSessionIfSame(int generation, String uid) async {
+    if (_sessionGeneration != generation || _currentUser?.uid != uid) return;
+    _sessionGeneration++;
     await _googleSignIn.signOut();
+    if (_sessionGeneration != generation + 1) return;
     try {
       await _auth.signOut();
     } catch (_) {
       // Already invalid on the server.
     }
-    _setCurrentUser(null);
+    if (_sessionGeneration == generation + 1) {
+      _setCurrentUser(null);
+    }
+  }
+
+  void _requireSameSession(int generation, String uid) {
+    if (_sessionGeneration != generation || _currentUser?.uid != uid) {
+      throw const ApiFailure(errorCode: 'unauthenticated');
+    }
   }
 
   AuthUser _requireSignedIn() {
@@ -815,11 +846,12 @@ final class FirebaseAuthRepository implements AuthRepository {
     final existing = _roleClaimSyncInFlight;
     if (existing != null) return existing;
     final uid = _currentUser?.uid;
+    final generation = _sessionGeneration;
     if (uid == null || (_isOffline?.call() ?? false)) {
       return Future.value();
     }
     late final Future<void> future;
-    future = _syncRoleClaim(uid).whenComplete(() {
+    future = _syncRoleClaim(uid, generation).whenComplete(() {
       if (identical(_roleClaimSyncInFlight, future)) {
         _roleClaimSyncInFlight = null;
       }
@@ -828,10 +860,14 @@ final class FirebaseAuthRepository implements AuthRepository {
     return future;
   }
 
-  Future<void> _syncRoleClaim(String uid) async {
+  Future<void> _syncRoleClaim(String uid, int generation) async {
     try {
       if (await _auth.hasRoleClaim()) return;
-      if (_currentUser?.uid != uid || (_isOffline?.call() ?? false)) return;
+      if (_sessionGeneration != generation ||
+          _currentUser?.uid != uid ||
+          (_isOffline?.call() ?? false)) {
+        return;
+      }
       await _auth.forceRefreshIdToken();
     } catch (_) {
       // Best-effort recovery for lost API-01 replies; never break profile streaming.
@@ -840,6 +876,9 @@ final class FirebaseAuthRepository implements AuthRepository {
 
   void _setCurrentUser(AuthUser? user) {
     if (_sameAuthUser(_currentUser, user)) return;
+    if (_currentUser?.uid != user?.uid) {
+      _sessionGeneration++;
+    }
     _currentUser = user;
     if (!_disposed) {
       _authController.add(user);

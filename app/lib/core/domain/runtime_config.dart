@@ -58,7 +58,27 @@ final class DawrRuntimeConfig {
   final DawrEmulatorConfig emulator;
   final String googleServerClientId;
 
+  static const String stagingProjectId = 'dawr-staging';
+  static const String prodProjectId = 'dawr-prod';
+
   bool get usesFirebase => mode.usesFirebase;
+
+  /// Expected Firebase project ID for [mode] (matching `.firebaserc`).
+  String? get expectedProjectId => switch (mode) {
+    DawrRuntimeMode.staging => stagingProjectId,
+    DawrRuntimeMode.prod => prodProjectId,
+    DawrRuntimeMode.emulator => emulator.projectId,
+    DawrRuntimeMode.fake => null,
+  };
+
+  /// Throws a [StateError] when the initialized Firebase project does not match
+  /// [mode] (prevents `DAWR_ENV=staging` from silently targeting `dawr-prod` or
+  /// vice versa).
+  void validateProjectId(String actualProjectId) => validateFirebaseProjectId(
+    mode,
+    actualProjectId,
+    expected: expectedProjectId,
+  );
 
   /// Resolves [rawEnv] against [isDebugMode].
   ///
@@ -129,6 +149,30 @@ final class DawrRuntimeConfig {
         projectId: projectId,
       ),
       googleServerClientId: serverClientId,
+    );
+  }
+}
+
+/// Validates that [actualProjectId] matches the expected Firebase project for
+/// [mode] (`dawr-staging` for `staging`, `dawr-prod` for `prod`).
+void validateFirebaseProjectId(
+  DawrRuntimeMode mode,
+  String actualProjectId, {
+  String? expected,
+}) {
+  final expectedId =
+      expected ??
+      switch (mode) {
+        DawrRuntimeMode.staging => DawrRuntimeConfig.stagingProjectId,
+        DawrRuntimeMode.prod => DawrRuntimeConfig.prodProjectId,
+        DawrRuntimeMode.emulator || DawrRuntimeMode.fake => null,
+      };
+  if (expectedId == null) return;
+  final actual = actualProjectId.trim();
+  if (actual != expectedId) {
+    throw StateError(
+      'DAWR_ENV=${mode.name} expects Firebase project "$expectedId", '
+      'but loaded "$actual".',
     );
   }
 }

@@ -58,6 +58,42 @@ void main() {
       expect(overridden.resolvedHost(isAndroid: true), '192.168.1.10');
       expect(overridden.resolvedHost(isAndroid: false), '192.168.1.10');
     });
+
+    test('validates Firebase project ID against staging and prod modes', () {
+      expect(
+        () =>
+            validateFirebaseProjectId(DawrRuntimeMode.staging, 'dawr-staging'),
+        returnsNormally,
+      );
+      expect(
+        () => validateFirebaseProjectId(DawrRuntimeMode.prod, 'dawr-prod'),
+        returnsNormally,
+      );
+      expect(
+        () => validateFirebaseProjectId(DawrRuntimeMode.staging, 'dawr-prod'),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('dawr-staging'), contains('dawr-prod')),
+          ),
+        ),
+      );
+      expect(
+        () => validateFirebaseProjectId(DawrRuntimeMode.prod, 'dawr-staging'),
+        throwsA(
+          isA<StateError>().having(
+            (e) => e.message,
+            'message',
+            allOf(contains('dawr-prod'), contains('dawr-staging')),
+          ),
+        ),
+      );
+      expect(
+        () => validateFirebaseProjectId(DawrRuntimeMode.fake, 'anything'),
+        returnsNormally,
+      );
+    });
   });
 
   group('Android Firebase & cleartext configuration', () {

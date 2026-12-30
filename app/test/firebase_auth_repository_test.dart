@@ -26,6 +26,8 @@ void main() {
       Duration timeout,
     )
     handler,
+    Duration signOutFcmClearTimeout =
+        FirebaseAuthRepository.defaultSignOutFcmClearTimeout,
     bool Function()? isOffline,
   }) {
     final calls =
@@ -38,6 +40,7 @@ void main() {
       profiles: profiles,
       googleSignIn: google,
       isOffline: isOffline,
+      signOutFcmClearTimeout: signOutFcmClearTimeout,
       callableClient: DawrCallableClient.fromInvoker((name, data, timeout) {
         calls.add((name: name, data: data, timeout: timeout));
         return handler(name, data, timeout);
@@ -400,6 +403,89 @@ void main() {
       expect(h.repo.currentUser, isNull);
     });
 
+    test(
+      'signOut times out a stalled hasRoleClaim lookup and ends local session',
+      () async {
+        final h = buildHarness(
+          handler: (name, data, timeout) async => {},
+          signOutFcmClearTimeout: const Duration(milliseconds: 25),
+        );
+        h.auth.hasRoleClaimCompleter = Completer<bool>();
+        await h.repo.signInWithEmail(
+          email: 'nour@example.com',
+          password: 'password123',
+        );
+
+        await h.repo.signOut();
+        expect(h.repo.currentUser, isNull);
+        expect(h.auth.signOutCount, 1);
+        expect(h.google.signOutCount, 1);
+        expect(h.calls, isEmpty);
+      },
+    );
+
+    test('late refreshCurrentUser cannot restore a signed-out session or sign out a new user', () async {
+      final h = buildHarness(handler: (name, data, timeout) async => {});
+      final states = <AuthUser?>[];
+      final sub = h.repo.watchAuthState().listen(states.add);
+      addTearDown(sub.cancel);
+
+      await h.repo.signInWithEmail(
+        email: 'first@example.com',
+        password: 'password123',
+      );
+      final refreshGate = h.auth.forceRefreshCompleter = Completer<void>();
+      final pendingRefresh = h.repo.refreshCurrentUser();
+      await pumpEventQueue();
+
+      await h.repo.signOut();
+      refreshGate.complete();
+      await expectLater(
+        pendingRefresh,
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'unauthenticated',
+          ),
+        ),
+      );
+      await pumpEventQueue();
+      expect(h.repo.currentUser, isNull);
+      expect(states.last, isNull);
+
+      // User A's failing reload must not sign out newly signed-in user B.
+      h.auth.forceRefreshCompleter = null;
+      await h.repo.signInWithEmail(
+        email: 'first@example.com',
+        password: 'password123',
+      );
+      final reloadGate = h.auth.reloadCompleter = Completer<void>();
+      final failingRefresh = h.repo.refreshCurrentUser();
+      await pumpEventQueue();
+
+      h.auth.nextUserId = 'usr_2';
+      final secondUser = await h.repo.signInWithEmail(
+        email: 'second@example.com',
+        password: 'password123',
+      );
+      final signOutsBefore = h.auth.signOutCount;
+      reloadGate.completeError(FirebaseAuthException(code: 'user-not-found'));
+      await expectLater(
+        failingRefresh,
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'unauthenticated',
+          ),
+        ),
+      );
+      await pumpEventQueue();
+      expect(h.repo.currentUser?.uid, secondUser.uid);
+      expect(h.auth.signOutCount, signOutsBefore);
+    });
+
     test('API-02 preserves omitted-vs-null patch semantics', () async {
       final h = buildHarness(
         handler: (name, data, timeout) async => {'user': userDto()},
@@ -515,9 +601,13 @@ final class _StubAuthGateway implements AuthSessionGateway {
   AuthUser? _user;
   AuthUser? reloadedUser;
   Object? reloadError;
+  Completer<void>? reloadCompleter;
   Object? forceRefreshError;
+  Completer<void>? forceRefreshCompleter;
+  Completer<bool>? hasRoleClaimCompleter;
   Object? resetError;
   Object? googleSignInError;
+  String nextUserId = 'usr_1';
   bool roleClaimPresent = false;
   int forceRefreshCount = 0;
   int signOutCount = 0;
@@ -538,7 +628,7 @@ final class _StubAuthGateway implements AuthSessionGateway {
     required String password,
   }) async {
     _user = AuthUser(
-      uid: 'usr_1',
+      uid: nextUserId,
       email: email,
       emailVerified: false,
       lastAuthAt: _initialAuthAt,
@@ -579,18 +669,23 @@ final class _StubAuthGateway implements AuthSessionGateway {
 
   @override
   Future<AuthUser> reloadCurrentUser() async {
+    if (reloadCompleter != null) await reloadCompleter!.future;
     if (reloadError != null) throw reloadError!;
     return _user = reloadedUser ?? _user!;
   }
 
   @override
   Future<void> forceRefreshIdToken() async {
+    if (forceRefreshCompleter != null) await forceRefreshCompleter!.future;
     if (forceRefreshError != null) throw forceRefreshError!;
     forceRefreshCount++;
   }
 
   @override
-  Future<bool> hasRoleClaim() async => roleClaimPresent;
+  Future<bool> hasRoleClaim() async {
+    if (hasRoleClaimCompleter != null) return hasRoleClaimCompleter!.future;
+    return roleClaimPresent;
+  }
 
   @override
   Future<AuthUser> reauthenticateWithPassword({
