@@ -1,6 +1,7 @@
 /// Public exports for the organization feature.
 library;
 
+export 'package:dawr/features/organization/data/firebase_organization_repository.dart';
 export 'package:dawr/features/organization/domain/organization_repository.dart';
 export 'package:dawr/features/organization/domain/organization_validation.dart';
 export 'package:dawr/features/organization/domain/queue_validation.dart';
