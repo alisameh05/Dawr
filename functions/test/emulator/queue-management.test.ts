@@ -155,7 +155,7 @@ describe("Queue management Callables (API-11–14)", () => {
     });
     expect((await read(`organizations/${orgId}`))?.["activePrefixes"]).not.toHaveProperty("A");
     expect(await read(`publicQueueProjections/${queueId}`)).toMatchObject({
-      capacityCap: 10, effectiveAvgServiceMinutes: 9,
+      alertThreshold: 2, capacityCap: 10, effectiveAvgServiceMinutes: 9,
     });
 
     const rotated = await call("regenerateQueueCode", target);
@@ -207,7 +207,7 @@ describe("Queue management Callables (API-11–14)", () => {
     expect(await read(`publicQueueProjections/${queueId}`)).toEqual({
       queueId, orgId, orgNameAr: `qm create ${run} عربي`, orgNameEn: `qm create ${run}`,
       queueNameAr: null, queueNameEn: input.nameEn.trim(), status: "closed", sessionId: null,
-      effectiveAvgServiceMinutes: 5, capacityCap: null, countedSessionTickets: 0,
+      effectiveAvgServiceMinutes: 5, alertThreshold: 2, capacityCap: null, countedSessionTickets: 0,
       waitingTicketIds: [], nowServingNumber: null, activeTicketStatus: null, updatedAt: timestamp,
     });
     expect(await read(`queueCodes/${fallbackCode}`)).toEqual({
@@ -309,6 +309,9 @@ describe("Queue management Callables (API-11–14)", () => {
       alertThreshold: 1, graceTimerMinutes: 1, capacityCap: 500,
     });
     const queueId = created.result!.queue!.queueId;
+    expect(await read(`publicQueueProjections/${queueId}`)).toMatchObject({
+      alertThreshold: 1,
+    });
     const target = { orgId, queueId };
     const patched = await call("updateQueueConfig", {
       ...target, nameEn: null, capacityCap: null, defaultServiceMinutes: 120,
@@ -329,7 +332,7 @@ describe("Queue management Callables (API-11–14)", () => {
     expect((await read(`organizations/${orgId}`))?.["activePrefixes"])
       .toEqual({ ABC: queueId, B: occupied.queueId });
     expect(await read(`publicQueueProjections/${queueId}`)).toMatchObject({
-      queueNameAr: longName, queueNameEn: null, capacityCap: null, effectiveAvgServiceMinutes: 120,
+      queueNameAr: longName, queueNameEn: null, alertThreshold: 10, capacityCap: null, effectiveAvgServiceMinutes: 120,
     });
   });
 

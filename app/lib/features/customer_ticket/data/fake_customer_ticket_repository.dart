@@ -52,7 +52,7 @@ final class FakeCustomerTicketRepository implements CustomerTicketRepository {
 
   @override
   Future<int> readAlertThreshold(String queueId) async =>
-      _backend.readAlertThreshold(queueId);
+      (await watchPublicQueueProjection(queueId).first).data.alertThreshold;
 
   @override
   Future<TicketHistoryPage> listCustomerTicketHistory({

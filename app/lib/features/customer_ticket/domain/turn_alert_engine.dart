@@ -162,7 +162,7 @@ final class TurnAlertEngine {
       return;
     }
     _queues[queue.queueId] = queue;
-    _thresholds.remove(queue.queueId);
+    _thresholds[queue.queueId] = queue.alertThreshold;
     if (previous?.sessionId != queue.sessionId) {
       _pausedAt.remove(queue.queueId);
     }

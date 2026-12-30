@@ -177,7 +177,84 @@ void main() {
       expect(unacknowledged(engine), ['t1']);
     });
   });
+
+  group('Approaching-turn alert from projection threshold', () {
+    test(
+      'fires directly from projection alertThreshold without a separate read',
+      () {
+        final engine = TurnAlertEngine();
+        engine.observeActive([_ticket(TicketStatus.waiting)]);
+
+        // Three waiting ahead: above default threshold (2) -> no alert.
+        expect(
+          engine.observeProjection(
+            _projection(
+              minute: 1,
+              waitingTicketIds: const ['a1', 'a2', 'a3', 't1'],
+              alertThreshold: 2,
+            ),
+          ),
+          isEmpty,
+        );
+
+        // Admin raises alertThreshold to 3 -> approaching alert fires directly.
+        final alerts = engine
+            .observeProjection(
+              _projection(
+                minute: 2,
+                waitingTicketIds: const ['a1', 'a2', 'a3', 't1'],
+                alertThreshold: 3,
+              ),
+            )
+            .toList();
+        expect(alerts.map((alert) => alert.kind), [TurnAlertKind.approaching]);
+        expect(alerts.single.ticket.ticketId, 't1');
+      },
+    );
+
+    test('does not fire when ahead exceeds projection alertThreshold', () {
+      final engine = TurnAlertEngine();
+      engine.observeActive([_ticket(TicketStatus.waiting)]);
+
+      // Two ahead (one active + one waiting) with threshold 1 -> no alert.
+      final alerts = engine
+          .observeProjection(
+            _projection(
+              minute: 1,
+              waitingTicketIds: const ['a1', 't1'],
+              activeTicketStatus: ActiveTicketStatus.serving,
+              alertThreshold: 1,
+            ),
+          )
+          .toList();
+      expect(alerts, isEmpty);
+    });
+  });
 }
+
+PublicQueueProjection _projection({
+  required int minute,
+  required List<String> waitingTicketIds,
+  ActiveTicketStatus? activeTicketStatus,
+  int alertThreshold = defaultAlertThreshold,
+}) => PublicQueueProjection(
+  queueId: 'q1',
+  orgId: 'o1',
+  orgNameAr: null,
+  orgNameEn: 'Venue',
+  queueNameAr: null,
+  queueNameEn: 'Queue',
+  status: QueueStatus.open,
+  sessionId: 's1',
+  effectiveAvgServiceMinutes: 5,
+  alertThreshold: alertThreshold,
+  capacityCap: null,
+  countedSessionTickets: waitingTicketIds.length,
+  waitingTicketIds: waitingTicketIds,
+  nowServingNumber: activeTicketStatus == null ? null : 'A-000',
+  activeTicketStatus: activeTicketStatus,
+  updatedAt: _at(minute),
+);
 
 List<String> _ids(Iterable<Ticket> tickets) => [
   for (final ticket in tickets) ticket.ticketId,

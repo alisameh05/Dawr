@@ -364,5 +364,47 @@ void main() {
           .first;
       expect(primary.status, QueueStatus.closed);
     });
+
+    test('createQueue and updateQueueConfig mirror alertThreshold onto projections', () async {
+      final admin = provider(FakeBackend.primaryAdminUid);
+      final created = backend.createQueue(
+        admin,
+        requestId: requestId(901),
+        orgId: FakeBackend.primaryOrgId,
+        nameEn: 'Alert Desk',
+        prefix: 'W',
+        alertThreshold: 4,
+      );
+      expect(
+        (await backend.watchPublicQueueProjection(created.queueId).first)
+            .alertThreshold,
+        4,
+      );
+
+      backend.updateQueueConfig(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: created.queueId,
+        alertThreshold: 7,
+      );
+      expect(
+        (await backend.watchPublicQueueProjection(created.queueId).first)
+            .alertThreshold,
+        7,
+      );
+
+      // Omitting alertThreshold keeps the existing mirrored value.
+      backend.updateQueueConfig(
+        admin,
+        orgId: FakeBackend.primaryOrgId,
+        queueId: created.queueId,
+        defaultServiceMinutes: 8,
+      );
+      expect(
+        (await backend.watchPublicQueueProjection(created.queueId).first)
+            .alertThreshold,
+        7,
+      );
+    });
   });
 }

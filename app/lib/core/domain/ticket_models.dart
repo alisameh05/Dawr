@@ -6,6 +6,11 @@ const queueRejoinCooldown = Duration(minutes: 5);
 /// How many active Tickets a Customer may hold at once (R-08).
 const activeTicketLimit = 3;
 
+/// Default and bounds for the approaching-turn threshold (R-05, DB-09).
+const defaultAlertThreshold = 2;
+const minAlertThreshold = 1;
+const maxAlertThreshold = 10;
+
 /// Queue status from the API.md shared objects.
 enum QueueStatus { open, paused, draining, closed }
 
@@ -167,6 +172,7 @@ final class PublicQueueProjection {
     required this.status,
     required this.sessionId,
     required this.effectiveAvgServiceMinutes,
+    this.alertThreshold = defaultAlertThreshold,
     required this.capacityCap,
     required this.countedSessionTickets,
     required List<String> waitingTicketIds,
@@ -175,6 +181,45 @@ final class PublicQueueProjection {
     required DateTime updatedAt,
   }) : waitingTicketIds = List.unmodifiable(waitingTicketIds),
        updatedAt = updatedAt.toUtc();
+
+  /// Decodes a `DB-09` / `API-24` map without Firebase SDK dependencies (AD-11).
+  ///
+  /// Defaults [alertThreshold] to [defaultAlertThreshold] (`2`) when absent,
+  /// `null`, or outside `1`–`10` for forward compatibility with older docs.
+  /// Unknown keys are ignored per `API.md` versioning rules.
+  factory PublicQueueProjection.fromMap(Map<String, Object?> data) =>
+      PublicQueueProjection(
+        queueId: _requiredString(data, 'queueId'),
+        orgId: _requiredString(data, 'orgId'),
+        orgNameAr: _optionalString(data, 'orgNameAr'),
+        orgNameEn: _optionalString(data, 'orgNameEn'),
+        queueNameAr: _optionalString(data, 'queueNameAr'),
+        queueNameEn: _optionalString(data, 'queueNameEn'),
+        status: _requiredEnum(data, 'status', QueueStatus.values),
+        sessionId: _optionalString(data, 'sessionId'),
+        effectiveAvgServiceMinutes: _requiredDouble(
+          data,
+          'effectiveAvgServiceMinutes',
+        ),
+        alertThreshold: decodeAlertThreshold(data['alertThreshold']),
+        capacityCap: _optionalInt(data, 'capacityCap'),
+        countedSessionTickets: _requiredInt(data, 'countedSessionTickets'),
+        waitingTicketIds: _requiredStringList(data, 'waitingTicketIds'),
+        nowServingNumber: _optionalString(data, 'nowServingNumber'),
+        activeTicketStatus: _optionalEnum(
+          data,
+          'activeTicketStatus',
+          ActiveTicketStatus.values,
+        ),
+        updatedAt: _requiredUtcDateTime(data, 'updatedAt'),
+      );
+
+  /// Returns [raw] when it is an integer within `1`–`10`; otherwise falls back
+  /// to [defaultAlertThreshold] (`2`).
+  static int decodeAlertThreshold(Object? raw) =>
+      raw is int && raw >= minAlertThreshold && raw <= maxAlertThreshold
+      ? raw
+      : defaultAlertThreshold;
 
   final String queueId;
   final String orgId;
@@ -185,6 +230,7 @@ final class PublicQueueProjection {
   final QueueStatus status;
   final String? sessionId;
   final double effectiveAvgServiceMinutes;
+  final int alertThreshold;
   final int? capacityCap;
   final int countedSessionTickets;
   final List<String> waitingTicketIds;
@@ -299,4 +345,84 @@ final class Ticket {
         serviceDurationSeconds ?? this.serviceDurationSeconds,
     reviewed: reviewed ?? this.reviewed,
   );
+}
+
+String _requiredString(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value is String) return value;
+  throw FormatException('Expected string for "$key".');
+}
+
+String? _optionalString(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null) return null;
+  if (value is String) return value;
+  throw FormatException('Expected nullable string for "$key".');
+}
+
+int _requiredInt(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value is int) return value;
+  throw FormatException('Expected integer for "$key".');
+}
+
+int? _optionalInt(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value == null) return null;
+  if (value is int) return value;
+  throw FormatException('Expected nullable integer for "$key".');
+}
+
+double _requiredDouble(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value is num && value.isFinite) return value.toDouble();
+  throw FormatException('Expected finite number for "$key".');
+}
+
+List<String> _requiredStringList(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value is List) {
+    return [
+      for (final item in value)
+        if (item is String)
+          item
+        else
+          throw FormatException('Expected string element in "$key".'),
+    ];
+  }
+  throw FormatException('Expected list of strings for "$key".');
+}
+
+T _requiredEnum<T extends Enum>(
+  Map<String, Object?> data,
+  String key,
+  List<T> values,
+) {
+  final value = data[key];
+  if (value is String) {
+    for (final entry in values) {
+      if (entry.name == value) return entry;
+    }
+  }
+  throw FormatException('Expected valid ${T.toString()} for "$key".');
+}
+
+T? _optionalEnum<T extends Enum>(
+  Map<String, Object?> data,
+  String key,
+  List<T> values,
+) {
+  final value = data[key];
+  if (value == null) return null;
+  return _requiredEnum(data, key, values);
+}
+
+DateTime _requiredUtcDateTime(Map<String, Object?> data, String key) {
+  final value = data[key];
+  if (value is DateTime) return value.toUtc();
+  if (value is String) {
+    final parsed = DateTime.tryParse(value);
+    if (parsed != null) return parsed.toUtc();
+  }
+  throw FormatException('Expected DateTime or ISO 8601 string for "$key".');
 }

@@ -63,7 +63,8 @@ abstract interface class CustomerTicketRepository {
     String queueId,
   );
 
-  /// Client alert input. The current public projection does not carry this setting.
+  /// Returns the Queue's approaching-turn alert threshold (1–10) from its
+  /// zero-PII public projection (API-24 / DB-09), with zero extra reads.
   Future<int> readAlertThreshold(String queueId);
 
   /// API-28: return the Customer's finalized Tickets, most recent first.

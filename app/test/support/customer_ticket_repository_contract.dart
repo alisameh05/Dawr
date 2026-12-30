@@ -439,6 +439,23 @@ void defineCustomerTicketRepositoryContract({
       );
       expect((first.ticketNumber, second.ticketNumber), ('A-001', 'A-002'));
     });
+
+    test(
+      'readAlertThreshold matches the alertThreshold carried on the projection',
+      () async {
+        final ticket = await fixture.customer.joinQueue('K7M4P9');
+        final projection =
+            (await fixture.customer
+                    .watchPublicQueueProjection(ticket.queueId)
+                    .first)
+                .data;
+        expect(projection.alertThreshold, inInclusiveRange(1, 10));
+        expect(
+          await fixture.customer.readAlertThreshold(ticket.queueId),
+          projection.alertThreshold,
+        );
+      },
+    );
   });
 }
 

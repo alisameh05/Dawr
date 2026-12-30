@@ -535,6 +535,7 @@ One zero-PII read projection per active Queue at `publicQueueProjections/{queueI
 | `status` | string | no | `"closed"` | `status in ('open', 'paused', 'draining', 'closed')` |
 | `sessionId` | string | yes | `null` | Mirrors `DB-07.currentSessionId` |
 | `effectiveAvgServiceMinutes` | double | no | `5.0` | Mirrors `DB-07.effectiveAvgServiceMinutes` (`TR-07`) |
+| `alertThreshold` | integer | no | `2` | Mirrors `DB-07.alertThreshold` (`alertThreshold between 1 and 10`, zero PII; `R-05`, `R-17`, `AD-12`); absent values on older docs default to `2` on clients |
 | `capacityCap` | integer | yes | `null` | Mirrors `DB-07.capacityCap` |
 | `countedSessionTickets` | integer | no | `0` | Mirrors `DB-07.countedSessionTickets` (`>= 0`) |
 | `waitingTicketIds` | array<string> | no | `[]` | Ordered opaque `Waiting` Ticket IDs (zero Customer PII per `AD-04`, `TR-14`; `<= 500` when capped, bounded well below Firestore's 1 MiB doc limit) |
@@ -559,6 +560,7 @@ One zero-PII read projection per active Queue at `publicQueueProjections/{queueI
   "status": "open",
   "sessionId": "ses_20261217_01",
   "effectiveAvgServiceMinutes": 5.5,
+  "alertThreshold": 2,
   "capacityCap": 100,
   "countedSessionTickets": 19,
   "waitingTicketIds": [
