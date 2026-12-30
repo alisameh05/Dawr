@@ -2,6 +2,8 @@
 library;
 
 export 'package:dawr/features/auth/data/fake_auth_repository.dart';
+export 'package:dawr/features/auth/data/firebase_auth_repository.dart';
+export 'package:dawr/features/auth/data/google_sign_in_adapter.dart';
 export 'package:dawr/features/auth/domain/auth_models.dart';
 export 'package:dawr/features/auth/domain/auth_repository.dart';
 export 'package:dawr/features/auth/domain/auth_validation.dart';

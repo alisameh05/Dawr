@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Allow cleartext HTTP traffic strictly to local Firebase Emulator hosts in debug builds. -->
+    <application android:networkSecurityConfig="@xml/network_security_config"/>
 </manifest>
