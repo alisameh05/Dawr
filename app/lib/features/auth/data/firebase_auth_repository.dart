@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dawr/core/data/callable_client.dart';
-import 'package:dawr/core/data/firebase_error_mapper.dart';
+import 'package:dawr/core/data/firestore_snapshot.dart';
 import 'package:dawr/core/data/wire_json.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/live_snapshot.dart';
@@ -11,6 +11,9 @@ import 'package:dawr/features/auth/domain/auth_models.dart';
 import 'package:dawr/features/auth/domain/auth_repository.dart';
 import 'package:dawr/features/auth/domain/auth_validation.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+
+export 'package:dawr/core/data/firestore_snapshot.dart'
+    show applyInitialServerAttemptTimeout;
 
 /// Narrow seam over Firebase Auth SDK operations so [FirebaseAuthRepository]
 /// can be exercised verbatim against the local Firebase Auth Emulator in host
@@ -282,9 +285,8 @@ final class FirestoreUserProfileGateway implements UserProfileGateway {
     this.initialServerCheckTimeout = defaultInitialServerCheckTimeout,
   });
 
-  static const Duration defaultInitialServerCheckTimeout = Duration(
-    seconds: 10,
-  );
+  static const Duration defaultInitialServerCheckTimeout =
+      firestoreInitialServerCheckTimeout;
 
   final FirebaseFirestore _firestore;
   final Duration initialServerCheckTimeout;
@@ -306,17 +308,8 @@ final class FirestoreUserProfileGateway implements UserProfileGateway {
           return (data: account, isFromCache: snapshot.metadata.isFromCache);
         })
         .handleError((Object error, StackTrace stackTrace) {
-          if (error is ApiFailure) {
-            Error.throwWithStackTrace(error, stackTrace);
-          }
-          if (error is FirebaseException) {
-            Error.throwWithStackTrace(
-              mapFirestoreException(error, userProfileScope: true),
-              stackTrace,
-            );
-          }
           Error.throwWithStackTrace(
-            const ApiFailure(errorCode: 'internal_error'),
+            mapFirestoreStreamError(error, userProfileScope: true),
             stackTrace,
           );
         });
@@ -326,78 +319,6 @@ final class FirestoreUserProfileGateway implements UserProfileGateway {
     );
   }
 }
-
-/// Converts raw `(data, isFromCache)` snapshot events into [LiveSnapshot]s
-/// while guaranteeing `serverAttempted` flips to `true` after [timeout] if the
-/// initial server check neither succeeds nor errors (`AD-12`, `TR-06`).
-Stream<LiveSnapshot<T>> applyInitialServerAttemptTimeout<T>(
-  Stream<({T data, bool isFromCache})> source, {
-  Duration timeout =
-      FirestoreUserProfileGateway.defaultInitialServerCheckTimeout,
-}) => Stream<LiveSnapshot<T>>.multi((controller) {
-  var serverAttempted = false;
-  var hasLatest = false;
-  T? latestData;
-  var closed = false;
-  Timer? timer;
-
-  void cancelTimer() {
-    timer?.cancel();
-    timer = null;
-  }
-
-  timer = Timer(timeout, () {
-    if (closed || serverAttempted) return;
-    serverAttempted = true;
-    if (hasLatest) {
-      controller.add(
-        LiveSnapshot<T>(
-          latestData as T,
-          isFromCache: true,
-          serverAttempted: true,
-        ),
-      );
-    } else {
-      controller.addError(const ApiFailure(errorCode: 'service_unavailable'));
-    }
-  });
-
-  final subscription = source.listen(
-    (event) {
-      if (!event.isFromCache && !serverAttempted) {
-        serverAttempted = true;
-        cancelTimer();
-      }
-      hasLatest = true;
-      latestData = event.data;
-      controller.add(
-        LiveSnapshot<T>(
-          event.data,
-          isFromCache: event.isFromCache,
-          serverAttempted: serverAttempted,
-        ),
-      );
-    },
-    onError: (Object error, StackTrace stackTrace) {
-      if (!serverAttempted) {
-        serverAttempted = true;
-        cancelTimer();
-      }
-      controller.addError(error, stackTrace);
-    },
-    onDone: () {
-      closed = true;
-      cancelTimer();
-      unawaited(controller.close());
-    },
-  );
-
-  controller.onCancel = () {
-    closed = true;
-    cancelTimer();
-    return subscription.cancel();
-  };
-});
 
 /// Live Firebase implementation of [AuthRepository] (`EXT-01`, `API-01`,
 /// `API-02`, `API-03`, `API-22`, `SC-01`–`SC-03`).
