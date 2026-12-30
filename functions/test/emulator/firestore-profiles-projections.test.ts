@@ -34,6 +34,7 @@ const ZERO_PII_PROJECTION_FIELDS = new Set([
   "status",
   "sessionId",
   "effectiveAvgServiceMinutes",
+  "alertThreshold",
   "capacityCap",
   "countedSessionTickets",
   "waitingTicketIds",
@@ -225,6 +226,7 @@ describe("DB-01 profile and DB-09 public projection Access Rules (SPEC-1.2.3)", 
       const projAData = projASnap.data() ?? {};
       expect(projAData["queueId"]).toBe(QUEUE_A_ID);
       expect(projAData["orgId"]).toBe(ORG_A_ID);
+      expect(projAData["alertThreshold"]).toBe(2);
       expect(projAData["waitingTicketIds"]).toEqual([TICKET_A_ID]);
 
       // Verify fixture is strictly zero-PII and omits private account or secret code fields.

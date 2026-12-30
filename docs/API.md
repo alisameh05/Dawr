@@ -640,7 +640,7 @@ Response:
 
 - **Returns:** `{ "queue": QueueConfig }` ([QueueConfig](#queueconfig)).
 - **Errors:** `queue_cap_reached`, `prefix_already_used`, and the shared ones.
-- **Side effects:** Enforces active Queue cap (`R-04`) and unique `prefix` among active Queues (`R-05`); generates unique `fallbackCode` (`R-06`) and `qrUrl`; creates `QueueConfig` in `Closed` status and its initial zero-PII `PublicQueueProjection` (`AD-04`).
+- **Side effects:** Enforces active Queue cap (`R-04`) and unique `prefix` among active Queues (`R-05`); generates unique `fallbackCode` (`R-06`) and `qrUrl`; creates `QueueConfig` in `Closed` status and its initial zero-PII `PublicQueueProjection` with mirrored `alertThreshold` (`AD-04`, `R-17`).
 
 Request `data`:
 
@@ -704,7 +704,7 @@ Response:
 
 - **Returns:** `{ "queue": QueueConfig }` ([QueueConfig](#queueconfig)).
 - **Errors:** `prefix_locked_while_open`, `prefix_already_used`, and the shared ones.
-- **Side effects:** Updates `QueueConfig` immediately without canceling active Tickets (`R-05`); updates `PublicQueueProjection` fields (`queueNameAr`, `queueNameEn`, `capacityCap`, and `effectiveAvgServiceMinutes` if still in cold start per `R-16`).
+- **Side effects:** Updates `QueueConfig` immediately without canceling active Tickets (`R-05`); updates `PublicQueueProjection` fields (`queueNameAr`, `queueNameEn`, `alertThreshold`, `capacityCap`, and `effectiveAvgServiceMinutes` if still in cold start per `R-16`).
 
 Request `data`:
 
@@ -1266,7 +1266,7 @@ Snapshot item example:
 |---|---|---|---|---|
 | `queueId` | filter | string | yes | Target Queue ID obtained from `API-15`, `API-16`, or `API-25` |
 
-- **Returns:** Live stream of zero-PII [PublicQueueProjection](#publicqueueprojection) (`AD-04`, `TR-14`). `Mobile App` computes `waitingAhead = waitingTicketIds.indexOf(myTicketId)`, `peopleAhead = waitingAhead + (activeTicketStatus != null ? 1 : 0)`, and deterministic Adaptive ETA per `R-16` (`TR-07`).
+- **Returns:** Live stream of zero-PII [PublicQueueProjection](#publicqueueprojection) (`AD-04`, `TR-14`). `Mobile App` computes `waitingAhead = waitingTicketIds.indexOf(myTicketId)`, `peopleAhead = waitingAhead + (activeTicketStatus != null ? 1 : 0)`, deterministic Adaptive ETA per `R-16` (`TR-07`), and local approaching-turn alerts from `alertThreshold` (defaulting to `2` when absent on older docs per `R-17`, `AD-12`).
 - **Errors:** Firestore `unauthenticated`, `not-found`, `unavailable`.
 - **Side effects:** None (propagates updates within `NFR-02`).
 
@@ -1283,6 +1283,7 @@ Snapshot payload example:
   "status": "open",
   "sessionId": "ses_20261217_01",
   "effectiveAvgServiceMinutes": 5.5,
+  "alertThreshold": 2,
   "capacityCap": 100,
   "countedSessionTickets": 19,
   "waitingTicketIds": [
@@ -1714,6 +1715,7 @@ Activated parameter example:
 | `status` | string | yes | `"open"`, `"paused"`, `"draining"`, or `"closed"` |
 | `sessionId` | string or null | yes | Current Queue session ID, or `null` |
 | `effectiveAvgServiceMinutes` | number | yes | Server-computed Adaptive ETA average (`R-16`, `TR-07`) |
+| `alertThreshold` | integer | yes | Approaching-turn people-ahead threshold mirrored from `QueueConfig` (`1`–`10`, zero PII; clients default absent values on older docs to `2` per `R-05`, `R-17`, `AD-12`) |
 | `capacityCap` | integer or null | yes | Configured session cap, or `null` |
 | `countedSessionTickets` | integer | yes | Current non-canceled Tickets in this session (`>= 0`) |
 | `waitingTicketIds` | string[] | yes | Ordered opaque `Waiting` Ticket IDs (zero Customer PII per `AD-04`, `TR-14`) |

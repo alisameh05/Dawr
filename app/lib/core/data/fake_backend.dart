@@ -401,6 +401,7 @@ final class FakeBackend {
       status: queue.status,
       sessionId: queue.sessionId,
       effectiveAvgServiceMinutes: config.effectiveAvgServiceMinutes,
+      alertThreshold: config.alertThreshold,
       capacityCap: config.capacityCap,
       countedSessionTickets: queue.countedSessionTickets,
       waitingTicketIds: queue.waitingTicketIds,
@@ -415,7 +416,7 @@ final class FakeBackend {
   }
 
   int readAlertThreshold(String queueId) =>
-      _queueById(queueId).config.alertThreshold;
+      _projection(_queueById(queueId)).alertThreshold;
 
   Ticket? _activeSlot(_QueueState queue) => _tickets[queue.activeTicketId];
 

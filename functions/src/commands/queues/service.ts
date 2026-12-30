@@ -128,6 +128,7 @@ export class QueueManagementService {
         status: "closed",
         sessionId: null,
         effectiveAvgServiceMinutes: queue.effectiveAvgServiceMinutes,
+        alertThreshold: queue.alertThreshold,
         capacityCap: queue.capacityCap,
         countedSessionTickets: 0,
         waitingTicketIds: [],
@@ -186,6 +187,7 @@ export class QueueManagementService {
       tx.update(this.db.doc(`publicQueueProjections/${queueId}`), {
         queueNameAr: settings.nameAr,
         queueNameEn: settings.nameEn,
+        alertThreshold: settings.alertThreshold,
         capacityCap: settings.capacityCap,
         effectiveAvgServiceMinutes,
         updatedAt,

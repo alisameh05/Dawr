@@ -240,7 +240,7 @@ void main() {
   });
 
   testWidgets(
-    'A fresh projection rechecks the alert threshold after a read fails',
+    'Uses alertThreshold from the live projection without calling readAlertThreshold',
     (tester) async {
       final clock = FixedClock(DateTime.utc(2026));
       final auth = customerAuth(clock);
@@ -257,8 +257,6 @@ void main() {
         tickets: LiveSnapshot.server([ticket]),
         projection: LiveSnapshot.server(projectionFor(ticket)),
       );
-      repository.threshold = 3;
-      repository.failNextThreshold = true;
       final chime = _CaptureChime();
       addTearDown(auth.dispose);
       addTearDown(connectivity.close);
@@ -273,12 +271,28 @@ void main() {
         customerRepository: repository,
       );
       expect(chime.ids, isEmpty);
+      expect(repository.thresholdReads, 0);
+
       connectivity.online = false;
       await tester.pumpAndSettle();
       connectivity.online = true;
       await tester.pumpAndSettle();
+      expect(chime.ids, isEmpty);
+      expect(repository.thresholdReads, 0);
+
+      repository.projection.set(
+        LiveSnapshot.server(
+          projectionFor(
+            ticket,
+            alertThreshold: 3,
+            updatedAt: clock.time.add(const Duration(seconds: 5)),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
       expect(find.textContaining('Your turn is approaching'), findsOneWidget);
       expect(chime.ids, hasLength(1));
+      expect(repository.thresholdReads, 0);
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );

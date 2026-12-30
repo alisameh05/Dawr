@@ -91,7 +91,6 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
 
   /// Ticket IDs marked reviewed in this session, even if loaded from History.
   final _reviewed = <String>{};
-  final _thresholdRequests = <String, ({DateTime updatedAt, Object token})>{};
   final _subscriptions =
       <
         String,
@@ -125,7 +124,6 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
       offline,
     ) {
       if (before != true || offline) return;
-      _refreshThresholds();
       // Reads from before the outage may never answer, or answer from then.
       _reading.clear();
       _recheck.addAll([
@@ -463,15 +461,6 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
     _publish();
   }
 
-  void _refreshThresholds() {
-    for (final subscription in _subscriptions.values) {
-      final snapshot = subscription.read().value;
-      if (snapshot != null && !snapshot.isFromCache) {
-        unawaited(_readThreshold(snapshot.data));
-      }
-    }
-  }
-
   void _syncSubscriptions() {
     final queueIds = _engine.listed.map((ticket) => ticket.queueId).toSet();
     for (final queueId in queueIds) {
@@ -479,35 +468,14 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
       final key = (repository: repository, queueId: queueId);
       _subscriptions[queueId] = ref.listen(projectionProvider(key), (_, next) {
         if (next case AsyncData(:final value) when !value.isFromCache) {
-          final queue = value.data;
-          _emit(_engine.observeProjection(queue));
-          unawaited(_readThreshold(queue));
+          _emit(_engine.observeProjection(value.data));
         }
       }, fireImmediately: true);
     }
     for (final queueId in _subscriptions.keys.toList()) {
       if (!queueIds.contains(queueId)) {
         _subscriptions.remove(queueId)!.close();
-        _thresholdRequests.remove(queueId);
       }
-    }
-  }
-
-  Future<void> _readThreshold(PublicQueueProjection queue) async {
-    final queueId = queue.queueId;
-    final existing = _thresholdRequests[queueId];
-    if (existing != null && queue.updatedAt.isBefore(existing.updatedAt)) {
-      return;
-    }
-    final token = Object();
-    _thresholdRequests[queueId] = (updatedAt: queue.updatedAt, token: token);
-    try {
-      final threshold = await repository.readAlertThreshold(queueId);
-      if (ref.mounted && _thresholdRequests[queueId]?.token == token) {
-        _emit(_engine.observeThreshold(queue, threshold));
-      }
-    } on Exception {
-      // Other alert types remain available if the threshold is unavailable.
     }
   }
 }

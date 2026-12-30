@@ -154,6 +154,69 @@ describe("Queue management service", () => {
     expect(memory.getDoc(`organizations/${orgId}`)).toMatchObject({
       activeQueueCount: 1, activePrefixes: { A: response.queue.queueId },
     });
+    expect(memory.getDoc(`publicQueueProjections/${response.queue.queueId}`)).toMatchObject({
+      alertThreshold: 2,
+    });
+  });
+
+  it("mirrors explicit and updated alertThreshold onto publicQueueProjections", async () => {
+    const suffix = randomUUID();
+    const uid = `qm-admin-${suffix}`;
+    const orgId = `qm-org-${suffix}`;
+    const memory = createTransactionalMemoryDb();
+    memory.seedDoc(`organizations/${orgId}`, {
+      orgId, adminUid: uid, deletedAt: null, nameAr: null, nameEn: `qm Org ${suffix}`,
+      activeQueueCount: 0, activePrefixes: {},
+    });
+    const createdAt = Timestamp.fromDate(new Date("2026-12-19T09:15:00Z"));
+    // The memory store copies Timestamp fields as plain objects.
+    const db = {
+      ...memory.db,
+      runTransaction<T>(execute: (transaction: Transaction) => Promise<T>): Promise<T> {
+        return memory.db.runTransaction((tx) => execute({
+          ...tx,
+          async get(target: TeamDocRefLike | TeamQueryLike) {
+            if (!("path" in target)) {
+              return tx.get(target);
+            }
+            const snapshot = await tx.get(target);
+            const data = snapshot.data();
+            if (data && target.path.startsWith("queues/")) {
+              data["createdAt"] = createdAt;
+            }
+            return { ...snapshot, data: () => data, get: (field: string) => data?.[field] };
+          },
+        } as unknown as Transaction));
+      },
+    };
+    const commands = new QueueManagementService({
+      db: db as unknown as Firestore,
+      now: () => createdAt.toDate(),
+      generateCode: () => "K7M4P9",
+      hostingOrigin: () => "https://qm.example.test",
+    });
+    const caller = { uid, role: "service_provider" };
+    const explicit = await commands.createQueue(caller, {
+      orgId, requestId: randomUUID(), nameEn: "Alert Desk", prefix: "C",
+      alertThreshold: 4,
+    });
+    expect(memory.getDoc(`publicQueueProjections/${explicit.queue.queueId}`)).toMatchObject({
+      alertThreshold: 4,
+    });
+
+    await commands.updateQueueConfig(caller, {
+      orgId, queueId: explicit.queue.queueId, alertThreshold: 7,
+    });
+    expect(memory.getDoc(`publicQueueProjections/${explicit.queue.queueId}`)).toMatchObject({
+      alertThreshold: 7,
+    });
+
+    await commands.updateQueueConfig(caller, {
+      orgId, queueId: explicit.queue.queueId, capacityCap: 25,
+    });
+    expect(memory.getDoc(`publicQueueProjections/${explicit.queue.queueId}`)).toMatchObject({
+      alertThreshold: 7, capacityCap: 25,
+    });
   });
   it("replays the original creation before expiry and permits a fresh request at 24 hours", async () => {
     const suffix = randomUUID();

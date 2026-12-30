@@ -14,7 +14,6 @@ final class TurnAlertEngine {
   final _events = <String>{};
   final _tickets = <String, Ticket>{};
   final _queues = <String, PublicQueueProjection>{};
-  final _thresholds = <String, int>{};
   final _pausedAt = <String, DateTime>{};
   final _listed = <String>{};
   final _departed = <String>{};
@@ -162,7 +161,6 @@ final class TurnAlertEngine {
       return;
     }
     _queues[queue.queueId] = queue;
-    _thresholds.remove(queue.queueId);
     if (previous?.sessionId != queue.sessionId) {
       _pausedAt.remove(queue.queueId);
     }
@@ -172,15 +170,6 @@ final class TurnAlertEngine {
       _pausedAt.remove(queue.queueId);
     }
     yield* _forQueue(queue.queueId);
-  }
-
-  Iterable<TurnAlert> observeThreshold(
-    PublicQueueProjection queue,
-    int threshold,
-  ) {
-    if (_queues[queue.queueId]?.updatedAt != queue.updatedAt) return const [];
-    _thresholds[queue.queueId] = threshold;
-    return _forQueue(queue.queueId);
   }
 
   Iterable<TurnAlert> _forQueue(String queueId) sync* {
@@ -201,12 +190,10 @@ final class TurnAlertEngine {
       final alert = _event(TurnAlertKind.paused, ticket, pausedAt);
       if (alert != null) yield alert;
     }
-    final threshold = _thresholds[ticket.queueId];
     if (ticket.status == TicketStatus.waiting &&
         estimate != null &&
         !estimate.paused &&
-        threshold != null &&
-        estimate.ahead <= threshold) {
+        estimate.ahead <= queue.alertThreshold) {
       final alert = _event(TurnAlertKind.approaching, ticket);
       if (alert != null) yield alert;
     }
