@@ -277,22 +277,25 @@ final class FirebaseAuthSessionGateway implements AuthSessionGateway {
 /// Production [UserProfileGateway] backed by read-only Firestore snapshots
 /// (`API-22`, `QR-01`, `AD-12`).
 final class FirestoreUserProfileGateway implements UserProfileGateway {
-  FirestoreUserProfileGateway(this._firestore);
+  FirestoreUserProfileGateway(
+    this._firestore, {
+    this.initialServerCheckTimeout = defaultInitialServerCheckTimeout,
+  });
+
+  static const Duration defaultInitialServerCheckTimeout = Duration(
+    seconds: 10,
+  );
 
   final FirebaseFirestore _firestore;
+  final Duration initialServerCheckTimeout;
 
   @override
   Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) {
-    var serverAttempted = false;
-    return _firestore
+    final raw = _firestore
         .collection('users')
         .doc(uid)
         .snapshots(includeMetadataChanges: true)
         .map((snapshot) {
-          final isFromCache = snapshot.metadata.isFromCache;
-          if (!isFromCache) {
-            serverAttempted = true;
-          }
           final data = snapshot.data();
           final account = snapshot.exists && data != null
               ? parseUserAccount(
@@ -300,11 +303,7 @@ final class FirestoreUserProfileGateway implements UserProfileGateway {
                   fallbackUid: snapshot.id,
                 )
               : null;
-          return LiveSnapshot<UserAccount?>(
-            account,
-            isFromCache: isFromCache,
-            serverAttempted: serverAttempted,
-          );
+          return (data: account, isFromCache: snapshot.metadata.isFromCache);
         })
         .handleError((Object error, StackTrace stackTrace) {
           if (error is ApiFailure) {
@@ -321,8 +320,84 @@ final class FirestoreUserProfileGateway implements UserProfileGateway {
             stackTrace,
           );
         });
+    return applyInitialServerAttemptTimeout(
+      raw,
+      timeout: initialServerCheckTimeout,
+    );
   }
 }
+
+/// Converts raw `(data, isFromCache)` snapshot events into [LiveSnapshot]s
+/// while guaranteeing `serverAttempted` flips to `true` after [timeout] if the
+/// initial server check neither succeeds nor errors (`AD-12`, `TR-06`).
+Stream<LiveSnapshot<T>> applyInitialServerAttemptTimeout<T>(
+  Stream<({T data, bool isFromCache})> source, {
+  Duration timeout =
+      FirestoreUserProfileGateway.defaultInitialServerCheckTimeout,
+}) => Stream<LiveSnapshot<T>>.multi((controller) {
+  var serverAttempted = false;
+  var hasLatest = false;
+  T? latestData;
+  var closed = false;
+  Timer? timer;
+
+  void cancelTimer() {
+    timer?.cancel();
+    timer = null;
+  }
+
+  timer = Timer(timeout, () {
+    if (closed || serverAttempted) return;
+    serverAttempted = true;
+    if (hasLatest) {
+      controller.add(
+        LiveSnapshot<T>(
+          latestData as T,
+          isFromCache: true,
+          serverAttempted: true,
+        ),
+      );
+    } else {
+      controller.addError(const ApiFailure(errorCode: 'service_unavailable'));
+    }
+  });
+
+  final subscription = source.listen(
+    (event) {
+      if (!event.isFromCache && !serverAttempted) {
+        serverAttempted = true;
+        cancelTimer();
+      }
+      hasLatest = true;
+      latestData = event.data;
+      controller.add(
+        LiveSnapshot<T>(
+          event.data,
+          isFromCache: event.isFromCache,
+          serverAttempted: serverAttempted,
+        ),
+      );
+    },
+    onError: (Object error, StackTrace stackTrace) {
+      if (!serverAttempted) {
+        serverAttempted = true;
+        cancelTimer();
+      }
+      controller.addError(error, stackTrace);
+    },
+    onDone: () {
+      closed = true;
+      cancelTimer();
+      unawaited(controller.close());
+    },
+  );
+
+  controller.onCancel = () {
+    closed = true;
+    cancelTimer();
+    return subscription.cancel();
+  };
+});
 
 /// Live Firebase implementation of [AuthRepository] (`EXT-01`, `API-01`,
 /// `API-02`, `API-03`, `API-22`, `SC-01`–`SC-03`).
@@ -364,6 +439,7 @@ final class FirebaseAuthRepository implements AuthRepository {
   late final StreamSubscription<AuthUser?> _authSub;
   AuthUser? _currentUser;
   bool _disposed = false;
+  Future<void>? _roleClaimSyncInFlight;
 
   @override
   AuthUser? get currentUser => _currentUser;
@@ -585,8 +661,14 @@ final class FirebaseAuthRepository implements AuthRepository {
     final response = await _callableClient.call('registerUser', data: payload);
     final account = parseUserAccount(requireWireMap(response, 'user'));
     final requiresTokenRefresh = response['requiresTokenRefresh'] == true;
-    if (requiresTokenRefresh) {
-      await _auth.forceRefreshIdToken();
+    final needsClaimRefresh =
+        requiresTokenRefresh || !await _safeHasRoleClaim();
+    if (needsClaimRefresh) {
+      try {
+        await _auth.forceRefreshIdToken();
+      } catch (error) {
+        throw _mapAuthError(error);
+      }
       _setCurrentUser(previous);
     }
     return RegisterUserResult(
@@ -671,7 +753,12 @@ final class FirebaseAuthRepository implements AuthRepository {
         final subscription = _profiles
             .watchUserProfile(uid)
             .listen(
-              controller.add,
+              (snapshot) {
+                if (snapshot.data != null) {
+                  unawaited(_ensureRoleClaimSynced());
+                }
+                controller.add(snapshot);
+              },
               onError: controller.addError,
               onDone: controller.close,
             );
@@ -716,7 +803,32 @@ final class FirebaseAuthRepository implements AuthRepository {
     return user;
   }
 
+  Future<bool> _safeHasRoleClaim() async {
+    try {
+      return await _auth.hasRoleClaim();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _ensureRoleClaimSynced() {
+    if (_roleClaimSyncInFlight != null) return _roleClaimSyncInFlight!;
+    final future = () async {
+      try {
+        if (_currentUser == null || (_isOffline?.call() ?? false)) return;
+        if (await _auth.hasRoleClaim()) return;
+        await _auth.forceRefreshIdToken();
+      } catch (_) {
+        // Best-effort recovery for lost API-01 replies; never break profile streaming.
+      } finally {
+        _roleClaimSyncInFlight = null;
+      }
+    }();
+    return _roleClaimSyncInFlight = future;
+  }
+
   void _setCurrentUser(AuthUser? user) {
+    if (_sameAuthUser(_currentUser, user)) return;
     _currentUser = user;
     if (!_disposed) {
       _authController.add(user);
@@ -788,6 +900,17 @@ UserAccount parseUserAccount(Map<String, Object?> map, {String? fallbackUid}) {
     createdAt: requireUtcDateTime(map, 'createdAt'),
     updatedAt: requireUtcDateTime(map, 'updatedAt'),
   );
+}
+
+bool _sameAuthUser(AuthUser? a, AuthUser? b) {
+  if (identical(a, b)) return true;
+  if (a == null || b == null) return false;
+  return a.uid == b.uid &&
+      a.email == b.email &&
+      a.emailVerified == b.emailVerified &&
+      a.displayName == b.displayName &&
+      a.lastAuthAt == b.lastAuthAt &&
+      a.hasPasswordProvider == b.hasPasswordProvider;
 }
 
 ApiFailure _mapRefreshAuthError(FirebaseAuthException error) =>

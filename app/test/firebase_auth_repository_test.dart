@@ -78,39 +78,185 @@ void main() {
   };
 
   group('FirebaseAuthRepository unit behavior', () {
-    test(
-      'API-01 forces getIdToken(true) only when requiresTokenRefresh is true',
-      () async {
-        var refreshFlag = true;
-        final h = buildHarness(
-          handler: (name, data, timeout) async => {
-            'user': userDto(),
-            'requiresTokenRefresh': refreshFlag,
-          },
-        );
-        await h.repo.signInWithEmail(
-          email: 'nour@example.com',
-          password: 'password123',
-        );
+    test('API-01 forces getIdToken(true) when requiresTokenRefresh is true or role claim is missing', () async {
+      var refreshFlag = true;
+      final h = buildHarness(
+        handler: (name, data, timeout) async => {
+          'user': userDto(),
+          'requiresTokenRefresh': refreshFlag,
+        },
+      );
+      h.auth.roleClaimPresent = false;
+      await h.repo.signInWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
 
-        final first = await h.repo.registerUser(
+      // First call: requiresTokenRefresh == true.
+      final first = await h.repo.registerUser(
+        role: AccountRole.customer,
+        displayName: 'Nour Hassan',
+        language: 'en',
+      );
+      expect(first.requiresTokenRefresh, isTrue);
+      expect(h.auth.forceRefreshCount, 1);
+
+      // Lost-reply retry: requiresTokenRefresh == false, role claim still missing.
+      refreshFlag = false;
+      h.auth.roleClaimPresent = false;
+      final retry = await h.repo.registerUser(
+        role: AccountRole.customer,
+        displayName: 'Nour Hassan',
+        language: 'en',
+      );
+      expect(retry.requiresTokenRefresh, isFalse);
+      expect(h.auth.forceRefreshCount, 2);
+
+      // Both false and claim already present: no extra refresh.
+      h.auth.roleClaimPresent = true;
+      final steady = await h.repo.registerUser(
+        role: AccountRole.customer,
+        displayName: 'Nour Hassan',
+        language: 'en',
+      );
+      expect(steady.requiresTokenRefresh, isFalse);
+      expect(h.auth.forceRefreshCount, 2);
+    });
+
+    test('API-01 maps token refresh errors to ApiFailure and profile stream recovers missing role claim', () async {
+      final h = buildHarness(
+        handler: (name, data, timeout) async => {
+          'user': userDto(),
+          'requiresTokenRefresh': true,
+        },
+      );
+      final user = await h.repo.signInWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
+
+      h.auth.forceRefreshError = FirebaseAuthException(
+        code: 'network-request-failed',
+      );
+      await expectLater(
+        () => h.repo.registerUser(
           role: AccountRole.customer,
           displayName: 'Nour Hassan',
           language: 'en',
-        );
-        expect(first.requiresTokenRefresh, isTrue);
-        expect(h.auth.forceRefreshCount, 1);
+        ),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'code',
+            'service_unavailable',
+          ),
+        ),
+      );
 
-        refreshFlag = false;
-        final second = await h.repo.registerUser(
-          role: AccountRole.customer,
-          displayName: 'Nour Hassan',
-          language: 'en',
-        );
-        expect(second.requiresTokenRefresh, isFalse);
-        expect(h.auth.forceRefreshCount, 1);
-      },
-    );
+      h.auth.forceRefreshError = null;
+      h.auth.roleClaimPresent = false;
+      final sub = h.repo.watchUserProfile(user.uid).listen((_) {});
+      addTearDown(sub.cancel);
+      h.profiles.emit(
+        LiveSnapshot.server(parseUserAccount(userDto(uid: user.uid))),
+      );
+      await pumpEventQueue();
+      expect(h.auth.forceRefreshCount, 1);
+    });
+
+    test('watchAuthState deduplicates consecutive identical emissions from sign-up, sign-out, and sign-in', () async {
+      final h = buildHarness(handler: (name, data, timeout) async => {});
+      final states = <AuthUser?>[];
+      final sub = h.repo.watchAuthState().listen(states.add);
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+
+      final created = await h.repo.signUpWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
+      await h.repo.signOut();
+      final signedIn = await h.repo.signInWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
+      await pumpEventQueue();
+
+      expect(states.where((u) => u?.uid == created.uid), hasLength(2));
+      expect(states.last?.uid, signedIn.uid);
+      expect(states.map((u) => u?.uid), [
+        null,
+        created.uid,
+        null,
+        signedIn.uid,
+      ]);
+    });
+
+    test('applyInitialServerAttemptTimeout marks cached snapshots serverAttempted after timeout', () async {
+      final source =
+          StreamController<({String? data, bool isFromCache})>.broadcast();
+      addTearDown(source.close);
+      final events = <LiveSnapshot<String?>>[];
+      final sub = applyInitialServerAttemptTimeout(
+        source.stream,
+        timeout: const Duration(milliseconds: 30),
+      ).listen(events.add);
+      addTearDown(sub.cancel);
+
+      source.add((data: 'cached_profile', isFromCache: true));
+      await pumpEventQueue();
+      expect(events.single.isFromCache, isTrue);
+      expect(events.single.serverAttempted, isFalse);
+
+      await Future<void>.delayed(const Duration(milliseconds: 60));
+      expect(events, hasLength(2));
+      expect(events.last.data, 'cached_profile');
+      expect(events.last.isFromCache, isTrue);
+      expect(events.last.serverAttempted, isTrue);
+    });
+
+    test('applyInitialServerAttemptTimeout emits service_unavailable when no snapshot arrives', () async {
+      final source =
+          StreamController<({String? data, bool isFromCache})>.broadcast();
+      addTearDown(source.close);
+      final errors = <Object>[];
+      final sub = applyInitialServerAttemptTimeout(
+        source.stream,
+        timeout: const Duration(milliseconds: 25),
+      ).listen((_) {}, onError: errors.add);
+      addTearDown(sub.cancel);
+
+      await Future<void>.delayed(const Duration(milliseconds: 55));
+      expect(errors, hasLength(1));
+      expect(
+        errors.single,
+        isA<ApiFailure>().having(
+          (e) => e.errorCode,
+          'code',
+          'service_unavailable',
+        ),
+      );
+    });
+
+    test('applyInitialServerAttemptTimeout cancels timeout once server snapshot arrives', () async {
+      final source =
+          StreamController<({String? data, bool isFromCache})>.broadcast();
+      addTearDown(source.close);
+      final events = <LiveSnapshot<String?>>[];
+      final errors = <Object>[];
+      final sub = applyInitialServerAttemptTimeout(
+        source.stream,
+        timeout: const Duration(milliseconds: 40),
+      ).listen(events.add, onError: errors.add);
+      addTearDown(sub.cancel);
+
+      source.add((data: 'server_profile', isFromCache: false));
+      await Future<void>.delayed(const Duration(milliseconds: 70));
+      expect(errors, isEmpty);
+      expect(events, hasLength(1));
+      expect(events.single.isFromCache, isFalse);
+      expect(events.single.serverAttempted, isTrue);
+    });
 
     test(
       'refreshCurrentUser forces token refresh while preserving lastAuthAt',
@@ -332,6 +478,7 @@ final class _StubAuthGateway implements AuthSessionGateway {
   AuthUser? _user;
   AuthUser? reloadedUser;
   Object? reloadError;
+  Object? forceRefreshError;
   Object? resetError;
   Object? googleSignInError;
   bool roleClaimPresent = false;
@@ -401,6 +548,7 @@ final class _StubAuthGateway implements AuthSessionGateway {
 
   @override
   Future<void> forceRefreshIdToken() async {
+    if (forceRefreshError != null) throw forceRefreshError!;
     forceRefreshCount++;
   }
 

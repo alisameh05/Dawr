@@ -1,3 +1,49 @@
+import java.util.Base64
+import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
+
+abstract class GenerateDebugNetworkSecurityConfigTask : DefaultTask() {
+    @get:Input
+    abstract val customHost: Property<String>
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @TaskAction
+    fun generate() {
+        val hosts = linkedSetOf("10.0.2.2", "127.0.0.1", "localhost")
+        val override = customHost.orNull?.trim().orEmpty()
+        if (override.isNotEmpty()) {
+            if (!Regex("^[A-Za-z0-9._-]+$").matches(override)) {
+                throw GradleException(
+                    "Invalid DAWR_EMULATOR_HOST '$override'. Expected a hostname or IPv4 address.",
+                )
+            }
+            hosts.add(override)
+        }
+        val xmlFile = outputDir.get().file("xml/network_security_config.xml").asFile
+        xmlFile.parentFile.mkdirs()
+        xmlFile.writeText(
+            buildString {
+                appendLine("""<?xml version="1.0" encoding="utf-8"?>""")
+                appendLine("<network-security-config>")
+                appendLine("""    <base-config cleartextTrafficPermitted="false" />""")
+                appendLine("""    <domain-config cleartextTrafficPermitted="true">""")
+                for (host in hosts) {
+                    appendLine("""        <domain includeSubdomains="false">$host</domain>""")
+                }
+                appendLine("    </domain-config>")
+                appendLine("</network-security-config>")
+            },
+        )
+    }
+}
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
@@ -8,6 +54,24 @@ plugins {
 // so CI debug, unit, and emulator builds succeed without committing Firebase config files.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+}
+
+// Extract optional DAWR_EMULATOR_HOST from Flutter's base64-encoded dart-defines
+// so debug builds on physical devices can reach a LAN emulator over HTTP without
+// weakening release builds or allowing blanket cleartext traffic.
+val debugEmulatorHost: String? = run {
+    val rawDefines = project.findProperty("dart-defines") as? String ?: return@run null
+    rawDefines
+        .split(",")
+        .mapNotNull { entry ->
+            val trimmed = entry.trim()
+            if (trimmed.isEmpty()) return@mapNotNull null
+            runCatching { String(Base64.getDecoder().decode(trimmed), Charsets.UTF_8) }.getOrNull()
+        }
+        .firstOrNull { it.startsWith("DAWR_EMULATOR_HOST=") }
+        ?.removePrefix("DAWR_EMULATOR_HOST=")
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
 }
 
 android {
@@ -50,6 +114,20 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        val task = tasks.register<GenerateDebugNetworkSecurityConfigTask>(
+            "generate${variant.name.replaceFirstChar(Char::uppercase)}NetworkSecurityConfig",
+        ) {
+            customHost.set(debugEmulatorHost ?: "")
+        }
+        variant.sources.res?.addGeneratedSourceDirectory(
+            task,
+            GenerateDebugNetworkSecurityConfigTask::outputDir,
+        )
     }
 }
 

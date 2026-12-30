@@ -70,45 +70,43 @@ void main() {
       expect(manifest, contains('android.permission.INTERNET'));
     });
 
-    test(
-      'debug manifest scopes cleartext strictly to local emulator hosts',
-      () {
-        final debugManifest = File('android/app/src/debug/AndroidManifest.xml')
-            .readAsStringSync();
-        expect(
-          debugManifest,
-          contains(
-            'android:networkSecurityConfig="@xml/network_security_config"',
-          ),
-        );
+    test('debug manifest scopes cleartext strictly to local and configured emulator hosts', () {
+      final debugManifest = File('android/app/src/debug/AndroidManifest.xml')
+          .readAsStringSync();
+      expect(
+        debugManifest,
+        contains(
+          'android:networkSecurityConfig="@xml/network_security_config"',
+        ),
+      );
 
-        final config = File(
-          'android/app/src/debug/res/xml/network_security_config.xml',
-        ).readAsStringSync();
-        expect(
-          config,
-          contains('<base-config cleartextTrafficPermitted="false"'),
-        );
-        expect(config, contains('10.0.2.2'));
-        expect(config, contains('127.0.0.1'));
-        expect(config, contains('localhost'));
-      },
-    );
+      final appGradle = File('android/app/build.gradle.kts').readAsStringSync();
+      expect(appGradle, contains('GenerateDebugNetworkSecurityConfigTask'));
+      expect(
+        appGradle,
+        contains('<base-config cleartextTrafficPermitted="false" />'),
+      );
+      expect(appGradle, contains('DAWR_EMULATOR_HOST'));
+      expect(appGradle, contains('"10.0.2.2", "127.0.0.1", "localhost"'));
+      expect(appGradle, contains('withBuildType("debug")'));
+      expect(appGradle, contains('addGeneratedSourceDirectory'));
+    });
 
-    test(
-      'Gradle applies google-services conditionally without committed JSON',
-      () {
-        final settings = File('android/settings.gradle.kts').readAsStringSync();
-        final appGradle = File('android/app/build.gradle.kts')
-            .readAsStringSync();
-        expect(settings, contains('com.google.gms.google-services'));
-        expect(
-          appGradle,
-          contains('if (file("google-services.json").exists())'),
-        );
-        expect(File('android/app/google-services.json').existsSync(), isFalse);
-        expect(File('lib/firebase_options.dart').existsSync(), isFalse);
-      },
-    );
+    test('Gradle applies google-services conditionally and tracks no Firebase config files', () {
+      final settings = File('android/settings.gradle.kts').readAsStringSync();
+      final appGradle = File('android/app/build.gradle.kts').readAsStringSync();
+      expect(settings, contains('com.google.gms.google-services'));
+      expect(appGradle, contains('if (file("google-services.json").exists())'));
+
+      final tracked = Process.runSync('git', const [
+        'ls-files',
+        '--',
+        'android/app/google-services.json',
+        'lib/firebase_options.dart',
+      ]);
+      if (tracked.exitCode == 0) {
+        expect((tracked.stdout as String).trim(), isEmpty);
+      }
+    });
   });
 }

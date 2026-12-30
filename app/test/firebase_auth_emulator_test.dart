@@ -371,5 +371,102 @@ void main() {
       );
       expect(staffDocs, isEmpty);
     });
+
+    test('auth state stream deduplicates emissions and enforces contract validations', () async {
+      final actor = createActor();
+      final states = <AuthUser?>[];
+      final sub = actor.repo.watchAuthState().listen(states.add);
+      addTearDown(sub.cancel);
+      await pumpEventQueue();
+
+      await expectApiFailure(
+        () => actor.repo.signUpWithEmail(
+          email: 'bad@example.com',
+          password: 'short',
+        ),
+        'invalid_input',
+      );
+      final created = await actor.repo.signUpWithEmail(
+        email: 'dup@example.com',
+        password: 'password123',
+      );
+      await actor.repo.signOut();
+      await expectApiFailure(
+        () => actor.repo.signUpWithEmail(
+          email: 'dup@example.com',
+          password: 'password123',
+        ),
+        'invalid_input',
+      );
+      await expectApiFailure(
+        () => actor.repo.signInWithEmail(
+          email: 'dup@example.com',
+          password: 'wrong-password',
+        ),
+        'unauthenticated',
+      );
+      final signedIn = await actor.repo.signInWithEmail(
+        email: 'dup@example.com',
+        password: 'password123',
+      );
+      await pumpEventQueue();
+
+      expect(states.where((u) => u?.uid == created.uid), hasLength(2));
+      expect(states.last?.uid, signedIn.uid);
+
+      // API-01 displayName & API-02 language validations.
+      await expectApiFailure(
+        () => actor.repo.registerUser(
+          role: AccountRole.customer,
+          displayName: ' N ',
+          language: 'en',
+        ),
+        'invalid_input',
+      );
+      await actor.repo.registerUser(
+        role: AccountRole.customer,
+        displayName: 'Nour Hassan',
+        language: 'ar',
+      );
+      await expectApiFailure(
+        () => actor.repo.updateUserProfile(language: 'fr'),
+        'invalid_input',
+      );
+
+      await actor.repo.signOut();
+      // Invalid reset email is rejected; unauthenticated mutations fail cleanly.
+      await expectApiFailure(
+        () => actor.repo.sendPasswordResetEmail('not-an-email'),
+        'invalid_input',
+      );
+      await expectApiFailure(
+        () => actor.repo.registerUser(
+          role: AccountRole.customer,
+          displayName: 'Guest',
+          language: 'en',
+        ),
+        'unauthenticated',
+      );
+      await expectApiFailure(
+        () => actor.repo.deleteAccount(confirmPhrase: 'DELETE'),
+        'unauthenticated',
+      );
+    });
+
+    test('unnamed Google account signs in with null displayName and registers cleanly', () async {
+      final actor = createActor();
+      actor.google.nextAttempt = EmulatorGoogleSignInAdapter.tokensFor(
+        sub: 'sub-unnamed',
+        email: 'unnamed@example.com',
+      );
+      expect(await actor.repo.signInWithGoogle(), GoogleSignInOutcome.signedIn);
+      expect(actor.repo.currentUser!.displayName, isNull);
+      final registered = await actor.repo.registerUser(
+        role: AccountRole.customer,
+        displayName: 'Nour Hassan',
+        language: 'en',
+      );
+      expect(registered.user.displayName, 'Nour Hassan');
+    });
   });
 }
