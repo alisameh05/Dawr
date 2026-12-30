@@ -24,7 +24,11 @@ FakeAuthRepository customerAuth(Clock clock, {String? email}) =>
     );
 
 /// An open Queue with three visitors ahead of [ticket].
-PublicQueueProjection projectionFor(Ticket ticket) => PublicQueueProjection(
+PublicQueueProjection projectionFor(
+  Ticket ticket, {
+  int alertThreshold = defaultAlertThreshold,
+  DateTime? updatedAt,
+}) => PublicQueueProjection(
   queueId: ticket.queueId,
   orgId: ticket.orgId,
   orgNameAr: ticket.orgNameAr,
@@ -34,6 +38,7 @@ PublicQueueProjection projectionFor(Ticket ticket) => PublicQueueProjection(
   status: QueueStatus.open,
   sessionId: ticket.sessionId,
   effectiveAvgServiceMinutes: 5,
+  alertThreshold: alertThreshold,
   capacityCap: 100,
   countedSessionTickets: 4,
   waitingTicketIds: [
@@ -48,7 +53,7 @@ PublicQueueProjection projectionFor(Ticket ticket) => PublicQueueProjection(
   activeTicketStatus: ticket.status == TicketStatus.called
       ? ActiveTicketStatus.called
       : null,
-  updatedAt: ticket.calledAt ?? ticket.joinedAt,
+  updatedAt: updatedAt ?? ticket.calledAt ?? ticket.joinedAt,
 );
 
 /// Serves hand-written snapshots over a fake, so a test can dictate what each
@@ -88,8 +93,7 @@ final class SnapshotRepository implements CustomerTicketRepository {
   /// produce.
   TicketHistoryPage? history;
   int cancels = 0;
-  int? threshold;
-  bool failNextThreshold = false;
+  int thresholdReads = 0;
 
   @override
   Stream<LiveSnapshot<List<Ticket>>> watchCustomerActiveTickets() =>
@@ -140,11 +144,8 @@ final class SnapshotRepository implements CustomerTicketRepository {
 
   @override
   Future<int> readAlertThreshold(String queueId) async {
-    if (failNextThreshold) {
-      failNextThreshold = false;
-      throw const ApiFailure(errorCode: 'service_unavailable');
-    }
-    return threshold ?? await _delegate.readAlertThreshold(queueId);
+    thresholdReads++;
+    return _delegate.readAlertThreshold(queueId);
   }
 
   Future<void> close() async {
