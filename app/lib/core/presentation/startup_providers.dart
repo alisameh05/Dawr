@@ -2,7 +2,6 @@ import 'package:dawr/core/data/firebase_startup_config_repository.dart';
 import 'package:dawr/core/domain/startup_config.dart';
 import 'package:dawr/core/domain/startup_config_repository.dart';
 import 'package:dawr/core/presentation/firebase_providers.dart';
-import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Replaceable API-31 startup config source backed by Firebase Remote Config
@@ -12,7 +11,7 @@ final startupConfigRepositoryProvider = Provider<StartupConfigRepository>((
 ) {
   final runtimeConfig = ref.watch(dawrRuntimeConfigProvider);
   return FirebaseStartupConfigRepository.forMode(
-    client: FirebaseRemoteConfigClient(FirebaseRemoteConfig.instance),
+    client: FirebaseRemoteConfigClient(ref.watch(firebaseRemoteConfigProvider)),
     mode: runtimeConfig.mode,
   );
 });

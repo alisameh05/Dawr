@@ -1,13 +1,11 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/data/firebase_auth_repository.dart';
 import 'package:dawr/features/auth/data/google_sign_in_adapter.dart';
 import 'package:dawr/features/auth/domain/auth_models.dart';
 import 'package:dawr/features/auth/domain/auth_repository.dart';
 import 'package:dawr/features/auth/domain/session_state.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Replaceable authentication repository provider (EXT-01, AD-11).
@@ -16,8 +14,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 /// fake mode override this with `FakeAuthRepository`.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
   final repo = FirebaseAuthRepository(
-    auth: FirebaseAuth.instance,
-    firestore: FirebaseFirestore.instance,
+    auth: ref.watch(firebaseAuthProvider),
+    firestore: ref.watch(firebaseFirestoreProvider),
     callableClient: ref.watch(dawrCallableClientProvider),
     googleSignIn: PlatformGoogleSignInAdapter(
       serverClientId: ref.watch(dawrRuntimeConfigProvider).googleServerClientId,

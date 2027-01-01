@@ -9,15 +9,16 @@ import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/callable_client.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/features/analytics/data/firebase_analytics_repository.dart';
-import 'package:dawr/features/auth/data/firebase_auth_repository.dart';
-import 'package:dawr/features/auth/domain/auth_models.dart';
+import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/data/firebase_customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:dawr/features/organization/data/firebase_organization_repository.dart';
 import 'package:dawr/features/queue_ops/data/firebase_queue_ops_repository.dart';
 import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
+import 'package:dawr/routing/app_router.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/app_harness.dart';
@@ -664,12 +665,13 @@ void main() {
             customer.customer,
             isOffline: () => isOffline,
           );
+          final connectivitySource = _StreamConnectivity(connectivity.stream);
 
           await pumpDawrApp(
             tester,
             locales: [Locale(language)],
             preferences: MemoryPreferences({'dawr.language': language}),
-            connectivity: _StreamConnectivity(connectivity.stream),
+            connectivity: connectivitySource,
             authRepository: customer.auth,
             customerRepository: cacheWrapper,
             reviewRepository: customer.reviews,
@@ -698,8 +700,16 @@ void main() {
           );
           expect(find.text(liveTicket.ticketNumber), findsWidgets);
 
+          final appContainer = ProviderScope.containerOf(
+            tester.element(find.byType(Navigator).first),
+          );
+          final guardCallable = DawrCallableClient.fromInvoker(
+            customer.client.invokeCallable,
+            isOffline: () => appContainer.read(offlineGuardProvider).isOffline,
+          );
+
           // Drop connectivity -> Offline banner visible, Ticket readable,
-          // mutations rejected immediately with zero queued replay.
+          // Leave Queue button disabled, and offlineGuardProvider blocks commands.
           isOffline = true;
           connectivity.add(false);
           await tester.pump();
@@ -707,9 +717,38 @@ void main() {
           expect(find.byKey(const Key('offline_banner')), findsOneWidget);
           expect(find.text(liveTicket.ticketNumber), findsWidgets);
 
+          final leaveFinder = find.widgetWithText(
+            OutlinedButton,
+            messages.ticketLeave,
+          );
+          if (leaveFinder.evaluate().isNotEmpty) {
+            expect(
+              tester.widget<OutlinedButton>(leaveFinder.first).onPressed,
+              isNull,
+            );
+          } else {
+            // If routed to the Ticket list rather than the detail view, open
+            // the live Ticket first and confirm Leave Queue is disabled.
+            await tester.tap(find.text(liveTicket.ticketNumber).first);
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 200));
+            final detailLeave = find.widgetWithText(
+              OutlinedButton,
+              messages.ticketLeave,
+            );
+            expect(detailLeave, findsOneWidget);
+            expect(
+              tester.widget<OutlinedButton>(detailLeave).onPressed,
+              isNull,
+            );
+          }
+
           await tester.runAsync(() async {
             await expectLater(
-              () => customer.customer.cancelTicket(liveTicket.ticketId),
+              () => guardCallable.call(
+                'cancelTicket',
+                data: {'ticketId': liveTicket.ticketId},
+              ),
               throwsA(
                 isA<ApiFailure>().having(
                   (e) => e.errorCode,
@@ -742,25 +781,308 @@ void main() {
             expect(active.data.map((t) => t.ticketId), [liveTicket.ticketId]);
           });
 
-          // Verify completed_auto_closed appears as Completed without review CTA.
-          await tester.runAsync(() async {
-            final history = await customer.customer.listCustomerTicketHistory();
-            final autoClosed = history.items.firstWhere(
-              (t) => t.ticketId == autoClosedId,
+          // Navigate to the auto-closed visit inside DawrApp and confirm
+          // completed_auto_closed renders as Completed with no review CTA.
+          appContainer
+              .read(appRouterProvider)
+              .go(AppRoutes.customerHistoryVisit(autoClosedId));
+          for (var attempt = 0; attempt < 30; attempt++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 100)),
             );
-            expect(autoClosed.status, TicketStatus.completedAutoClosed);
-            expect(
-              isAwaitingReview(autoClosed, DateTime.now().toUtc()),
-              isFalse,
-            );
-          });
-          expect(messages.historyDetailTitle, isNotEmpty);
+            await tester.pump();
+            if (find
+                    .byKey(const Key('visit_detail_screen'))
+                    .evaluate()
+                    .isNotEmpty &&
+                find.text('B-088').evaluate().isNotEmpty) {
+              break;
+            }
+          }
+          expect(find.byKey(const Key('visit_detail_screen')), findsOneWidget);
+          expect(find.text('B-088'), findsWidgets);
+          expect(
+            find.byKey(const Key('leave_private_review_button')),
+            findsNothing,
+          );
 
           // Dispose the widget tree and drain HttpClient keep-alive timers
           // scheduled inside FakeAsync so Flutter's timer invariant passes.
           await tester.pumpWidget(const SizedBox.shrink());
           await tester.runAsync(() async {
             await admin.client.dispose();
+            await customer.client.dispose();
+          });
+          await tester.pump(const Duration(seconds: 20));
+        },
+      );
+
+      testWidgets(
+        'Staff desk and Admin Analytics/Reviews render live Emulator data in $language',
+        (tester) async {
+          late _E2EActor admin;
+          late _E2EActor staff;
+          late _E2EActor customer;
+          late String orgId;
+          late String queueId;
+          late String reviewComment;
+          final adminConnectivity = StreamController<bool>.broadcast();
+          final staffConnectivity = StreamController<bool>.broadcast();
+          addTearDown(adminConnectivity.close);
+          addTearDown(staffConnectivity.close);
+
+          await tester.runAsync(() async {
+            admin = createActor();
+            staff = createActor();
+            customer = createActor();
+
+            await signUpAndRegister(
+              admin,
+              email: 'desk-admin-$language@example.com',
+              password: 'password123',
+              role: AccountRole.serviceProvider,
+              displayName: 'Desk Admin',
+              language: language,
+              verifyEmail: true,
+            );
+            final org = await admin.org.createOrganization(
+              requestId: nextReq(),
+              nameEn: 'Delta Clinic',
+              nameAr: 'عيادة الدلتا',
+              category: OrganizationCategory.clinic,
+            );
+            orgId = org.orgId;
+            final queue = await admin.org.createQueue(
+              requestId: nextReq(),
+              orgId: orgId,
+              nameEn: 'General',
+              nameAr: 'عام',
+              prefix: 'C',
+              defaultServiceMinutes: 5,
+              alertThreshold: 2,
+              graceTimerMinutes: 2,
+            );
+            queueId = queue.queueId;
+
+            final invite = await admin.org.createStaffInvite(
+              requestId: nextReq(),
+              orgId: orgId,
+              assignedQueueIds: [queueId],
+            );
+            await signUpAndRegister(
+              staff,
+              email: 'desk-staff-$language@example.com',
+              password: 'password123',
+              role: AccountRole.serviceProvider,
+              displayName: 'Desk Staff',
+              language: language,
+              verifyEmail: true,
+            );
+            await staff.org.redeemStaffInvite(invite.invite.inviteCode);
+            await staff.ops.transitionQueueStatus(
+              orgId: orgId,
+              queueId: queueId,
+              action: QueueTransitionAction.open,
+            );
+
+            await signUpAndRegister(
+              customer,
+              email: 'desk-cust-$language@example.com',
+              password: 'password123',
+              role: AccountRole.customer,
+              displayName: language == 'ar' ? 'يوسف' : 'Youssef',
+              language: language,
+            );
+            await customer.customer.joinQueue(queue.fallbackCode);
+            reviewComment = language == 'ar'
+                ? 'خدمة ممتازة وسريعة'
+                : 'Great and fast service';
+          });
+
+          // 1. Staff desk in DawrApp: Call next -> Start serving -> Complete
+          await pumpDawrApp(
+            tester,
+            clock: FixedClock(DateTime.now().toUtc()),
+            locales: [Locale(language)],
+            preferences: MemoryPreferences({'dawr.language': language}),
+            connectivity: _StreamConnectivity(staffConnectivity.stream),
+            authRepository: staff.auth,
+            organizationRepositoryFor: (_) => staff.org,
+            queueOpsRepositoryFor: (_) => staff.ops,
+            analyticsRepositoryFor: (_) => staff.analytics,
+            reviewRepository: staff.reviews,
+            settle: false,
+          );
+          staffConnectivity.add(true);
+
+          for (var attempt = 0; attempt < 40; attempt++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 100)),
+            );
+            await tester.pump(const Duration(milliseconds: 150));
+            if (find
+                .byKey(const Key('staff_primary_action'))
+                .evaluate()
+                .isNotEmpty) {
+              break;
+            }
+          }
+          expect(
+            Directionality.of(tester.element(find.byType(Navigator).first)),
+            language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+          );
+
+          // Tap Call next, Start serving, Complete via the real Staff UI and
+          // wait for each Firestore status transition to land and re-enable the
+          // primary button before moving to the next step.
+          const targetStatuses = [
+            TicketStatus.called,
+            TicketStatus.serving,
+            TicketStatus.completed,
+          ];
+          final staffMessages = lookupAppLocalizations(Locale(language));
+          final expectedButtonLabels = [
+            staffMessages.staffActionCallNext,
+            staffMessages.staffActionStartServing,
+            staffMessages.staffActionComplete,
+          ];
+          for (var step = 0; step < targetStatuses.length; step++) {
+            final primary = find.byKey(const Key('staff_primary_action'));
+            final expectedLabel = expectedButtonLabels[step];
+            for (var attempt = 0; attempt < 50; attempt++) {
+              staff.refresh();
+              await tester.runAsync(
+                () => Future<void>.delayed(const Duration(milliseconds: 100)),
+              );
+              await tester.pump(const Duration(milliseconds: 150));
+              if (find
+                  .descendant(of: primary, matching: find.text(expectedLabel))
+                  .evaluate()
+                  .isNotEmpty) {
+                break;
+              }
+            }
+            expect(primary, findsOneWidget);
+            expect(
+              find.descendant(of: primary, matching: find.text(expectedLabel)),
+              findsOneWidget,
+            );
+            await tester.ensureVisible(primary);
+            await tester.pump();
+            await tester.tap(primary);
+
+            final target = targetStatuses[step];
+            var reached = false;
+            for (var attempt = 0; attempt < 50 && !reached; attempt++) {
+              await tester.runAsync(() async {
+                await Future<void>.delayed(const Duration(milliseconds: 150));
+                if (target == TicketStatus.completed) {
+                  final history = await customer.customer
+                      .listCustomerTicketHistory();
+                  reached = history.items.any((t) => t.status == target);
+                } else {
+                  final active = await customer.customer
+                      .watchCustomerActiveTickets()
+                      .first;
+                  reached = active.data.any((t) => t.status == target);
+                }
+              });
+              staff.refresh();
+              await tester.pump(const Duration(milliseconds: 150));
+            }
+            expect(reached, isTrue, reason: 'Expected Ticket status $target');
+          }
+
+          late String completedTicketId;
+          await tester.runAsync(() async {
+            final history = await customer.customer.listCustomerTicketHistory();
+            expect(history.items, hasLength(1));
+            expect(history.items.single.status, TicketStatus.completed);
+            completedTicketId = history.items.single.ticketId;
+
+            await customer.reviews.submitReview(
+              ticketId: completedTicketId,
+              rating: 5,
+              comment: reviewComment,
+            );
+          });
+
+          // Verify Staff desk Today's served count shows 1.
+          for (var attempt = 0; attempt < 25; attempt++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 100)),
+            );
+            await tester.pump();
+            if (find
+                .byKey(const Key('desk_count_served'))
+                .evaluate()
+                .isNotEmpty) {
+              break;
+            }
+          }
+          expect(find.byKey(const Key('desk_count_served')), findsOneWidget);
+
+          // 2. Admin Analytics & Reviews in DawrApp.
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.pump();
+          await pumpDawrApp(
+            tester,
+            clock: FixedClock(DateTime.now().toUtc()),
+            locales: [Locale(language)],
+            preferences: MemoryPreferences({'dawr.language': language}),
+            connectivity: _StreamConnectivity(adminConnectivity.stream),
+            authRepository: admin.auth,
+            organizationRepositoryFor: (_) => admin.org,
+            queueOpsRepositoryFor: (_) => admin.ops,
+            analyticsRepositoryFor: (_) => admin.analytics,
+            reviewRepository: admin.reviews,
+            initialLocation: AppRoutes.adminAnalytics,
+            settle: false,
+          );
+          adminConnectivity.add(true);
+
+          for (var attempt = 0; attempt < 40; attempt++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 100)),
+            );
+            await tester.pump();
+            if (find
+                .byKey(const Key('admin_analytics_screen'))
+                .evaluate()
+                .isNotEmpty) {
+              break;
+            }
+          }
+          expect(
+            Directionality.of(tester.element(find.byType(Navigator).first)),
+            language == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+          );
+          expect(
+            find.byKey(const Key('admin_analytics_screen')),
+            findsOneWidget,
+          );
+
+          final adminContainer = ProviderScope.containerOf(
+            tester.element(find.byType(Navigator).first),
+          );
+          adminContainer.read(appRouterProvider).go(AppRoutes.adminReviews);
+          for (var attempt = 0; attempt < 40; attempt++) {
+            await tester.runAsync(
+              () => Future<void>.delayed(const Duration(milliseconds: 100)),
+            );
+            await tester.pump();
+            if (find.text(reviewComment).evaluate().isNotEmpty) {
+              break;
+            }
+          }
+          expect(find.byKey(const Key('admin_reviews_screen')), findsOneWidget);
+          expect(find.text(reviewComment), findsOneWidget);
+          expect(find.text('desk-cust-$language@example.com'), findsNothing);
+
+          await tester.pumpWidget(const SizedBox.shrink());
+          await tester.runAsync(() async {
+            await admin.client.dispose();
+            await staff.client.dispose();
             await customer.client.dispose();
           });
           await tester.pump(const Duration(seconds: 20));

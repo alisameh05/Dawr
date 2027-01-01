@@ -1,9 +1,7 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:dawr/core/domain/cairo_time.dart';
-import 'package:dawr/core/domain/runtime_config.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/device_providers.dart';
+import 'package:dawr/core/presentation/firebase_providers.dart';
 import 'package:dawr/core/presentation/offline_guard.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/queue_ops/data/firebase_queue_ops_repository.dart';
@@ -28,8 +26,8 @@ final queueOpsRepositoryProvider = Provider<QueueOpsRepository?>((ref) {
   );
   if (uid == null) return null;
   return FirebaseQueueOpsRepository(
-    functions: FirebaseFunctions.instanceFor(region: DawrEmulatorConfig.region),
-    firestore: FirebaseFirestore.instance,
+    functions: ref.watch(firebaseFunctionsProvider),
+    firestore: ref.watch(firebaseFirestoreProvider),
     currentUid: () => ref.read(authRepositoryProvider).currentUser?.uid,
     isCustomer: () => ref.read(sessionStateProvider) is SessionCustomer,
     isOffline: () => ref.read(offlineGuardProvider).isOffline,

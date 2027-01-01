@@ -170,6 +170,49 @@ void write(FirebaseFirestore db) {
       _findDirectFirestoreWrite('''
 import 'package:cloud_firestore/cloud_firestore.dart';
 void write(FirebaseFirestore db) {
+  final CollectionReference<Map<String, dynamic>> tickets = db.collection('tickets');
+  tickets.add({'a': 1});
+}
+'''),
+      isNotNull,
+    );
+    expect(
+      _findDirectFirestoreWrite('''
+import 'package:cloud_firestore/cloud_firestore.dart';
+class Writer {
+  Writer(this._tickets);
+  final CollectionReference<Map<String, dynamic>> _tickets;
+  void write() {
+    _tickets.add({'a': 1});
+  }
+}
+'''),
+      isNotNull,
+    );
+    expect(
+      _findDirectFirestoreWrite('''
+import 'package:cloud_firestore/cloud_firestore.dart';
+void write(FirebaseFirestore db) {
+  late CollectionReference<Object?>? items = db.collection('tickets');
+  items?.add({'a': 1});
+}
+'''),
+      isNotNull,
+    );
+    expect(
+      _findDirectFirestoreWrite('''
+import 'package:cloud_firestore/cloud_firestore.dart';
+void write(FirebaseFirestore db) {
+  final tickets = db.collection('tickets');
+  tickets.add({'a': 1});
+}
+'''),
+      isNotNull,
+    );
+    expect(
+      _findDirectFirestoreWrite('''
+import 'package:cloud_firestore/cloud_firestore.dart';
+void write(FirebaseFirestore db) {
   db.collection('tickets').add({'a': 1});
 }
 '''),
@@ -329,11 +372,17 @@ String? _findDirectFirestoreWrite(String rawSource) {
     return 'forbidden Firestore write method "${directMutator.group(0)}"';
   }
 
-  final refVars = RegExp(
-    r'\b(?:final|var)\s+([A-Za-z_]\w*)\s*=[^;]*\.(?:collection|collectionGroup|doc)\s*\(',
-  ).allMatches(code).map((m) => m.group(1)!).toSet();
+  final refVars = <String>{
+    ...RegExp(
+      r'\b(?:late\s+)?(?:final\s+|var\s+)?(?:[A-Za-z_]\w*(?:<(?:[^<>]|<[^<>]*>)*>)?\??\s+)?([A-Za-z_]\w*)\s*=[^;]*\.(?:collection|collectionGroup|doc)\s*\(',
+    ).allMatches(code).map((m) => m.group(1)!),
+    ...RegExp(
+      r'\b(?:CollectionReference|DocumentReference)(?:<(?:[^<>]|<[^<>]*>)*>)?\??\s+([A-Za-z_]\w*)\b',
+    ).allMatches(code).map((m) => m.group(1)!),
+  };
   for (final name in refVars) {
-    if (RegExp('\\b${RegExp.escape(name)}\\s*\\.add\\s*\\(').hasMatch(code)) {
+    if (RegExp('\\b${RegExp.escape(name)}(?:\\s*[!?])?\\s*\\.add\\s*\\(')
+        .hasMatch(code)) {
       return 'forbidden Firestore .add() on reference "$name"';
     }
   }

@@ -5,6 +5,7 @@ import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/dev/fake_repository_overrides.dart';
+import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/organization/organization.dart';
@@ -86,6 +87,7 @@ Future<void> pumpDawrApp(
   ReviewRepository? Function(Ref ref)? reviewRepositoryFor,
   OrganizationRepository? Function(Ref ref)? organizationRepositoryFor,
   QueueOpsRepository? Function(Ref ref)? queueOpsRepositoryFor,
+  AnalyticsRepository? Function(Ref ref)? analyticsRepositoryFor,
   String? initialLocation,
   List<Locale> locales = const [Locale('en')],
   Brightness brightness = Brightness.light,
@@ -119,6 +121,7 @@ Future<void> pumpDawrApp(
           includeStartupConfig: startupConfig == null,
           includeOrganization: organizationRepositoryFor == null,
           includeQueueOps: queueOpsRepositoryFor == null,
+          includeAnalytics: analyticsRepositoryFor == null,
           includeCustomerTicket:
               customerRepository == null && customerRepositoryFor == null,
           includeReview:
@@ -176,6 +179,8 @@ Future<void> pumpDawrApp(
           ),
         if (queueOpsRepositoryFor != null)
           queueOpsRepositoryProvider.overrideWith(queueOpsRepositoryFor),
+        if (analyticsRepositoryFor != null)
+          analyticsRepositoryProvider.overrideWith(analyticsRepositoryFor),
         if (initialLocation != null)
           initialRouteProvider.overrideWithValue(initialLocation),
       ],

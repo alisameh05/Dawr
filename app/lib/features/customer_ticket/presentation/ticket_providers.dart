@@ -1,7 +1,5 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/data/firebase_customer_ticket_repository.dart';
@@ -22,8 +20,8 @@ final customerTicketRepositoryProvider = Provider<CustomerTicketRepository?>((
   );
   if (uid == null) return null;
   return FirebaseCustomerTicketRepository(
-    functions: FirebaseFunctions.instanceFor(region: DawrEmulatorConfig.region),
-    firestore: FirebaseFirestore.instance,
+    functions: ref.watch(firebaseFunctionsProvider),
+    firestore: ref.watch(firebaseFirestoreProvider),
     currentUid: () => ref.read(authRepositoryProvider).currentUser?.uid,
     isOffline: () => ref.read(offlineGuardProvider).isOffline,
   );

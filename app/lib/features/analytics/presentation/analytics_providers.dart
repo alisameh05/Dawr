@@ -1,4 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/analytics/data/firebase_analytics_repository.dart';
 import 'package:dawr/features/analytics/domain/analytics_repository.dart';
@@ -20,7 +19,7 @@ final analyticsRepositoryProvider = Provider<AnalyticsRepository?>((ref) {
   );
   if (uid == null) return null;
   return FirebaseAnalyticsRepository(
-    firestore: FirebaseFirestore.instance,
+    firestore: ref.watch(firebaseFirestoreProvider),
     currentUid: () => ref.read(authRepositoryProvider).currentUser?.uid,
     isCustomer: () => ref.read(sessionStateProvider) is SessionCustomer,
   );

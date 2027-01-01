@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/bilingual_name.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
@@ -113,7 +112,7 @@ final organizationRepositoryProvider = Provider<OrganizationRepository?>((ref) {
   );
   if (uid == null) return null;
   return FirebaseOrganizationRepository(
-    firestore: FirebaseFirestore.instance,
+    firestore: ref.watch(firebaseFirestoreProvider),
     callableClient: ref.watch(dawrCallableClientProvider),
     currentUid: () => ref.read(authRepositoryProvider).currentUser?.uid,
     isCustomer: () => ref.read(sessionStateProvider) is SessionCustomer,

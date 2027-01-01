@@ -1,5 +1,3 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/reviews/data/firebase_review_repository.dart';
@@ -36,8 +34,8 @@ final reviewRepositoryProvider = Provider<ReviewRepository?>((ref) {
   );
   if (uid == null) return null;
   return FirebaseReviewRepository(
-    functions: FirebaseFunctions.instanceFor(region: DawrEmulatorConfig.region),
-    firestore: FirebaseFirestore.instance,
+    functions: ref.watch(firebaseFunctionsProvider),
+    firestore: ref.watch(firebaseFirestoreProvider),
     currentUid: () => ref.read(authRepositoryProvider).currentUser?.uid,
     isCustomer: () => ref.read(sessionStateProvider) is SessionCustomer,
     isOffline: () => ref.read(offlineGuardProvider).isOffline,
