@@ -1,4 +1,5 @@
 import 'package:dawr/core/domain/adaptive_eta.dart';
+import 'package:dawr/core/domain/push_messaging.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 
@@ -12,6 +13,9 @@ typedef TurnAlert = ({String id, TurnAlertKind kind, Ticket ticket});
 /// Ticket and projection reads can arrive in either order.
 final class TurnAlertEngine {
   final _events = <String>{};
+  final _pushEventIds = <String>{};
+  final _activeEpisodeAlerts = <String, Set<TurnAlertKind>>{};
+  final _closeReasons = <String, QueueCloseReason>{};
   final _tickets = <String, Ticket>{};
   final _queues = <String, PublicQueueProjection>{};
   final _pausedAt = <String, DateTime>{};
@@ -74,6 +78,13 @@ final class TurnAlertEngine {
     for (final ticketId in _tickets.keys) ticketId: ?ending(ticketId),
   };
 
+  /// Server-supplied `EV-07` closure reason observed for [ticketId], if any.
+  QueueCloseReason? closeReason(String ticketId) => _closeReasons[ticketId];
+
+  /// All `EV-07` closure reasons recorded in this session, by Ticket ID.
+  Map<String, QueueCloseReason> get closeReasons =>
+      Map.unmodifiable(_closeReasons);
+
   /// Whether this session saw [ticketId] become Missed and it is now Called.
   bool calledAgain(String ticketId) =>
       _missed.contains(ticketId) &&
@@ -126,19 +137,76 @@ final class TurnAlertEngine {
       _owe(ticket);
     }
     if (canceledByClosure) _closed.add(ticket.ticketId);
+    final isClosedByQueue = _closed.contains(ticket.ticketId);
     if (ticket.status == TicketStatus.missed &&
         previous?.status.isActive == true) {
       _missed.add(ticket.ticketId);
+    }
+    final episode = _episodeFor(ticket.ticketId);
+    if (ticket.status == TicketStatus.called) {
+      episode.remove(TurnAlertKind.missed);
+    } else if (ticket.status == TicketStatus.missed) {
+      episode.remove(TurnAlertKind.called);
+    } else if (ticket.status == TicketStatus.waiting) {
+      episode.remove(TurnAlertKind.called);
+      episode.remove(TurnAlertKind.missed);
     }
     return [
       if (ticket.status == TicketStatus.called)
         ?_event(TurnAlertKind.called, ticket, ticket.calledAt),
       if (ticket.status == TicketStatus.missed)
         ?_event(TurnAlertKind.missed, ticket, ticket.finalizedAt),
-      if (ticket.status == TicketStatus.canceled && canceledByClosure)
+      if (ticket.status == TicketStatus.canceled && isClosedByQueue)
         ?_event(TurnAlertKind.closed, ticket, ticket.finalizedAt),
       ..._queueAlerts(ticket),
     ];
+  }
+
+  /// Records a foreground FCM alert (`EV-03`–`EV-07`) and returns a [TurnAlert]
+  /// only when neither [eventId] nor the same `(kind, ticketId)` transition
+  /// episode has already been announced.
+  ///
+  /// For `EV-07` (`TurnAlertKind.closed`), a valid [closeReason] is required
+  /// and recorded eagerly so subsequent History reads preserve the Queue-closed
+  /// outcome and prior generic cancellations are upgraded immediately.
+  TurnAlert? observePushEvent({
+    required String eventId,
+    required TurnAlertKind kind,
+    required String ticketId,
+    DateTime? graceExpiresAt,
+    QueueCloseReason? closeReason,
+  }) {
+    if (eventId.isEmpty || ticketId.isEmpty) return null;
+    if (kind == TurnAlertKind.closed && closeReason == null) return null;
+    if (!_pushEventIds.add(eventId)) return null;
+
+    if (kind == TurnAlertKind.closed && closeReason != null) {
+      _closed.add(ticketId);
+      _closeReasons[ticketId] = closeReason;
+    }
+
+    final ticket = _tickets[ticketId];
+    if (ticket == null) {
+      // Defer the alert until the authoritative snapshot/history supplies
+      // queue names and ticket metadata; closure metadata is already stored.
+      return null;
+    }
+
+    final episode = _episodeFor(ticketId);
+    if (kind == TurnAlertKind.called) {
+      episode.remove(TurnAlertKind.missed);
+    } else if (kind == TurnAlertKind.missed) {
+      episode.remove(TurnAlertKind.called);
+    }
+    if (!episode.add(kind)) return null;
+
+    final alertTicket = kind == TurnAlertKind.called && graceExpiresAt != null
+        ? ticket.copyWith(
+            status: TicketStatus.called,
+            graceExpiresAt: graceExpiresAt.toUtc(),
+          )
+        : ticket;
+    return (id: 'push:$eventId', kind: kind, ticket: alertTicket);
   }
 
   void _owe(Ticket ended) {
@@ -163,14 +231,27 @@ final class TurnAlertEngine {
     _queues[queue.queueId] = queue;
     if (previous?.sessionId != queue.sessionId) {
       _pausedAt.remove(queue.queueId);
+      _clearPausedEpisodes(queue.queueId);
     }
     if (queue.status == QueueStatus.paused) {
       _pausedAt.putIfAbsent(queue.queueId, () => queue.updatedAt);
     } else {
       _pausedAt.remove(queue.queueId);
+      _clearPausedEpisodes(queue.queueId);
     }
     yield* _forQueue(queue.queueId);
   }
+
+  void _clearPausedEpisodes(String queueId) {
+    for (final entry in _tickets.entries) {
+      if (entry.value.queueId == queueId) {
+        _activeEpisodeAlerts[entry.key]?.remove(TurnAlertKind.paused);
+      }
+    }
+  }
+
+  Set<TurnAlertKind> _episodeFor(String ticketId) =>
+      _activeEpisodeAlerts.putIfAbsent(ticketId, () => <TurnAlertKind>{});
 
   Iterable<TurnAlert> _forQueue(String queueId) sync* {
     for (final ticket in _tickets.values) {
@@ -202,7 +283,9 @@ final class TurnAlertEngine {
   TurnAlert? _event(TurnAlertKind kind, Ticket ticket, [DateTime? transition]) {
     final id =
         '${kind.name}:${ticket.ticketId}:${transition?.microsecondsSinceEpoch ?? ''}';
-    return _events.add(id) ? (id: id, kind: kind, ticket: ticket) : null;
+    if (!_events.add(id)) return null;
+    if (!_episodeFor(ticket.ticketId).add(kind)) return null;
+    return (id: id, kind: kind, ticket: ticket);
   }
 
   static DateTime _version(Ticket ticket) =>

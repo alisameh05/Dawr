@@ -12,6 +12,7 @@ export 'package:dawr/core/domain/error_presenter.dart';
 export 'package:dawr/core/domain/invite_code.dart';
 export 'package:dawr/core/domain/live_snapshot.dart';
 export 'package:dawr/core/domain/paper_pass_format.dart';
+export 'package:dawr/core/domain/push_messaging.dart';
 export 'package:dawr/core/domain/qr_payload.dart';
 export 'package:dawr/core/domain/queue_code.dart';
 export 'package:dawr/core/domain/runtime_config.dart';

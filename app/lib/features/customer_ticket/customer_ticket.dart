@@ -10,6 +10,8 @@ export 'package:dawr/features/customer_ticket/presentation/join_code_screen.dart
 export 'package:dawr/features/customer_ticket/presentation/join_preview_screen.dart';
 export 'package:dawr/features/customer_ticket/presentation/live_ticket_screen.dart';
 export 'package:dawr/features/customer_ticket/presentation/notification_access.dart';
+export 'package:dawr/features/customer_ticket/presentation/push_notifications.dart'
+    show PushNotificationKeeper;
 export 'package:dawr/features/customer_ticket/presentation/scan_qr_screen.dart';
 export 'package:dawr/features/customer_ticket/presentation/ticket_providers.dart';
 export 'package:dawr/features/customer_ticket/presentation/ticket_session.dart'

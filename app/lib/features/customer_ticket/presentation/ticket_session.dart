@@ -379,6 +379,38 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
       (_engine.ending(ticketId)?.ticket.status.isCompleted ?? false) &&
       _drawn.add(ticketId);
 
+  /// Server-supplied `EV-07` closure reason observed for [ticketId], if any.
+  QueueCloseReason? closeReason(String ticketId) =>
+      _engine.closeReason(ticketId);
+
+  /// Feeds a validated foreground `EV-03`–`EV-07` push payload into
+  /// [TurnAlertEngine] so banners/chimes deduplicate with live snapshots and
+  /// `EV-07` closure reasons propagate to the Customer's Ticket outcome.
+  void handleForegroundPush(PushAlertPayload payload) {
+    if (!ref.mounted) return;
+    final kind = switch (payload.eventType) {
+      PushAlertEventType.turnApproaching => TurnAlertKind.approaching,
+      PushAlertEventType.turnCalled => TurnAlertKind.called,
+      PushAlertEventType.ticketMissed => TurnAlertKind.missed,
+      PushAlertEventType.queuePaused => TurnAlertKind.paused,
+      PushAlertEventType.queueClosedCanceled => TurnAlertKind.closed,
+    };
+    final hadCloseReason = _engine.closeReason(payload.ticketId) != null;
+    final alert = _engine.observePushEvent(
+      eventId: payload.eventId,
+      kind: kind,
+      ticketId: payload.ticketId,
+      graceExpiresAt: payload.graceExpiresAt,
+      closeReason: payload.closeReason,
+    );
+    if (alert != null) _emit([alert]);
+    if (kind == TurnAlertKind.closed &&
+        payload.closeReason != null &&
+        !hadCloseReason) {
+      _publish();
+    }
+  }
+
   void _emit(Iterable<TurnAlert> alerts) {
     for (final alert in alerts) {
       final listener = _listener;

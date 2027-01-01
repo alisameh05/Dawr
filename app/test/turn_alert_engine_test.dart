@@ -1,3 +1,4 @@
+import 'package:dawr/core/domain/push_messaging.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/features/customer_ticket/domain/turn_alert_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -230,12 +231,239 @@ void main() {
       expect(alerts, isEmpty);
     });
   });
+
+  group('Foreground push deduplication and EV-07 closure reason', () {
+    test('deduplicates called alert when snapshot arrives first', () {
+      final engine = TurnAlertEngine();
+      final snapAlerts = engine.observeActive([_called(minute: 1)]).toList();
+      expect(snapAlerts.map((a) => a.kind), [TurnAlertKind.called]);
+
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-call-1',
+          kind: TurnAlertKind.called,
+          ticketId: 't1',
+          graceExpiresAt: _at(6),
+        ),
+        isNull,
+      );
+    });
+
+    test('deduplicates called alert when push arrives first', () {
+      final engine = TurnAlertEngine();
+      engine.observeActive([_ticket(TicketStatus.waiting)]);
+
+      final pushAlert = engine.observePushEvent(
+        eventId: 'evt-call-1',
+        kind: TurnAlertKind.called,
+        ticketId: 't1',
+        graceExpiresAt: _at(6),
+      );
+      expect(pushAlert?.kind, TurnAlertKind.called);
+      expect(pushAlert?.id, 'push:evt-call-1');
+      expect(pushAlert?.ticket.graceExpiresAt, _at(6));
+
+      // Same eventId redelivered.
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-call-1',
+          kind: TurnAlertKind.called,
+          ticketId: 't1',
+          graceExpiresAt: _at(6),
+        ),
+        isNull,
+      );
+
+      // Matching snapshot arrives after push -> suppressed.
+      expect(engine.observeActive([_called(minute: 1)]), isEmpty);
+    });
+
+    test('allows a second called alert after a miss and recall', () {
+      final engine = TurnAlertEngine();
+      expect(engine.observeActive([_called(minute: 1)]), hasLength(1));
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-call-1',
+          kind: TurnAlertKind.called,
+          ticketId: 't1',
+        ),
+        isNull,
+      );
+
+      expect(engine.observeTicket(_missed(minute: 4)), hasLength(1));
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-miss-1',
+          kind: TurnAlertKind.missed,
+          ticketId: 't1',
+        ),
+        isNull,
+      );
+
+      // Recalled and called a second time.
+      expect(engine.observeActive([_called(minute: 5)]), hasLength(1));
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-call-2',
+          kind: TurnAlertKind.called,
+          ticketId: 't1',
+        ),
+        isNull,
+      );
+    });
+
+    test('re-arms paused dedup after the Queue resumes', () {
+      final engine = TurnAlertEngine();
+      engine.observeActive([_ticket(TicketStatus.waiting)]);
+      const waitingWithBuffer = ['a1', 'a2', 'a3', 'a4', 't1'];
+      expect(
+        engine.observeProjection(
+          _projection(
+            minute: 1,
+            waitingTicketIds: waitingWithBuffer,
+            status: QueueStatus.paused,
+          ),
+        ),
+        hasLength(1),
+      );
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-pause-1',
+          kind: TurnAlertKind.paused,
+          ticketId: 't1',
+        ),
+        isNull,
+      );
+
+      // Resume then pause again.
+      expect(
+        engine.observeProjection(
+          _projection(minute: 2, waitingTicketIds: waitingWithBuffer),
+        ),
+        isEmpty,
+      );
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-pause-2',
+          kind: TurnAlertKind.paused,
+          ticketId: 't1',
+        ),
+        isNotNull,
+      );
+      expect(
+        engine.observeProjection(
+          _projection(
+            minute: 3,
+            waitingTicketIds: waitingWithBuffer,
+            status: QueueStatus.paused,
+          ),
+        ),
+        isEmpty,
+      );
+    });
+
+    test('EV-07 push before canceled history preserves closure reason and fires once', () {
+      final engine = TurnAlertEngine();
+      engine.observeActive([_ticket(TicketStatus.waiting)]);
+
+      final alert = engine.observePushEvent(
+        eventId: 'evt-close-1',
+        kind: TurnAlertKind.closed,
+        ticketId: 't1',
+        closeReason: QueueCloseReason.manualClose,
+      );
+      expect(alert?.kind, TurnAlertKind.closed);
+      expect(engine.closeReason('t1'), QueueCloseReason.manualClose);
+
+      // History returns canceled without closure metadata.
+      final snapAlerts = engine
+          .observeTicket(_canceled(minute: 2), canceledByClosure: false)
+          .toList();
+      expect(snapAlerts, isEmpty);
+      expect(engine.ending('t1')?.canceledByClosure, isTrue);
+      expect(engine.closeReason('t1'), QueueCloseReason.manualClose);
+    });
+
+    test('EV-07 push after canceled history upgrades generic cancellation to closed', () {
+      final engine = TurnAlertEngine();
+      engine.observeActive([_ticket(TicketStatus.waiting)]);
+      expect(
+        engine.observeTicket(_canceled(minute: 2), canceledByClosure: false),
+        isEmpty,
+      );
+      expect(engine.ending('t1')?.canceledByClosure, isFalse);
+
+      final alert = engine.observePushEvent(
+        eventId: 'evt-close-2',
+        kind: TurnAlertKind.closed,
+        ticketId: 't1',
+        closeReason: QueueCloseReason.midnightReset,
+      );
+      expect(alert?.kind, TurnAlertKind.closed);
+      expect(engine.ending('t1')?.canceledByClosure, isTrue);
+      expect(engine.closeReason('t1'), QueueCloseReason.midnightReset);
+
+      // Duplicate EV-07 with another eventId fires nothing.
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-close-2-dup',
+          kind: TurnAlertKind.closed,
+          ticketId: 't1',
+          closeReason: QueueCloseReason.midnightReset,
+        ),
+        isNull,
+      );
+    });
+
+    test(
+      'EV-07 push before ticket is loaded defers alert until ticket arrives',
+      () {
+        final engine = TurnAlertEngine();
+        expect(
+          engine.observePushEvent(
+            eventId: 'evt-close-early',
+            kind: TurnAlertKind.closed,
+            ticketId: 't1',
+            closeReason: QueueCloseReason.midnightReset,
+          ),
+          isNull,
+        );
+        expect(engine.closeReason('t1'), QueueCloseReason.midnightReset);
+
+        final snapAlerts = engine
+            .observeTicket(_canceled(minute: 2), canceledByClosure: false)
+            .toList();
+        expect(snapAlerts.map((a) => a.kind), [TurnAlertKind.closed]);
+        expect(engine.ending('t1')?.canceledByClosure, isTrue);
+      },
+    );
+
+    test('deduplicates approaching alert across snapshot and push', () {
+      final engine = TurnAlertEngine();
+      engine.observeActive([_ticket(TicketStatus.waiting)]);
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-approach-1',
+          kind: TurnAlertKind.approaching,
+          ticketId: 't1',
+        ),
+        isNotNull,
+      );
+      expect(
+        engine.observeProjection(
+          _projection(minute: 1, waitingTicketIds: const ['t1']),
+        ),
+        isEmpty,
+      );
+    });
+  });
 }
 
 PublicQueueProjection _projection({
   required int minute,
   required List<String> waitingTicketIds,
   ActiveTicketStatus? activeTicketStatus,
+  QueueStatus status = QueueStatus.open,
   int alertThreshold = defaultAlertThreshold,
 }) => PublicQueueProjection(
   queueId: 'q1',
@@ -244,7 +472,7 @@ PublicQueueProjection _projection({
   orgNameEn: 'Venue',
   queueNameAr: null,
   queueNameEn: 'Queue',
-  status: QueueStatus.open,
+  status: status,
   sessionId: 's1',
   effectiveAvgServiceMinutes: 5,
   alertThreshold: alertThreshold,
