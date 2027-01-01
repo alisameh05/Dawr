@@ -87,9 +87,11 @@ final class DawrRuntimeConfig {
 
   /// Resolves [rawEnv] against [isDebugMode].
   ///
-  /// When [rawEnv] is empty/omitted, debug builds default to [DawrRuntimeMode.fake]
-  /// (until SPEC-4.1.9 switches defaults to Firebase) and non-debug builds
-  /// default to [DawrRuntimeMode.prod].
+  /// When [rawEnv] is empty/omitted, debug builds default to
+  /// [DawrRuntimeMode.emulator] (Firebase Emulator Suite, avoiding accidental
+  /// writes to `dawr-prod`) and non-debug builds default to
+  /// [DawrRuntimeMode.prod]. Pass `DAWR_ENV=fake` in debug builds to run on
+  /// in-memory fakes with `DevScenarioPanel`.
   factory DawrRuntimeConfig.resolve({
     required String rawEnv,
     required bool isDebugMode,
@@ -98,7 +100,7 @@ final class DawrRuntimeConfig {
   }) {
     final normalized = rawEnv.trim().toLowerCase();
     final mode = switch (normalized) {
-      '' => isDebugMode ? DawrRuntimeMode.fake : DawrRuntimeMode.prod,
+      '' => isDebugMode ? DawrRuntimeMode.emulator : DawrRuntimeMode.prod,
       'prod' => DawrRuntimeMode.prod,
       'staging' => DawrRuntimeMode.staging,
       'emulator' => DawrRuntimeMode.emulator,

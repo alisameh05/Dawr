@@ -1,4 +1,5 @@
 import java.util.Base64
+import java.util.Properties
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
@@ -77,6 +78,33 @@ val debugEmulatorHost: String? = run {
         ?.takeIf { it.isNotEmpty() }
 }
 
+// Load optional gitignored android/key.properties for release .jks signing
+// (SC-14 / GW-10). Never commit keystores or signing credentials to Git.
+val keystoreProperties = Properties()
+val keystorePropertiesFile = rootProject.file("key.properties")
+val releaseKeystoreFile = if (keystorePropertiesFile.exists()) {
+    keystorePropertiesFile.inputStream().use { keystoreProperties.load(it) }
+    val requiredKeys = listOf("storeFile", "storePassword", "keyAlias", "keyPassword")
+    val missingKeys = requiredKeys.filter { key ->
+        keystoreProperties.getProperty(key).isNullOrBlank()
+    }
+    if (missingKeys.isNotEmpty()) {
+        throw GradleException(
+            "key.properties is missing required keys: ${missingKeys.joinToString(", ")}.",
+        )
+    }
+    val storePath = keystoreProperties.getProperty("storeFile").trim()
+    val resolved = rootProject.file(storePath)
+    if (!resolved.exists()) {
+        throw GradleException(
+            "Release keystore configured in key.properties was not found: $storePath",
+        )
+    }
+    resolved
+} else {
+    null
+}
+
 android {
     namespace = "com.dawr.dawr"
     // permission_handler_android needs 37. This does not change targetSdk.
@@ -117,13 +145,29 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        if (releaseKeystoreFile != null) {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = keystoreProperties.getProperty("storePassword").trim()
+                keyAlias = keystoreProperties.getProperty("keyAlias").trim()
+                keyPassword = keystoreProperties.getProperty("keyPassword").trim()
+            }
+        }
+    }
+
     buildTypes {
         release {
             // SC-14 / GW-10: Enable R8 code and resource shrinking for release builds.
             isMinifyEnabled = true
             isShrinkResources = true
-            // Release .jks signing via key.properties is wired in its owning ticket (SPEC-4.1 / GW-10).
-            signingConfig = signingConfigs.getByName("debug")
+            // Use gitignored key.properties release .jks signing when present; fall
+            // back to debug signing solely for unsigned local/CI verification artifacts.
+            signingConfig = if (releaseKeystoreFile != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 }

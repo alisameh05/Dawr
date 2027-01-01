@@ -1,12 +1,15 @@
 import 'dart:async';
 
 import 'package:dawr/core/core.dart';
-import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
-import 'package:dawr/features/customer_ticket/data/fake_customer_ticket_repository.dart';
+import 'package:dawr/features/customer_ticket/data/firebase_customer_ticket_repository.dart';
 import 'package:dawr/features/customer_ticket/domain/customer_ticket_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Customer queueing commands and reads for the signed-in Customer.
+///
+/// Defaults to the live [FirebaseCustomerTicketRepository]; tests and explicit
+/// debug fake mode override this with `FakeCustomerTicketRepository`.
 final customerTicketRepositoryProvider = Provider<CustomerTicketRepository?>((
   ref,
 ) {
@@ -16,16 +19,11 @@ final customerTicketRepositoryProvider = Provider<CustomerTicketRepository?>((
     ),
   );
   if (uid == null) return null;
-  return FakeCustomerTicketRepository(
-    backend: ref.watch(fakeBackendProvider),
-    customerUid: uid,
-    displayLabel: () {
-      final session = ref.read(sessionStateProvider);
-      if (session is SessionCustomer && session.user.uid == uid) {
-        return session.profile.displayName;
-      }
-      throw const ApiFailure(errorCode: 'unauthenticated');
-    },
+  return FirebaseCustomerTicketRepository(
+    functions: ref.watch(firebaseFunctionsProvider),
+    firestore: ref.watch(firebaseFirestoreProvider),
+    currentUid: () => ref.read(authRepositoryProvider).currentUser?.uid,
+    isOffline: () => ref.read(offlineGuardProvider).isOffline,
   );
 });
 

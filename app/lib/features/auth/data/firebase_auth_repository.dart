@@ -696,33 +696,54 @@ final class FirebaseAuthRepository implements AuthRepository {
   }
 
   @override
-  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(String uid) =>
-      Stream<LiveSnapshot<UserAccount?>>.multi((controller) {
-        final user = _currentUser;
-        if (user == null) {
-          controller.addError(const ApiFailure(errorCode: 'unauthenticated'));
-          unawaited(controller.close());
-          return;
-        }
-        if (user.uid != uid) {
-          controller.addError(const ApiFailure(errorCode: 'forbidden_role'));
-          unawaited(controller.close());
-          return;
-        }
-        final subscription = _profiles
-            .watchUserProfile(uid)
-            .listen(
-              (snapshot) {
-                if (snapshot.data != null) {
-                  unawaited(_ensureRoleClaimSynced());
-                }
-                controller.add(snapshot);
-              },
-              onError: controller.addError,
-              onDone: controller.close,
-            );
-        controller.onCancel = subscription.cancel;
-      });
+  Stream<LiveSnapshot<UserAccount?>> watchUserProfile(
+    String uid,
+  ) => Stream<LiveSnapshot<UserAccount?>>.multi((controller) {
+    final user = _currentUser;
+    if (user == null) {
+      controller.addError(const ApiFailure(errorCode: 'unauthenticated'));
+      unawaited(controller.close());
+      return;
+    }
+    if (user.uid != uid) {
+      controller.addError(const ApiFailure(errorCode: 'forbidden_role'));
+      unawaited(controller.close());
+      return;
+    }
+    var pending = Future<void>.value();
+    final subscription = _profiles
+        .watchUserProfile(uid)
+        .listen(
+          (snapshot) {
+            pending = pending.then((_) async {
+              if (controller.isClosed || _currentUser?.uid != uid) return;
+              if (snapshot.data != null) {
+                // Wait for role claim sync before forwarding a profile so
+                // role-gated Firestore listeners never open with a stale token
+                // (SC-02, docs/SECURITY.md).
+                await _ensureRoleClaimSynced();
+                if (controller.isClosed || _currentUser?.uid != uid) return;
+              }
+              controller.add(snapshot);
+            });
+          },
+          onError: (Object error, StackTrace stackTrace) {
+            pending = pending.then((_) {
+              if (!controller.isClosed) {
+                controller.addError(error, stackTrace);
+              }
+            });
+          },
+          onDone: () {
+            pending = pending.then((_) {
+              if (!controller.isClosed) {
+                unawaited(controller.close());
+              }
+            });
+          },
+        );
+    controller.onCancel = subscription.cancel;
+  });
 
   Future<void> dispose() async {
     if (_disposed) return;

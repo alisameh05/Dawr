@@ -1,21 +1,36 @@
 import 'package:dawr/core/domain/cairo_time.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
 import 'package:dawr/core/presentation/device_providers.dart';
-import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/core/presentation/firebase_providers.dart';
 import 'package:dawr/core/presentation/offline_guard.dart';
 import 'package:dawr/features/auth/auth.dart';
-import 'package:dawr/features/organization/organization.dart';
-import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
+import 'package:dawr/features/queue_ops/data/firebase_queue_ops_repository.dart';
 import 'package:dawr/features/queue_ops/domain/queue_ops_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Queue Ops commands and reads for the signed-in Service Provider.
+///
+/// Defaults to the live [FirebaseQueueOpsRepository]; tests and explicit debug
+/// fake mode override this with `FakeQueueOpsRepository`.
 final queueOpsRepositoryProvider = Provider<QueueOpsRepository?>((ref) {
-  final caller = ref.watch(providerCallerProvider);
-  if (caller == null) return null;
-  return FakeQueueOpsRepository(
-    backend: ref.watch(fakeBackendProvider),
-    caller: caller,
+  final uid = ref.watch(
+    sessionStateProvider.select(
+      (session) => switch (session) {
+        SessionStaff(:final user) ||
+        SessionAdmin(:final user) ||
+        SessionProviderUnverified(:final user) ||
+        SessionProviderNeedsOrg(:final user) => user.uid,
+        _ => null,
+      },
+    ),
+  );
+  if (uid == null) return null;
+  return FirebaseQueueOpsRepository(
+    functions: ref.watch(firebaseFunctionsProvider),
+    firestore: ref.watch(firebaseFirestoreProvider),
+    currentUid: () => ref.read(authRepositoryProvider).currentUser?.uid,
+    isCustomer: () => ref.read(sessionStateProvider) is SessionCustomer,
+    isOffline: () => ref.read(offlineGuardProvider).isOffline,
   );
 });
 

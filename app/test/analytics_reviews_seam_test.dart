@@ -5,6 +5,7 @@ import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/dev/fake_repository_overrides.dart';
 import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/organization.dart';
@@ -88,6 +89,7 @@ void main() {
           ProviderScope(
             key: const ValueKey('customer_scope'),
             overrides: [
+              ...fakeRepositoryOverrides(includeAuth: false),
               clockProvider.overrideWithValue(clock),
               preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
               notificationPermissionProvider.overrideWithValue(
@@ -234,6 +236,7 @@ void main() {
           ProviderScope(
             key: const ValueKey('admin_scope'),
             overrides: [
+              ...fakeRepositoryOverrides(includeAuth: false),
               clockProvider.overrideWithValue(clock),
               preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
               notificationPermissionProvider.overrideWithValue(
@@ -331,6 +334,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeAnalytics: false,
+              includeReview: false,
+            ),
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             notificationPermissionProvider.overrideWithValue(
@@ -496,6 +504,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeAnalytics: false,
+            ),
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             notificationPermissionProvider.overrideWithValue(
@@ -696,6 +708,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeAnalytics: false,
+            ),
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             notificationPermissionProvider.overrideWithValue(
@@ -787,6 +803,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(includeAuth: false),
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             notificationPermissionProvider.overrideWithValue(
@@ -877,6 +894,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeOrganization: false,
+            ),
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             notificationPermissionProvider.overrideWithValue(
@@ -982,6 +1003,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeReview: false,
+            ),
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             notificationPermissionProvider.overrideWithValue(
@@ -1181,6 +1206,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeReview: false,
+            ),
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             notificationPermissionProvider.overrideWithValue(
@@ -1326,6 +1355,7 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(includeAuth: false),
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             notificationPermissionProvider.overrideWithValue(
@@ -1405,6 +1435,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeOrganization: false,
+            ),
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             notificationPermissionProvider.overrideWithValue(
@@ -1507,6 +1541,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeReview: false,
+            ),
             clockProvider.overrideWithValue(clock),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
             notificationPermissionProvider.overrideWithValue(

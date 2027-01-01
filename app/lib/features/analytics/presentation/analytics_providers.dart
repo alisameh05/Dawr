@@ -1,26 +1,28 @@
 import 'package:dawr/core/core.dart';
-import 'package:dawr/core/presentation/fake_backend_provider.dart';
-import 'package:dawr/features/analytics/data/fake_analytics_repository.dart';
+import 'package:dawr/features/analytics/data/firebase_analytics_repository.dart';
 import 'package:dawr/features/analytics/domain/analytics_repository.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+/// Daily Queue Stats reads for Admins and assigned Staff.
+///
+/// Defaults to the live [FirebaseAnalyticsRepository]; tests and explicit
+/// debug fake mode override this with `FakeAnalyticsRepository`.
 final analyticsRepositoryProvider = Provider<AnalyticsRepository?>((ref) {
-  final session = ref.watch(sessionStateProvider);
-  final backend = ref.watch(fakeBackendProvider);
-  return switch (session) {
-    SessionAdmin(:final user) => FakeAnalyticsRepository(
-      backend: backend,
-      callerUid: user.uid,
-      callerRole: AccountRole.serviceProvider,
+  final uid = ref.watch(
+    sessionStateProvider.select(
+      (session) => switch (session) {
+        SessionAdmin(:final user) || SessionStaff(:final user) => user.uid,
+        _ => null,
+      },
     ),
-    SessionStaff(:final user) => FakeAnalyticsRepository(
-      backend: backend,
-      callerUid: user.uid,
-      callerRole: AccountRole.serviceProvider,
-    ),
-    _ => null,
-  };
+  );
+  if (uid == null) return null;
+  return FirebaseAnalyticsRepository(
+    firestore: ref.watch(firebaseFirestoreProvider),
+    currentUid: () => ref.read(authRepositoryProvider).currentUser?.uid,
+    isCustomer: () => ref.read(sessionStateProvider) is SessionCustomer,
+  );
 });
 
 typedef DailyStatsQueryKey = ({

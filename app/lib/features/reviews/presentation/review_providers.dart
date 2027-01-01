@@ -1,7 +1,6 @@
 import 'package:dawr/core/core.dart';
-import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/features/auth/auth.dart';
-import 'package:dawr/features/reviews/data/fake_review_repository.dart';
+import 'package:dawr/features/reviews/data/firebase_review_repository.dart';
 import 'package:dawr/features/reviews/domain/review_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,27 +17,29 @@ final reviewClockProvider = StreamProvider.autoDispose<DateTime>((ref) {
   return Stream.periodic(const Duration(seconds: 1), (_) => clock.now());
 });
 
+/// Private Reviews submission and Admin reads.
+///
+/// Defaults to the live [FirebaseReviewRepository]; tests and explicit debug
+/// fake mode override this with `FakeReviewRepository`.
 final reviewRepositoryProvider = Provider<ReviewRepository?>((ref) {
-  final session = ref.watch(sessionStateProvider);
-  final backend = ref.watch(fakeBackendProvider);
-  return switch (session) {
-    SessionCustomer(:final user) => FakeReviewRepository(
-      backend: backend,
-      callerUid: user.uid,
-      callerRole: AccountRole.customer,
+  final uid = ref.watch(
+    sessionStateProvider.select(
+      (session) => switch (session) {
+        SessionCustomer(:final user) ||
+        SessionAdmin(:final user) ||
+        SessionStaff(:final user) => user.uid,
+        _ => null,
+      },
     ),
-    SessionAdmin(:final user) => FakeReviewRepository(
-      backend: backend,
-      callerUid: user.uid,
-      callerRole: AccountRole.serviceProvider,
-    ),
-    SessionStaff(:final user) => FakeReviewRepository(
-      backend: backend,
-      callerUid: user.uid,
-      callerRole: AccountRole.serviceProvider,
-    ),
-    _ => null,
-  };
+  );
+  if (uid == null) return null;
+  return FirebaseReviewRepository(
+    functions: ref.watch(firebaseFunctionsProvider),
+    firestore: ref.watch(firebaseFirestoreProvider),
+    currentUid: () => ref.read(authRepositoryProvider).currentUser?.uid,
+    isCustomer: () => ref.read(sessionStateProvider) is SessionCustomer,
+    isOffline: () => ref.read(offlineGuardProvider).isOffline,
+  );
 });
 
 typedef OrganizationReviewsQueryKey = ({

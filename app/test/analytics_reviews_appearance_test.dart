@@ -5,6 +5,7 @@ import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/field_patch.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/dev/fake_repository_overrides.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/reviews/reviews.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -353,6 +354,7 @@ void main() {
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
+                ...fakeRepositoryOverrides(),
                 clockProvider.overrideWithValue(clock),
                 connectivitySourceProvider.overrideWithValue(
                   const _AlwaysOnline(),
@@ -590,6 +592,7 @@ Future<void> _pumpScopedRoute(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...fakeRepositoryOverrides(includeAuth: false),
         clockProvider.overrideWithValue(clock),
         preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
         notificationPermissionProvider.overrideWithValue(

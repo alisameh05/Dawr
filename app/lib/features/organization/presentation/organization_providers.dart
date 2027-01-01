@@ -5,11 +5,13 @@ import 'package:dawr/core/domain/bilingual_name.dart';
 import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/ticket_models.dart';
+import 'package:dawr/core/presentation/device_providers.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/core/presentation/firebase_providers.dart';
 import 'package:dawr/core/presentation/localized_copy.dart';
 import 'package:dawr/core/presentation/offline_guard.dart';
 import 'package:dawr/features/auth/auth.dart';
-import 'package:dawr/features/organization/data/fake_organization_repository.dart';
+import 'package:dawr/features/organization/data/firebase_organization_repository.dart';
 import 'package:dawr/features/organization/domain/organization_repository.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -93,12 +95,28 @@ final providerCallerProvider = Provider<CallerIdentity?>((ref) {
 });
 
 /// Organization commands and reads for the signed-in Service Provider.
+///
+/// Defaults to the live [FirebaseOrganizationRepository]; tests and explicit
+/// debug fake mode override this with `FakeOrganizationRepository`.
 final organizationRepositoryProvider = Provider<OrganizationRepository?>((ref) {
-  final caller = ref.watch(providerCallerProvider);
-  if (caller == null) return null;
-  return FakeOrganizationRepository(
-    backend: ref.watch(fakeBackendProvider),
-    caller: caller,
+  final uid = ref.watch(
+    sessionStateProvider.select(
+      (session) => switch (session) {
+        SessionStaff(:final user) ||
+        SessionAdmin(:final user) ||
+        SessionProviderUnverified(:final user) ||
+        SessionProviderNeedsOrg(:final user) => user.uid,
+        _ => null,
+      },
+    ),
+  );
+  if (uid == null) return null;
+  return FirebaseOrganizationRepository(
+    firestore: ref.watch(firebaseFirestoreProvider),
+    callableClient: ref.watch(dawrCallableClientProvider),
+    currentUid: () => ref.read(authRepositoryProvider).currentUser?.uid,
+    isCustomer: () => ref.read(sessionStateProvider) is SessionCustomer,
+    now: () => ref.read(clockProvider).now(),
   );
 });
 

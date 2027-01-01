@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:dawr/core/core.dart';
-import 'package:dawr/core/presentation/fake_backend_provider.dart';
-import 'package:dawr/features/auth/data/fake_auth_repository.dart';
+import 'package:dawr/features/auth/data/firebase_auth_repository.dart';
+import 'package:dawr/features/auth/data/google_sign_in_adapter.dart';
 import 'package:dawr/features/auth/domain/auth_models.dart';
 import 'package:dawr/features/auth/domain/auth_repository.dart';
 import 'package:dawr/features/auth/domain/session_state.dart';
@@ -10,12 +10,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// Replaceable authentication repository provider (EXT-01, AD-11).
 ///
-/// Defaults to an in-memory [FakeAuthRepository] in SPEC-3.1; SPEC-4.1
-/// overrides this with the Firebase Auth + Cloud Functions implementation.
+/// Defaults to the live [FirebaseAuthRepository]; tests and explicit debug
+/// fake mode override this with `FakeAuthRepository`.
 final authRepositoryProvider = Provider<AuthRepository>((ref) {
-  final repo = FakeAuthRepository(
-    clock: ref.watch(clockProvider),
-    backend: () => ref.read(fakeBackendProvider),
+  final repo = FirebaseAuthRepository(
+    auth: ref.watch(firebaseAuthProvider),
+    firestore: ref.watch(firebaseFirestoreProvider),
+    callableClient: ref.watch(dawrCallableClientProvider),
+    googleSignIn: PlatformGoogleSignInAdapter(
+      serverClientId: ref.watch(dawrRuntimeConfigProvider).googleServerClientId,
+    ),
+    isOffline: () => ref.read(offlineGuardProvider).isOffline,
   );
   ref.onDispose(repo.dispose);
   return repo;
