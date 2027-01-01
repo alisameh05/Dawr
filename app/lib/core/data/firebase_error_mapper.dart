@@ -47,13 +47,21 @@ const Set<String> canonicalDawrErrorCodes = {
   'recall_session_closed',
 };
 
-/// Parses structured `ErrorDetails` or falls back to gRPC status code mapping
-/// without exposing raw exception text to users.
+/// Parses structured `ErrorDetails` or falls back to App Check / gRPC status
+/// code mapping without exposing raw exception text to users.
 ApiFailure mapFunctionsException(FirebaseFunctionsException error) =>
-    mapFunctionsErrorPayload(code: error.code, details: error.details);
+    mapFunctionsErrorPayload(
+      code: error.code,
+      details: error.details,
+      message: error.message,
+    );
 
 /// Pure mapping helper shared by [DawrCallableClient] and contract tests.
-ApiFailure mapFunctionsErrorPayload({required String code, Object? details}) {
+ApiFailure mapFunctionsErrorPayload({
+  required String code,
+  Object? details,
+  String? message,
+}) {
   if (details is Map) {
     final rawCode = details['errorCode'];
     if (rawCode is String && canonicalDawrErrorCodes.contains(rawCode)) {
@@ -63,11 +71,19 @@ ApiFailure mapFunctionsErrorPayload({required String code, Object? details}) {
       );
     }
   }
+  if (_isAppCheckFailure(code, message: message)) {
+    return const ApiFailure(errorCode: 'app_check_failed');
+  }
   return ApiFailure(errorCode: mapGrpcCodeToErrorCode(code));
 }
 
 /// Maps transport/gRPC error codes to canonical `API.md` error codes.
 String mapGrpcCodeToErrorCode(String code) => switch (code.toLowerCase()) {
+  'app-check-failed' ||
+  'app_check_failed' ||
+  'invalid-app-check-token' ||
+  'app-check-token-invalid' ||
+  'missing-app-check-token' => 'app_check_failed',
   'unauthenticated' => 'unauthenticated',
   'permission-denied' => 'forbidden_org_access',
   'invalid-argument' => 'invalid_input',
@@ -87,25 +103,35 @@ String mapGrpcCodeToErrorCode(String code) => switch (code.toLowerCase()) {
 ApiFailure mapFirestoreException(
   FirebaseException error, {
   bool userProfileScope = false,
-}) => mapFirestoreErrorCode(error.code, userProfileScope: userProfileScope);
+}) => mapFirestoreErrorCode(
+  error.code,
+  userProfileScope: userProfileScope,
+  message: error.message,
+);
 
 /// Pure mapping helper for Firestore error codes.
 ApiFailure mapFirestoreErrorCode(
   String code, {
   bool userProfileScope = false,
-}) => switch (code.toLowerCase()) {
-  'permission-denied' => ApiFailure(
-    errorCode: userProfileScope ? 'forbidden_role' : 'forbidden_org_access',
-  ),
-  'unauthenticated' => const ApiFailure(errorCode: 'unauthenticated'),
-  'unavailable' ||
-  'deadline-exceeded' => const ApiFailure(errorCode: 'service_unavailable'),
-  'not-found' => const ApiFailure(errorCode: 'not_found'),
-  'resource-exhausted' => const ApiFailure(errorCode: 'rate_limited'),
-  'aborted' => const ApiFailure(errorCode: 'conflict_retry'),
-  'invalid-argument' => const ApiFailure(errorCode: 'invalid_input'),
-  _ => const ApiFailure(errorCode: 'internal_error'),
-};
+  String? message,
+}) {
+  if (_isAppCheckFailure(code, message: message)) {
+    return const ApiFailure(errorCode: 'app_check_failed');
+  }
+  return switch (code.toLowerCase()) {
+    'permission-denied' => ApiFailure(
+      errorCode: userProfileScope ? 'forbidden_role' : 'forbidden_org_access',
+    ),
+    'unauthenticated' => const ApiFailure(errorCode: 'unauthenticated'),
+    'unavailable' ||
+    'deadline-exceeded' => const ApiFailure(errorCode: 'service_unavailable'),
+    'not-found' => const ApiFailure(errorCode: 'not_found'),
+    'resource-exhausted' => const ApiFailure(errorCode: 'rate_limited'),
+    'aborted' => const ApiFailure(errorCode: 'conflict_retry'),
+    'invalid-argument' => const ApiFailure(errorCode: 'invalid_input'),
+    _ => const ApiFailure(errorCode: 'internal_error'),
+  };
+}
 
 /// Maps non-Firebase Callable errors without leaking raw exception text.
 ApiFailure mapGenericCallableError(Object error) {
@@ -113,10 +139,37 @@ ApiFailure mapGenericCallableError(Object error) {
   if (error is FirebaseFunctionsException) {
     return mapFunctionsException(error);
   }
+  if (error is FirebaseException &&
+      (error.plugin == 'firebase_app_check' ||
+          _isAppCheckFailure(error.code, message: error.message))) {
+    return const ApiFailure(errorCode: 'app_check_failed');
+  }
   if (error is TimeoutException) {
     return const ApiFailure(errorCode: 'service_unavailable');
   }
   return const ApiFailure(errorCode: 'internal_error');
+}
+
+bool _isAppCheckFailure(String code, {String? message}) {
+  switch (code.toLowerCase()) {
+    case 'app-check-failed':
+    case 'app_check_failed':
+    case 'invalid-app-check-token':
+    case 'app-check-token-invalid':
+    case 'missing-app-check-token':
+      return true;
+    case 'unauthenticated':
+    case 'permission-denied':
+    case 'failed-precondition':
+    case 'internal':
+    case 'unknown':
+      final normalized = message?.toLowerCase() ?? '';
+      return normalized.contains('app check') ||
+          normalized.contains('appcheck') ||
+          normalized.contains('app_check');
+    default:
+      return false;
+  }
 }
 
 Map<String, Object?> _extractSafeParams(Object? rawParams) {

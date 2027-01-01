@@ -63,6 +63,11 @@ final class DawrRuntimeConfig {
 
   bool get usesFirebase => mode.usesFirebase;
 
+  /// True for live Firebase projects (`prod`, `staging`) that back Remote
+  /// Config, Crashlytics collection, and Play Integrity token refresh.
+  bool get usesCloudEdgeServices =>
+      mode == DawrRuntimeMode.prod || mode == DawrRuntimeMode.staging;
+
   /// Expected Firebase project ID for [mode] (matching `.firebaserc`).
   String? get expectedProjectId => switch (mode) {
     DawrRuntimeMode.staging => stagingProjectId,
@@ -175,4 +180,22 @@ void validateFirebaseProjectId(
       'but loaded "$actual".',
     );
   }
+}
+
+/// Selected Android App Check attestation provider (`SC-13`, `AD-14`).
+enum DawrAppCheckProviderKind { playIntegrity, debug }
+
+/// Pure selection rule for Android App Check (`SC-13`, `AD-14`).
+///
+/// Production and all non-debug builds always require [playIntegrity]; [debug]
+/// is restricted strictly to debug builds targeting `staging` or `emulator`.
+DawrAppCheckProviderKind selectAndroidAppCheckProvider({
+  required DawrRuntimeMode mode,
+  required bool isDebugMode,
+  required bool isReleaseMode,
+}) {
+  if (isReleaseMode || !isDebugMode || mode == DawrRuntimeMode.prod) {
+    return DawrAppCheckProviderKind.playIntegrity;
+  }
+  return DawrAppCheckProviderKind.debug;
 }

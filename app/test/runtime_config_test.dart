@@ -148,11 +148,16 @@ void main() {
       expect(appGradle, contains('addGeneratedSourceDirectory'));
     });
 
-    test('Gradle applies google-services conditionally and tracks no Firebase config files', () {
+    test('Gradle applies google-services and crashlytics conditionally and tracks no Firebase config files', () {
       final settings = File('android/settings.gradle.kts').readAsStringSync();
       final appGradle = File('android/app/build.gradle.kts').readAsStringSync();
       expect(settings, contains('com.google.gms.google-services'));
+      expect(settings, contains('com.google.firebase.crashlytics'));
       expect(appGradle, contains('if (file("google-services.json").exists())'));
+      expect(
+        appGradle,
+        contains('apply(plugin = "com.google.firebase.crashlytics")'),
+      );
 
       final tracked = Process.runSync('git', const [
         'ls-files',

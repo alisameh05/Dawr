@@ -2,7 +2,9 @@ import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/firebase_bootstrap.dart';
 import 'package:dawr/core/data/firebase_push_messaging_adapter.dart';
+import 'package:dawr/core/data/firebase_startup_config_repository.dart';
 import 'package:dawr/dev/dev_scenario_panel.dart';
+import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -43,6 +45,13 @@ Widget dawrRoot(
     if (runtimeConfig?.usesFirebase == true)
       pushMessagingAdapterProvider.overrideWith(
         (ref) => FirebasePushMessagingAdapter(),
+      ),
+    if (runtimeConfig?.usesCloudEdgeServices == true)
+      startupConfigRepositoryProvider.overrideWith(
+        (ref) => FirebaseStartupConfigRepository.forMode(
+          client: FirebaseRemoteConfigClient(FirebaseRemoteConfig.instance),
+          mode: runtimeConfig!.mode,
+        ),
       ),
     if (kDebugMode) devScenarioConnectivity,
   ],

@@ -50,10 +50,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Apply Google Services only when a local, uncommitted google-services.json is present
-// so CI debug, unit, and emulator builds succeed without committing Firebase config files.
+// Apply Google Services and Crashlytics only when a local, uncommitted
+// google-services.json is present so CI debug, unit, and emulator builds
+// succeed without committing Firebase config files.
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
 }
 
 // Extract optional DAWR_EMULATOR_HOST from Flutter's base64-encoded dart-defines
