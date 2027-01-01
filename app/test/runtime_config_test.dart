@@ -104,7 +104,27 @@ void main() {
       expect(manifest, contains('android:fullBackupContent="false"'));
       expect(manifest, contains('android:usesCleartextTraffic="false"'));
       expect(manifest, contains('android.permission.INTERNET'));
+      expect(
+        manifest,
+        contains(
+          'com.google.firebase.messaging.default_notification_channel_id',
+        ),
+      );
+      expect(manifest, contains('android:value="dawr_queue_alerts"'));
     });
+
+    test(
+      'MainActivity registers high-importance dawr_queue_alerts channel',
+      () {
+        final mainActivity = File(
+          'android/app/src/main/kotlin/com/dawr/dawr/MainActivity.kt',
+        ).readAsStringSync();
+        expect(mainActivity, contains('dawr_queue_alerts'));
+        expect(mainActivity, contains('NotificationManager.IMPORTANCE_HIGH'));
+        expect(mainActivity, contains('ensureQueueAlertsChannel'));
+        expect(mainActivity, contains('dawr/notifications'));
+      },
+    );
 
     test('debug manifest scopes cleartext strictly to local and configured emulator hosts', () {
       final debugManifest = File('android/app/src/debug/AndroidManifest.xml')

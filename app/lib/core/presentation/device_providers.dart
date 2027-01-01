@@ -1,9 +1,11 @@
 import 'package:dawr/core/data/asset_chime_player.dart';
 import 'package:dawr/core/data/device_adapters.dart';
 import 'package:dawr/core/data/file_export_adapter.dart';
+import 'package:dawr/core/data/firebase_push_messaging_adapter.dart';
 import 'package:dawr/core/data/mobile_scanner_adapter.dart';
 import 'package:dawr/core/data/platform_connectivity.dart';
 import 'package:dawr/core/domain/device_services.dart';
+import 'package:dawr/core/domain/push_messaging.dart';
 import 'package:dawr/core/presentation/qr_scanner.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -39,6 +41,13 @@ final externalLinkLauncherProvider = Provider<ExternalLinkLauncher>(
 
 final notificationPermissionProvider = Provider<NotificationPermission>(
   (ref) => const PermissionHandlerNotificationPermission(),
+);
+
+/// Push messaging seam; defaults to [DisabledPushMessagingAdapter] in fake
+/// mode/widget tests and is overridden with [FirebasePushMessagingAdapter] in
+/// Firebase runtime modes (`EXT-02`).
+final pushMessagingAdapterProvider = Provider<PushMessagingAdapter>(
+  (ref) => const DisabledPushMessagingAdapter(),
 );
 
 final deviceSettingsOpenerProvider = Provider<DeviceSettingsOpener>(

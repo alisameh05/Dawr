@@ -365,6 +365,8 @@ final class FirebaseAuthRepository implements AuthRepository {
   AuthUser? _currentUser;
   int _sessionGeneration = 0;
   bool _disposed = false;
+  bool _signingOut = false;
+  Future<void>? _fcmWriteInFlight;
   Future<void>? _roleClaimSyncInFlight;
 
   @override
@@ -566,14 +568,20 @@ final class FirebaseAuthRepository implements AuthRepository {
   @override
   Future<void> signOut() async {
     _sessionGeneration++;
-    if (_currentUser != null && !(_isOffline?.call() ?? false)) {
-      await _bestEffortClearFcmToken();
-    }
-    await _googleSignIn.signOut();
+    _signingOut = true;
     try {
-      await _auth.signOut();
+      await _waitForFcmWrite();
+      if (_currentUser != null && !(_isOffline?.call() ?? false)) {
+        await _bestEffortClearFcmToken();
+      }
+      await _googleSignIn.signOut();
+      try {
+        await _auth.signOut();
+      } finally {
+        _setCurrentUser(null);
+      }
     } finally {
-      _setCurrentUser(null);
+      _signingOut = false;
     }
   }
 
@@ -636,12 +644,24 @@ final class FirebaseAuthRepository implements AuthRepository {
       payload['language'] = _validateLanguage(language);
     }
     if (fcmToken is ProfileFieldSet<String?>) {
+      if (fcmToken.value != null && _signingOut) {
+        throw const ApiFailure(errorCode: 'unauthenticated');
+      }
       payload['fcmToken'] = fcmToken.value;
     }
-    final response = await _callableClient.call(
-      'updateUserProfile',
-      data: payload,
-    );
+    final isNonNullFcmWrite =
+        fcmToken is ProfileFieldSet<String?> && fcmToken.value != null;
+    final call = _callableClient.call('updateUserProfile', data: payload);
+    if (isNonNullFcmWrite) {
+      final tracked = call.then<void>((_) {}, onError: (_) {});
+      _fcmWriteInFlight = tracked;
+      unawaited(
+        tracked.whenComplete(() {
+          if (identical(_fcmWriteInFlight, tracked)) _fcmWriteInFlight = null;
+        }),
+      );
+    }
+    final response = await call;
     return parseUserAccount(requireWireMap(response, 'user'));
   }
 
@@ -709,6 +729,16 @@ final class FirebaseAuthRepository implements AuthRepository {
     _disposed = true;
     await _authSub.cancel();
     await _authController.close();
+  }
+
+  Future<void> _waitForFcmWrite() async {
+    final inFlight = _fcmWriteInFlight;
+    if (inFlight == null) return;
+    try {
+      await inFlight.timeout(_signOutFcmClearTimeout);
+    } catch (_) {
+      // Never block sign-out on a slow or failed token write.
+    }
   }
 
   Future<void> _bestEffortClearFcmToken() async {

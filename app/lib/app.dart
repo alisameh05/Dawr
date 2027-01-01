@@ -1,4 +1,5 @@
 import 'package:dawr/core/core.dart';
+import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/settings/settings.dart';
 import 'package:dawr/l10n/generated/app_localizations.dart';
@@ -73,8 +74,17 @@ class _DawrAppState extends ConsumerState<DawrApp> with WidgetsBindingObserver {
         final theme = Theme.of(context);
         final shell = OfflineBanner(
           child: StartupGate(
-            // Inside the gate, so a blocked app sends nothing.
-            child: AccountLanguageKeeper(child: CustomerAlerts(child: child!)),
+            // Inside the gate, so a blocked app sends nothing and does not
+            // navigate on notification taps.
+            child: PushNotificationKeeper(
+              onOpenTicket: (ticketId) {
+                if (ref.read(sessionStateProvider) is! SessionCustomer) return;
+                router.go(AppRoutes.customerTicket(ticketId));
+              },
+              child: AccountLanguageKeeper(
+                child: CustomerAlerts(child: child!),
+              ),
+            ),
           ),
         );
         final iconBrightness = theme.brightness == Brightness.dark

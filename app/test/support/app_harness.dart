@@ -72,6 +72,7 @@ Future<void> pumpDawrApp(
   StartupConfigRepository? startupConfig,
   ExternalLinkLauncher? linkLauncher,
   NotificationPermission? notificationPermission,
+  PushMessagingAdapter? pushMessagingAdapter,
   DeviceSettingsOpener? deviceSettings,
   CameraPermission? cameraPermission,
   QrScannerAdapter Function()? qrScannerFactory,
@@ -127,6 +128,8 @@ Future<void> pumpDawrApp(
         notificationPermissionProvider.overrideWithValue(
           notificationPermission ?? FakeNotificationPermission(),
         ),
+        if (pushMessagingAdapter != null)
+          pushMessagingAdapterProvider.overrideWithValue(pushMessagingAdapter),
         deviceSettingsOpenerProvider.overrideWithValue(
           deviceSettings ?? FakeDeviceSettings(),
         ),

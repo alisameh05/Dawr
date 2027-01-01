@@ -424,6 +424,57 @@ void main() {
       },
     );
 
+    test('signOut waits for in-flight fcmToken write and rejects new non-null writes until done', () async {
+      final inFlight = Completer<Map<String, Object?>>();
+      final clearStarted = Completer<void>();
+      final h = buildHarness(
+        handler: (name, data, timeout) async {
+          if (data['fcmToken'] == 'tok_in_flight') {
+            return inFlight.future;
+          }
+          if (data['fcmToken'] == null && !clearStarted.isCompleted) {
+            clearStarted.complete();
+          }
+          return {'user': userDto(hasFcmToken: false)};
+        },
+      );
+      h.auth.roleClaimPresent = true;
+      await h.repo.signInWithEmail(
+        email: 'nour@example.com',
+        password: 'password123',
+      );
+
+      final writeFuture = h.repo.updateUserProfile(
+        fcmToken: const ProfileFieldSet('tok_in_flight'),
+      );
+      final signOutFuture = h.repo.signOut();
+      await Future<void>.delayed(Duration.zero);
+
+      // Clear has not started while the in-flight token write is pending.
+      expect(clearStarted.isCompleted, isFalse);
+
+      // Any new non-null token write during sign-out is rejected immediately.
+      await expectLater(
+        h.repo.updateUserProfile(
+          fcmToken: const ProfileFieldSet('tok_re_register'),
+        ),
+        throwsA(
+          isA<ApiFailure>().having(
+            (e) => e.errorCode,
+            'errorCode',
+            'unauthenticated',
+          ),
+        ),
+      );
+
+      inFlight.complete({'user': userDto(hasFcmToken: true)});
+      await writeFuture;
+      await signOutFuture;
+
+      expect(h.calls.map((c) => c.data['fcmToken']), ['tok_in_flight', null]);
+      expect(h.repo.currentUser, isNull);
+    });
+
     test('late refreshCurrentUser cannot restore a signed-out session or sign out a new user', () async {
       final h = buildHarness(handler: (name, data, timeout) async => {});
       final states = <AuthUser?>[];

@@ -15,6 +15,10 @@ final class NotificationAccessNotifier
   /// what was learned after it began.
   int _revision = 0;
 
+  /// Set when FCM registration fails permanently (e.g., missing Play Services).
+  /// Kept separately so OS permission re-reads on app resume do not clear it.
+  bool _pushUnavailable = false;
+
   @override
   Future<NotificationAccess> build() {
     final lifecycle = AppLifecycleListener(onResume: _readAgain);
@@ -23,6 +27,7 @@ final class NotificationAccessNotifier
   }
 
   Future<NotificationAccess> _read() async {
+    if (_pushUnavailable) return NotificationAccess.unavailable;
     try {
       return await ref.read(notificationPermissionProvider).readStatus();
     } catch (_) {
@@ -36,16 +41,32 @@ final class NotificationAccessNotifier
     if (ref.mounted && revision == _revision) state = AsyncData(access);
   }
 
+  /// Records whether permanent push registration failure makes background
+  /// alerts unavailable on this device.
+  void setPushUnavailable(bool unavailable) {
+    if (_pushUnavailable == unavailable) return;
+    _pushUnavailable = unavailable;
+    _revision++;
+    if (unavailable) {
+      if (ref.mounted) state = const AsyncData(NotificationAccess.unavailable);
+      return;
+    }
+    _readAgain();
+  }
+
   /// Shows Android's prompt, or returns at once if Android won't show it.
   Future<NotificationAccess> request() async {
     _revision++;
     final result = await ref.read(notificationPermissionProvider).request();
+    final effective = _pushUnavailable
+        ? NotificationAccess.unavailable
+        : result;
     if (ref.mounted) {
       // Also outdates reads that began while the request was open.
       _revision++;
-      state = AsyncData(result);
+      state = AsyncData(effective);
     }
-    return result;
+    return effective;
   }
 }
 

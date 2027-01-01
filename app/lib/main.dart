@@ -1,6 +1,7 @@
 import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/firebase_bootstrap.dart';
+import 'package:dawr/core/data/firebase_push_messaging_adapter.dart';
 import 'package:dawr/dev/dev_scenario_panel.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
@@ -39,6 +40,10 @@ Widget dawrRoot(
     buildInformationProvider.overrideWithValue(buildInformation),
     if (runtimeConfig != null)
       dawrRuntimeConfigProvider.overrideWithValue(runtimeConfig),
+    if (runtimeConfig?.usesFirebase == true)
+      pushMessagingAdapterProvider.overrideWith(
+        (ref) => FirebasePushMessagingAdapter(),
+      ),
     if (kDebugMode) devScenarioConnectivity,
   ],
   child: const DawrApp(debugTools: kDebugMode ? DevScenarioPanel.new : null),
