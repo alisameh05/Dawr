@@ -111,6 +111,11 @@ void main() {
         ),
       );
       expect(manifest, contains('android:value="dawr_queue_alerts"'));
+      expect(
+        manifest,
+        contains('android:name="firebase_crashlytics_collection_enabled"'),
+      );
+      expect(manifest, contains('android:value="false"'));
     });
 
     test(
@@ -148,11 +153,28 @@ void main() {
       expect(appGradle, contains('addGeneratedSourceDirectory'));
     });
 
-    test('Gradle applies google-services conditionally and tracks no Firebase config files', () {
+    test('Gradle applies google-services and crashlytics conditionally and tracks no Firebase config files', () {
       final settings = File('android/settings.gradle.kts').readAsStringSync();
       final appGradle = File('android/app/build.gradle.kts').readAsStringSync();
       expect(settings, contains('com.google.gms.google-services'));
-      expect(appGradle, contains('if (file("google-services.json").exists())'));
+      expect(settings, contains('com.google.firebase.crashlytics'));
+      expect(
+        appGradle,
+        contains(
+          'val hasGoogleServicesConfig = file("google-services.json").exists()',
+        ),
+      );
+      expect(appGradle, contains('if (hasGoogleServicesConfig)'));
+      expect(
+        appGradle,
+        contains('apply(plugin = "com.google.firebase.crashlytics")'),
+      );
+      expect(appGradle, contains('if (!hasGoogleServicesConfig)'));
+      expect(appGradle, contains('resValues = true'));
+      expect(
+        appGradle,
+        contains('com.google.firebase.crashlytics.mapping_file_id'),
+      );
 
       final tracked = Process.runSync('git', const [
         'ls-files',

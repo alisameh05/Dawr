@@ -50,10 +50,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-// Apply Google Services only when a local, uncommitted google-services.json is present
-// so CI debug, unit, and emulator builds succeed without committing Firebase config files.
-if (file("google-services.json").exists()) {
+// Apply Google Services and Crashlytics only when a local, uncommitted
+// google-services.json is present so CI debug, unit, and emulator builds
+// succeed without committing Firebase config files.
+val hasGoogleServicesConfig = file("google-services.json").exists()
+if (hasGoogleServicesConfig) {
     apply(plugin = "com.google.gms.google-services")
+    apply(plugin = "com.google.firebase.crashlytics")
 }
 
 // Extract optional DAWR_EMULATOR_HOST from Flutter's base64-encoded dart-defines
@@ -83,6 +86,20 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+    }
+
+    // Supply a placeholder Crashlytics build ID when google-services.json is
+    // absent so local emulator and CI debug builds initialize FirebaseApp
+    // without throwing "The Crashlytics build ID is missing".
+    if (!hasGoogleServicesConfig) {
+        buildFeatures {
+            resValues = true
+        }
+        defaultConfig.resValue(
+            "string",
+            "com.google.firebase.crashlytics.mapping_file_id",
+            "00000000000000000000000000000000",
+        )
     }
 
     defaultConfig {
