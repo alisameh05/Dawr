@@ -28,7 +28,16 @@ Future<FirebaseApp?> initializeDawrFirebase(
   required bool isAndroid,
   bool isTest = false,
 }) async {
-  if (!config.usesFirebase) return null;
+  if (!config.usesFirebase) {
+    if (Firebase.apps.isNotEmpty) {
+      try {
+        await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
+          false,
+        );
+      } catch (_) {}
+    }
+    return null;
+  }
 
   final FirebaseApp app;
   if (Firebase.apps.isNotEmpty) {

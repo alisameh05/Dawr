@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/runtime_config.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 
 /// Strict `SC-10` Crashlytics custom-key allowlist.
 ///
@@ -133,6 +135,29 @@ final class FirebaseCrashlyticsClient implements CrashlyticsClient {
   );
 }
 
+/// Maps known Dart, Flutter, and Firebase error types to stable constant labels
+/// that survive `--obfuscate` release builds without leaking exception text
+/// (`SC-10`, `TR-23`).
+String classifyCrashlyticsErrorType(Object error) {
+  if (error is ApiFailure) return 'ApiFailure';
+  if (error is TypeError) return 'TypeError';
+  if (error is StateError) return 'StateError';
+  if (error is RangeError) return 'RangeError';
+  if (error is ArgumentError) return 'ArgumentError';
+  if (error is FormatException) return 'FormatException';
+  if (error is TimeoutException) return 'TimeoutException';
+  if (error is PlatformException) return 'PlatformException';
+  if (error is FirebaseException) return 'FirebaseException';
+  if (error is AssertionError) return 'AssertionError';
+  if (error is UnimplementedError) return 'UnimplementedError';
+  if (error is UnsupportedError) return 'UnsupportedError';
+  if (error is NoSuchMethodError) return 'NoSuchMethodError';
+  if (error is ConcurrentModificationError) {
+    return 'ConcurrentModificationError';
+  }
+  return 'UnknownError';
+}
+
 /// PII-scrubbed Crashlytics telemetry helper enforcing the `SC-10` allowlist.
 ///
 /// All SDK calls are best-effort so telemetry failures never crash the app.
@@ -142,6 +167,13 @@ final class DawrCrashlyticsTelemetry {
   final CrashlyticsClient client;
   final bool enabled;
   final Map<String, Object> _sessionContext = {};
+  Future<void> _serial = Future<void>.value();
+
+  Future<void> _enqueue(Future<void> Function() action) {
+    final next = _serial.then((_) => action()).catchError((Object _) {});
+    _serial = next;
+    return next;
+  }
 
   /// Applies [enabled] collection state on the underlying SDK.
   Future<void> configureCollection() async {
@@ -162,67 +194,74 @@ final class DawrCrashlyticsTelemetry {
   }
 
   /// Sets only `SC-10` allowlisted custom keys after value sanitization.
-  Future<void> setContext(Map<String, Object?> attributes) async {
-    if (!enabled) return;
-    final sanitized = sanitizeCrashlyticsKeys(attributes);
-    _sessionContext.addAll(sanitized);
-    for (final entry in sanitized.entries) {
-      try {
-        await client.setCustomKey(entry.key, entry.value);
-      } catch (_) {}
-    }
+  Future<void> setContext(Map<String, Object?> attributes) {
+    if (!enabled) return Future<void>.value();
+    return _enqueue(() async {
+      final sanitized = sanitizeCrashlyticsKeys(attributes);
+      _sessionContext.addAll(sanitized);
+      for (final entry in sanitized.entries) {
+        try {
+          await client.setCustomKey(entry.key, entry.value);
+        } catch (_) {}
+      }
+    });
   }
 
   /// Clears user ID and all allowlisted diagnostic keys (e.g., on sign-out).
-  Future<void> clearContext() async {
-    if (!enabled) return;
-    _sessionContext.clear();
-    try {
-      await client.setUserIdentifier('');
-    } catch (_) {}
-    for (final key in allowedCrashlyticsKeys) {
+  Future<void> clearContext() {
+    if (!enabled) return Future<void>.value();
+    return _enqueue(() async {
+      _sessionContext.clear();
       try {
-        await client.setCustomKey(key, '');
+        await client.setUserIdentifier('');
       } catch (_) {}
-    }
+      for (final key in allowedCrashlyticsKeys) {
+        try {
+          await client.setCustomKey(key, '');
+        } catch (_) {}
+      }
+    });
   }
 
   /// Reports a non-fatal or fatal error using only sanitized `SC-10` context
-  /// and an opaque label (never raw exception text that might carry PII).
+  /// and an opaque constant label (never raw exception text or obfuscated
+  /// `runtimeType.toString()`).
   Future<void> recordError(
     Object error,
     StackTrace stack, {
     bool fatal = false,
     String? errorCode,
     Map<String, Object?> context = const {},
-  }) async {
-    if (!enabled) return;
-    final resolvedCode =
-        errorCode ?? (error is ApiFailure ? error.errorCode : null);
-    final safeCode = sanitizeCrashlyticsValue(resolvedCode) as String?;
-    final callContext = sanitizeCrashlyticsKeys(context);
-    final transientKeys = <String>{...callContext.keys, 'errorCode'};
+  }) {
+    if (!enabled) return Future<void>.value();
+    return _enqueue(() async {
+      final resolvedCode =
+          errorCode ?? (error is ApiFailure ? error.errorCode : null);
+      final safeCode = sanitizeCrashlyticsValue(resolvedCode) as String?;
+      final callContext = sanitizeCrashlyticsKeys(context);
+      final transientKeys = <String>{...callContext.keys, 'errorCode'};
 
-    for (final entry in callContext.entries) {
-      try {
-        await client.setCustomKey(entry.key, entry.value);
-      } catch (_) {}
-    }
-    try {
-      await client.setCustomKey('errorCode', safeCode ?? '');
-    } catch (_) {}
-
-    final label = safeCode ?? error.runtimeType.toString();
-    try {
-      await client.recordError(label, stack, fatal: fatal, reason: safeCode);
-    } catch (_) {
-    } finally {
-      for (final key in transientKeys) {
+      for (final entry in callContext.entries) {
         try {
-          await client.setCustomKey(key, _sessionContext[key] ?? '');
+          await client.setCustomKey(entry.key, entry.value);
         } catch (_) {}
       }
-    }
+      try {
+        await client.setCustomKey('errorCode', safeCode ?? '');
+      } catch (_) {}
+
+      final label = safeCode ?? classifyCrashlyticsErrorType(error);
+      try {
+        await client.recordError(label, stack, fatal: fatal, reason: safeCode);
+      } catch (_) {
+      } finally {
+        for (final key in transientKeys) {
+          try {
+            await client.setCustomKey(key, _sessionContext[key] ?? '');
+          } catch (_) {}
+        }
+      }
+    });
   }
 
   /// Wires `FlutterError.onError` and `PlatformDispatcher.instance.onError`
@@ -250,6 +289,9 @@ final class DawrCrashlyticsTelemetry {
     };
 
     PlatformDispatcher.instance.onError = (error, stack) {
+      if (kDebugMode && previousPlatformHandler == null) {
+        debugPrint('$error\n$stack');
+      }
       unawaited(recordError(error, stack, fatal: true));
       return previousPlatformHandler?.call(error, stack) ?? true;
     };

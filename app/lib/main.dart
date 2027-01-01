@@ -14,12 +14,10 @@ Future<void> main() async {
   final runtimeConfig = DawrRuntimeConfig.fromEnvironment(
     isDebugMode: kDebugMode,
   );
-  if (runtimeConfig.usesFirebase) {
-    await initializeDawrFirebase(
-      runtimeConfig,
-      isAndroid: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
-    );
-  }
+  await initializeDawrFirebase(
+    runtimeConfig,
+    isAndroid: !kIsWeb && defaultTargetPlatform == TargetPlatform.android,
+  );
   final bootstrapContainer = ProviderContainer();
   final buildInformation = await bootstrapContainer
       .read(buildInformationReaderProvider)

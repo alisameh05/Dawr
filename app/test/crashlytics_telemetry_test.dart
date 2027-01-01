@@ -1,8 +1,16 @@
+import 'dart:async';
+
 import 'package:dawr/core/data/crashlytics_telemetry.dart';
 import 'package:dawr/core/domain/error_presenter.dart';
 import 'package:dawr/core/domain/runtime_config.dart';
+import 'package:firebase_core/firebase_core.dart' show FirebaseException;
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:flutter_test/flutter_test.dart';
+
+final class _CustomPrivateException implements Exception {
+  const _CustomPrivateException();
+}
 
 final class _FakeCrashlyticsClient implements CrashlyticsClient {
   bool? collectionEnabled;
@@ -157,6 +165,64 @@ void main() {
     });
   });
 
+  group('classifyCrashlyticsErrorType', () {
+    test('maps known types to obfuscation-safe constants with UnknownError fallback', () {
+      expect(
+        classifyCrashlyticsErrorType(
+          const ApiFailure(errorCode: 'service_unavailable'),
+        ),
+        'ApiFailure',
+      );
+      expect(classifyCrashlyticsErrorType(StateError('bad')), 'StateError');
+      expect(
+        classifyCrashlyticsErrorType(RangeError('out of range')),
+        'RangeError',
+      );
+      expect(
+        classifyCrashlyticsErrorType(ArgumentError('bad arg')),
+        'ArgumentError',
+      );
+      expect(
+        classifyCrashlyticsErrorType(const FormatException('bad format')),
+        'FormatException',
+      );
+      expect(
+        classifyCrashlyticsErrorType(TimeoutException('slow')),
+        'TimeoutException',
+      );
+      expect(
+        classifyCrashlyticsErrorType(PlatformException(code: 'err')),
+        'PlatformException',
+      );
+      expect(
+        classifyCrashlyticsErrorType(
+          FirebaseException(plugin: 'cloud_firestore', code: 'unavailable'),
+        ),
+        'FirebaseException',
+      );
+      expect(
+        classifyCrashlyticsErrorType(AssertionError('assert')),
+        'AssertionError',
+      );
+      expect(
+        classifyCrashlyticsErrorType(UnsupportedError('nope')),
+        'UnsupportedError',
+      );
+      expect(
+        classifyCrashlyticsErrorType(UnimplementedError('todo')),
+        'UnimplementedError',
+      );
+      expect(
+        classifyCrashlyticsErrorType(ConcurrentModificationError('race')),
+        'ConcurrentModificationError',
+      );
+      expect(
+        classifyCrashlyticsErrorType(const _CustomPrivateException()),
+        'UnknownError',
+      );
+    });
+  });
+
   group('DawrCrashlyticsTelemetry', () {
     test(
       'forwards only SC-10 keys and omits raw exception text in recordError',
@@ -247,6 +313,81 @@ void main() {
         expect(client.errors[1].customKeysSnapshot['errorCode'], '');
       },
     );
+
+    test(
+      'serializes concurrent recordError calls without swapping errorCode',
+      () async {
+        final client = _FakeCrashlyticsClient();
+        final telemetry = DawrCrashlyticsTelemetry(
+          client: client,
+          enabled: true,
+        );
+
+        final first = telemetry.recordError(
+          const ApiFailure(errorCode: 'service_unavailable'),
+          StackTrace.current,
+        );
+        final second = telemetry.recordError(
+          StateError('concurrent failure'),
+          StackTrace.current,
+        );
+        await Future.wait([first, second]);
+
+        expect(client.errors, hasLength(2));
+        expect(
+          client.errors[0].customKeysSnapshot['errorCode'],
+          'service_unavailable',
+        );
+        expect(client.errors[1].customKeysSnapshot['errorCode'], '');
+      },
+    );
+
+    test('uses UnknownError for unmapped private exception types', () async {
+      final client = _FakeCrashlyticsClient();
+      final telemetry = DawrCrashlyticsTelemetry(client: client, enabled: true);
+
+      await telemetry.recordError(
+        const _CustomPrivateException(),
+        StackTrace.current,
+      );
+      expect(client.errors.single.exception, 'UnknownError');
+    });
+
+    test('prints original async error in debug console while scrubbing Crashlytics report', () async {
+      final originalFlutter = FlutterError.onError;
+      final originalPlatform = PlatformDispatcher.instance.onError;
+      final originalDebugPrint = debugPrint;
+      final printed = <String>[];
+      debugPrint = (message, {wrapWidth}) {
+        if (message != null) printed.add(message);
+      };
+      addTearDown(() {
+        FlutterError.onError = originalFlutter;
+        PlatformDispatcher.instance.onError = originalPlatform;
+        debugPrint = originalDebugPrint;
+      });
+
+      final client = _FakeCrashlyticsClient();
+      final telemetry = DawrCrashlyticsTelemetry(client: client, enabled: true);
+      telemetry.installErrorHandlers();
+
+      final handled = PlatformDispatcher.instance.onError!(
+        StateError('secret debug detail ali@example.com'),
+        StackTrace.current,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(handled, isTrue);
+      expect(
+        printed.join('\n'),
+        contains('secret debug detail ali@example.com'),
+      );
+      expect(client.errors.single.exception, 'StateError');
+      expect(
+        client.errors.single.exception.toString(),
+        isNot(contains('secret debug detail')),
+      );
+    });
 
     test('scrubs FlutterError.onError through recordError and keeps PlatformDispatcher wired', () async {
       final originalFlutter = FlutterError.onError;

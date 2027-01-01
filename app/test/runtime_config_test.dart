@@ -111,6 +111,11 @@ void main() {
         ),
       );
       expect(manifest, contains('android:value="dawr_queue_alerts"'));
+      expect(
+        manifest,
+        contains('android:name="firebase_crashlytics_collection_enabled"'),
+      );
+      expect(manifest, contains('android:value="false"'));
     });
 
     test(
