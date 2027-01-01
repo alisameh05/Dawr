@@ -92,8 +92,6 @@ abstract interface class CrashlyticsClient {
 
   Future<void> setCustomKey(String key, Object value);
 
-  Future<void> recordFlutterFatalError(FlutterErrorDetails details);
-
   Future<void> recordError(
     Object exception,
     StackTrace stack, {
@@ -121,10 +119,6 @@ final class FirebaseCrashlyticsClient implements CrashlyticsClient {
       _crashlytics.setCustomKey(key, value);
 
   @override
-  Future<void> recordFlutterFatalError(FlutterErrorDetails details) =>
-      _crashlytics.recordFlutterFatalError(details);
-
-  @override
   Future<void> recordError(
     Object exception,
     StackTrace stack, {
@@ -147,6 +141,7 @@ final class DawrCrashlyticsTelemetry {
 
   final CrashlyticsClient client;
   final bool enabled;
+  final Map<String, Object> _sessionContext = {};
 
   /// Applies [enabled] collection state on the underlying SDK.
   Future<void> configureCollection() async {
@@ -170,6 +165,7 @@ final class DawrCrashlyticsTelemetry {
   Future<void> setContext(Map<String, Object?> attributes) async {
     if (!enabled) return;
     final sanitized = sanitizeCrashlyticsKeys(attributes);
+    _sessionContext.addAll(sanitized);
     for (final entry in sanitized.entries) {
       try {
         await client.setCustomKey(entry.key, entry.value);
@@ -180,6 +176,7 @@ final class DawrCrashlyticsTelemetry {
   /// Clears user ID and all allowlisted diagnostic keys (e.g., on sign-out).
   Future<void> clearContext() async {
     if (!enabled) return;
+    _sessionContext.clear();
     try {
       await client.setUserIdentifier('');
     } catch (_) {}
@@ -188,14 +185,6 @@ final class DawrCrashlyticsTelemetry {
         await client.setCustomKey(key, '');
       } catch (_) {}
     }
-  }
-
-  /// Reports a fatal Flutter framework error when enabled.
-  Future<void> recordFlutterFatalError(FlutterErrorDetails details) async {
-    if (!enabled) return;
-    try {
-      await client.recordFlutterFatalError(details);
-    } catch (_) {}
   }
 
   /// Reports a non-fatal or fatal error using only sanitized `SC-10` context
@@ -211,11 +200,29 @@ final class DawrCrashlyticsTelemetry {
     final resolvedCode =
         errorCode ?? (error is ApiFailure ? error.errorCode : null);
     final safeCode = sanitizeCrashlyticsValue(resolvedCode) as String?;
-    await setContext({...context, 'errorCode': ?safeCode});
+    final callContext = sanitizeCrashlyticsKeys(context);
+    final transientKeys = <String>{...callContext.keys, 'errorCode'};
+
+    for (final entry in callContext.entries) {
+      try {
+        await client.setCustomKey(entry.key, entry.value);
+      } catch (_) {}
+    }
+    try {
+      await client.setCustomKey('errorCode', safeCode ?? '');
+    } catch (_) {}
+
     final label = safeCode ?? error.runtimeType.toString();
     try {
       await client.recordError(label, stack, fatal: fatal, reason: safeCode);
-    } catch (_) {}
+    } catch (_) {
+    } finally {
+      for (final key in transientKeys) {
+        try {
+          await client.setCustomKey(key, _sessionContext[key] ?? '');
+        } catch (_) {}
+      }
+    }
   }
 
   /// Wires `FlutterError.onError` and `PlatformDispatcher.instance.onError`
@@ -228,15 +235,18 @@ final class DawrCrashlyticsTelemetry {
 
     final priorFlutter = previousFlutterHandler ?? FlutterError.onError;
     FlutterError.onError = (details) {
-      unawaited(recordFlutterFatalError(details));
       if (priorFlutter != null) {
-        // FirebaseCrashlytics.recordFlutterError already presents errors via
-        // FlutterError.presentError, so avoid invoking Flutter's default
-        // presenter twice.
-        if (priorFlutter != FlutterError.presentError) {
-          priorFlutter(details);
-        }
+        priorFlutter(details);
+      } else {
+        FlutterError.presentError(details);
       }
+      unawaited(
+        recordError(
+          details.exception,
+          details.stack ?? StackTrace.current,
+          fatal: true,
+        ),
+      );
     };
 
     PlatformDispatcher.instance.onError = (error, stack) {

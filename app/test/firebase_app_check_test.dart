@@ -2,6 +2,7 @@ import 'package:dawr/core/data/firebase_app_check_bootstrap.dart';
 import 'package:dawr/core/data/firebase_error_mapper.dart';
 import 'package:dawr/core/domain/runtime_config.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final class _FakeAppCheckClient implements AppCheckClient {
@@ -94,6 +95,36 @@ void main() {
   });
 
   group('activateDawrAppCheck', () {
+    test(
+      'matches selectAndroidAppCheckProvider for every Firebase mode',
+      () async {
+        for (final mode in [
+          DawrRuntimeMode.prod,
+          DawrRuntimeMode.staging,
+          DawrRuntimeMode.emulator,
+        ]) {
+          final expected = selectAndroidAppCheckProvider(
+            mode: mode,
+            isDebugMode: kDebugMode,
+            isReleaseMode: kReleaseMode,
+          );
+          final client = _FakeAppCheckClient();
+          await activateDawrAppCheck(
+            DawrRuntimeConfig(mode: mode),
+            app: null,
+            client: client,
+          );
+          expect(
+            client.activatedProvider,
+            expected == DawrAppCheckProviderKind.debug
+                ? isA<AndroidDebugProvider>()
+                : isA<AndroidPlayIntegrityProvider>(),
+            reason: 'activated provider for $mode must match selection rule',
+          );
+        }
+      },
+    );
+
     test('uses Play Integrity even in debug mode when mode is prod', () async {
       final client = _FakeAppCheckClient();
       await activateDawrAppCheck(

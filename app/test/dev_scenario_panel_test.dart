@@ -262,6 +262,36 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets(
+    'Disables the Maintenance switch when startupConfigRepository is not fake',
+    (tester) async {
+      final messages = lookupAppLocalizations(const Locale('en'));
+      final connectivity = FakeConnectivity(_DeviceNetwork());
+      addTearDown(connectivity.close);
+      await pumpDawrApp(
+        tester,
+        app: const DawrApp(debugTools: DevScenarioPanel.new),
+        connectivity: connectivity,
+        startupConfig: _NonFakeStartupConfigRepository(),
+      );
+      await tester.tap(find.bySemanticsLabel(messages.devScenariosOpen));
+      await tester.pumpAndSettle();
+
+      final tile = find.ancestor(
+        of: _inPanel(messages.devMaintenance),
+        matching: find.byType(SwitchListTile),
+      );
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SwitchListTile>(tile).onChanged, isNull);
+
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
   testWidgets('Offline shows the banner and locks actions until reconnect', (
     tester,
   ) async {
@@ -581,6 +611,11 @@ void main() {
     expect(find.text('Certificates Window'), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+}
+
+final class _NonFakeStartupConfigRepository implements StartupConfigRepository {
+  @override
+  Future<StartupConfig> fetchStartupConfig() async => StartupConfig.defaults;
 }
 
 final class _DeviceNetwork implements ConnectivitySource {

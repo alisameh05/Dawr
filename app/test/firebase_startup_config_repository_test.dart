@@ -4,7 +4,9 @@ import 'package:dawr/core/data/firebase_startup_config_repository.dart';
 import 'package:dawr/core/domain/runtime_config.dart';
 import 'package:dawr/core/domain/startup_config.dart';
 import 'package:dawr/core/domain/startup_config_repository.dart';
+import 'package:dawr/core/presentation/startup_providers.dart';
 import 'package:firebase_core/firebase_core.dart' show FirebaseException;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'support/startup_config_repository_contract.dart';
@@ -281,6 +283,34 @@ void main() {
         expect(await repo.fetchStartupConfig(), StartupConfig.defaults);
         expect(client.settingsCalls, 2);
         expect(client.defaultsCalls, 2);
+      },
+    );
+
+    testWidgets(
+      'startupConfigProvider resolves to cached maintenance config when fetch hangs',
+      (tester) async {
+        const cached = StartupConfig(
+          maintenanceEnabled: true,
+          maintenanceMessageAr: 'صيانة مخزنة.',
+          maintenanceMessageEn: 'Cached maintenance notice.',
+          minSupportedBuildNumber: 3,
+          updateDownloadUrl:
+              'https://github.com/alisameh05/Dawr/releases/latest',
+        );
+        final client = _FakeRemoteConfigClient(cached: cached, hangFetch: true);
+        final repo = FirebaseStartupConfigRepository(client: client);
+        final container = ProviderContainer(
+          overrides: [startupConfigRepositoryProvider.overrideWithValue(repo)],
+        );
+        addTearDown(() {
+          client.releaseHungFetch();
+          container.dispose();
+        });
+
+        final future = container.read(startupConfigProvider.future);
+        await tester.pump(const Duration(seconds: 10));
+        await tester.pump(const Duration(seconds: 1));
+        expect(await future, cached);
       },
     );
 

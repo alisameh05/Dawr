@@ -8,8 +8,15 @@ final class _FakeCrashlyticsClient implements CrashlyticsClient {
   bool? collectionEnabled;
   final List<String> userIds = [];
   final Map<String, Object> customKeys = {};
-  final List<FlutterErrorDetails> flutterFatalErrors = [];
-  final List<({Object exception, StackTrace stack, bool fatal, String? reason})>
+  final List<
+    ({
+      Object exception,
+      StackTrace stack,
+      bool fatal,
+      String? reason,
+      Map<String, Object> customKeysSnapshot,
+    })
+  >
   errors = [];
 
   @override
@@ -28,11 +35,6 @@ final class _FakeCrashlyticsClient implements CrashlyticsClient {
   }
 
   @override
-  Future<void> recordFlutterFatalError(FlutterErrorDetails details) async {
-    flutterFatalErrors.add(details);
-  }
-
-  @override
   Future<void> recordError(
     Object exception,
     StackTrace stack, {
@@ -44,6 +46,7 @@ final class _FakeCrashlyticsClient implements CrashlyticsClient {
       stack: stack,
       fatal: fatal,
       reason: reason,
+      customKeysSnapshot: Map<String, Object>.from(customKeys),
     ));
   }
 }
@@ -192,12 +195,17 @@ void main() {
 
         expect(client.collectionEnabled, isTrue);
         expect(client.userIds, ['uid_42']);
-        expect(client.customKeys, {
+        expect(client.errors.first.customKeysSnapshot, {
           'orgId': 'org_1',
           'queueId': 'que_1',
-          'errorCode': 'app_check_failed',
+          'errorCode': '',
         });
         expect(client.errors.first.exception, 'StateError');
+        expect(client.errors.last.customKeysSnapshot, {
+          'orgId': 'org_1',
+          'queueId': '',
+          'errorCode': 'app_check_failed',
+        });
         expect(client.errors.last.exception, 'app_check_failed');
         expect(client.errors.last.reason, 'app_check_failed');
 
@@ -208,37 +216,75 @@ void main() {
     );
 
     test(
-      'wires FlutterError.onError and PlatformDispatcher.onError when enabled',
+      'clears per-call errorCode and context before subsequent reports',
       () async {
-        final originalFlutter = FlutterError.onError;
-        final originalPlatform = PlatformDispatcher.instance.onError;
-        addTearDown(() {
-          FlutterError.onError = originalFlutter;
-          PlatformDispatcher.instance.onError = originalPlatform;
-        });
-
         final client = _FakeCrashlyticsClient();
         final telemetry = DawrCrashlyticsTelemetry(
           client: client,
           enabled: true,
         );
-        telemetry.installErrorHandlers();
 
-        final details = FlutterErrorDetails(exception: Exception('ui crash'));
-        FlutterError.onError!(details);
-        final handled = PlatformDispatcher.instance.onError!(
-          StateError('async crash'),
+        await telemetry.setContext({'orgId': 'org_1'});
+        await telemetry.recordError(
+          const ApiFailure(errorCode: 'service_unavailable'),
+          StackTrace.current,
+          context: {'queueId': 'que_1'},
+        );
+        await telemetry.recordError(
+          StateError('unrelated failure'),
           StackTrace.current,
         );
-        await Future<void>.delayed(Duration.zero);
 
-        expect(handled, isTrue);
-        expect(client.flutterFatalErrors, [details]);
-        expect(client.errors, hasLength(1));
-        expect(client.errors.single.fatal, isTrue);
-        expect(client.errors.single.exception, 'StateError');
+        expect(client.errors, hasLength(2));
+        expect(client.errors[0].customKeysSnapshot['orgId'], 'org_1');
+        expect(client.errors[0].customKeysSnapshot['queueId'], 'que_1');
+        expect(
+          client.errors[0].customKeysSnapshot['errorCode'],
+          'service_unavailable',
+        );
+        expect(client.errors[1].customKeysSnapshot['orgId'], 'org_1');
+        expect(client.errors[1].customKeysSnapshot['queueId'], '');
+        expect(client.errors[1].customKeysSnapshot['errorCode'], '');
       },
     );
+
+    test('scrubs FlutterError.onError through recordError and keeps PlatformDispatcher wired', () async {
+      final originalFlutter = FlutterError.onError;
+      final originalPlatform = PlatformDispatcher.instance.onError;
+      addTearDown(() {
+        FlutterError.onError = originalFlutter;
+        PlatformDispatcher.instance.onError = originalPlatform;
+      });
+
+      final presented = <FlutterErrorDetails>[];
+      final client = _FakeCrashlyticsClient();
+      final telemetry = DawrCrashlyticsTelemetry(client: client, enabled: true);
+      telemetry.installErrorHandlers(previousFlutterHandler: presented.add);
+
+      final details = FlutterErrorDetails(
+        exception: const FormatException('bad input', 'ali@example.com'),
+        stack: StackTrace.current,
+      );
+      FlutterError.onError!(details);
+      await Future<void>.delayed(Duration.zero);
+
+      final handled = PlatformDispatcher.instance.onError!(
+        StateError('async crash ali@example.com'),
+        StackTrace.current,
+      );
+      await Future<void>.delayed(Duration.zero);
+
+      expect(presented, [details]);
+      expect(handled, isTrue);
+      expect(client.errors, hasLength(2));
+      expect(client.errors[0].fatal, isTrue);
+      expect(client.errors[0].exception, 'FormatException');
+      expect(client.errors[0].exception.toString(), isNot(contains('ali@')));
+      expect(client.errors[0].reason, isNull);
+      expect(client.errors[1].fatal, isTrue);
+      expect(client.errors[1].exception, 'StateError');
+      expect(client.errors[1].exception.toString(), isNot(contains('ali@')));
+    });
 
     test(
       'stays inert and leaves global error handlers untouched when disabled',
@@ -264,16 +310,12 @@ void main() {
         await telemetry.configureCollection();
         await telemetry.setUserId('uid_42');
         await telemetry.setContext({'orgId': 'org_1'});
-        await telemetry.recordFlutterFatalError(
-          FlutterErrorDetails(exception: Exception('ignored')),
-        );
         await telemetry.recordError(StateError('ignored'), StackTrace.current);
         telemetry.installErrorHandlers();
 
         expect(client.collectionEnabled, isFalse);
         expect(client.userIds, isEmpty);
         expect(client.customKeys, isEmpty);
-        expect(client.flutterFatalErrors, isEmpty);
         expect(client.errors, isEmpty);
         expect(FlutterError.onError, same(sentinelFlutter));
         expect(PlatformDispatcher.instance.onError, same(sentinelPlatform));

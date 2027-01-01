@@ -10,13 +10,14 @@ final startupConfigRepositoryProvider = Provider<StartupConfigRepository>(
 );
 
 /// Resolves [StartupConfig] safely within [StartupConfigLimits.fetchTimeout]
-/// so a slow or failing fetch never blocks launch (API-31, TR-22).
+/// (plus a safety margin so the repository's own deadline always expires first
+/// and returns cached values before this fallback triggers).
 final startupConfigProvider = FutureProvider<StartupConfig>((ref) async {
   try {
     return await ref
         .watch(startupConfigRepositoryProvider)
         .fetchStartupConfig()
-        .timeout(StartupConfigLimits.fetchTimeout);
+        .timeout(StartupConfigLimits.fetchTimeout + const Duration(seconds: 2));
   } catch (_) {
     return StartupConfig.defaults;
   }

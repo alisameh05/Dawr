@@ -54,10 +54,17 @@ Future<void> activateDawrAppCheck(
       client ?? FirebaseAppCheckClient(FirebaseAppCheck.instanceFor(app: app!));
 
   try {
-    // Compile-time non-release guard so DawrDebugAppCheckProvider cannot
-    // survive into release AOT builds or ever run against prod.
+    // Route through selectAndroidAppCheckProvider while keeping the
+    // compile-time _debugAndroidProviderFactory guard so
+    // DawrDebugAppCheckProvider is tree-shaken out of release AOT builds.
+    final providerKind = selectAndroidAppCheckProvider(
+      mode: config.mode,
+      isDebugMode: kDebugMode,
+      isReleaseMode: kReleaseMode,
+    );
     final debugProvider = _debugAndroidProviderFactory;
-    if (debugProvider != null && config.mode != DawrRuntimeMode.prod) {
+    if (providerKind == DawrAppCheckProviderKind.debug &&
+        debugProvider != null) {
       await resolvedClient.activate(providerAndroid: debugProvider());
       await resolvedClient.setTokenAutoRefreshEnabled(
         config.mode != DawrRuntimeMode.emulator,

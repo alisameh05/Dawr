@@ -147,18 +147,19 @@ class _ControlsState extends ConsumerState<_Controls> {
       ref.read(connectivitySourceProvider) as FakeConnectivity;
 
   void _setMaintenance(bool enabled) {
+    final repo = ref.read(startupConfigRepositoryProvider);
+    if (repo is! FakeStartupConfigRepository) return;
     final current =
         ref.read(startupConfigProvider).value ?? StartupConfig.defaults;
-    (ref.read(startupConfigRepositoryProvider) as FakeStartupConfigRepository)
-        .setActivated(
-          StartupConfig(
-            maintenanceEnabled: enabled,
-            maintenanceMessageAr: current.maintenanceMessageAr,
-            maintenanceMessageEn: current.maintenanceMessageEn,
-            minSupportedBuildNumber: current.minSupportedBuildNumber,
-            updateDownloadUrl: current.updateDownloadUrl,
-          ),
-        );
+    repo.setActivated(
+      StartupConfig(
+        maintenanceEnabled: enabled,
+        maintenanceMessageAr: current.maintenanceMessageAr,
+        maintenanceMessageEn: current.maintenanceMessageEn,
+        minSupportedBuildNumber: current.minSupportedBuildNumber,
+        updateDownloadUrl: current.updateDownloadUrl,
+      ),
+    );
     ref.invalidate(startupConfigProvider);
   }
 
@@ -276,7 +277,11 @@ class _ControlsState extends ConsumerState<_Controls> {
                                 .value
                                 ?.maintenanceEnabled ??
                             false,
-                        onChanged: _setMaintenance,
+                        onChanged:
+                            ref.watch(startupConfigRepositoryProvider)
+                                is FakeStartupConfigRepository
+                            ? _setMaintenance
+                            : null,
                       ),
                       Text(
                         messages.devCurrentQueue,
