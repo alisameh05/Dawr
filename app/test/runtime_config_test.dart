@@ -5,12 +5,12 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('DawrRuntimeConfig', () {
-    test('defaults to fake in debug and prod in release when unset', () {
+    test('defaults to emulator in debug and prod in release when unset', () {
       final debug = DawrRuntimeConfig.resolve(rawEnv: '', isDebugMode: true);
       final release = DawrRuntimeConfig.resolve(rawEnv: '', isDebugMode: false);
 
-      expect(debug.mode, DawrRuntimeMode.fake);
-      expect(debug.usesFirebase, isFalse);
+      expect(debug.mode, DawrRuntimeMode.emulator);
+      expect(debug.usesFirebase, isTrue);
       expect(release.mode, DawrRuntimeMode.prod);
       expect(release.usesFirebase, isTrue);
     });
@@ -140,6 +140,23 @@ void main() {
           'android:networkSecurityConfig="@xml/network_security_config"',
         ),
       );
+      expect(
+        debugManifest,
+        isNot(contains('android:usesCleartextTraffic="true"')),
+      );
+
+      final releaseManifest = File(
+        'android/app/src/release/AndroidManifest.xml',
+      ).readAsStringSync();
+      expect(releaseManifest, contains('android:usesCleartextTraffic="false"'));
+
+      final profileManifest = File(
+        'android/app/src/profile/AndroidManifest.xml',
+      ).readAsStringSync();
+      expect(
+        profileManifest,
+        isNot(contains('android:usesCleartextTraffic="true"')),
+      );
 
       final appGradle = File('android/app/build.gradle.kts').readAsStringSync();
       expect(appGradle, contains('GenerateDebugNetworkSecurityConfigTask'));
@@ -151,6 +168,36 @@ void main() {
       expect(appGradle, contains('"10.0.2.2", "127.0.0.1", "localhost"'));
       expect(appGradle, contains('withBuildType("debug")'));
       expect(appGradle, contains('addGeneratedSourceDirectory'));
+    });
+
+    test('release Gradle config enables R8 shrinking and conditional key.properties signing without tracking secrets', () {
+      final appGradle = File('android/app/build.gradle.kts').readAsStringSync();
+      expect(appGradle, contains('isMinifyEnabled = true'));
+      expect(appGradle, contains('isShrinkResources = true'));
+      expect(appGradle, contains('rootProject.file("key.properties")'));
+      expect(appGradle, contains('create("release")'));
+      expect(appGradle, contains('signingConfigs.getByName("release")'));
+      expect(appGradle, contains('storeFile'));
+      expect(appGradle, contains('storePassword'));
+      expect(appGradle, contains('keyAlias'));
+      expect(appGradle, contains('keyPassword'));
+
+      final androidGitignore = File('android/.gitignore').readAsStringSync();
+      expect(androidGitignore, contains('key.properties'));
+      expect(androidGitignore, contains('*.jks'));
+      expect(androidGitignore, contains('*.keystore'));
+
+      final trackedSecrets = Process.runSync('git', const [
+        'ls-files',
+        '--',
+        'android/key.properties',
+        'android/app/key.properties',
+        '**/*.jks',
+        '**/*.keystore',
+      ]);
+      if (trackedSecrets.exitCode == 0) {
+        expect((trackedSecrets.stdout as String).trim(), isEmpty);
+      }
     });
 
     test('Gradle applies google-services and crashlytics conditionally and tracks no Firebase config files', () {

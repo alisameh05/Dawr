@@ -4,6 +4,7 @@ import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/domain/request_id.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
 import 'package:dawr/core/presentation/request_id_provider.dart';
+import 'package:dawr/dev/fake_repository_overrides.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/organization.dart';
 import 'package:dawr/features/queue_ops/data/fake_queue_ops_repository.dart';
@@ -80,6 +81,10 @@ Future<StaffDeskApp> pumpStaffDesk(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...fakeRepositoryOverrides(
+          includeAuth: false,
+          includeQueueOps: flaky == null,
+        ),
         clockProvider.overrideWithValue(effectiveClock),
         preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
         notificationPermissionProvider.overrideWithValue(

@@ -2,12 +2,14 @@ import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/firebase_bootstrap.dart';
 import 'package:dawr/core/data/firebase_push_messaging_adapter.dart';
-import 'package:dawr/core/data/firebase_startup_config_repository.dart';
 import 'package:dawr/dev/dev_scenario_panel.dart';
-import 'package:firebase_remote_config/firebase_remote_config.dart';
+import 'package:dawr/dev/fake_repository_overrides.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+export 'package:dawr/core/presentation/firebase_providers.dart'
+    show dawrRuntimeConfigProvider;
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -28,35 +30,49 @@ Future<void> main() async {
 
 /// The app and its provider scope.
 ///
+/// All 7 repository providers default to their live Firebase implementations.
 /// [kDebugMode] is a compile-time constant, so release and profile builds drop
-/// the Dev Scenario Panel together with everything only it uses.
-///
-/// Repository defaults remain fake-backed until SPEC-4.1.9 (#169).
+/// the Dev Scenario Panel, fake repositories, and debug connectivity helpers.
 Widget dawrRoot(
   BuildInformation buildInformation, {
   DawrRuntimeConfig? runtimeConfig,
-}) => ProviderScope(
-  overrides: [
-    buildInformationProvider.overrideWithValue(buildInformation),
-    if (runtimeConfig != null)
-      dawrRuntimeConfigProvider.overrideWithValue(runtimeConfig),
-    if (runtimeConfig?.usesFirebase == true)
-      pushMessagingAdapterProvider.overrideWith(
-        (ref) => FirebasePushMessagingAdapter(),
-      ),
-    if (runtimeConfig?.usesCloudEdgeServices == true)
-      startupConfigRepositoryProvider.overrideWith(
-        (ref) => FirebaseStartupConfigRepository.forMode(
-          client: FirebaseRemoteConfigClient(FirebaseRemoteConfig.instance),
-          mode: runtimeConfig!.mode,
+}) {
+  final resolvedConfig =
+      runtimeConfig ??
+      DawrRuntimeConfig.fromEnvironment(isDebugMode: kDebugMode);
+  final fakeModeSelected = resolvedConfig.mode == DawrRuntimeMode.fake;
+  return ProviderScope(
+    overrides: [
+      buildInformationProvider.overrideWithValue(buildInformation),
+      dawrRuntimeConfigProvider.overrideWithValue(resolvedConfig),
+      if (resolvedConfig.usesFirebase)
+        pushMessagingAdapterProvider.overrideWith(
+          (ref) => FirebasePushMessagingAdapter(),
         ),
-      ),
-    if (kDebugMode) devScenarioConnectivity,
-  ],
-  child: const DawrApp(debugTools: kDebugMode ? DevScenarioPanel.new : null),
-);
+      if (resolvedConfig.mode == DawrRuntimeMode.emulator)
+        startupConfigRepositoryProvider.overrideWith(
+          (ref) => const _DefaultStartupConfigRepository(),
+        ),
+      // Keep kDebugMode directly on each branch (not in a local final) so the
+      // AOT compiler constant-folds and tree-shakes all fakes and dev tools.
+      if (kDebugMode) ...[
+        if (fakeModeSelected) ...fakeRepositoryOverrides(),
+        if (fakeModeSelected) devScenarioConnectivity,
+      ],
+    ],
+    child: DawrApp(
+      debugTools: kDebugMode
+          ? (fakeModeSelected ? DevScenarioPanel.new : null)
+          : null,
+    ),
+  );
+}
 
-/// Active compile-time runtime configuration resolved in [main].
-final dawrRuntimeConfigProvider = Provider<DawrRuntimeConfig>(
-  (ref) => DawrRuntimeConfig.fromEnvironment(isDebugMode: kDebugMode),
-);
+/// Local emulator runs skip live cloud Remote Config fetches (`demo-dawr` has
+/// no Remote Config emulator) and serve bundled [StartupConfig.defaults].
+final class _DefaultStartupConfigRepository implements StartupConfigRepository {
+  const _DefaultStartupConfigRepository();
+
+  @override
+  Future<StartupConfig> fetchStartupConfig() async => StartupConfig.defaults;
+}

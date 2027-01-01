@@ -31,7 +31,12 @@ void main() {
         MockStreamHandler.inline(onListen: (_, _) {}),
       );
     final messages = lookupAppLocalizations(const Locale('en'));
-    await tester.pumpWidget(dawrRoot(const BuildInformation(number: 1)));
+    await tester.pumpWidget(
+      dawrRoot(
+        const BuildInformation(number: 1),
+        runtimeConfig: const DawrRuntimeConfig(mode: DawrRuntimeMode.fake),
+      ),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('dawr_welcome_screen')), findsOneWidget);
     expect(_panel, findsNothing);

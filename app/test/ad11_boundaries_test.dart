@@ -155,23 +155,190 @@ export 'safe.dart' if (dart.library.io) 'package:dawr/core/data/fake.dart';
     }
   });
 
-  test('client code performs zero direct Cloud Firestore writes (AD-01)', () {
-    final writeCall = RegExp(
-      r'\b(?:FirebaseFirestore|firestore|_firestore)\b[\s\S]{0,160}\.(?:set|update|delete|add|batch|runTransaction)\s*\(',
+  test('AD-11 zero-write check catches direct, chained, and aliased Firestore writes', () {
+    expect(
+      _findDirectFirestoreWrite('''
+import 'package:cloud_firestore/cloud_firestore.dart';
+void write(FirebaseFirestore db) {
+  final doc = db.collection('tickets').doc('t1');
+  doc.set({'a': 1});
+}
+'''),
+      isNotNull,
     );
+    expect(
+      _findDirectFirestoreWrite('''
+import 'package:cloud_firestore/cloud_firestore.dart';
+void write(FirebaseFirestore db) {
+  db.collection('tickets').add({'a': 1});
+}
+'''),
+      isNotNull,
+    );
+    expect(
+      _findDirectFirestoreWrite('''
+import 'package:cloud_firestore/cloud_firestore.dart';
+void write(FirebaseFirestore db) {
+  final ref = db.collection('tickets').doc('t1');
+  ref.update({'status': 'canceled'});
+}
+'''),
+      isNotNull,
+    );
+    expect(
+      _findDirectFirestoreWrite('''
+import 'package:cloud_firestore/cloud_firestore.dart';
+void write(FirebaseFirestore db) {
+  final ref = db.collection('tickets').doc('t1');
+  ref.delete();
+}
+'''),
+      isNotNull,
+    );
+    expect(
+      _findDirectFirestoreWrite('''
+void write(dynamic db) {
+  db.batch();
+}
+'''),
+      isNotNull,
+    );
+    expect(
+      _findDirectFirestoreWrite('''
+void write(dynamic db) {
+  db.runTransaction((tx) async => null);
+}
+'''),
+      isNotNull,
+    );
+    expect(
+      _findDirectFirestoreWrite('''
+import 'package:cloud_firestore/cloud_firestore.dart';
+void write() {
+  // doc.set({'comment': true});
+  final controller = StreamController<int>();
+  controller.add(1);
+}
+'''),
+      isNull,
+    );
+  });
+
+  test('client code performs zero direct Cloud Firestore writes (AD-01)', () {
     final dartFiles = Directory('lib')
         .listSync(recursive: true)
         .whereType<File>()
         .where((file) => file.path.endsWith('.dart'));
     for (final file in dartFiles) {
-      final content = file.readAsStringSync();
+      final violation = _findDirectFirestoreWrite(file.readAsStringSync());
       expect(
-        writeCall.hasMatch(content),
-        isFalse,
-        reason: '${file.path} must not perform direct Firestore writes (AD-01)',
+        violation,
+        isNull,
+        reason:
+            '${file.path} must not perform direct Firestore writes (AD-01): $violation',
       );
     }
   });
+}
+
+String _stripCommentsAndStrings(String source) {
+  final out = StringBuffer();
+  var i = 0;
+  while (i < source.length) {
+    final c = source[i];
+    final next = i + 1 < source.length ? source[i + 1] : '';
+    if (c == '/' && next == '/') {
+      while (i < source.length && source[i] != '\n') {
+        i++;
+      }
+      continue;
+    }
+    if (c == '/' && next == '*') {
+      i += 2;
+      while (i + 1 < source.length &&
+          !(source[i] == '*' && source[i + 1] == '/')) {
+        i++;
+      }
+      i += 2;
+      continue;
+    }
+    if (c == "'" || c == '"') {
+      final quote = c;
+      final triple =
+          i + 2 < source.length &&
+          source[i + 1] == quote &&
+          source[i + 2] == quote;
+      i += triple ? 3 : 1;
+      while (i < source.length) {
+        if (source[i] == '\\') {
+          i += 2;
+          continue;
+        }
+        if (triple &&
+            i + 2 < source.length &&
+            source[i] == quote &&
+            source[i + 1] == quote &&
+            source[i + 2] == quote) {
+          i += 3;
+          break;
+        }
+        if (!triple && source[i] == quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      out.write('""');
+      continue;
+    }
+    out.write(c);
+    i++;
+  }
+  return out.toString();
+}
+
+String? _findDirectFirestoreWrite(String rawSource) {
+  final importsFirestore = RegExp(
+    r'''(?:import|export)\s+['"]package:cloud_firestore/''',
+  ).hasMatch(rawSource);
+  final code = _stripCommentsAndStrings(rawSource);
+
+  final batchOrTx = RegExp(r'\.(?:batch|runTransaction)\s*\(').firstMatch(code);
+  if (batchOrTx != null) {
+    return 'forbidden Firestore call "${batchOrTx.group(0)}"';
+  }
+
+  final chainedWrite = RegExp(
+    r'\.(?:collection|collectionGroup|doc)\s*\([\s\S]*?\)\s*\.(?:set|update|delete|add|batch|runTransaction)\s*\(',
+  ).firstMatch(code);
+  if (chainedWrite != null) {
+    return 'forbidden chained Firestore write "${chainedWrite.group(0)}"';
+  }
+
+  if (!importsFirestore) return null;
+
+  final writeType = RegExp(r'\b(?:WriteBatch|SetOptions|FieldValue)\b')
+      .firstMatch(code);
+  if (writeType != null) {
+    return 'forbidden Firestore write API "${writeType.group(0)}"';
+  }
+
+  final directMutator = RegExp(r'\.(?:set|update|delete)\s*\(')
+      .firstMatch(code);
+  if (directMutator != null) {
+    return 'forbidden Firestore write method "${directMutator.group(0)}"';
+  }
+
+  final refVars = RegExp(
+    r'\b(?:final|var)\s+([A-Za-z_]\w*)\s*=[^;]*\.(?:collection|collectionGroup|doc)\s*\(',
+  ).allMatches(code).map((m) => m.group(1)!).toSet();
+  for (final name in refVars) {
+    if (RegExp('\\b${RegExp.escape(name)}\\s*\\.add\\s*\\(').hasMatch(code)) {
+      return 'forbidden Firestore .add() on reference "$name"';
+    }
+  }
+
+  return null;
 }
 
 bool _allowedLocalImport(String path, String uri) {
@@ -184,5 +351,12 @@ bool _allowedLocalImport(String path, String uri) {
       .firstMatch(uri)
       ?.group(1);
   if (target == null || path.startsWith('lib/features/$target/')) return true;
+  // Debug-only composition root wires fake repository overrides without
+  // exporting fake implementations from production feature barrels.
+  if (path.startsWith('lib/dev/') &&
+      RegExp(r'^package:dawr/features/[^/]+/data/fake_[^/]+_repository\.dart$')
+          .hasMatch(uri)) {
+    return true;
+  }
   return uri == 'package:dawr/features/$target/$target.dart';
 }

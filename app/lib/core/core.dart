@@ -28,6 +28,7 @@ export 'package:dawr/core/presentation/dawr_star_rating.dart';
 export 'package:dawr/core/presentation/dawr_text_field.dart';
 export 'package:dawr/core/presentation/deletion_page.dart';
 export 'package:dawr/core/presentation/device_providers.dart';
+export 'package:dawr/core/presentation/firebase_providers.dart';
 export 'package:dawr/core/presentation/icon_badge.dart';
 export 'package:dawr/core/presentation/info_note.dart';
 export 'package:dawr/core/presentation/inline_status.dart';

@@ -7,6 +7,7 @@ import 'package:dawr/core/domain/caller_identity.dart';
 import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/dev/fake_repository_overrides.dart';
 import 'package:dawr/features/analytics/analytics.dart';
 import 'package:dawr/features/analytics/data/fake_analytics_repository.dart';
 import 'package:dawr/features/auth/auth.dart';
@@ -165,6 +166,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          ...fakeRepositoryOverrides(
+            includeAuth: false,
+            includeAnalytics: spy == null,
+          ),
           clockProvider.overrideWithValue(effectiveClock),
           preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
           notificationPermissionProvider.overrideWithValue(

@@ -9,6 +9,7 @@ import 'package:dawr/core/domain/field_patch.dart';
 import 'package:dawr/core/domain/organization_models.dart';
 import 'package:dawr/core/domain/queue_ops_models.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/dev/fake_repository_overrides.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/organization/data/fake_organization_repository.dart';
 import 'package:dawr/features/organization/organization.dart';
@@ -986,6 +987,10 @@ void main() {
           await tester.pumpWidget(
             ProviderScope(
               overrides: [
+                ...fakeRepositoryOverrides(
+                  includeAuth: false,
+                  includeQueueOps: false,
+                ),
                 clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
                 fakeBackendProvider.overrideWithValue(backend),
                 preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -1386,6 +1391,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeOrganization: false,
+              includeQueueOps: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -1497,6 +1507,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeOrganization: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -1621,6 +1635,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeOrganization: false,
+              includeQueueOps: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -1780,6 +1799,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeQueueOps: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -1868,6 +1891,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeOrganization: false,
+              includeQueueOps: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -1978,6 +2006,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeOrganization: false,
+              includeQueueOps: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -2413,6 +2446,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeOrganization: false,
+              includeQueueOps: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -2726,6 +2764,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeQueueOps: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -2814,6 +2856,10 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeQueueOps: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -2948,6 +2994,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeOrganization: false,
+              includeQueueOps: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),
@@ -3051,6 +3102,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            ...fakeRepositoryOverrides(
+              includeAuth: false,
+              includeOrganization: false,
+              includeQueueOps: false,
+            ),
             clockProvider.overrideWithValue(FixedClock(staffDeskNow)),
             fakeBackendProvider.overrideWithValue(backend),
             preferencesStoreProvider.overrideWithValue(MemoryPreferences()),

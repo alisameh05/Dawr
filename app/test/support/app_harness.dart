@@ -4,6 +4,7 @@ import 'package:dawr/app.dart';
 import 'package:dawr/core/core.dart';
 import 'package:dawr/core/data/fake_backend.dart';
 import 'package:dawr/core/presentation/fake_backend_provider.dart';
+import 'package:dawr/dev/fake_repository_overrides.dart';
 import 'package:dawr/features/auth/auth.dart';
 import 'package:dawr/features/customer_ticket/customer_ticket.dart';
 import 'package:dawr/features/organization/organization.dart';
@@ -113,6 +114,16 @@ Future<void> pumpDawrApp(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
+        ...fakeRepositoryOverrides(
+          includeAuth: authRepository == null,
+          includeStartupConfig: startupConfig == null,
+          includeOrganization: organizationRepositoryFor == null,
+          includeQueueOps: queueOpsRepositoryFor == null,
+          includeCustomerTicket:
+              customerRepository == null && customerRepositoryFor == null,
+          includeReview:
+              reviewRepository == null && reviewRepositoryFor == null,
+        ),
         clockProvider.overrideWithValue(
           clock ?? FixedClock(DateTime.utc(2026)),
         ),

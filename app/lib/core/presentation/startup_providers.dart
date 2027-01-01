@@ -1,13 +1,21 @@
-import 'package:dawr/core/data/fake_startup_config_repository.dart';
+import 'package:dawr/core/data/firebase_startup_config_repository.dart';
 import 'package:dawr/core/domain/startup_config.dart';
 import 'package:dawr/core/domain/startup_config_repository.dart';
+import 'package:dawr/core/presentation/firebase_providers.dart';
+import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-/// Replaceable API-31 startup config source; overridden with Firebase Remote
-/// Config in SPEC-4.1 and with scenario fakes in tests.
-final startupConfigRepositoryProvider = Provider<StartupConfigRepository>(
-  (ref) => FakeStartupConfigRepository(),
-);
+/// Replaceable API-31 startup config source backed by Firebase Remote Config
+/// by default; overridden in tests, emulator mode, and debug fake mode.
+final startupConfigRepositoryProvider = Provider<StartupConfigRepository>((
+  ref,
+) {
+  final runtimeConfig = ref.watch(dawrRuntimeConfigProvider);
+  return FirebaseStartupConfigRepository.forMode(
+    client: FirebaseRemoteConfigClient(FirebaseRemoteConfig.instance),
+    mode: runtimeConfig.mode,
+  );
+});
 
 /// Resolves [StartupConfig] safely within [StartupConfigLimits.fetchTimeout]
 /// (plus a safety margin so the repository's own deadline always expires first
