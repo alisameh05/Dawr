@@ -456,6 +456,111 @@ void main() {
         isEmpty,
       );
     });
+
+    test('alerts again when a recalled turn arrives without an observed missed state', () {
+      final engine = TurnAlertEngine();
+      expect(engine.observeActive([_called(minute: 1)]), hasLength(1));
+
+      // Offline during miss + recall: jumps straight to a later calledAt.
+      expect(engine.observeActive([_called(minute: 5)]), hasLength(1));
+
+      // Push for the minute-5 call raises no third alert.
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-call-5',
+          kind: TurnAlertKind.called,
+          ticketId: 't1',
+        ),
+        isNull,
+      );
+
+      // Same scenario when the second call arrives first by push.
+      final engine2 = TurnAlertEngine();
+      expect(
+        engine2.observeActive([_called(minute: 1, graceExpiresAt: _at(4))]),
+        hasLength(1),
+      );
+      expect(
+        engine2.observePushEvent(
+          eventId: 'evt-recall-push',
+          kind: TurnAlertKind.called,
+          ticketId: 't1',
+          graceExpiresAt: _at(8),
+          now: _at(5),
+        ),
+        isNotNull,
+      );
+      expect(
+        engine2.observeActive([_called(minute: 5, graceExpiresAt: _at(8))]),
+        isEmpty,
+      );
+    });
+
+    test('drops delayed pushes for states the ticket has already left', () {
+      final engine = TurnAlertEngine();
+      engine.observeActive([_ticket(TicketStatus.waiting)]);
+      expect(engine.observeTicket(_missed(minute: 4)), hasLength(1));
+
+      // Delayed called and missed pushes from before the miss are ignored.
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-stale-call',
+          kind: TurnAlertKind.called,
+          ticketId: 't1',
+          graceExpiresAt: _at(3),
+        ),
+        isNull,
+      );
+      expect(
+        engine.observePushEvent(
+          eventId: 'evt-stale-miss',
+          kind: TurnAlertKind.missed,
+          ticketId: 't1',
+        ),
+        isNull,
+      );
+
+      // A genuine recall push (grace expiry strictly after missedAt) still alerts.
+      final recall = engine.observePushEvent(
+        eventId: 'evt-genuine-recall',
+        kind: TurnAlertKind.called,
+        ticketId: 't1',
+        graceExpiresAt: _at(15),
+        now: _at(12),
+      );
+      expect(recall?.kind, TurnAlertKind.called);
+      expect(recall?.ticket.calledAt, _at(12));
+      expect(recall?.ticket.graceExpiresAt, _at(15));
+
+      // Serving ticket drops approaching, paused, and called pushes.
+      final servingEngine = TurnAlertEngine();
+      servingEngine.observeActive([_ticket(TicketStatus.serving)]);
+      expect(
+        servingEngine.observePushEvent(
+          eventId: 'evt-srv-call',
+          kind: TurnAlertKind.called,
+          ticketId: 't1',
+          graceExpiresAt: _at(10),
+        ),
+        isNull,
+      );
+      expect(
+        servingEngine.observePushEvent(
+          eventId: 'evt-srv-approach',
+          kind: TurnAlertKind.approaching,
+          ticketId: 't1',
+        ),
+        isNull,
+      );
+      expect(
+        servingEngine.observePushEvent(
+          eventId: 'evt-srv-pause',
+          kind: TurnAlertKind.paused,
+          ticketId: 't1',
+        ),
+        isNull,
+      );
+    });
   });
 }
 
@@ -495,6 +600,7 @@ Ticket _ticket(
   String id = 't1',
   String queueId = 'q1',
   DateTime? calledAt,
+  DateTime? graceExpiresAt,
   DateTime? finalizedAt,
 }) => Ticket(
   ticketId: id,
@@ -513,11 +619,13 @@ Ticket _ticket(
   status: status,
   joinedAt: _at(0),
   calledAt: calledAt,
+  graceExpiresAt: graceExpiresAt,
   finalizedAt: finalizedAt,
 );
 
 Ticket _called({
   required int minute,
+  DateTime? graceExpiresAt,
   String id = 't1',
   String queueId = 'q1',
 }) => _ticket(
@@ -525,6 +633,7 @@ Ticket _called({
   id: id,
   queueId: queueId,
   calledAt: _at(minute),
+  graceExpiresAt: graceExpiresAt,
 );
 
 Ticket _canceled({required int minute}) =>

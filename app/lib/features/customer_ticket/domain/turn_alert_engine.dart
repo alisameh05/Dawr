@@ -15,6 +15,8 @@ final class TurnAlertEngine {
   final _events = <String>{};
   final _pushEventIds = <String>{};
   final _activeEpisodeAlerts = <String, Set<TurnAlertKind>>{};
+  final _announcedCallExpirySec = <String, int>{};
+  final _announcedCallAtSec = <String, int>{};
   final _closeReasons = <String, QueueCloseReason>{};
   final _tickets = <String, Ticket>{};
   final _queues = <String, PublicQueueProjection>{};
@@ -152,8 +154,7 @@ final class TurnAlertEngine {
       episode.remove(TurnAlertKind.missed);
     }
     return [
-      if (ticket.status == TicketStatus.called)
-        ?_event(TurnAlertKind.called, ticket, ticket.calledAt),
+      if (ticket.status == TicketStatus.called) ?_calledSnapshotEvent(ticket),
       if (ticket.status == TicketStatus.missed)
         ?_event(TurnAlertKind.missed, ticket, ticket.finalizedAt),
       if (ticket.status == TicketStatus.canceled && isClosedByQueue)
@@ -162,18 +163,49 @@ final class TurnAlertEngine {
     ];
   }
 
+  TurnAlert? _calledSnapshotEvent(Ticket ticket) {
+    final expirySec = ticket.graceExpiresAt == null
+        ? null
+        : _epochSecond(ticket.graceExpiresAt!);
+    final calledAtSec = ticket.calledAt == null
+        ? null
+        : _epochSecond(ticket.calledAt!);
+    final prevExpiry = _announcedCallExpirySec[ticket.ticketId];
+    final prevCalledAt = _announcedCallAtSec[ticket.ticketId];
+    final sameCall = expirySec != null && prevExpiry != null
+        ? expirySec <= prevExpiry
+        : calledAtSec != null && prevCalledAt != null
+        ? calledAtSec <= prevCalledAt
+        : _episodeFor(ticket.ticketId).contains(TurnAlertKind.called);
+
+    final id =
+        '${TurnAlertKind.called.name}:${ticket.ticketId}:${ticket.calledAt?.microsecondsSinceEpoch ?? ''}';
+    if (!_events.add(id)) return null;
+    if (sameCall) return null;
+
+    if (expirySec != null) _announcedCallExpirySec[ticket.ticketId] = expirySec;
+    if (calledAtSec != null) _announcedCallAtSec[ticket.ticketId] = calledAtSec;
+    _episodeFor(ticket.ticketId).add(TurnAlertKind.called);
+    return (id: id, kind: TurnAlertKind.called, ticket: ticket);
+  }
+
   /// Records a foreground FCM alert (`EV-03`–`EV-07`) and returns a [TurnAlert]
   /// only when neither [eventId] nor the same `(kind, ticketId)` transition
-  /// episode has already been announced.
+  /// episode has already been announced and the event fits the ticket's known
+  /// state.
   ///
   /// For `EV-07` (`TurnAlertKind.closed`), a valid [closeReason] is required
   /// and recorded eagerly so subsequent History reads preserve the Queue-closed
   /// outcome and prior generic cancellations are upgraded immediately.
+  ///
+  /// Pass [now] for `EV-04` (`TurnAlertKind.called`) so the banner computes the
+  /// grace duration from this call rather than a stale or missing `calledAt`.
   TurnAlert? observePushEvent({
     required String eventId,
     required TurnAlertKind kind,
     required String ticketId,
     DateTime? graceExpiresAt,
+    DateTime? now,
     QueueCloseReason? closeReason,
   }) {
     if (eventId.isEmpty || ticketId.isEmpty) return null;
@@ -193,20 +225,88 @@ final class TurnAlertEngine {
     }
 
     final episode = _episodeFor(ticketId);
-    if (kind == TurnAlertKind.called) {
-      episode.remove(TurnAlertKind.missed);
-    } else if (kind == TurnAlertKind.missed) {
-      episode.remove(TurnAlertKind.called);
-    }
-    if (!episode.add(kind)) return null;
+    final expiryUtc = graceExpiresAt?.toUtc();
+    final expirySec = expiryUtc == null ? null : _epochSecond(expiryUtc);
 
-    final alertTicket = kind == TurnAlertKind.called && graceExpiresAt != null
+    switch (kind) {
+      case TurnAlertKind.approaching:
+      case TurnAlertKind.paused:
+        if (ticket.status != TicketStatus.waiting) return null;
+        if (!episode.add(kind)) return null;
+      case TurnAlertKind.called:
+        if (!_shouldAcceptCalledPush(ticket, expirySec)) return null;
+        episode
+          ..remove(TurnAlertKind.missed)
+          ..add(TurnAlertKind.called);
+        if (expirySec != null) _announcedCallExpirySec[ticketId] = expirySec;
+        if (now != null) _announcedCallAtSec[ticketId] = _epochSecond(now);
+      case TurnAlertKind.missed:
+        if (ticket.status != TicketStatus.waiting &&
+            ticket.status != TicketStatus.called) {
+          return null;
+        }
+        episode.remove(TurnAlertKind.called);
+        if (!episode.add(TurnAlertKind.missed)) return null;
+      case TurnAlertKind.closed:
+        if (ticket.status != TicketStatus.waiting &&
+            ticket.status != TicketStatus.called &&
+            ticket.status != TicketStatus.canceled) {
+          return null;
+        }
+        if (!episode.add(TurnAlertKind.closed)) return null;
+    }
+
+    final alertTicket = kind == TurnAlertKind.called && expiryUtc != null
         ? ticket.copyWith(
             status: TicketStatus.called,
-            graceExpiresAt: graceExpiresAt.toUtc(),
+            calledAt: now?.toUtc() ?? ticket.calledAt,
+            graceExpiresAt: expiryUtc,
           )
         : ticket;
     return (id: 'push:$eventId', kind: kind, ticket: alertTicket);
+  }
+
+  bool _shouldAcceptCalledPush(Ticket ticket, int? expirySec) {
+    final prevExpiry = _announcedCallExpirySec[ticket.ticketId];
+    switch (ticket.status) {
+      case TicketStatus.waiting:
+        if (expirySec != null && prevExpiry != null) {
+          return expirySec > prevExpiry;
+        }
+        return !_episodeFor(ticket.ticketId).contains(TurnAlertKind.called);
+      case TicketStatus.called:
+        if (expirySec != null) {
+          final knownExpiry = ticket.graceExpiresAt == null
+              ? null
+              : _epochSecond(ticket.graceExpiresAt!);
+          final baseline = _maxInt(prevExpiry, knownExpiry);
+          if (baseline != null) return expirySec > baseline;
+        }
+        return false;
+      case TicketStatus.missed:
+        // Only a genuinely newer grace expiry after the miss is a recall;
+        // delayed pushes from the earlier call must be dropped.
+        final finalizedSec = ticket.finalizedAt == null
+            ? null
+            : _epochSecond(ticket.finalizedAt!);
+        if (expirySec == null || finalizedSec == null) return false;
+        if (expirySec <= finalizedSec) return false;
+        return prevExpiry == null || expirySec > prevExpiry;
+      case TicketStatus.serving:
+      case TicketStatus.completed:
+      case TicketStatus.completedAutoClosed:
+      case TicketStatus.canceled:
+        return false;
+    }
+  }
+
+  static int _epochSecond(DateTime dt) =>
+      dt.toUtc().millisecondsSinceEpoch ~/ 1000;
+
+  static int? _maxInt(int? a, int? b) {
+    if (a == null) return b;
+    if (b == null) return a;
+    return a >= b ? a : b;
   }
 
   void _owe(Ticket ended) {

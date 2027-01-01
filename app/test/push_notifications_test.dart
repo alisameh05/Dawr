@@ -635,4 +635,151 @@ void main() {
       await closeApp(tester);
     },
   );
+
+  testWidgets(
+    'does not re-upload fcmToken when sign-out clear emits hasFcmToken false',
+    (tester) async {
+      final clock = FixedClock(DateTime.utc(2026));
+      final base = customerAuth(clock);
+      addTearDown(base.dispose);
+      final auth = _RecordingAuthRepository(base);
+      final push = _FakePushAdapter(
+        tokenResult: const PushTokenAvailable('tok_1'),
+      );
+      addTearDown(push.close);
+
+      await pumpDawrApp(
+        tester,
+        clock: clock,
+        authRepository: auth,
+        pushMessagingAdapter: push,
+      );
+      expect(_tokensFrom(auth.fcmUpdates), ['tok_1']);
+
+      // Simulate server clearing fcmToken while session is still active during sign-out.
+      await auth.updateUserProfile(fcmToken: const ProfileFieldSet(null));
+      await tester.pumpAndSettle();
+      expect(_tokensFrom(auth.fcmUpdates), ['tok_1', null]);
+
+      await closeApp(tester);
+    },
+  );
+
+  testWidgets(
+    'called push banner shows accurate grace period for first call and recall',
+    (tester) async {
+      final clock = FixedClock(DateTime.utc(2026, 1, 1, 12, 12));
+      final push = _FakePushAdapter();
+      addTearDown(push.close);
+      final repo = _ManualCustomerTicketRepo();
+      addTearDown(repo.close);
+      final auth = customerAuth(clock);
+      addTearDown(auth.dispose);
+
+      await pumpDawrApp(
+        tester,
+        clock: clock,
+        authRepository: auth,
+        customerRepository: repo,
+        pushMessagingAdapter: push,
+        settle: false,
+      );
+      await tester.pump();
+      repo.emitActive([
+        _ticket(
+          id: 't1',
+          status: TicketStatus.called,
+          calledAt: DateTime.utc(2026, 1, 1, 12, 0),
+          graceExpiresAt: DateTime.utc(2026, 1, 1, 12, 3),
+        ),
+      ]);
+      await tester.pumpAndSettle();
+      repo.emitActive(const []);
+      repo.history.add(
+        _ticket(
+          id: 't1',
+          status: TicketStatus.missed,
+          calledAt: DateTime.utc(2026, 1, 1, 12, 0),
+          finalizedAt: DateTime.utc(2026, 1, 1, 12, 5),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Recall push arrives at 12:12 expiring at 12:15 -> banner states 3 minutes, never 15.
+      push.emitForeground(
+        PushMessage(
+          messageId: 'm-recall',
+          data: const {
+            'eventType': 'turn_called',
+            'eventId': 'evt-recall',
+            'ticketId': 't1',
+            'graceExpiresAt': '2026-01-01T12:15:00Z',
+          },
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('3 minutes'), findsOneWidget);
+      expect(find.textContaining('15 minutes'), findsNothing);
+
+      // First call push on a waiting ticket also shows its grace period.
+      repo.emitActive([_ticket(id: 't2', status: TicketStatus.waiting)]);
+      await tester.pump();
+      push.emitForeground(
+        PushMessage(
+          messageId: 'm-first-call',
+          data: const {
+            'eventType': 'turn_called',
+            'eventId': 'evt-first-call',
+            'ticketId': 't2',
+            'graceExpiresAt': '2026-01-01T12:17:00Z',
+          },
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(find.textContaining('5 minutes'), findsOneWidget);
+
+      await closeApp(tester);
+    },
+  );
+
+  testWidgets(
+    'retries transient getToken and API-02 failures via backoff while online',
+    (tester) async {
+      final push = _FakePushAdapter(
+        tokenResult: const PushTokenTransientFailure(),
+      );
+      addTearDown(push.close);
+      final auth = _RecordingAuthRepository(
+        fakeAuth(signedInAs: AccountRole.customer),
+      )..failUpdates = true;
+
+      await pumpDawrApp(
+        tester,
+        authRepository: auth,
+        pushMessagingAdapter: push,
+        settle: false,
+      );
+      await tester.pump();
+      await tester.pump();
+      expect(push.tokenReads, 1);
+      expect(auth.fcmUpdates, isEmpty);
+
+      // Next backoff retry succeeds fetching token, API-02 fails once.
+      push.tokenResult = const PushTokenAvailable('tok_retry');
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(push.tokenReads, 2);
+      expect(_tokensFrom(auth.fcmUpdates), ['tok_retry']);
+
+      // Subsequent retry succeeds syncing the pending token.
+      auth.failUpdates = false;
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pump();
+      expect(_tokensFrom(auth.fcmUpdates), ['tok_retry', 'tok_retry']);
+
+      await closeApp(tester);
+    },
+  );
 }

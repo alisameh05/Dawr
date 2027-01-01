@@ -47,12 +47,17 @@ class PushNotificationKeeper extends ConsumerStatefulWidget {
 
 class _PushNotificationKeeperState
     extends ConsumerState<PushNotificationKeeper> {
+  static const _retrySeconds = [1, 2, 4, 8, 16, 30];
+
   StreamSubscription<String>? _tokenRefreshSub;
   StreamSubscription<PushMessage>? _openedAppSub;
   StreamSubscription<PushMessage>? _foregroundSub;
+  late final AppLifecycleListener _lifecycle;
 
   int _sessionGeneration = 0;
   bool _fetchInFlight = false;
+  int _retryIndex = 0;
+  Timer? _retryTimer;
   String? _syncInFlightUid;
   String? _syncInFlightToken;
   String? _pendingSyncToken;
@@ -65,6 +70,7 @@ class _PushNotificationKeeperState
   @override
   void initState() {
     super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _onAppResumed);
     _attachAdapter(_adapter);
     scheduleMicrotask(() {
       if (!mounted) return;
@@ -75,14 +81,35 @@ class _PushNotificationKeeperState
   }
 
   @override
-  void didUpdateWidget(PushNotificationKeeper oldWidget) {
-    super.didUpdateWidget(oldWidget);
-  }
-
-  @override
   void dispose() {
+    _lifecycle.dispose();
+    _cancelRetry();
     _cancelSubscriptions();
     super.dispose();
+  }
+
+  void _onAppResumed() {
+    if (!mounted) return;
+    _cancelRetry();
+    _maybeSyncToken();
+  }
+
+  void _cancelRetry() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+  }
+
+  void _scheduleTokenRetry(int generation) {
+    if (!mounted || generation != _sessionGeneration || _retryTimer != null) {
+      return;
+    }
+    final delay = Duration(seconds: _retrySeconds[_retryIndex]);
+    if (_retryIndex < _retrySeconds.length - 1) _retryIndex++;
+    _retryTimer = Timer(delay, () {
+      _retryTimer = null;
+      if (!mounted || generation != _sessionGeneration) return;
+      _maybeSyncToken();
+    });
   }
 
   void _cancelSubscriptions() {
@@ -187,6 +214,8 @@ class _PushNotificationKeeperState
     if (nextUid != _observedUid) {
       _observedUid = nextUid;
       _sessionGeneration++;
+      _cancelRetry();
+      _retryIndex = 0;
       _pendingSyncToken = null;
       _syncInFlightUid = null;
       _syncInFlightToken = null;
@@ -210,7 +239,7 @@ class _PushNotificationKeeperState
     unawaited(_syncToken(token));
   }
 
-  void _maybeSyncToken() {
+  void _maybeSyncToken({bool forceRetryNow = false}) {
     if (!mounted) return;
     final session = ref.read(sessionStateProvider);
     final profile = session.profile;
@@ -222,6 +251,9 @@ class _PushNotificationKeeperState
     final offlineState = ref.read(offlineGuardProvider);
     if (offlineState.isOffline || !offlineState.canMutate) return;
 
+    if (forceRetryNow) _cancelRetry();
+    if (_retryTimer != null) return;
+
     final pending = _pendingSyncToken;
     if (pending != null) {
       unawaited(_syncToken(pending));
@@ -229,10 +261,11 @@ class _PushNotificationKeeperState
     }
 
     if (_process.pushUnavailable || _fetchInFlight) return;
+    // Do not re-upload after a token has already been synced for this session,
+    // even if a sign-out clear emits `hasFcmToken: false` before Auth ends.
     final alreadySynced =
         _process.lastSyncedUid == profile.uid &&
-        _process.lastSyncedToken != null &&
-        profile.hasFcmToken;
+        _process.lastSyncedToken != null;
     if (alreadySynced) return;
 
     unawaited(_fetchAndSyncToken(profile.uid, _sessionGeneration));
@@ -240,24 +273,34 @@ class _PushNotificationKeeperState
 
   Future<void> _fetchAndSyncToken(String uid, int generation) async {
     _fetchInFlight = true;
-    final result = await _adapter.getToken();
-    _fetchInFlight = false;
-    if (!mounted || generation != _sessionGeneration) return;
+    final PushTokenResult result;
+    try {
+      result = await _adapter.getToken();
+    } finally {
+      _fetchInFlight = false;
+    }
+    if (!mounted) return;
+    if (generation != _sessionGeneration) {
+      _maybeSyncToken();
+      return;
+    }
     final session = ref.read(sessionStateProvider);
     if (session.profile?.uid != uid) return;
 
     switch (result) {
       case PushTokenAvailable(:final token):
+        _cancelRetry();
         _process.pushUnavailable = false;
         ref.read(notificationAccessProvider.notifier).setPushUnavailable(false);
         _pendingSyncToken = token;
         await _syncToken(token);
       case PushTokenUnavailable():
         if (ref.read(offlineGuardProvider).isOffline) return;
+        _cancelRetry();
         _process.pushUnavailable = true;
         ref.read(notificationAccessProvider.notifier).setPushUnavailable(true);
       case PushTokenTransientFailure():
-        return;
+        _scheduleTokenRetry(generation);
     }
   }
 
@@ -275,10 +318,9 @@ class _PushNotificationKeeperState
 
     final uid = profile.uid;
     final generation = _sessionGeneration;
-    if (_process.lastSyncedUid == uid &&
-        _process.lastSyncedToken == token &&
-        profile.hasFcmToken) {
+    if (_process.lastSyncedUid == uid && _process.lastSyncedToken == token) {
       _pendingSyncToken = null;
+      _cancelRetry();
       return;
     }
     if (_syncInFlightUid == uid && _syncInFlightToken == token) return;
@@ -292,9 +334,19 @@ class _PushNotificationKeeperState
       if (!mounted || generation != _sessionGeneration) return;
       _process.lastSyncedUid = uid;
       _process.lastSyncedToken = token;
+      _cancelRetry();
+      _retryIndex = 0;
       if (_pendingSyncToken == token) _pendingSyncToken = null;
+    } on ApiFailure catch (error) {
+      if (error.errorCode == 'unauthenticated') {
+        _cancelRetry();
+        if (_pendingSyncToken == token) _pendingSyncToken = null;
+        return;
+      }
+      _scheduleTokenRetry(generation);
     } catch (_) {
       // Best-effort sync: never block navigation or break offline sessions.
+      _scheduleTokenRetry(generation);
     } finally {
       if (_syncInFlightUid == uid && _syncInFlightToken == token) {
         _syncInFlightUid = null;
@@ -329,7 +381,7 @@ class _PushNotificationKeeperState
     ref.listen<OfflineState>(offlineGuardProvider, (prev, next) {
       if (next.canMutate &&
           (prev?.canMutate != true || prev?.isOffline == true)) {
-        _maybeSyncToken();
+        _maybeSyncToken(forceRetryNow: prev?.isOffline == true);
       }
     });
     return widget.child;
