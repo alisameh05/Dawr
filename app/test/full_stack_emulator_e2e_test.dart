@@ -1007,20 +1007,30 @@ void main() {
             );
           });
 
-          // Verify Staff desk Today's served count shows 1.
-          for (var attempt = 0; attempt < 25; attempt++) {
+          // Verify Staff desk Today's served count actually displays 1 (not dash/0).
+          final expectedServed = PaperPassFormat(language).count(1);
+          String servedTileText() {
+            final texts = tester
+                .widgetList<Text>(
+                  find.descendant(
+                    of: find.byKey(const Key('desk_count_served')),
+                    matching: find.byType(Text),
+                  ),
+                )
+                .map((t) => t.data)
+                .whereType<String>()
+                .toList();
+            return texts.isEmpty ? '' : texts.first;
+          }
+
+          for (var attempt = 0; attempt < 40; attempt++) {
             await tester.runAsync(
               () => Future<void>.delayed(const Duration(milliseconds: 100)),
             );
-            await tester.pump();
-            if (find
-                .byKey(const Key('desk_count_served'))
-                .evaluate()
-                .isNotEmpty) {
-              break;
-            }
+            await tester.pump(const Duration(milliseconds: 150));
+            if (servedTileText() == expectedServed) break;
           }
-          expect(find.byKey(const Key('desk_count_served')), findsOneWidget);
+          expect(servedTileText(), expectedServed);
 
           // 2. Admin Analytics & Reviews in DawrApp.
           await tester.pumpWidget(const SizedBox.shrink());
@@ -1045,11 +1055,12 @@ void main() {
             await tester.runAsync(
               () => Future<void>.delayed(const Duration(milliseconds: 100)),
             );
-            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 150));
             if (find
-                .byKey(const Key('admin_analytics_screen'))
-                .evaluate()
-                .isNotEmpty) {
+                    .byKey(const Key('analytics_served_split'))
+                    .evaluate()
+                    .isNotEmpty &&
+                find.text(expectedServed).evaluate().isNotEmpty) {
               break;
             }
           }
@@ -1061,6 +1072,11 @@ void main() {
             find.byKey(const Key('admin_analytics_screen')),
             findsOneWidget,
           );
+          expect(
+            find.byKey(const Key('analytics_served_split')),
+            findsOneWidget,
+          );
+          expect(find.text(expectedServed), findsWidgets);
 
           final adminContainer = ProviderScope.containerOf(
             tester.element(find.byType(Navigator).first),

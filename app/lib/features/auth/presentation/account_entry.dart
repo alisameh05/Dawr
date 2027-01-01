@@ -35,11 +35,14 @@ final sessionStateProvider = Provider<SessionState>((ref) {
       SessionLoading() ||
           SessionNeedsRole() ||
           SessionCheckFailed() ||
-          SessionProviderUnverified(),
+          SessionProviderUnverified() ||
+          SessionCustomer(),
     ) => const SessionSignedOut(),
     (
       AccountEntryStatus.completing,
-      SessionCheckFailed(:final user) || SessionProviderUnverified(:final user),
+      SessionCheckFailed(:final user) ||
+          SessionProviderUnverified(:final user) ||
+          SessionCustomer(:final user),
     ) =>
       SessionNeedsRole(user),
     _ => session,
