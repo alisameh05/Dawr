@@ -17,6 +17,7 @@ final class TurnAlertEngine {
   final _activeEpisodeAlerts = <String, Set<TurnAlertKind>>{};
   final _announcedCallExpirySec = <String, int>{};
   final _announcedCallAtSec = <String, int>{};
+  final _announcedCallFromSnapshot = <String>{};
   final _closeReasons = <String, QueueCloseReason>{};
   final _tickets = <String, Ticket>{};
   final _queues = <String, PublicQueueProjection>{};
@@ -149,6 +150,11 @@ final class TurnAlertEngine {
       episode.remove(TurnAlertKind.missed);
     } else if (ticket.status == TicketStatus.missed) {
       episode.remove(TurnAlertKind.called);
+      // Forget prior call timing so a recall with a shortened grace period
+      // still alerts; ticket.finalizedAt remains the stale-push lower bound.
+      _announcedCallExpirySec.remove(ticket.ticketId);
+      _announcedCallAtSec.remove(ticket.ticketId);
+      _announcedCallFromSnapshot.remove(ticket.ticketId);
     } else if (ticket.status == TicketStatus.waiting) {
       episode.remove(TurnAlertKind.called);
       episode.remove(TurnAlertKind.missed);
@@ -172,7 +178,12 @@ final class TurnAlertEngine {
         : _epochSecond(ticket.calledAt!);
     final prevExpiry = _announcedCallExpirySec[ticket.ticketId];
     final prevCalledAt = _announcedCallAtSec[ticket.ticketId];
-    final sameCall = expirySec != null && prevExpiry != null
+    final sameCall =
+        _announcedCallFromSnapshot.contains(ticket.ticketId) &&
+            calledAtSec != null &&
+            prevCalledAt != null
+        ? calledAtSec <= prevCalledAt
+        : expirySec != null && prevExpiry != null
         ? expirySec <= prevExpiry
         : calledAtSec != null && prevCalledAt != null
         ? calledAtSec <= prevCalledAt
@@ -185,6 +196,7 @@ final class TurnAlertEngine {
 
     if (expirySec != null) _announcedCallExpirySec[ticket.ticketId] = expirySec;
     if (calledAtSec != null) _announcedCallAtSec[ticket.ticketId] = calledAtSec;
+    _announcedCallFromSnapshot.add(ticket.ticketId);
     _episodeFor(ticket.ticketId).add(TurnAlertKind.called);
     return (id: id, kind: TurnAlertKind.called, ticket: ticket);
   }
@@ -198,13 +210,16 @@ final class TurnAlertEngine {
   /// and recorded eagerly so subsequent History reads preserve the Queue-closed
   /// outcome and prior generic cancellations are upgraded immediately.
   ///
-  /// Pass [now] for `EV-04` (`TurnAlertKind.called`) so the banner computes the
-  /// grace duration from this call rather than a stale or missing `calledAt`.
+  /// Pass [sentAt] (`RemoteMessage.sentTime`) to drop delayed pushes sent
+  /// before the known ticket/projection state, and [now] for `EV-04`
+  /// (`TurnAlertKind.called`) so the banner computes the grace duration from
+  /// this call rather than a stale or missing `calledAt`.
   TurnAlert? observePushEvent({
     required String eventId,
     required TurnAlertKind kind,
     required String ticketId,
     DateTime? graceExpiresAt,
+    DateTime? sentAt,
     DateTime? now,
     QueueCloseReason? closeReason,
   }) {
@@ -227,22 +242,42 @@ final class TurnAlertEngine {
     final episode = _episodeFor(ticketId);
     final expiryUtc = graceExpiresAt?.toUtc();
     final expirySec = expiryUtc == null ? null : _epochSecond(expiryUtc);
+    final sentSec = sentAt == null ? null : _epochSecond(sentAt);
 
     switch (kind) {
       case TurnAlertKind.approaching:
-      case TurnAlertKind.paused:
         if (ticket.status != TicketStatus.waiting) return null;
         if (!episode.add(kind)) return null;
+      case TurnAlertKind.paused:
+        if (ticket.status != TicketStatus.waiting) return null;
+        final queue = _queues[ticket.queueId];
+        if (queue != null &&
+            queue.sessionId == ticket.sessionId &&
+            queue.status != QueueStatus.paused &&
+            sentSec != null &&
+            sentSec <= _epochSecond(queue.updatedAt)) {
+          return null;
+        }
+        if (!episode.add(kind)) return null;
       case TurnAlertKind.called:
-        if (!_shouldAcceptCalledPush(ticket, expirySec)) return null;
+        if (!_shouldAcceptCalledPush(ticket, expirySec, sentSec: sentSec)) {
+          return null;
+        }
         episode
           ..remove(TurnAlertKind.missed)
           ..add(TurnAlertKind.called);
+        _announcedCallFromSnapshot.remove(ticketId);
         if (expirySec != null) _announcedCallExpirySec[ticketId] = expirySec;
         if (now != null) _announcedCallAtSec[ticketId] = _epochSecond(now);
       case TurnAlertKind.missed:
         if (ticket.status != TicketStatus.waiting &&
             ticket.status != TicketStatus.called) {
+          return null;
+        }
+        if (ticket.status == TicketStatus.called &&
+            ticket.calledAt != null &&
+            sentSec != null &&
+            sentSec < _epochSecond(ticket.calledAt!)) {
           return null;
         }
         episode.remove(TurnAlertKind.called);
@@ -266,7 +301,7 @@ final class TurnAlertEngine {
     return (id: 'push:$eventId', kind: kind, ticket: alertTicket);
   }
 
-  bool _shouldAcceptCalledPush(Ticket ticket, int? expirySec) {
+  bool _shouldAcceptCalledPush(Ticket ticket, int? expirySec, {int? sentSec}) {
     final prevExpiry = _announcedCallExpirySec[ticket.ticketId];
     switch (ticket.status) {
       case TicketStatus.waiting:
@@ -284,12 +319,14 @@ final class TurnAlertEngine {
         }
         return false;
       case TicketStatus.missed:
-        // Only a genuinely newer grace expiry after the miss is a recall;
-        // delayed pushes from the earlier call must be dropped.
+        // Only a genuinely newer grace expiry / send time after the miss is a
+        // recall; delayed pushes from the earlier call must be dropped.
         final finalizedSec = ticket.finalizedAt == null
             ? null
             : _epochSecond(ticket.finalizedAt!);
-        if (expirySec == null || finalizedSec == null) return false;
+        if (finalizedSec == null) return false;
+        if (sentSec != null && sentSec < finalizedSec) return false;
+        if (expirySec == null) return false;
         if (expirySec <= finalizedSec) return false;
         return prevExpiry == null || expirySec > prevExpiry;
       case TicketStatus.serving:

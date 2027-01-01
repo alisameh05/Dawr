@@ -70,6 +70,11 @@ void main() {
             plugin: 'firebase_messaging',
             code: 'service_not_available',
           ),
+          () async => throw FirebaseException(
+            plugin: 'firebase_messaging',
+            code: 'unknown',
+            message: 'java.io.IOException: SERVICE_NOT_AVAILABLE',
+          ),
           () async => throw PlatformException(code: 'network-request-failed'),
           () async => throw TimeoutException('slow'),
         ]) {
@@ -86,6 +91,11 @@ void main() {
           () async => throw FirebaseException(
             plugin: 'firebase_messaging',
             code: 'MISSING_INSTANCEID_SERVICE',
+          ),
+          () async => throw FirebaseException(
+            plugin: 'firebase_messaging',
+            code: 'unknown',
+            message: 'java.io.IOException: MISSING_INSTANCEID_SERVICE',
           ),
           () async => throw PlatformException(code: 'SERVICE_MISSING'),
           () async => throw UnsupportedError('unsupported platform'),
@@ -133,7 +143,11 @@ void main() {
         ..add('   ')
         ..add('  tok_2  ');
       openedController.add(
-        const RemoteMessage(messageId: 'm1', data: {'ticketId': 't_bg'}),
+        RemoteMessage(
+          messageId: 'm1',
+          sentTime: DateTime.utc(2026, 12, 30, 10, 5),
+          data: const {'ticketId': 't_bg'},
+        ),
       );
       foregroundController.add(
         const RemoteMessage(
@@ -150,6 +164,7 @@ void main() {
 
       expect(tokens, ['tok_2']);
       expect(opened.single.data['ticketId'], 't_bg');
+      expect(opened.single.sentAt, DateTime.utc(2026, 12, 30, 10, 5));
       expect(foreground.single.data['reason'], 'midnight_reset');
     },
   );

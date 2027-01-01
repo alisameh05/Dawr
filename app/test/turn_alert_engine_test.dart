@@ -561,6 +561,100 @@ void main() {
         isNull,
       );
     });
+
+    test('uses sentAt to drop delayed missed, called, and paused pushes', () {
+      // Recalled ticket drops a delayed missed push sent before the recall,
+      // and still alerts when the recalled call is actually missed later.
+      final recallEngine = TurnAlertEngine();
+      expect(recallEngine.observeActive([_called(minute: 1)]), hasLength(1));
+      expect(recallEngine.observeActive([_called(minute: 5)]), hasLength(1));
+      expect(
+        recallEngine.observePushEvent(
+          eventId: 'evt-old-miss',
+          kind: TurnAlertKind.missed,
+          ticketId: 't1',
+          sentAt: _at(4),
+        ),
+        isNull,
+      );
+      expect(recallEngine.observeTicket(_missed(minute: 8)), hasLength(1));
+
+      // Manually skipped ticket known only from History (no graceExpiresAt)
+      // drops a delayed called push sent before the skip even if expiry > skip.
+      final skipEngine = TurnAlertEngine();
+      expect(skipEngine.observeTicket(_missed(minute: 2)), hasLength(1));
+      expect(
+        skipEngine.observePushEvent(
+          eventId: 'evt-old-call',
+          kind: TurnAlertKind.called,
+          ticketId: 't1',
+          graceExpiresAt: _at(10),
+          sentAt: _at(1),
+        ),
+        isNull,
+      );
+
+      // Open projection drops a delayed paused push sent before updatedAt.
+      final pauseEngine = TurnAlertEngine();
+      pauseEngine.observeActive([_ticket(TicketStatus.waiting)]);
+      pauseEngine
+          .observeProjection(
+            _projection(
+              minute: 5,
+              waitingTicketIds: const ['a1', 'a2', 'a3', 't1'],
+            ),
+          )
+          .toList();
+      expect(
+        pauseEngine.observePushEvent(
+          eventId: 'evt-old-pause',
+          kind: TurnAlertKind.paused,
+          ticketId: 't1',
+          sentAt: _at(3),
+        ),
+        isNull,
+      );
+    });
+
+    test(
+      'alerts on recall even when grace period was shortened after first call',
+      () {
+        // Snapshot path.
+        final snapEngine = TurnAlertEngine();
+        expect(
+          snapEngine.observeActive([
+            _called(minute: 0, graceExpiresAt: _at(10)),
+          ]),
+          hasLength(1),
+        );
+        expect(snapEngine.observeTicket(_missed(minute: 1)), hasLength(1));
+        expect(
+          snapEngine.observeActive([
+            _called(minute: 2, graceExpiresAt: _at(5)),
+          ]),
+          hasLength(1),
+        );
+
+        // Push path.
+        final pushEngine = TurnAlertEngine();
+        expect(
+          pushEngine.observeActive([
+            _called(minute: 0, graceExpiresAt: _at(10)),
+          ]),
+          hasLength(1),
+        );
+        expect(pushEngine.observeTicket(_missed(minute: 1)), hasLength(1));
+        final recallPush = pushEngine.observePushEvent(
+          eventId: 'evt-short-recall',
+          kind: TurnAlertKind.called,
+          ticketId: 't1',
+          graceExpiresAt: _at(5),
+          sentAt: _at(2),
+          now: _at(2),
+        );
+        expect(recallPush?.kind, TurnAlertKind.called);
+      },
+    );
   });
 }
 

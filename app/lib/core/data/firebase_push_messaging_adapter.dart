@@ -68,11 +68,11 @@ final class FirebasePushMessagingAdapter implements PushMessagingAdapter {
     } on MissingPluginException {
       return const PushTokenUnavailable();
     } on FirebaseException catch (error) {
-      return isPermanentPushFailureCode(error.code)
+      return isPermanentPushFailure(error.code, message: error.message)
           ? const PushTokenUnavailable()
           : const PushTokenTransientFailure();
     } on PlatformException catch (error) {
-      return isPermanentPushFailureCode(error.code)
+      return isPermanentPushFailure(error.code, message: error.message)
           ? const PushTokenUnavailable()
           : const PushTokenTransientFailure();
     } catch (_) {
@@ -114,6 +114,7 @@ final class FirebasePushMessagingAdapter implements PushMessagingAdapter {
 /// Converts a Firebase [RemoteMessage] into the pure [PushMessage] seam model.
 PushMessage remoteMessageToPushMessage(RemoteMessage message) => PushMessage(
   messageId: message.messageId,
+  sentAt: message.sentTime?.toUtc(),
   data: Map<String, Object?>.from(message.data),
 );
 

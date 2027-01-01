@@ -62,6 +62,7 @@ class _PushNotificationKeeperState
   String? _syncInFlightToken;
   String? _pendingSyncToken;
   String? _observedUid;
+  bool? _lastHasFcmToken;
   bool _flushScheduled = false;
 
   _PushProcessState get _process => ref.read(_pushProcessStateProvider);
@@ -200,7 +201,7 @@ class _PushNotificationKeeperState
   void _onForegroundMessage(PushMessage message) {
     if (!mounted) return;
     if (ref.read(sessionStateProvider) is! SessionCustomer) return;
-    final payload = parsePushAlertPayload(message.data);
+    final payload = parsePushAlertPayload(message.data, sentAt: message.sentAt);
     if (payload == null) return;
     final repo = ref.read(customerTicketRepositoryProvider);
     if (repo == null) return;
@@ -211,8 +212,10 @@ class _PushNotificationKeeperState
 
   void _onSessionChanged(SessionState session) {
     final nextUid = session.profile?.uid;
+    final nextHasFcmToken = session.profile?.hasFcmToken;
     if (nextUid != _observedUid) {
       _observedUid = nextUid;
+      _lastHasFcmToken = nextHasFcmToken;
       _sessionGeneration++;
       _cancelRetry();
       _retryIndex = 0;
@@ -226,7 +229,20 @@ class _PushNotificationKeeperState
       if (nextUid == null && session is SessionSignedOut) {
         _process.pendingTicketId = null;
       }
+      return;
     }
+
+    // If another device signed out and cleared the account's sole token on the
+    // server (true -> false edge), re-sync once. During this device's own
+    // sign-out, FirebaseAuthRepository._signingOut rejects the non-null write.
+    if (nextUid != null &&
+        _lastHasFcmToken == true &&
+        nextHasFcmToken == false) {
+      _process.lastSyncedToken = null;
+      _pendingSyncToken = null;
+      _cancelRetry();
+    }
+    _lastHasFcmToken = nextHasFcmToken;
   }
 
   void _onTokenRefreshed(String rawToken) {

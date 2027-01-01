@@ -46,10 +46,15 @@ enum PushAlertEventType {
 
 /// Raw push payload delivered across the [PushMessagingAdapter] seam.
 final class PushMessage {
-  PushMessage({this.messageId, required Map<String, Object?> data})
-    : data = Map.unmodifiable(data);
+  PushMessage({
+    this.messageId,
+    DateTime? sentAt,
+    required Map<String, Object?> data,
+  }) : sentAt = sentAt?.toUtc(),
+       data = Map.unmodifiable(data);
 
   final String? messageId;
+  final DateTime? sentAt;
   final Map<String, Object?> data;
 }
 
@@ -62,8 +67,10 @@ final class PushAlertPayload {
     this.queueId,
     this.ticketNumber,
     DateTime? graceExpiresAt,
+    DateTime? sentAt,
     this.closeReason,
-  }) : graceExpiresAt = graceExpiresAt?.toUtc();
+  }) : graceExpiresAt = graceExpiresAt?.toUtc(),
+       sentAt = sentAt?.toUtc();
 
   final PushAlertEventType eventType;
   final String eventId;
@@ -71,6 +78,7 @@ final class PushAlertPayload {
   final String? queueId;
   final String? ticketNumber;
   final DateTime? graceExpiresAt;
+  final DateTime? sentAt;
   final QueueCloseReason? closeReason;
 }
 
@@ -142,7 +150,10 @@ String? extractPushTicketId(Map<String, Object?> data) {
 ///
 /// For `queue_closed_canceled` (`EV-07`), `data.reason` must be
 /// `manual_close` or `midnight_reset`.
-PushAlertPayload? parsePushAlertPayload(Map<String, Object?> data) {
+PushAlertPayload? parsePushAlertPayload(
+  Map<String, Object?> data, {
+  DateTime? sentAt,
+}) {
   final eventType = PushAlertEventType.fromWireValue(data['eventType']);
   if (eventType == null) return null;
 
@@ -185,29 +196,45 @@ PushAlertPayload? parsePushAlertPayload(Map<String, Object?> data) {
     queueId: queueId,
     ticketNumber: ticketNumber,
     graceExpiresAt: graceExpiresAt,
+    sentAt: sentAt,
     closeReason: closeReason,
   );
 }
+
+const Set<String> _permanentPushFailureTokens = {
+  'missing_instanceid_service',
+  'service_missing',
+  'service_disabled',
+  'service_invalid',
+  'play-services-unavailable',
+  'missing-play-services',
+  'gms_not_available',
+  'unsupported',
+  'messaging/unsupported-browser',
+  'invalid_parameters',
+  'invalid_sender',
+  'mismatch_sender_id',
+  'authentication_failed',
+  'phone_registration_error',
+};
 
 /// Classifies FCM / Play Services error codes that indicate permanent
 /// registration failure (as opposed to transient offline/network errors).
 bool isPermanentPushFailureCode(String? code) {
   if (code == null || code.isEmpty) return false;
-  final normalized = code.trim().toLowerCase();
-  return const {
-    'missing_instanceid_service',
-    'service_missing',
-    'service_disabled',
-    'service_invalid',
-    'play-services-unavailable',
-    'missing-play-services',
-    'gms_not_available',
-    'unsupported',
-    'messaging/unsupported-browser',
-    'invalid_parameters',
-    'invalid_sender',
-    'mismatch_sender_id',
-    'authentication_failed',
-    'phone_registration_error',
-  }.contains(normalized);
+  return _permanentPushFailureTokens.contains(code.trim().toLowerCase());
+}
+
+/// Classifies FCM / Play Services failures using both [code] and [message]
+/// because Android's `firebase_messaging` plugin often wraps permanent Play
+/// Services errors under code `unknown` (while keeping `SERVICE_NOT_AVAILABLE`
+/// transient).
+bool isPermanentPushFailure(String? code, {String? message}) {
+  if (isPermanentPushFailureCode(code)) return true;
+  if (message == null || message.isEmpty) return false;
+  final normalized = message.toLowerCase();
+  if (normalized.contains('service_not_available')) return false;
+  return _permanentPushFailureTokens.any(
+    (token) => token != 'unsupported' && normalized.contains(token),
+  );
 }

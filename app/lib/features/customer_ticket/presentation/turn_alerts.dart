@@ -166,7 +166,12 @@ class _AlertDisplayState extends ConsumerState<_AlertDisplay> {
                 queue,
                 number,
                 format.durationMinutes(
-                  expiresAt.difference(calledAt).inMinutes,
+                  alert.id.startsWith('push:')
+                      ? ((expiresAt.difference(calledAt).inMilliseconds +
+                                    59999) ~/
+                                60000)
+                            .clamp(1, 1 << 30)
+                      : expiresAt.difference(calledAt).inMinutes,
                 ),
               ),
         Icons.notifications_active_outlined,

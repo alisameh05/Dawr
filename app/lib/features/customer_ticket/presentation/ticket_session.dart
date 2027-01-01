@@ -401,6 +401,7 @@ final class TicketSessionNotifier extends Notifier<TicketSession> {
       kind: kind,
       ticketId: payload.ticketId,
       graceExpiresAt: payload.graceExpiresAt,
+      sentAt: payload.sentAt,
       now: ref.read(clockProvider).now(),
       closeReason: payload.closeReason,
     );

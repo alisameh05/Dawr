@@ -637,7 +637,7 @@ void main() {
   );
 
   testWidgets(
-    'does not re-upload fcmToken when sign-out clear emits hasFcmToken false',
+    're-syncs fcmToken on remote true->false edge but stays blocked during own sign-out',
     (tester) async {
       final clock = FixedClock(DateTime.utc(2026));
       final base = customerAuth(clock);
@@ -656,10 +656,11 @@ void main() {
       );
       expect(_tokensFrom(auth.fcmUpdates), ['tok_1']);
 
-      // Simulate server clearing fcmToken while session is still active during sign-out.
+      // Simulate another device signing out while this device remains signed in
+      // (profile flips hasFcmToken true -> false) -> re-uploads token once.
       await auth.updateUserProfile(fcmToken: const ProfileFieldSet(null));
       await tester.pumpAndSettle();
-      expect(_tokensFrom(auth.fcmUpdates), ['tok_1', null]);
+      expect(_tokensFrom(auth.fcmUpdates), ['tok_1', null, 'tok_1']);
 
       await closeApp(tester);
     },
@@ -668,7 +669,7 @@ void main() {
   testWidgets(
     'called push banner shows accurate grace period for first call and recall',
     (tester) async {
-      final clock = FixedClock(DateTime.utc(2026, 1, 1, 12, 12));
+      final clock = FixedClock(DateTime.utc(2026, 1, 1, 12, 12, 2));
       final push = _FakePushAdapter();
       addTearDown(push.close);
       final repo = _ManualCustomerTicketRepo();
@@ -705,10 +706,11 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Recall push arrives at 12:12 expiring at 12:15 -> banner states 3 minutes, never 15.
+      // Recall push arrives 2s after call with 3-minute grace -> rounds up to 3 minutes.
       push.emitForeground(
         PushMessage(
           messageId: 'm-recall',
+          sentAt: DateTime.utc(2026, 1, 1, 12, 12),
           data: const {
             'eventType': 'turn_called',
             'eventId': 'evt-recall',
@@ -722,23 +724,25 @@ void main() {
       expect(find.textContaining('3 minutes'), findsOneWidget);
       expect(find.textContaining('15 minutes'), findsNothing);
 
-      // First call push on a waiting ticket also shows its grace period.
+      // 1-minute grace period push arriving 2s late still shows 1 minute, never 0.
       repo.emitActive([_ticket(id: 't2', status: TicketStatus.waiting)]);
       await tester.pump();
       push.emitForeground(
         PushMessage(
           messageId: 'm-first-call',
+          sentAt: DateTime.utc(2026, 1, 1, 12, 12),
           data: const {
             'eventType': 'turn_called',
             'eventId': 'evt-first-call',
             'ticketId': 't2',
-            'graceExpiresAt': '2026-01-01T12:17:00Z',
+            'graceExpiresAt': '2026-01-01T12:13:00Z',
           },
         ),
       );
       await tester.pump();
       await tester.pump();
-      expect(find.textContaining('5 minutes'), findsOneWidget);
+      expect(find.textContaining('1 minute'), findsOneWidget);
+      expect(find.textContaining('0 minutes'), findsNothing);
 
       await closeApp(tester);
     },
